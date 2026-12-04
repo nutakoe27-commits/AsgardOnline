@@ -1,0 +1,116 @@
+# Деплой рядом с Praktika на Ubuntu 26.04
+
+На этом VPS порты 80 и 443 уже обслуживает `praktika-caddy-1`. Для игры используйте `compose.shared.yaml`: он запускает один сервис `asgard-online-game`, подключённый к существующей сети `praktika_default`. Порт 3000 доступен внутри сети Docker. У игры собственный том SQLite, лимит в половину ядра и 384 МБ памяти. HTTPS для обоих доменов обслуживает действующий Caddy. Команды ниже выполняются от `root` по SSH на VPS.
+
+## 1. Проверить окружение и действующий сайт
+
+```bash
+# Проверить доступность инструментов.
+git --version
+python3 --version
+docker compose version
+
+# Проверить сеть, к которой подключён действующий Caddy.
+docker network inspect praktika_default --format '{{.Name}}'
+
+# Запомнить время старта контейнеров перед подключением игры.
+docker inspect -f '{{.Name}} {{.State.StartedAt}}' praktika-caddy-1 praktika-app-1 praktika-worker-1 praktika-db-1 farmilka-game-1
+
+# Ввести настоящий домен Praktika, затем сохранить его исходный HTTP-статус для сравнения.
+read -r -p 'Домен действующего сайта Praktika (без https://): ' praktika_host
+curl -sS -o /dev/null -w 'Praktika HTTP %{http_code}\n' "https://$praktika_host/"
+```
+
+Перед добавлением маршрута подтвердите, что текущие пользователи Praktika входят по другому домену. Если действующий сайт уже использует `attackdefence.online`, выберите для игры отдельный поддомен и согласуйте его до шага 4.
+
+Проверьте в DNS-панели запись `A` для корня `attackdefence.online`: значение должно совпадать с публичным IPv4 VPS. Если опубликован `AAAA`, его IPv6 тоже должен вести на этот сервер. Записи домена Praktika уже настроены.
+
+## 2. Скачать игру из main
+
+Если копии ещё нет, клонируйте репозиторий под своей учётной записью с доступом к GitHub.
+
+```bash
+git clone --branch main --single-branch https://github.com/nutakoe27-commits/AsgardOnline.git "$HOME/AsgardOnline"
+```
+
+Для закрытого репозитория используйте [инструкцию для deploy key](DEPLOY.md#3-скачайте-main-с-github). Если копия уже есть, достаточно перейти в неё и получить обновление. Если `pull` сообщает об ошибке, разберите её до запуска следующих шагов.
+
+```bash
+cd "$HOME/AsgardOnline" &&
+git switch main &&
+git pull --ff-only origin main
+```
+
+## 3. Запустить и проверить только игру
+
+Все команды Compose для этого VPS содержат `-f compose.shared.yaml`. Стандартный файл предназначен для отдельного сервера со свободными портами.
+
+```bash
+cd "$HOME/AsgardOnline" &&
+docker compose -f compose.shared.yaml config --services &&
+docker compose -f compose.shared.yaml up -d --build --wait asgard-online-game &&
+docker compose -f compose.shared.yaml ps
+```
+
+Список сервисов должен содержать только `asgard-online-game`, состояние игры — `healthy`. Проверьте внутренний маршрут из Caddy. Запрос читает стартовую страницу и не создаёт игрока.
+
+```bash
+docker exec praktika-caddy-1 wget -Y off -qO- http://asgard-online-game:3000/ | grep -o '<title>[^<]*'
+```
+
+Ожидается `<title>Asgard Online — карта мира`. Если это не так, сначала проверьте `docker compose -f compose.shared.yaml logs --tail=50 asgard-online-game`. До следующего шага конфигурация Praktika остаётся прежней.
+
+## 4. Добавить домен в действующий Caddy
+
+На VPS исходный файл смонтирован из `/opt/praktika/deploy/Caddyfile` в `/etc/caddy/Caddyfile`. Утилита определяет путь из bind mount, сверяет файл с активной конфигурацией, проверяет доступность игры, сохраняет резервную копию в `/root/asgard-backups/` и добавляет один блок.
+
+```caddyfile
+attackdefence.online {
+    reverse_proxy asgard-online-game:3000
+}
+```
+
+Выполните команду один раз. Она проверит итоговый файл через `caddy validate` и применит его через `caddy reload` в работающем контейнере. Блок следует также сохранить в источнике конфигурации Praktika, если её собственный процесс деплоя перезаписывает этот файл.
+
+```bash
+cd "$HOME/AsgardOnline" &&
+python3 deploy/caddy-site.py add
+```
+
+Если утилита сообщает о расхождении файла с активной конфигурацией или о существующем маршруте для домена, потребуется сверить конфигурацию с владельцем Praktika.
+
+```bash
+# Повторить проверку действующего сайта в той же SSH-сессии.
+curl -sS -o /dev/null -w 'Praktika HTTP %{http_code}\n' "https://$praktika_host/"
+
+# Проверить получение страницы игры по публичному HTTPS после выпуска сертификата.
+curl -fsS https://attackdefence.online/ | grep -o '<title>[^<]*'
+
+# Сверить время старта контейнеров с исходным выводом шага 1.
+docker inspect -f '{{.Name}} {{.State.StartedAt}}' praktika-caddy-1 praktika-app-1 praktika-worker-1 praktika-db-1 farmilka-game-1
+```
+
+Откройте в браузере оба сайта. При проблемах с сертификатом посмотрите сообщения Caddy для домена игры.
+
+```bash
+docker logs --since 10m praktika-caddy-1 2>&1 | grep -F 'attackdefence.online' | tail -20
+```
+
+## Обновления и откат
+
+После изменений игры достаточно обновить и пересобрать её контейнер. Имя сервиса остаётся постоянным. Для резервного копирования мира используйте [шаг 5 основной инструкции](DEPLOY.md#5-сделайте-резервную-копию-мира) с `docker compose -f compose.shared.yaml` и именем сервиса `asgard-online-game` вместо `game`.
+
+```bash
+cd "$HOME/AsgardOnline" &&
+git switch main &&
+git pull --ff-only origin main &&
+docker compose -f compose.shared.yaml up -d --build --wait asgard-online-game
+```
+
+Если нужно снять игру с домена, команда `remove` удалит только точный блок, который добавила утилита. После успешного применения можно остановить игру. Том с миром сохранится.
+
+```bash
+cd "$HOME/AsgardOnline" &&
+python3 deploy/caddy-site.py remove &&
+docker compose -f compose.shared.yaml stop asgard-online-game
+```

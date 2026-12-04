@@ -1,0 +1,21 @@
+name: asgard-online
+services:
+  asgard-online-game:
+    extends:
+      file: compose.yaml
+      service: game
+    networks:
+      - proxy
+    cpus: "0.50"
+    mem_limit: 384m
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+networks:
+  proxy:
+    external: true
+    name: ${ASGARD_PROXY_NETWORK:-praktika_default}
+volumes:
+  world:
