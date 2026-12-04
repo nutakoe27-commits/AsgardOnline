@@ -3,14 +3,17 @@ import argparse
 import fcntl
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 DOMAIN = "attackdefence.online"
 UPSTREAM = "asgard-online-game:3000"
 CONFIG = "/etc/caddy/Caddyfile"
+SNAPSHOT = "/config/caddy/autosave.json"
 BLOCK = f"\n# Asgard Online\n{DOMAIN} {{\n\treverse_proxy {UPSTREAM}\n}}\n".encode()
 
 
@@ -40,8 +43,50 @@ def main():
         old = file.read()
         if old != caddy("cat", CONFIG, capture=True):
             sys.exit("Caddy видит другую версию файла. Проверьте файловое монтирование.")
-        active = json.loads(caddy("wget", "-Y", "off", "-qO-", "http://127.0.0.1:2019/config/", capture=True))
-        adapted = json.loads(caddy("caddy", "adapt", "--config", CONFIG, capture=True))
+
+        def adapted_config():
+            return json.loads(caddy("caddy", "adapt", "--config", CONFIG, capture=True))
+
+        adapted = adapted_config()
+        signal_mode = adapted.get("admin", {}).get("disabled", False)
+        if signal_mode:
+            # SIGUSR1 reloads the last file in Caddy >= 2.11 when started via caddy run.
+            version = caddy("caddy", "version", capture=True).decode()
+            match = re.match(r"v2\.(\d+)\.\d+(?:\s|$)", version)
+            executable = docker("inspect", "-f", "{{.Path}}", proxy, capture=True).decode().strip()
+            argv = json.loads(docker("inspect", "-f", "{{json .Args}}", proxy, capture=True))
+            options = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+            options.add_argument("--config")
+            options.add_argument("--adapter", default="caddyfile")
+            run, _ = options.parse_known_args(argv[1:])
+            if (not match or int(match[1]) < 11 or Path(executable).name != "caddy"
+                    or argv[:1] != ["run"] or run.config != CONFIG or run.adapter != "caddyfile"
+                    or any(arg.split("=")[0] in ("--resume", "--watch") for arg in argv)):
+                sys.exit("Для SIGUSR1 нужен Caddy 2.11+ с запуском caddy run из этого Caddyfile.")
+            if adapted["admin"].get("config", {}).get("persist") is False:
+                sys.exit("Автосохранение Caddy отключено. Проверить применение по снимку невозможно.")
+            active = json.loads(caddy("cat", SNAPSHOT, capture=True))
+        else:
+            active = json.loads(caddy("wget", "-Y", "off", "-qO-", "http://127.0.0.1:2019/config/", capture=True))
+
+        def reload_config(expected):
+            if not signal_mode:
+                caddy("caddy", "reload", "--config", CONFIG)
+                return
+            previous = caddy("stat", "-c", "%y", SNAPSHOT, capture=True)
+            docker("kill", "--signal=USR1", proxy, capture=True)
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                if caddy("stat", "-c", "%y", SNAPSHOT, capture=True) != previous:
+                    try:
+                        saved = json.loads(caddy("cat", SNAPSHOT, capture=True))
+                    except ValueError:
+                        continue  # Caddy may still be writing the snapshot.
+                    if saved == expected:
+                        return
+                time.sleep(0.25)
+            raise RuntimeError("Caddy не подтвердил применение ожидаемой конфигурации за 30 секунд.")
+
         if active != adapted:
             sys.exit("Файл отличается от активной конфигурации Caddy. Требуется сверка администратором.")
         if args.action == "add":
@@ -81,17 +126,23 @@ def main():
         try:
             write(new)
             caddy("caddy", "validate", "--config", CONFIG)
+            expected = adapted_config() if signal_mode else None
             reload_started = True
-            caddy("caddy", "reload", "--config", CONFIG)
-        except (OSError, subprocess.CalledProcessError, KeyboardInterrupt):
+            reload_config(expected)
+        except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError, KeyboardInterrupt):
             write(old)
             # A rejected configuration leaves the live server running its old routes.
             # If reload reached Caddy before a transport error, reapply the saved file.
             if reload_started:
-                caddy("caddy", "reload", "--config", CONFIG)
+                print("Исходный файл восстановлен. Проверяем повторное применение.", file=sys.stderr)
+                reload_config(active)
             raise
-        print(f"Изменение применено через caddy reload: {DOMAIN}.")
+        method = "SIGUSR1" if signal_mode else "caddy reload"
+        print(f"Изменение применено через {method}: {DOMAIN}.")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (subprocess.CalledProcessError, ValueError, RuntimeError, OSError) as exc:
+        sys.exit(f"Не удалось завершить операцию Caddy: {exc}")
