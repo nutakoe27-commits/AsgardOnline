@@ -1,0 +1,80 @@
+import http from 'node:http';
+import {DatabaseSync} from 'node:sqlite';
+import {randomUUID, randomBytes,createHash} from 'node:crypto';
+import {mkdirSync,readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {join} from 'node:path';
+import {world,region,settle,send,upgrade,advance,view} from './simulation.mjs';
+
+const dir=process.env.ASGARD_DATA || fileURLToPath(new URL('./data/',import.meta.url));
+mkdirSync(dir,{recursive:true});
+const db=new DatabaseSync(join(dir,'world.sqlite'));
+db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS world (id INTEGER PRIMARY KEY, state TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, player TEXT NOT NULL)');
+const saved=db.prepare('SELECT state FROM world WHERE id=1').get();
+const w=saved?JSON.parse(saved.state):world();
+const write=db.prepare('INSERT OR REPLACE INTO world VALUES(1,?)');
+const save=()=>write.run(JSON.stringify(w));
+const digest=s=>createHash('sha256').update(s).digest('hex');
+const pages=new Map([['/',['index.html','text/html']],['/app.mjs',['app.mjs','text/javascript']],['/terrain.mjs',['terrain.mjs','text/javascript']],['/style.css',['style.css','text/css']],['/favicon.svg',['favicon.svg','image/svg+xml']]]);
+function json(res,status,data) {
+  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
+  res.end(JSON.stringify(data));
+}
+function point(x){return Number.isSafeInteger(x)&&Math.abs(x)<=1000000;}
+async function body(req) {
+  let raw='';
+  for await(const part of req){if(raw.length+part.length>2048) throw Error('Слишком большой запрос.');raw+=part;}
+  return JSON.parse(raw||'{}');
+}
+const server=http.createServer(async(req,res)=>{
+  try {
+    const u=new URL(req.url,'http://localhost');
+    if(req.method==='GET' && pages.has(u.pathname)){
+      const [file,type]=pages.get(u.pathname);
+      res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});
+      res.end(readFileSync(new URL('./public/'+file,import.meta.url)));return;
+    }
+    if(u.pathname!='/api/session' && u.pathname!='/api/world' && u.pathname!='/api/order'){json(res,404,{});return;}
+    if(req.method==='POST' && (req.headers['sec-fetch-site']==='cross-site'||req.headers['content-type']?.split(';')[0]!=='application/json')){json(res,403,{});return;}
+    const token=(req.headers.cookie||'').match(/(?:^|; *)asgard=([a-f0-9]{64})(?:;|$)/)?.[1];
+    let me=token && db.prepare('SELECT player FROM sessions WHERE token=?').get(digest(token))?.player;
+    advance(w,Date.now());
+    if(req.method==='POST' && u.pathname==='/api/session'){
+      if(!me){
+        const key=randomBytes(32).toString('hex');
+        me=randomUUID();
+        db.exec('BEGIN');
+        try {
+          settle(w,me,'Дом '+(Object.keys(w.players).length));
+          db.prepare('INSERT INTO sessions VALUES(?,?)').run(digest(key),me);
+          save(); db.exec('COMMIT');
+        } catch(e){db.exec('ROLLBACK');throw e;}
+        const secure = process.env.ASGARD_SECURE_COOKIE === '1' ? '; Secure' : '';
+        res.setHeader('Set-Cookie','asgard='+key+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000'+secure);
+      }
+      const home=Object.values(w.regions).flat().find(c=>c.owner===me);
+      json(res,200,{rx:home?.rx??0,ry:home?.ry??0});return;
+    }
+    if(!me){json(res,401,{error:'Требуется вход в мир.'});return;}
+    let rx=Number(u.searchParams.get('x')||0),ry=Number(u.searchParams.get('y')||0);
+    if(!point(rx)||!point(ry))throw Error('Координаты за пределами карты.');
+    if(req.method==='POST' && u.pathname==='/api/order'){
+      const order=await body(req);
+      advance(w,Date.now());
+      if(order.action==='march'){
+        const parts=String(order.to).split(':').map(Number);
+        if(parts.length!==3||!point(parts[0])||!point(parts[1])||!Number.isInteger(parts[2])||parts[2]<0||parts[2]>6||parts.join(':')!==order.to)throw Error('Неизвестная цель.');
+        const known=Object.values(w.regions).flat().find(c=>c.id===order.from);
+        if(!known||known.owner!==me)throw Error('Выберите своё поселение.');
+        region(w,parts[0],parts[1]);send(w,me,order.from,order.to,order.percent);
+      }else if(order.action==='upgrade') upgrade(w,me,order.city);
+      else if(order.action==='resettle') {const c=settle(w,me,w.players[me].name);rx=c.rx;ry=c.ry;}
+      else throw Error('Неизвестный приказ.');
+      save();
+    } else if(req.method!=='GET'||u.pathname!=='/api/world'){json(res,405,{});return;}
+    json(res,200,view(w,me,rx,ry));
+  }catch(e){json(res,400,{error:e instanceof SyntaxError?'Некорректные данные.':e.message});}
+});
+const timer=setInterval(()=>{advance(w,Date.now());save();},5000);
+server.listen(Number(process.env.PORT||3000),process.env.HOST||'0.0.0.0',()=>console.log('Asgard Online on port '+server.address().port));
+for(const sig of ['SIGINT','SIGTERM']) process.on(sig,()=>{clearInterval(timer);advance(w,Date.now());save();server.close();});

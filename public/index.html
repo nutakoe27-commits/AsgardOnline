@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#131917"><title>Asgard Online — карта мира</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css"></head>
+<body><header><div class="headin"><div class="brand"><img src="/favicon.svg" alt=""><span>ASGARD<small>O N L I N E</small></span></div>
+<nav><button id="tab-map" class="tab active"><i data-i="map"></i>Карта мира</button><button id="tab-log" class="tab"><i data-i="book"></i>Хроника</button></nav>
+<div class="headright"><span class="status"><b></b><span id="connection">Соединение</span></span><button class="iconbutton" id="help" title="Правила игры" aria-label="Правила игры">?</button></div></div></header>
+<main><div class="heading"><div><div class="eyebrow"><i data-i="compass"></i> Атлас владений</div><h1 id="title">Северный предел</h1></div><div class="metrics" id="metrics"></div></div>
+<section id="map-tab"><div class="dashboard"><div class="mapframe">
+<div class="maptoolbar"><div><i data-i="map"></i><strong>Карта региона</strong></div><span class="mono" id="regioncode">X 00 · Y 00</span></div>
+<div class="board" id="board"><canvas id="terrain" aria-label="Гексовая карта региона"></canvas><div id="markers"></div><div id="fleet"></div><div class="compass" aria-hidden="true">N<span>✧</span></div><div id="maphint" hidden></div></div>
+<div class="mapfooter"><div class="legend"><span><b class="ours"></b>Ваши</span><span><b class="neutral"></b>Свободные</span><span><b class="enemy"></b>Соперники</span></div><div class="mapcontrols"><button data-dx="-1" aria-label="Регион западнее" title="Запад">←</button><button data-dy="-1" aria-label="Регион севернее" title="Север">↑</button><button id="home" aria-label="К своим владениям" title="К своим владениям"><i data-i="focus"></i></button><button data-dy="1" aria-label="Регион южнее" title="Юг">↓</button><button data-dx="1" aria-label="Регион восточнее" title="Восток">→</button></div></div></div>
+<aside id="details" aria-label="Управление поселением"></aside></div>
+<section class="activity"><div class="activityhead"><h2><i data-i="book"></i> События мира</h2><button id="alllog">Вся хроника <span>→</span></button></div><div id="recent"></div></section></section>
+<section id="log-tab" hidden><div class="activity"><div class="activityhead"><h2><i data-i="book"></i> Хроника мира</h2></div><div id="history"></div></div></section></main>
+<dialog id="guide"><form method="dialog"><button class="close" aria-label="Закрыть">×</button></form><div class="eyebrow">Asgard Online</div><h2>Как играть</h2>
+<p>Ваш дом живёт в общем мире. Поселения приносят серебро и набирают воинов даже между входами. У мира нет последнего хода.</p>
+<ol><li>Выберите своё поселение. Улучшайте его за серебро, чтобы ускорить доход и набор.</li><li>Выберите цель на карте. Время похода зависит от расстояния в гексах. Задайте долю гарнизона и отправьте дружину. В своё владение придёт подкрепление.</li><li>Если нападающих при прибытии больше, чем защитников, выжившие займут город. При равенстве владелец удерживает город.</li><li>Стрелки под картой открывают соседние регионы. Другие дома и Клан Волка могут отвоевать любое владение.</li></ol><p>Этот браузер запоминает ваш дом. После потери всех поселений и походов можно основать новый дом.</p><button id="guideok" class="primary">К карте</button></dialog>
+<div id="notice" role="status"></div><script type="module" src="/app.mjs"></script></body></html>

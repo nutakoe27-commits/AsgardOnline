@@ -1,0 +1,36 @@
+name: asgard-online
+services:
+  game:
+    build: .
+    restart: unless-stopped
+    environment:
+      ASGARD_SECURE_COOKIE: "1"
+    volumes:
+      - world:/var/lib/asgard
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      start_interval: 2s
+      start_period: 15s
+      timeout: 5s
+      retries: 3
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      NO_PROXY: game,localhost,127.0.0.1
+      no_proxy: game,localhost,127.0.0.1
+    restart: unless-stopped
+    depends_on:
+      game:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  world:
+  caddy_data:
+  caddy_config:
