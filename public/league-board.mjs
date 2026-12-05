@@ -1,3 +1,4 @@
+import { plotYields, addStats } from './plot-yields.mjs';
 import { rules as R } from './season-rules.mjs';
 import {
   WorldPaint,
@@ -6,6 +7,8 @@ import {
   houseInk,
   collectFrontier,
   paintFrontier,
+  reliefFor,
+  raisedPlot,
   edgeNeighbour,
   paintShore,
   paintRiver
@@ -22,6 +25,24 @@ export const colors = {
   Ocean: '#386668',
   Desert: '#b19d75'
 };
+// Small filled marks remain legible on a phone without relying on an emoji font.
+const yieldMarks = [
+  [
+    'food',
+    '#d5efa0',
+    'M5 11V5H6V11Z M5.5 5Q2 2 5.5 0Q9 2 5.5 5Z M5 8Q1 8 1 4Q5 4 5 8Z M6 8Q6 4 10 4Q10 8 6 8Z'
+  ],
+  ['production', '#ffd099', 'M1 9L6 4L8 6L3 11Z M3 2L5 0L10 4L11 7L9 8L6 5L5 6Z'],
+  ['gold', '#ffe479', 'M5.5 0A5.5 5.5 0 1 1 5.49 0Z M5.5 2L3.5 5.5L5.5 9L7.5 5.5Z'],
+  ['science', '#92dced', 'M4 0H8V1H7V4L11 9Q12 11 10 11H2Q0 11 1 9L5 4V1H4Z M5.5 5L4 7H8L6.5 5Z'],
+  [
+    'culture',
+    '#dec1ec',
+    'M0 3L5.5 0L11 3V4H0Z M1 5H3V9H1Z M4.5 5H6.5V9H4.5Z M8 5H10V9H8Z M0 10H11V11H0Z'
+  ],
+  ['faith', '#efdcbd', 'M5.5 0L7 4L11 5.5L7 7L5.5 11L4 7L0 5.5L4 4Z'],
+  ['happiness', '#ffd3a8', 'M5.5 0A5.5 5.5 0 1 1 5.49 0Z M2 5.5Q5.5 12 9 5.5Q5.5 8 2 5.5Z']
+];
 const SQ = Math.sqrt(3),
   center = (k) => [SQ * (col(k) + (row(k) % 2) * 0.5), 1.5 * row(k)];
 function nearest(x, y) {
@@ -56,6 +77,7 @@ export class Chart {
   constructor(canvas, onPick, onPan) {
     this.el = canvas;
     this.a = canvas.getContext('2d');
+    this.yieldMarks = yieldMarks.map(([stat, ink, path]) => ({ stat, ink, mark: new Path2D(path) }));
     this.effects = document.getElementById('combat-effects');
     this.routes = document.getElementById('march-routes');
     this.bursts = [];
@@ -614,6 +636,7 @@ export class Chart {
       borders = new Map(),
       ambient = [];
     const self = this.s?.me?.seat;
+    const eraFor = (owner) => this.s?.eras?.[owner] ?? this.s?.eras?.[self] ?? 0;
     const towns = new Map((this.s?.me?.cities || []).map((c) => [c.k, c]));
     const particles = (kind, x, y, seed) => {
       if (x < 0 || y < 0 || x > w || y > h || z < 22) return;
@@ -660,6 +683,12 @@ export class Chart {
         }
         if (t?.river) paintRiver(a, sx, sy, z, links, grain);
       }
+      const displayTile =
+        t || (this.preview && freeTown(k) ? { k, v: true, c: { owner: 0, name: 'Бирка' } } : null);
+      const relief = reliefFor(displayTile);
+      const lift = relief
+        ? raisedPlot(a, sx, sy, z, relief, displayTile.c?.owner && houseInk(displayTile.c.owner, self))
+        : 0;
       if (t?.v && t.work?.road) {
         const road = new Path2D();
         let links = 0;
@@ -687,14 +716,14 @@ export class Chart {
       }
       if (t?.v && (g === 'Coast' || g === 'Ocean') && grain % 3 === 0)
         particles('water', sx - z * 0.16, sy + z * 0.27, grain);
-      if (t || (this.preview && freeTown(k))) {
-        objects.push({ t: t || { k, v: true, c: { owner: 0, name: 'Бирка' } }, sx, sy, grain });
-      }
+      if (displayTile) objects.push({ t: displayTile, sx, sy: sy - lift, grain, lift });
     }
     paintFrontier(a, borders, self, z);
-    for (const { t, sx, sy, grain } of objects) {
+    for (const { t, sx, sy, grain, lift } of objects) {
+      this.art.era = eraFor(t.owner);
       const occupied = !!(t.v && (t.c || t.units?.length || t.camp || t.village || t.raider));
       const improvement = t.v && t.work?.improvement;
+      const paired = !!(t.n && improvement && !occupied && !t.landmark && !t.ruin);
       const site = t.landmark || (t.v && t.ruin ? 'Ancient ruins' : null);
       if (site || improvement) {
         const side = occupied || (improvement && site);
@@ -714,18 +743,18 @@ export class Chart {
             a,
             'improvements',
             improvement,
-            sx - (occupied ? z * 0.44 : 0),
-            sy + (occupied ? z * 0.31 : 0),
-            z * (occupied ? 0.3 : 0.63),
+            sx + (paired ? z * 0.43 : occupied ? -z * 0.44 : 0),
+            sy + (paired || occupied ? z * 0.19 : 0),
+            z * (paired || occupied ? 0.31 : 0.63),
             '#ddb88b',
             '▥'
           );
       }
       if (t.n) {
         const side = occupied || improvement || site;
-        const rx = sx + (side ? z * 0.51 : 0),
-          ry = sy + (side ? z * 0.25 : 0);
-        const r = z * (side ? 0.29 : 0.65);
+        const rx = sx + (paired ? -z * 0.18 : side ? z * 0.51 : 0),
+          ry = sy + (paired ? -z * 0.11 : side ? z * 0.25 : 0);
+        const r = z * (paired ? 0.49 : side ? 0.29 : 0.65);
         const resource = R.resources[t.n];
         const rim =
           resource?.resourceType === 'Strategic'
@@ -738,7 +767,7 @@ export class Chart {
           particles('gleam', rx + r * 0.33, ry - r * 0.45, grain);
       }
       if (!t.v) {
-        outline(a, sx, sy, z);
+        outline(a, sx, sy + lift, z);
         a.fillStyle = '#13283591';
         a.fill();
       }
@@ -785,6 +814,7 @@ export class Chart {
       a.restore();
     }
     for (const { t, sx, sy, grain } of objects) {
+      this.art.era = eraFor(t.c?.owner ?? t.owner);
       if (!t.v) continue;
       const c = t.c,
         town = towns.get(t.k);
@@ -865,7 +895,18 @@ export class Chart {
       if (u) {
         const x = settled ? sx + z * 0.36 : sx,
           y = settled ? sy - z * 0.32 : sy;
-        this.art.token(a, 'units', u.type, x, y, r, houseInk(u.owner, self), unitMark(u.type), true);
+        this.art.token(
+          a,
+          'units',
+          u.type,
+          x,
+          y,
+          r,
+          houseInk(u.owner, self),
+          unitMark(u.type),
+          true,
+          eraFor(u.owner)
+        );
         if (u.reloadUntil) {
           const fraction = (this.s.season.now - u.reloadStart) / (u.reloadUntil - u.reloadStart);
           a.beginPath();
@@ -900,7 +941,8 @@ export class Chart {
             Math.max(6, r * 0.67),
             houseInk(companion.owner, self),
             unitMark(companion.type),
-            true
+            true,
+            eraFor(companion.owner)
           );
         } else if (t.units.length > 1) {
           a.fillStyle = ink;
@@ -932,28 +974,51 @@ export class Chart {
       a.fillText(label, x, y);
     }
     a.textBaseline = 'alphabetic';
-    if (this.yields && !this.preview) {
-      a.font = 'bold ' + Math.max(9, z * 0.26) + 'px system-ui';
-      a.fillStyle = '#f9f0d8';
-      a.textAlign = 'center';
-      for (const t of this.data.values()) {
-        if (!t.v || t.c || t.units.length) continue;
-        const [x, y] = px(col(t.k), row(t.k)),
-          sources = [R.terrain[t.g], R.resources[t.n], R.improvements[t.work?.improvement]];
-        const n = (key) => sources.reduce((v, d) => v + (d?.[key] || 0), 0);
-        a.fillText(
-          [
-            ['П', n('food')],
-            ['М', n('production')],
-            ['З', n('gold')]
-          ]
-            .filter(([, v]) => v)
-            .map(([l, v]) => v + l)
-            .join(' '),
-          x,
-          y + z * 0.62
+    if (!this.preview) {
+      a.save();
+      for (const { t, sx, sy } of objects) {
+        if (!t.v || (!this.yields && (!t.n || z < 26))) continue;
+        const all = plotYields(t, this.s.me.tech);
+        const bonus = addStats(addStats({ ...all.deposit }, all.extraction), t.resourceModifiers);
+        const values = this.yields ? all.total : bonus;
+        const marks = this.yieldMarks.filter(({ stat }) => values[stat]);
+        if (!marks.length) continue;
+        let cy = sy + z * (t.c || t.village ? 0.82 : 0.62);
+        const size = Math.max(9, Math.min(13, z * 0.245));
+        a.font = '700 ' + size + 'px system-ui';
+        a.textBaseline = 'middle';
+        a.textAlign = 'left';
+        const labels = marks.map(
+          ({ stat }) => (!this.yields && values[stat] > 0 ? '+' : '') + values[stat]
         );
+        const widths = labels.map((v) => a.measureText(v).width + size + 1);
+        const width = widths.reduce((sum, v) => sum + v, 0) + 4 * (marks.length - 1);
+        // Shift a yield pip clear of town names, especially on the narrow map.
+        for (const banner of this.banners) {
+          if (
+            Math.abs(sx - banner.x) < (width + banner.w) / 2 + 3 &&
+            Math.abs(cy - banner.y) < 10 + size * 0.65
+          ) {
+            cy = banner.y + 11 + size * 0.65;
+          }
+        }
+        let left = sx - width / 2;
+        a.fillStyle = '#172427ed';
+        a.beginPath();
+        a.roundRect(left - 3, cy - size * 0.65, width + 6, size * 1.3, 3);
+        a.fill();
+        for (let i = 0; i < marks.length; i++) {
+          a.fillStyle = marks[i].ink;
+          a.save();
+          a.translate(left, cy - size / 2);
+          a.scale(size / 11, size / 11);
+          a.fill(marks[i].mark, 'evenodd');
+          a.restore();
+          a.fillText(labels[i], left + size + 1, cy);
+          left += widths[i] + 4;
+        }
       }
+      a.restore();
     }
     this.atmosphere.update(ambient, z);
     this.paintRoutes();

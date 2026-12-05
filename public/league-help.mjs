@@ -1,3 +1,4 @@
+import { plotYields, yieldText } from './plot-yields.mjs';
 import { installHelp } from './hover-help.mjs';
 import { basicWorks } from './league-engine.mjs';
 import { rules as R } from './season-rules.mjs';
@@ -38,7 +39,8 @@ const ids = {
   home: 'Возвращает камеру к вашему городу или к месту высадки.',
   in: 'Увеличивает масштаб карты, чтобы лучше видеть отряды и отдельные гексы.',
   out: 'Уменьшает масштаб карты, чтобы видеть больше территории и маршрутов.',
-  layers: 'Включает и выключает значения пищи, производства и золота на видимых гексах.',
+  layers:
+    'Показывает всю почасовую выработку гексов. При выключенном слое на ресурсах остаётся прибавка от самого ресурса, его освоения и городских зданий. Колос означает пищу, молот — производство.',
   'mini-scale': 'Переключает мини-карту между окрестностями и обзором всего мира.',
   'mini-toggle': 'Сворачивает или разворачивает мини-карту.',
   mini: 'Рамка показывает участок главной карты. Нажмите на мини-карту, чтобы переместить камеру.',
@@ -403,7 +405,7 @@ function atTile(chart, point) {
     chart.hit(x, y)
   );
 }
-export function tileHelp(tile, k) {
+export function tileHelp(tile, k, tech = []) {
   const coords = col(k) + ' / ' + row(k);
   if (!tile)
     return {
@@ -431,11 +433,18 @@ export function tileHelp(tile, k) {
   if (tile.ruin) parts.push('Первый отряд, вошедший в руины, получит золото и опыт.');
   if (tile.units?.length)
     parts.push(tile.units.map((u) => titleOf(u.type) + ' · ' + u.hp + ' ОЗ').join(', ') + '.');
-  if (tile.n) parts.push('Ресурс — ' + titleOf(tile.n) + '.');
+  if (tile.n) {
+    const { deposit, extraction } = plotYields(tile, tech);
+    const base = yieldText(deposit, true);
+    parts.push(titleOf(tile.n) + (base ? ' · ' + base : '') + '.');
+    if (yieldText(extraction)) parts.push('Освоение ресурса · ' + yieldText(extraction, true) + '.');
+  }
   if (tile.work?.improvement)
     parts.push('Построено улучшение «' + titleOf(tile.work.improvement) + '».');
   if (tile.work?.road) parts.push('Дорога ускоряет переход на соседний гекс с дорогой.');
   if (!tile.c && !tile.units?.length) parts.push(ruleHelp('terrain', tile.g));
+  const income = yieldText(plotYields(tile, tech).total);
+  if (income) parts.push('Выработка гекса за час: ' + income + '.');
   return {
     name: (tile.c?.name || titleOf(tile.g)) + ' · ' + coords,
     text: parts.filter(Boolean).join(' ')
@@ -459,7 +468,7 @@ export function installLeagueHelp(context) {
     if (id === 'map') {
       const k = atTile(chart, point);
       return h && valid(k)
-        ? tileHelp(chart.data.get(k), k)
+        ? tileHelp(chart.data.get(k), k, h.tech)
         : answer(
             'Тяните карту, чтобы осмотреть мир. Выберите свой отряд, затем гекс назначения. Колесо и кнопки масштаба меняют обзор.',
             'Карта мира'
@@ -499,7 +508,7 @@ export function installLeagueHelp(context) {
     if (id === 'research-open' && h?.target)
       return answer(ids[id] + ' ' + ruleHelp('tech', h.target, h.nation), titleOf(h.target));
     if (id === 'tile-info' && valid(selected)) {
-      const tile = tileHelp(chart.data.get(selected), selected);
+      const tile = tileHelp(chart.data.get(selected), selected, h?.tech);
       return answer(tile.text + ' Нажмите, чтобы открыть подробности.', tile.name);
     }
     if (id === 'clock' && practice)

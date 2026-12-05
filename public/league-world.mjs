@@ -1,5 +1,5 @@
 import { rules as R } from './season-rules.mjs';
-import { esc, button, fmt, group, row, titleOf } from './league-council.mjs';
+import { esc, button, fmt, group, row, titleOf, yieldDetails } from './league-council.mjs';
 import { col, row as latitude, MAX_WAYPOINTS } from './league-map.mjs';
 export function marchTime(ms, practice) {
   const seconds = Math.max(0, Math.ceil(ms / (practice ? 60000 : 1000)));
@@ -104,6 +104,15 @@ export function tilePanel(h, t) {
   if (t.landmark) body += row('Чудо природы', titleOf(t.landmark));
   if (t.n) body += row('Ресурс', titleOf(t.n));
   if (t.work?.improvement) body += row('Улучшение', titleOf(t.work.improvement));
+  if (t.v) {
+    body += yieldDetails(t, h.tech);
+    const city = h.cities?.find((c) => c.land.includes(t.k));
+    if (city)
+      body += row(
+        'Работа участка',
+        city.k === t.k ? 'Городской центр' : city.worked.includes(t.k) ? 'Обрабатывается' : 'Свободен'
+      );
+  }
   if (t.owner) body += row('Владение', 'Дом №' + t.owner);
   if (t.ruin) body += row('Разведка', 'Древние руины');
   if (t.c) body += row(t.c.owner ? 'Город' : 'Вольный город', t.c.name + ' · ' + t.c.hp + ' защиты');

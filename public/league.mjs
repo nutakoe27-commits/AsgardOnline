@@ -376,6 +376,7 @@ function home() {
 function render(updateDialog = false) {
   const h = s.me,
     world = s.season;
+  document.documentElement.dataset.artEra = s.eras?.[h?.seat] ?? 0;
   chart.unit = unit;
   chart.focus = preview?.k ?? target?.legs?.at(-1)?.k ?? selected ?? chart.focus;
   const actor = h?.units.find((u) => u.id === unit);
@@ -492,7 +493,7 @@ function render(updateDialog = false) {
   $('actor-card').hidden = !u && !city;
   $('ground-card').hidden = !inspectGround;
   if (inspectGround) {
-    const info = tileHelp(t, selected);
+    const info = tileHelp(t, selected, s.me.tech);
     setDeskHtml(
       $('ground-card'),
       '<h3>' + esc(info.name) + '</h3><p>' + esc(info.text) + '</p>' + button('Осмотреть гекс', 'tile')
@@ -904,7 +905,7 @@ async function open(kind, id = null) {
         button('Оборона заставы', 'training', { scenario: 'defense' }) +
         button('Новая высадка', 'training', { scenario: '1' }) +
         button(practice ? 'В сетевой сезон' : 'Тренировка', 'mode') +
-        '<a href="/chronicles">Летописи (архив)</a></section></div><p class="help-instructions">Подсказка появится через 1,5 секунды под курсором или через 0,8 секунды удержания пальцем.</p><details class="legal"><summary>Правовые сведения</summary><a download="rules-notices.txt" href="/rules-notices.txt">Авторы и лицензия данных</a><a download="season-rules.mjs" href="/season-rules.mjs">Скачать исходные таблицы</a></details>'
+        '<a href="/chronicles">Летописи (архив)</a></section></div><p class="help-instructions">Подсказка появится через 1,5 секунды под курсором или через 0,8 секунды удержания пальцем.</p><details class="legal"><summary>Правовые сведения</summary><a download="rules-notices.txt" href="/rules-notices.txt">Авторы и лицензии данных и эмблем</a><a download="season-rules.mjs" href="/season-rules.mjs">Скачать исходные таблицы</a></details>'
     );
     return;
   }
@@ -1139,7 +1140,13 @@ function readArticle(type, name, reading = true) {
     (b) => b.dataset.args === JSON.stringify(bookEntry)
   );
   selected?.setAttribute('aria-current', 'true');
-  $('article').innerHTML = articleText(type, name);
+  const era = s?.eras?.[s.me?.seat] ?? 0;
+  $('article').innerHTML = articleText(type, name, era);
+  const selector = $('article-era');
+  if (selector)
+    selector.onchange = () => {
+      $('article').querySelector('.article-title').dataset.artEra = selector.value;
+    };
   $('article').scrollTop = 0;
   dlg.classList.toggle('reading-article', reading);
   if (reading) $('article').focus({ preventScroll: true });
@@ -1562,6 +1569,11 @@ if (practice) {
       wall: now
     };
     if (!saved.w.houses.length) enlist(saved.w, 'practice', 'Дом Ясеня');
+    savePractice();
+  }
+  if (!saved.w.plotRules) {
+    advanceLeague(saved.w, simNow());
+    saved.w.plotRules = 1;
     savePractice();
   }
   upgradeCombat(saved.w);

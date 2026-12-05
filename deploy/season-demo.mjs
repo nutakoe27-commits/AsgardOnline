@@ -5,7 +5,12 @@ const destination = process.argv[2];
 if (!destination) throw Error('Укажите путь к HTML-файлу.');
 const root = new URL('../', import.meta.url),
   read = (p) => readFile(new URL(p, root), 'utf8');
-const license = (await read('reference/NOTICE.txt')) + '\n' + (await read('reference/MPL-2.0.txt'));
+const license =
+  (await read('reference/NOTICE.txt')) +
+  '\n' +
+  (await read('reference/emblem-credits.txt')) +
+  '\n' +
+  (await read('reference/MPL-2.0.txt'));
 const ruleSource = Buffer.from(await read('public/season-rules.mjs')).toString('base64');
 const imports = {};
 for (const name of [
@@ -13,6 +18,7 @@ for (const name of [
   'league-help',
   'league-map',
   'league-effects',
+  'plot-yields',
   'season-rules',
   'encyclopedia',
   'field-desk',

@@ -1,3 +1,4 @@
+import { yieldText } from './plot-yields.mjs';
 import { portraitClass } from './field-desk.mjs';
 import { rules } from './season-rules.mjs';
 import { button, esc, group, row, statName, titleOf } from './league-council.mjs';
@@ -121,6 +122,7 @@ export function articleList(matches, limit) {
       .slice(0, limit)
       .map(({ type, d, summary }) => {
         const [label, mark] = sections[type];
+        const emblem = portraitClass(type, d.name);
         const help =
           type === 'field' ? ' data-name="' + esc(d.ru) + '" data-help="' + esc(summary) + '"' : '';
         return (
@@ -128,8 +130,8 @@ export function articleList(matches, limit) {
           help +
           ' data-args="' +
           esc(JSON.stringify({ type, name: d.name })) +
-          '"><i aria-hidden="true">' +
-          mark +
+          '"><i aria-hidden="true"' +
+          (emblem ? ' class="desk-icon ' + emblem + '">' : '>' + mark) +
           '</i><span><b>' +
           esc(d.ru) +
           '</b><small>' +
@@ -140,7 +142,7 @@ export function articleList(matches, limit) {
       .join('') + (matches.length > limit ? button('Показать ещё', 'bookMore', {}, 'more-articles') : '')
   );
 }
-export function articleText(type, name) {
+export function articleText(type, name, era = 0) {
   const entry = catalog().find((e) => e.type === type && e.d.name === name);
   if (!entry) return '';
   const { d, summary, requires } = entry;
@@ -173,6 +175,9 @@ export function articleText(type, name) {
     ['Время работы', d.turnsToBuild ? d.turnsToBuild * 5 + ' мин' : null],
     ...Object.entries(statName).map(([k, n]) => [n, d[k]])
   ].filter(([, v]) => v);
+  const emblem = portraitClass(type, name);
+  const works =
+    type === 'resources' ? (d.improvedBy || [d.improvement]).filter((n) => rules.improvements[n]) : [];
   const notes = (d.notes || []).filter((n) => !summary.includes(n));
   return (
     '<header class="article-title"><small>' +
@@ -180,10 +185,26 @@ export function articleText(type, name) {
     '</small><h3>' +
     esc(d.ru) +
     '</h3><i aria-hidden="true" class="desk-icon ' +
-    portraitClass(type, name) +
+    emblem +
     '">' +
-    (portraitClass(type, name) ? '' : mark) +
+    (emblem ? '' : mark) +
     '</i></header><div class="article-copy">' +
+    (emblem
+      ? '<label class="article-era">Облик эпохи<select id="article-era">' +
+        Object.values(rules.eras)
+          .map(
+            (label, i) =>
+              '<option value="' +
+              i +
+              '"' +
+              (era === i ? ' selected' : '') +
+              '>' +
+              esc(label) +
+              '</option>'
+          )
+          .join('') +
+        '</select></label>'
+      : '') +
     (summary ? '<p>' + esc(summary) + '</p>' : '') +
     (facts.length
       ? '<div class="book-facts">' + facts.map(([k, v]) => row(k, v)).join('') + '</div>'
@@ -191,8 +212,14 @@ export function articleText(type, name) {
     (conditions.length ? group('Требуется', links(conditions)) : '') +
     (unlocks.length ? group('Открывает', links(unlocks)) : '') +
     (rules.units[d.upgradesTo] ? group('Перевооружение', links([['units', d.upgradesTo]])) : '') +
-    (rules.improvements[d.improvement]
-      ? group('Улучшение ресурса', links([['improvements', d.improvement]]))
+    (works.length
+      ? group(
+          'Освоение ресурса',
+          links(works.map((n) => ['improvements', n])) +
+            (d.improvementStats
+              ? row('Дополнительно за освоение', yieldText(d.improvementStats, true))
+              : '')
+        )
       : '') +
     (notes.length
       ? group('Свойства', '<ul>' + notes.map((n) => '<li>' + esc(n) + '</li>').join('') + '</ul>')

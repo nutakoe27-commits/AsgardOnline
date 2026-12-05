@@ -1,40 +1,80 @@
 :root {
-  --art-wonders: url('/art/wonders.webp');
   --art-land: url('/art/land.webp');
-  --art-folio-00: url('/art/folio-00.webp');
-  --art-folio-01: url('/art/folio-01.webp');
-  --art-folio-02: url('/art/folio-02.webp');
-  --art-folio-03: url('/art/folio-03.webp');
-  --art-folio-04: url('/art/folio-04.webp');
-  --art-folio-05: url('/art/folio-05.webp');
-  --art-folio-06: url('/art/folio-06.webp');
-  --art-folio-07: url('/art/folio-07.webp');
-  --art-folio-08: url('/art/folio-08.webp');
-  --art-folio-09: url('/art/folio-09.webp');
-  --art-folio-10: url('/art/folio-10.webp');
-  --art-folio-11: url('/art/folio-11.webp');
-  --art-folio-12: url('/art/folio-12.webp');
-  --art-folio-13: url('/art/folio-13.webp');
-  --art-folio-14: url('/art/folio-14.webp');
-  --art-folio-15: url('/art/folio-15.webp');
-  --art-folio-16: url('/art/folio-16.webp');
-  --art-folio-17: url('/art/folio-17.webp');
-  --art-folio-18: url('/art/folio-18.webp');
-  --art-folio-19: url('/art/folio-19.webp');
-  --art-folio-20: url('/art/folio-20.webp');
+  --art-seals-0: url('/art/seals-0.webp');
+  --art-seals-1: url('/art/seals-1.webp');
+  --art-seals-2: url('/art/seals-2.webp');
+  --art-seals-3: url('/art/seals-3.webp');
+  --art-seals-4: url('/art/seals-4.webp');
+  --art-seals-5: url('/art/seals-5.webp');
+  --art-seals-6: url('/art/seals-6.webp');
+  --art-seals-7: url('/art/seals-7.webp');
+  --art-seals-8: url('/art/seals-8.webp');
+  --emblem-sheet: var(--art-seals-0);
+}
+[data-art-era='0'] {
+  --emblem-sheet: var(--art-seals-0);
+}
+[data-art-era='1'] {
+  --emblem-sheet: var(--art-seals-1);
+}
+[data-art-era='2'] {
+  --emblem-sheet: var(--art-seals-2);
+}
+[data-art-era='3'] {
+  --emblem-sheet: var(--art-seals-3);
+}
+[data-art-era='4'] {
+  --emblem-sheet: var(--art-seals-4);
+}
+[data-art-era='5'] {
+  --emblem-sheet: var(--art-seals-5);
+}
+[data-art-era='6'] {
+  --emblem-sheet: var(--art-seals-6);
+}
+[data-art-era='7'] {
+  --emblem-sheet: var(--art-seals-7);
+}
+[data-art-era='8'] {
+  --emblem-sheet: var(--art-seals-8);
 }
 
-.painted,
-.city-hex.painted-land::before {
+.desk-icon.emblem {
+  background-color: #20292b;
+  background-image: var(--emblem-sheet);
+  background-size: 1600% 2100%;
+  background-position: var(--ex) var(--ey);
   background-repeat: no-repeat;
-  background-size: 400% var(--sheet-height, 400%);
-  background-position: var(--art-x) var(--art-y);
-}
-.desk-icon.painted {
-  background-image: var(--sheet);
 }
 .city-hex.painted-land::before {
   background-image: var(--art-land);
+  background-size: 400% 400%;
+  background-position: var(--art-x) var(--art-y);
+}
+.city-hex.relief::before {
+  bottom: 6px;
+  box-shadow: inset 0 -2px 2px #263632;
+}
+.city-hex.relief:not(.chosen):not(.worked) {
+  background-color: #526052;
+}
+.city-hex.relief {
+  border-bottom: 2px solid #243632;
+}
+.article-era {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0;
+  font-size: 0.82rem;
+}
+.article-era select {
+  max-width: 100%;
+  color: inherit;
+  background: #24343d;
+  border: 1px solid #80908e;
+  padding: 0.35rem;
 }
 .city-hex.painted-land span {
   color: #fff3d3;
@@ -60,70 +100,6 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
-}
-.folio-00 {
-  --sheet: var(--art-folio-00);
-}
-.folio-01 {
-  --sheet: var(--art-folio-01);
-}
-.folio-02 {
-  --sheet: var(--art-folio-02);
-}
-.folio-03 {
-  --sheet: var(--art-folio-03);
-}
-.folio-04 {
-  --sheet: var(--art-folio-04);
-}
-.folio-05 {
-  --sheet: var(--art-folio-05);
-}
-.folio-06 {
-  --sheet: var(--art-folio-06);
-}
-.folio-07 {
-  --sheet: var(--art-folio-07);
-}
-.folio-08 {
-  --sheet: var(--art-folio-08);
-}
-.folio-09 {
-  --sheet: var(--art-folio-09);
-}
-.folio-10 {
-  --sheet: var(--art-folio-10);
-}
-.folio-11 {
-  --sheet: var(--art-folio-11);
-}
-.folio-12 {
-  --sheet: var(--art-folio-12);
-}
-.folio-13 {
-  --sheet: var(--art-folio-13);
-}
-.folio-14 {
-  --sheet: var(--art-folio-14);
-}
-.folio-15 {
-  --sheet: var(--art-folio-15);
-}
-.folio-16 {
-  --sheet: var(--art-folio-16);
-}
-.folio-17 {
-  --sheet: var(--art-folio-17);
-}
-.folio-18 {
-  --sheet: var(--art-folio-18);
-}
-.folio-19 {
-  --sheet: var(--art-folio-19);
-}
-.folio-20 {
-  --sheet: var(--art-folio-20);
-  --sheet-height: 200%;
 }
 .slot-0 {
   --art-x: 0%;
@@ -189,14 +165,117 @@
   --art-x: 100%;
   --art-y: 100%;
 }
-.wonders {
-  --sheet: var(--art-wonders);
-  --sheet-height: 200%;
+.ecol-0 {
+  --ex: 0%;
 }
-:is(.folio-20, .wonders):is(.slot-4, .slot-5, .slot-6, .slot-7) {
-  --art-y: 100%;
+.ecol-1 {
+  --ex: 6.666667%;
 }
-
+.ecol-2 {
+  --ex: 13.333333%;
+}
+.ecol-3 {
+  --ex: 20%;
+}
+.ecol-4 {
+  --ex: 26.666667%;
+}
+.ecol-5 {
+  --ex: 33.333333%;
+}
+.ecol-6 {
+  --ex: 40%;
+}
+.ecol-7 {
+  --ex: 46.666667%;
+}
+.ecol-8 {
+  --ex: 53.333333%;
+}
+.ecol-9 {
+  --ex: 60%;
+}
+.ecol-10 {
+  --ex: 66.666667%;
+}
+.ecol-11 {
+  --ex: 73.333333%;
+}
+.ecol-12 {
+  --ex: 80%;
+}
+.ecol-13 {
+  --ex: 86.666667%;
+}
+.ecol-14 {
+  --ex: 93.333333%;
+}
+.ecol-15 {
+  --ex: 100%;
+}
+.erow-0 {
+  --ey: 0%;
+}
+.erow-1 {
+  --ey: 5%;
+}
+.erow-2 {
+  --ey: 10%;
+}
+.erow-3 {
+  --ey: 15%;
+}
+.erow-4 {
+  --ey: 20%;
+}
+.erow-5 {
+  --ey: 25%;
+}
+.erow-6 {
+  --ey: 30%;
+}
+.erow-7 {
+  --ey: 35%;
+}
+.erow-8 {
+  --ey: 40%;
+}
+.erow-9 {
+  --ey: 45%;
+}
+.erow-10 {
+  --ey: 50%;
+}
+.erow-11 {
+  --ey: 55%;
+}
+.erow-12 {
+  --ey: 60%;
+}
+.erow-13 {
+  --ey: 65%;
+}
+.erow-14 {
+  --ey: 70%;
+}
+.erow-15 {
+  --ey: 75%;
+}
+.erow-16 {
+  --ey: 80%;
+}
+.erow-17 {
+  --ey: 85%;
+}
+.erow-18 {
+  --ey: 90%;
+}
+.erow-19 {
+  --ey: 95%;
+}
+.erow-20 {
+  --ey: 100%;
+}
 .city-hex small:has(.desk-icon) {
   display: flex;
   gap: 1px;

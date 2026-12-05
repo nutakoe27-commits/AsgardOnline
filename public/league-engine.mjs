@@ -1,3 +1,11 @@
+import {
+  plotYields,
+  rulesForPlot,
+  applyPlotRules,
+  harvest,
+  addStats as add,
+  stats
+} from './plot-yields.mjs';
 import { ruleYields } from './league-effects.mjs';
 import { rules as R } from './season-rules.mjs';
 import {
@@ -25,7 +33,7 @@ import {
   tile
 } from './league-map.mjs';
 
-export const stats = ['food', 'production', 'gold', 'science', 'culture', 'faith', 'happiness'];
+export { stats };
 const objects = Object.values;
 const replacements = Object.values(R.units)
   .concat(Object.values(R.buildings))
@@ -80,6 +88,7 @@ export function league(start, number = 1, seed = number * 571) {
     sequence: 0,
     combatRules: 1,
     fieldCombat: true,
+    plotRules: 1,
     events: [],
     members: {},
     houses: [],
@@ -368,8 +377,6 @@ function found(w, h, k, name, free = false) {
   w.revision++;
   return c;
 }
-const harvest = (n, work) =>
-  n === 'Oil' ? ['Oil well', 'Offshore Platform'].includes(work) : R.resources[n]?.improvement === work;
 const resourceAt = (w, h, k) => {
   const n = resource(k, w.seed);
   return n && has(h.tech, R.resources[n].revealedBy) ? n : null;
@@ -397,22 +404,36 @@ function improvedResources(w, h) {
   }
   return stock;
 }
-const add = (a, b, m = 1) => {
-  if (b) for (const s of stats) if (Number.isFinite(b[s])) a[s] = (a[s] || 0) + b[s] * m;
-};
-function workedTile(w, h, k) {
-  const v = {};
-  add(v, R.terrain[climate(w, k)]);
-  if (river(k, w.seed)) v.gold = 1;
-  add(v, R.terrain[landmark(k, w.seed)]);
-  const n = resourceAt(w, h, k),
-    work = w.works[k]?.improvement;
-  if (n) add(v, R.resources[n]);
-  if (work) {
-    add(v, R.improvements[work]);
-    if (n && harvest(n, work)) add(v, R.resources[n].improvementStats);
+function cityPlotRules(w, h, c) {
+  if (!w.plotRules) return [];
+  const names = [
+    ...c.buildings,
+    ...h.policies,
+    h.religion,
+    w.houses[(c.faithOf || 0) - 1]?.creed?.follower
+  ];
+  const rules = names.flatMap(rulesForPlot);
+  for (const [n, k] of Object.entries(w.wonders)) {
+    if (k !== c.k && w.cities[k].owner === h.seat)
+      rules.push(...rulesForPlot(n).filter((rule) => rule.global));
   }
-  return v;
+  return rules;
+}
+function economicTile(w, h, k, modifiers) {
+  const t = {
+    k,
+    v: true,
+    g: climate(w, k),
+    n: resourceAt(w, h, k),
+    river: river(k, w.seed),
+    landmark: landmark(k, w.seed),
+    work: w.works[k]
+  };
+  return applyPlotRules(t, modifiers);
+}
+function workedTile(w, h, k, modifiers, centre = false) {
+  if (centre && !w.plotRules) return { food: 2, production: 1 };
+  return plotYields(economicTile(w, h, k, modifiers), w.plotRules ? h.tech : [], centre).total;
 }
 export const pantheons = objects(R.beliefs)
   .filter((b) => b.type === 'Pantheon')
@@ -449,7 +470,11 @@ function policyGift(w, h, p) {
   if (p === 'Rationalism Complete') h.freeTech = (h.freeTech || 0) + 2;
 }
 export function cityIncome(w, h, c) {
-  const v = { food: 2, production: 1, gold: 0, science: c.pop, culture: 0, faith: 0, happiness: 0 },
+  const modifiers = cityPlotRules(w, h, c);
+  const v = add(
+      { food: 0, production: 0, gold: 0, science: c.pop, culture: 0, faith: 0, happiness: 0 },
+      workedTile(w, h, c.k, modifiers, true)
+    ),
     pct = {},
     slots = {},
     great = {};
@@ -472,7 +497,7 @@ export function cityIncome(w, h, c) {
   const value = (y) => (y[c.focus] || 0) * 3 + stats.reduce((sum, s) => sum + (y[s] || 0), 0);
   const plots = c.land
     .filter((k) => k !== c.k && climate(w, k) !== 'Mountain')
-    .map((k) => ({ k, y: workedTile(w, h, k) }))
+    .map((k) => ({ k, y: workedTile(w, h, k, modifiers) }))
     .sort(
       (a, b) =>
         Number(c.locks.includes(b.k)) - Number(c.locks.includes(a.k)) ||
@@ -485,12 +510,13 @@ export function cityIncome(w, h, c) {
     ctx = {
       c,
       h,
+      plotRules: w.plotRules,
       capital: isCapital(h, c),
       coastal: neighbours(c.k).some((k) => water(climate(w, k))),
       garrison: assets(w, c.k).some((u) => !citizen(u)),
       wonders: c.buildings.filter((n) => R.buildings[n].isWonder).length,
       specialists: c.pop - workers,
-      plots: plots.map(({ k }) => ({
+      plots: (w.plotRules ? [{ k: c.k }, ...plots] : plots).map(({ k }) => ({
         k,
         g: climate(w, k),
         n: resourceAt(w, h, k),
@@ -526,7 +552,7 @@ export function cityIncome(w, h, c) {
   )
     for (const n of Object.keys(great)) great[n] *= 1.25;
   if (h.religion === 'Sacred Waters' && river(c.k, w.seed)) v.happiness++;
-  if (h.religion === 'One with Nature')
+  if (!w.plotRules && h.religion === 'One with Nature')
     v.faith += ctx.plots.filter((p) => landmark(p.k, w.seed)).length * 4;
   if (h.nation === 'Celts') {
     const trees = neighbours(c.k).filter(
@@ -2453,6 +2479,12 @@ export function snapshotLeague(w, identity, center, radius = 11) {
       promotionsAvailable: u.xp >= 10 ? promotions(u) : []
     };
   });
+  const eras = {};
+  const observeEra = (seat) => {
+    if (seat && eras[seat] == null) eras[seat] = eraIndex(w.houses[seat - 1]);
+    return seat;
+  };
+  observeEra(h.seat);
   const tiles = [],
     engagements = [],
     impacts = new Map();
@@ -2463,6 +2495,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
           .map(Number)
           .filter((k) => distance(k, hex) <= radius)
       : around(hex, radius);
+  const plotRules = new Map(ownCities(w, h).map((c) => [c.k, cityPlotRules(w, h, c)]));
   for (const k of nearby) {
     if (!h.seen[k]) continue;
     const n = resourceAt(w, h, k),
@@ -2484,7 +2517,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
           impacts.set(impact.seq, impact);
       }
       Object.assign(base, {
-        owner: ownerAt(w, k),
+        owner: observeEra(ownerAt(w, k)),
         ...(mineVillage(w, k) ? { village: true } : {}),
         c: c
           ? {
@@ -2500,7 +2533,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
             : null,
         units: assets(w, k).map((u) => ({
           id: u.id,
-          owner: u.owner,
+          owner: observeEra(u.owner),
           type: u.type,
           hp: u.hp,
           ...(u.owner === h.seat && u.reloadUntil > w.now
@@ -2513,11 +2546,17 @@ export function snapshotLeague(w, identity, center, radius = 11) {
         ruin: ruin(k, w.seed) && !w.raids[k]
       });
     }
+    const rules = plotRules.get(w.land[k]);
+    if (base.v && rules?.length) applyPlotRules(base, rules);
     tiles.push(base);
   }
   const stock = improvedResources(w, h);
+  const currentPlots = new Set(tiles.filter((t) => t.v).map((t) => t.k));
   const cities = ownCities(w, h).map(({ impact, ...c }) => ({
     ...c,
+    remotePlots: c.land
+      .filter((k) => !currentPlots.has(k))
+      .map((k) => economicTile(w, h, k, plotRules.get(c.k))),
     defense: cityDefense(c),
     ...cityIncome(w, h, c),
     buy: expand(w, c),
@@ -2533,6 +2572,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
   const { seen, ...info } = h;
   return {
     season,
+    eras,
     me: {
       ...info,
       cities,

@@ -1,3 +1,4 @@
+import { isPlotClause } from './plot-yields.mjs';
 // Common city yield rules in the Gods & Kings ruleset. Only matched conditions contribute.
 const baked = new Map();
 function amounts(src) {
@@ -14,6 +15,7 @@ function matches(plot, n) {
       : [plot.g, plot.n, plot.work].includes(n);
 }
 export function ruleYields(rule, ctx, y, pct) {
+  if (ctx.plotRules && isPlotClause(rule)) return;
   if (!baked.has(rule)) {
     const base = rule.split(' <')[0],
       req = [...rule.matchAll(/<after discovering \[([^\]]+)\]>/g)].map((m) => m[1]);

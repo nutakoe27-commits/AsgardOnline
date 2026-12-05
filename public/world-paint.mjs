@@ -1,4 +1,4 @@
-import { artCell, landSlot, sheetRows } from './map-art.mjs';
+import { artCell, landSlot, sheetRows, sheetColumns } from './map-art.mjs';
 import { tile, hash } from './league-map.mjs';
 
 const root3 = Math.sqrt(3);
@@ -58,6 +58,52 @@ export function paintFrontier(ctx, paths, self, z) {
   ctx.restore();
 }
 
+export function reliefFor(t) {
+  if (t?.v && (t.c || t.village || t.camp || t.ruin || t.work?.improvement)) return 'stone';
+  return t?.n ? 'deposit' : t?.landmark ? 'landmark' : null;
+}
+// Three short front faces keep the top inside its original, clickable hex.
+export function raisedPlot(ctx, x, y, z, kind, ownerInk) {
+  const r = z * 0.87,
+    depth = Math.max(2, Math.min(7, z * 0.12)),
+    top = y - depth * 0.52;
+  ctx.save();
+  hex(ctx, x + 1, top + depth + 1, r);
+  ctx.fillStyle = '#16232796';
+  ctx.fill();
+  for (const [i, shade] of [
+    [1, '#273334'],
+    [2, '#202c2d'],
+    [3, '#36423d'],
+    [4, '#435049']
+  ]) {
+    const a = corners[i],
+      b = corners[(i + 1) % 6];
+    ctx.beginPath();
+    ctx.moveTo(x + r * a[0], top + r * a[1]);
+    ctx.lineTo(x + r * b[0], top + r * b[1]);
+    ctx.lineTo(x + r * b[0], top + r * b[1] + depth);
+    ctx.lineTo(x + r * a[0], top + r * a[1] + depth);
+    ctx.closePath();
+    ctx.fillStyle = shade;
+    ctx.fill();
+  }
+  hex(ctx, x, top, r);
+  const grad = ctx.createLinearGradient(x - r, top - r, x + r, top + r);
+  grad.addColorStop(0, kind === 'deposit' ? '#4b5945' : kind === 'landmark' ? '#525664' : '#51564f');
+  grad.addColorStop(1, kind === 'deposit' ? '#29382e' : '#2c3838');
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.strokeStyle = ownerInk || (kind === 'deposit' ? '#9ba477' : '#aca98e');
+  ctx.lineWidth = Math.max(1, z * 0.026);
+  ctx.stroke();
+  hex(ctx, x, top, r - 2.6);
+  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = '#19282a';
+  ctx.stroke();
+  ctx.restore();
+  return depth * 0.52;
+}
 export class WorldPaint {
   constructor(redraw) {
     this.redraw = redraw;
@@ -79,9 +125,20 @@ export class WorldPaint {
   cell(ctx, sheet, slot, x, y, w, h) {
     const image = this.source(sheet);
     if (!image) return false;
-    const sw = image.naturalWidth / 4,
+    const columns = sheetColumns(sheet),
+      sw = image.naturalWidth / columns,
       sh = image.naturalHeight / sheetRows(sheet);
-    ctx.drawImage(image, (slot % 4) * sw + 2, (slot >> 2) * sh + 2, sw - 4, sh - 4, x, y, w, h);
+    ctx.drawImage(
+      image,
+      (slot % columns) * sw + 2,
+      Math.floor(slot / columns) * sh + 2,
+      sw - 4,
+      sh - 4,
+      x,
+      y,
+      w,
+      h
+    );
     return true;
   }
   terrain(ctx, terrain, variant, x, y, r) {
@@ -109,46 +166,28 @@ export class WorldPaint {
     ctx.drawImage(this.stamps.get(key), x - (size * root3) / 2, y - size, size * root3, 2 * size);
     return true;
   }
-  token(ctx, group, name, x, y, r, ink, fallback, round = false) {
-    const art = artCell(group, name);
+  token(ctx, group, name, x, y, r, ink, fallback, round = false, era = this.era) {
+    const art = artCell(group, name, era);
     ctx.save();
-    // Alternate silhouettes distinguish units from permanent sites at tactical zoom.
     if (round) {
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
-    } else hex(ctx, x, y, r);
-    ctx.fillStyle = '#172d32';
-    ctx.fill();
-    ctx.strokeStyle = '#101e26';
-    ctx.lineWidth = Math.max(2, r * 0.18);
-    ctx.stroke();
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = Math.max(1.3, r * 0.085);
-    ctx.stroke();
-    ctx.save();
-    ctx.clip();
-    const drawn = art && this.cell(ctx, art.sheet, art.slot, x - r, y - r, 2 * r, 2 * r);
-    if (!drawn) {
+      ctx.fillStyle = '#1c272c';
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = Math.max(1.3, r * 0.081);
+      ctx.stroke();
+    }
+    const size = round ? r * 0.87 : r;
+    ctx.shadowColor = '#112022ab';
+    ctx.shadowOffsetY = 1;
+    if (!art || !this.cell(ctx, art.sheet, art.slot, x - size, y - size, 2 * size, 2 * size)) {
       ctx.fillStyle = ink;
+      ctx.font = 'bold ' + Math.max(9, r) + 'px Georgia';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = 'bold ' + Math.max(8, r * 1.1) + 'px Georgia';
       ctx.fillText(fallback, x, y);
     }
-    if (group === 'resources' || group === 'improvements') {
-      const enamel = ctx.createRadialGradient(x, y, r * 0.28, x, y, r);
-      enamel.addColorStop(0, 'transparent');
-      enamel.addColorStop(0.59, 'transparent');
-      enamel.addColorStop(1, ink);
-      ctx.globalAlpha = 0.78;
-      ctx.fillStyle = enamel;
-      ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
-    }
-    ctx.restore();
-    // Re-ink the rim on top of the opaque painting.
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = Math.max(1, r * 0.09);
-    ctx.stroke();
     ctx.restore();
   }
 }

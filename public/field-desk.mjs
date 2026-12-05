@@ -4,7 +4,7 @@ import { unitMark } from './league-world.mjs';
 
 import { artClass } from './map-art.mjs';
 export function portraitClass(type, name) {
-  return artClass(type, name) || (type === 'beliefs' ? 'stone' : '');
+  return artClass(type, name);
 }
 export function availableProjects(city) {
   return city.options.filter((n) => rules.units[n] || !city.queue.includes(n));

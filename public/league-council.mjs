@@ -1,3 +1,4 @@
+import { plotYields, yieldText } from './plot-yields.mjs';
 import { rules as R } from './season-rules.mjs';
 export const esc = (v) =>
   String(v ?? '').replace(
@@ -65,5 +66,20 @@ export function policyPanel(h) {
           '<div class="gridlist">' +
           h.pantheons.map((n) => button(titleOf(n), 'order', { action: 'pantheon', name: n })).join('') +
           '</div>'
+  );
+}
+
+export function yieldDetails(tile, tech, centre) {
+  const { total, deposit, improvement, extraction } = plotYields(tile, tech, centre);
+  const n = titleOf(tile.n || ''),
+    work = titleOf(tile.work?.improvement || '');
+  return (
+    row('Выработка гекса за час', yieldText(total) || '0') +
+    (yieldText(deposit) ? row(n, yieldText(deposit, true)) : '') +
+    (yieldText(improvement) ? row(work, yieldText(improvement, true)) : '') +
+    (yieldText(extraction) ? row(n + ' · ' + work, yieldText(extraction, true)) : '') +
+    Object.entries(tile.localBonuses || {})
+      .map(([source, bonus]) => row(titleOf(source), yieldText(bonus, true)))
+      .join('')
   );
 }

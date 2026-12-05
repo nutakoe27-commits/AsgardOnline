@@ -1,0 +1,69 @@
+Эмблемы Асгарда
+Icons made by andymeneely, carl-olsen, caro-asercion, cathelineau, delapouite, faithtoken, heavenly-dog, lorc, lord-berandas, pepijn-poolman, pierre-leducq, quoting, sbed, skoll, various-artists, willdabeast.
+Source: https://github.com/game-icons/icons/tree/82d948812bfe3f269ef8f731dcdb07b08160edc4
+Licence: Creative Commons Attribution 3.0 Unported (except upstream CC0 assets).
+https://creativecommons.org/licenses/by/3.0/
+Adaptations: isolated silhouettes, period-specific composites, architectural forms, colour and layout.
+
+andymeneely: police-badge
+carl-olsen: crossbow
+caro-asercion: clock-tower, medieval-village-01, tarot-07-the-chariot, water-mill
+cathelineau: battleship, carrier, chariot, cruiser, dreadnought, great-war-tank, iron-hulled-warship
+delapouite: aqueduct, archive-research, astronaut-helmet, banana-bunch, bank, barracks, barracks-tent, billed-cap, black-knight-helm, book-cover, bookshelf, bow-arrow, bow-string, byzantin-temple, caduceus, camel-head, camping-tent, caravel, castle, castle-ruins, cavalry, centurion-helmet, chart, chili-pepper, church, coal-pile, coffee-cup, coliseum, colombian-statue, coral, cotton-flower, cryo-chamber, cut-lemon, desert, dolmen, drakkar, egyptian-pyramids, elephant, elephant-head, factory, firewall, fishing-boat, fog, fox-tail, fruit-tree, furnace, galley, gold-nuggets, gold-stack, graduate-cap, granary, great-pyramid, greek-temple, helicopter, horse-head, horseshoe, hospital, india-gate, indian-palace, interceptor-ship, ivory-tusks, japan, jet-fighter, knight-banner, lighthouse, lily-pads, louvre-pyramid, mayan-pyramid, mecha-mask, medieval-barracks, metal-plate, mine-wagon, mini-submarine, mining-helmet, missile-launcher, moai, mongolia, mortar, mountain-cave, mushrooms-cluster, notebook, nuclear-plant, obelisk, observatory, oil-can, oil-pump, oil-rig, oyster-pearl, pagoda, paint-brush, paint-bucket, palette, phrygian-cap, pikeman, pirate-flag, pisa-tower, pope-crown, porcelain-vase, portrait, prayer-beads, radio-tower, rail-road, railway, ram-profile, ranch-gate, robin-hood-hat, rocket-thruster, rolled-cloth, roman-shield, saber-and-pistol, samurai-helmet, samus-helmet, sand-castle, sarcophagus, scout-ship, scroll-quill, sharp-halberd, sheep, ship-wheel, shop, skimmer-hat, skis, sling, space-shuttle, spaceship, spartan-helmet, sperm-whale, spiked-wall, spy, stealth-bomber, stone-bust, stone-path, stone-pile, stone-wall, stone-wheel, submarine, submarine-missile, sugar-cane, sun-spear, swamp, sydney-opera-house, temple-door, temple-gate, theater, theater-curtains, tiger-head, torch, tracked-robot, trebuchet, tribal-shield, trireme, turban, tv-tower, two-handed-sword, underground-cave, viking-church, viking-helmet, viking-longhouse, water-fountain, windmill, wood-canoe, wood-pile
+faithtoken: ore
+heavenly-dog: catapult
+lorc: anchor, android-mask, anvil, arrow-cluster, battle-tank, bowman, broadsword, bull, burning-eye, campfire, cannon, cannon-shot, capitol, claw-hammer, crab, crenulated-shield, crested-helmet, crossed-pistols, crossed-swords, crown, crystal-ball, crystal-bars, cut-diamond, dervish-swords, drama-masks, feathered-wing, galleon, gas-mask, gear-hammer, gem-pendant, globe, gothic-cross, grapes, guarded-tower, halberd, handcuffs, hatchets, heavy-helm, hood, horned-helm, incense, knapsack, lantern-flame, laurel-crown, laurels, locked-chest, lotus-flower, lyre, machete, metal-bar, mining, missile-pod, missile-swarm, mountains, mountaintop, mushroom-cloud, open-book, parachute, pocket-bow, prayer, radar-dish, radioactive, recycle, robot-golem, rocket, rocket-flight, rune-stone, salt-shaker, satellite, scales, scroll-unfurled, spyglass, stag-head, stone-axe, stone-block, stone-crafting, stone-spear, stone-tower, swords-emblem, tank, thrown-spear, tombstone, top-hat, tribal-mask, turtle-shell, volcano, wheat, winged-sword, wood-axe, zeus-sword
+lord-berandas: heavy-fighter, light-fighter, microscope
+pepijn-poolman: elven-castle
+pierre-leducq: shooner-sailboat
+quoting: artillery-shell, biplane, damaged-house
+sbed: arena, cancel, chaingun, rifle
+skoll: airplane, atom, ballista, brodie-helmet, machine-gun, mounted-knight, musket, pickelhaube, rank-3, solar-power, spiked-bat, stahlhelm, tank-tread, winchester-rifle, zeppelin
+various-artists: salmon
+willdabeast: gold-bar
+
+Icons provided under the Creative Commons 3.0 BY or CC0 if mentioned below.
+
+Each sub-folders in this archive correspond to a different contributor :
+
+- Lorc, http://lorcblog.blogspot.com
+- Delapouite, http://delapouite.com
+- John Colburn, http://ninmunanmu.com
+- Felbrigg, http://blackdogofdoom.blogspot.co.uk
+- John Redman, http://www.uniquedicetowers.com
+- Carl Olsen, https://twitter.com/unstoppableCarl
+- Sbed, http://opengameart.org/content/95-game-icons
+- PriorBlue
+- Willdabeast, http://wjbstories.blogspot.com
+- Viscious Speed, http://viscious-speed.deviantart.com - CC0
+- Lord Berandas, http://berandas.deviantart.com
+- Irongamer, http://ecesisllc.wix.com/home
+- HeavenlyDog, http://www.gnomosygoblins.blogspot.com
+- Lucas
+- Faithtoken, http://fungustoken.deviantart.com
+- Skoll
+- Andy Meneely, http://www.se.rit.edu/~andy/
+- Cathelineau
+- Kier Heyl
+- Aussiesim
+- Sparker, http://citizenparker.com
+- Zeromancer - CC0
+- Rihlsul
+- Quoting
+- Guard13007, https://guard13007.com
+- DarkZaitzev, http://darkzaitzev.deviantart.com
+- SpencerDub
+- GeneralAce135
+- Zajkonur
+- Catsu
+- Starseeker
+- Pepijn Poolman
+- Pierre Leducq
+- Caro Asercion
+- SeregaCthtuf
+
+Please, include a mention "Icons made by {author}" in your derivative work.
+
+If you use them in one of your project, don't hesitate to drop a message to delapouite@gmail.com or ping @GameIcons on twitter.
+
+More info and icons available at https://game-icons.net

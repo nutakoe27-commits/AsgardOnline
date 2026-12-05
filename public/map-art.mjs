@@ -94,30 +94,23 @@ const catalogue = {
     "Ancient sacred standing stones", "Uncharted fjord mist", "Golden crown on a cushion"
   ],
 };
-const index = new Map();
-let number = 0;
-for (const [group, names] of Object.entries(catalogue)) {
-  const cells = new Map();
-  for (const name of names) {
-    const page = Math.floor(number / 16);
-    const slot = number++ % 16;
-    cells.set(name, { sheet: 'folio-' + String(page).padStart(2, '0'), slot });
-  }
-  index.set(group, cells);
+catalogue.sites.push('Besieged walls', 'Raider warband');
+catalogue.terrain = ['Old Faithful', 'Mount Fuji', 'Cerro de Potosi', 'Krakatoa', 'Great Barrier Reef', 'El Dorado'];
+export const emblems = Object.entries(catalogue).flatMap(([group, names]) =>
+  names.map(name => ({ group, name }))
+);
+export const sheetNames = Array.from({ length: 9 }, (_, i) => 'seals-' + i);
+const slots = new Map(emblems.map(({ group, name }, slot) => [group + '/' + name, slot]));
+export const sheetColumns = sheet => sheet === 'land' ? 4 : 16;
+export const sheetRows = sheet => sheet === 'land' ? 4 : Math.ceil(emblems.length / 16);
+export function artCell(group, name, era = 0) {
+  const slot = slots.get(group + '/' + name);
+  return slot === undefined ? null : { sheet: sheetNames[era] || sheetNames[0], slot };
 }
-const wonders = ['Old Faithful', 'Mount Fuji', 'Cerro de Potosi', 'Krakatoa', 'Great Barrier Reef', 'El Dorado'];
-index.set('terrain', new Map(wonders.map((n, slot) => [n, { sheet: 'wonders', slot }])));
-index.get('sites').set('Besieged walls', {sheet:'wonders',slot:6});
-index.get('sites').set('Raider warband', {sheet:'wonders',slot:7});
-export const artCell = (group, name) => index.get(group)?.get(name);
 export function artClass(group, name) {
   const cell = artCell(group, name);
-  return cell ? 'painted ' + cell.sheet + ' slot-' + cell.slot : '';
+  return cell ? 'emblem ecol-' + (cell.slot % 16) + ' erow-' + Math.floor(cell.slot / 16) : '';
 }
-export const sheetNames = [...new Set([...index.values()].flatMap((cells) =>
-  [...cells.values()].map((c) => c.sheet)))];
-// The final catalogue leaf and the landscape studies have two rows; the others have four.
-export const sheetRows = sheet => (sheet === 'folio-20' || sheet === 'wonders') ? 2 : 4;
 const biomes = ['Grassland', 'Plains', 'Forest', 'Hill', 'Mountain', 'Desert', 'Coast', 'Ocean'];
 export function landSlot(terrain, variant) {
   const biome = biomes.indexOf(terrain);

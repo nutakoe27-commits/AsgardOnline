@@ -1,0 +1,169 @@
+"""Rebuild the transparent emblem sheets. Requires Inkscape, Pillow and a checkout
+of https://github.com/game-icons/icons at 82d948812bfe3f269ef8f731dcdb07b08160edc4.
+Run: python3 deploy/build-emblems.py /path/to/icons
+"""
+import json
+import math
+import random
+import subprocess
+import sys
+import tempfile
+from collections import defaultdict
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from PIL import Image, ImageDraw
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = Path(sys.argv[1])
+OUT = ROOT / 'public/art'
+DARK = '#211f23'
+# Metal and enamel for each period, from hammered bronze to cold electrum.
+METALS = ['#f5be76','#f4d788','#e4e3d2','#ffc17c','#e3b98e','#d6ddaa','#b8e4cf','#a2d8f4','#e7c9ff']
+HEADS = ['viking-helmet','centurion-helmet','black-knight-helm','crested-helmet','pickelhaube','brodie-helmet','gas-mask','samus-helmet','mecha-mask']
+CIVIL = ['hood','phrygian-cap','robin-hood-hat','skimmer-hat','top-hat','billed-cap','mining-helmet','astronaut-helmet','android-mask']
+SHIP = ['drakkar','trireme','galley','galleon','iron-hulled-warship','battleship','cruiser','interceptor-ship','scout-ship']
+# Each architecture actually changes the outline around the guild or city mark.
+ROOFS = [
+ 'M4 40 27 24 22 18 37 23 50 12 63 23 78 18 73 24 96 40 82 39 50 22 18 39Z M13 48H19V76H13Z M81 48H87V76H81Z',
+ 'M5 35 50 11 95 35V40H5Z M26 31H74L50 19Z M13 45H21V78H13Z M79 45H87V78H79Z',
+ 'M6 25H14V31H20V22H28V35H72V22H80V31H86V25H94V46H86V80H78V40H22V80H14V45H6Z M34 32 50 11 66 32Z',
+ 'M5 39H17Q23 27 31 27Q35 15 48 13V7H52V13Q66 16 69 27Q81 27 83 39H95V44H5Z M12 49H19V78H12Z M81 49H88V78H81Z',
+ 'M6 43V30H15V17H21V33L42 22V33L65 20V32L82 23V9H90V44Z M10 48H17V77H10Z M83 48H90V77H83Z',
+ 'M6 38H18V30H32V22H44V13H56V22H68V30H82V38H94V44H6Z M10 49H18V78H10Z M82 49H90V78H82Z',
+ 'M4 41Q8 23 25 21L32 29Q40 13 51 9Q70 16 75 29L83 20Q94 31 96 41Z M9 48H17L22 76H15Z M83 48H91L85 76H78Z',
+ 'M5 38 22 21H39L49 9H53L65 23H82L95 37 90 44 76 32H62L51 21 42 30H26L10 45Z M9 50H15V71L22 79H14L9 74Z M91 50H85V71L78 79H86L91 74Z',
+ 'M3 42 19 22 35 27 50 6 65 27 81 22 97 42 77 33 55 30 50 19 45 30 23 33Z M10 50 18 45 21 71 15 77Z M90 50 82 45 79 71 85 77Z'
+]
+# Carriers keep the commodity recognisable while changing the way it is stored.
+CARRIERS = [
+ 'M8 57Q20 74 45 80L25 76 15 72 26 83 50 90 74 83 85 72 75 76 55 80Q80 73 92 57L86 77 72 88 50 96 28 88 14 77Z',
+ 'M15 53Q0 47 5 66Q8 79 24 77L31 85 43 87 40 91H60L57 87 69 85 76 77Q94 78 95 61Q95 48 85 52L83 58Q94 54 89 66L79 71 83 61Q72 80 50 80Q28 80 17 61L21 71Q8 68 10 58L17 59Z',
+ 'M7 57 16 61 25 79 48 86V75H52V86L75 79 84 61 93 57 84 81 50 96 16 81Z M21 68 29 76 36 78 28 68Z M79 68 71 76 64 78 72 68Z',
+ 'M9 62 21 69 26 82H74L79 69 91 62 84 89H16Z M24 92H33V96H24Z M67 92H76V96H67Z',
+ 'M5 60H14L22 77H78L86 60H95L85 85H15Z M22 87A6 6 0 1 0 34 87Z M66 87A6 6 0 1 0 78 87Z',
+ 'M6 59H15V75H85V59H94V84H6Z M15 87H37V92H15Z M43 87H57V92H43Z M63 87H85V92H63Z',
+ 'M8 50 17 56V72L28 81H72L83 72V56L92 50V77L78 90H22L8 77Z M42 93H58V97H42Z',
+ 'M5 51H17V56H11V72L21 82H39V88H18L5 75Z M95 51H83V56H89V72L79 82H61V88H82L95 75Z M44 84 50 78 56 84 50 90Z',
+ 'M3 60 17 66 26 78 40 80 50 86 60 80 74 78 83 66 97 60 81 83 61 88 50 96 39 88 19 83Z M46 75 50 69 54 75 50 81Z'
+]
+families = {'Civilian':'civil','Scout':'civil','Civilian Water':'ship','Melee Water':'ship','Ranged Water':'ship','Aircraft Carrier':'ship'}
+runes = ['M46 90 50 84 54 90 50 96Z','M38 88 49 92 62 86 50 96Z','M40 85 46 90 50 83 54 90 60 85 56 94H44Z']
+
+def load_catalogue():
+    code = """import{emblems}from'./public/map-art.mjs';import{rules}from'./public/season-rules.mjs';
+console.log(JSON.stringify(emblems.map(e=>({...e,family:rules.units[e.name]?.unitType,colour:rules.resources[e.name]?.resourceType}))))"""
+    return json.loads(subprocess.check_output(['node','--input-type=module','-e',code],cwd=ROOT))
+
+def path(data,colour):
+    return f'<path fill="{colour}" fill-rule="evenodd" d="{data}"/>'
+
+def stamp(name, x, y, width, colour):
+    return f'<use xlink:href="#g-{name}" fill="{colour}" transform="translate({x} {y}) scale({width/512})"/>'
+
+def seal(entry, glyph, era):
+    group, name = entry['group'], entry['name']
+    metal = METALS[era]
+    if group == 'resources':
+        colour = {'Bonus':'#d5ee94','Strategic':'#ffc17e','Luxury':'#ffdb77'}[entry['colour']]
+        return path(CARRIERS[era],metal) + stamp(glyph,15,4,70,colour)
+    if group == 'buildings':
+        return path(ROOFS[era],metal) + path('M10 84H90L85 90H15Z',metal) + stamp(glyph,19,29,62,'#ffe6b2')
+    if group == 'improvements' or (group == 'sites' and name != 'Raider warband'):
+        # Fields, quarries and settlements read first by their own silhouette.
+        # A period-specific plinth echoes the architecture without enclosing the sign.
+        plinth = f'<g transform="translate(0 58) scale(1 .38)">{path(ROOFS[era],metal)}</g>'
+        return plinth + stamp(glyph,11,0,78,'#ffe3aa')
+    if group == 'terrain':
+        return stamp(glyph,9,7,82,'#e5e6b6') + path(runes[era%3],metal)
+    family = families.get(entry.get('family'),'military')
+    head = CIVIL[era] if family=='civil' else SHIP[era] if family=='ship' else HEADS[era]
+    troop = entry.get('family')
+    if troop in ['Sword','Gunpowder'] or name=='Raider warband':
+        collar = path('M11 65 32 71 50 81 68 71 89 65 83 81 66 87 50 99 34 87 17 81Z',metal)
+        return collar + stamp(head,12,0,76,metal) + stamp(glyph,39,73,22,'#ffedc6')
+    if family == 'civil' and name in ('Worker','Settler','Scout'):
+        # A hooded figure and the tool at its shoulder share a single footprint.
+        return stamp(glyph,0,15,61,metal) + stamp(head,33,8,60,'#ffdfab') + path('M32 86 47 71 61 77 74 70 91 85 65 94Z',metal)
+    if family == 'ship':
+        return stamp(head,2,19,91,metal) + stamp(glyph,59,0,34,'#fff1cd')
+    if troop == 'Archery' and not any(w in name for w in ['Chariot','Horse','Camel','Elephant','Keshik']):
+        return stamp(glyph,0,6,77,metal) + stamp(head,37,28,57,'#ffe5af')
+    # Mounts, engines and specialist equipment keep their recognisable silhouettes.
+    # A raised standard forms part of the silhouette and identifies the period.
+    standard = path('M61 9 71 6 93 11V47L81 56 65 49V16L61 16Z',metal)
+    return standard + stamp(head,67,16,23,DARK) + stamp(glyph,1,21,77,metal)
+
+def make_terrain():
+    tones = [(89,117,87),(132,136,91),(60,93,80),(106,119,102),(107,125,127),(159,140,98),(60,111,115),(47,80,101)]
+    size=192
+    atlas=Image.new('RGB',(4*size,4*size))
+    for slot in range(16):
+        biome=slot//2
+        rng=random.Random(46+slot)
+        base=tones[biome]
+        def tone(n): return tuple(max(0,min(255,round(channel+n))) for channel in base)
+        im=Image.new('RGB',(size,size))
+        im.putdata([tone(4*math.sin(x/49+y/57+slot)+3*math.cos(y/35)+rng.gauss(0,1.4)) for y in range(size) for x in range(size)])
+        pen=ImageDraw.Draw(im)
+        for j in range(8):
+            x=(j%3)*68+rng.randrange(0,40); y=(j//3)*68+rng.randrange(4,51)
+            if biome==2:
+                for dx,dy,h in [(-10,2,17),(5,-7,23),(15,6,15)]:
+                    px=x+dx; py=y+dy
+                    pen.polygon([(px,py-h),(px+7,py-4),(px+4,py-4),(px+9,py+2),(px-9,py+2),(px-4,py-4),(px-7,py-4)],fill=tone(-12))
+                    pen.line([(px,py-h+2),(px-5,py-6)],fill=tone(9),width=2)
+            elif biome in (3,4):
+                h=14 if biome==3 else 25
+                pen.line([(x-22,y+6),(x,y-h),(x+24,y+6)],fill=tone(-18),width=3)
+                pen.line([(x,y-h+1),(x+1,y-h+8),(x+5,y-h+6),(x+12,y)],fill=tone(14),width=2)
+            elif biome in (5,6,7):
+                for dy in (0,7):
+                    points=[(x+i,y+dy+3*math.sin(i/9+j)) for i in range(-21,22)]
+                    pen.line(points,fill=tone(12 if dy==0 else -6),width=2)
+            else:
+                for dx in [-8,0,9]:
+                    pen.line([(x+dx-3,y-2),(x+dx,y+3),(x+dx+4,y-6)],fill=tone(-12),width=2)
+        atlas.paste(im,(slot%4*size,slot//4*size))
+    atlas.save(OUT/'land.webp',quality=84)
+
+def main():
+    make_terrain()
+    catalogue=load_catalogue()
+    choices = {}
+    for line in (ROOT/'deploy/emblem-glyphs.txt').read_text().splitlines():
+        group,name,icon=line.split(' | ')
+        choices[group,name]=icon
+    used=set(choices.values()) | set(HEADS+CIVIL+SHIP)
+    files={}
+    for f in sorted(SRC.glob('*/*.svg')):
+        if f.parent.name!='badges': files.setdefault(f.stem,f)
+    missing=used-files.keys()
+    if missing: raise ValueError(sorted(missing))
+    defs=[]; authors=defaultdict(list)
+    for name in sorted(used):
+        f=files[name]; node=ET.parse(f).getroot()
+        # Upstream uses a black canvas and white ink. Only the foreground paths become the stamp.
+        paths=[p for p in node.iter('{http://www.w3.org/2000/svg}path') if p.get('fill','').lower() in ('#fff','#ffffff','white')]
+        if not paths: raise ValueError(str(f))
+        shape=''.join('<path d="'+p.attrib['d']+'"/>' for p in paths)
+        defs.append(f'<g id="g-{name}">{shape}</g>')
+        authors[f.parent.name].append(name)
+    with tempfile.TemporaryDirectory() as temp:
+        tmp=Path(temp)
+        for era in range(9):
+            rows=math.ceil(len(catalogue)/16)
+            svg=[f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1536" height="{rows*96}" viewBox="0 0 1600 {rows*100}"><defs>',*defs,'</defs>']
+            for i,entry in enumerate(catalogue):
+                glyph=choices[entry['group'],entry['name']]
+                svg.append(f'<g transform="translate({i%16*100} {i//16*100})">{seal(entry,glyph,era)}</g>')
+            src=tmp/'sheet.svg'; png=tmp/'sheet.png'
+            src.write_text(''.join(svg)+'</svg>')
+            subprocess.run(['inkscape',str(src),'--export-filename='+str(png)],check=True,capture_output=True)
+            Image.open(png).convert('RGBA').save(OUT/f'seals-{era}.webp', lossless=True,method=5)
+    credits=['Эмблемы Асгарда','Icons made by '+', '.join(sorted(authors))+'.','Source: https://github.com/game-icons/icons/tree/82d948812bfe3f269ef8f731dcdb07b08160edc4',
+        'Licence: Creative Commons Attribution 3.0 Unported (except upstream CC0 assets).','https://creativecommons.org/licenses/by/3.0/',
+        'Adaptations: isolated silhouettes, period-specific composites, architectural forms, colour and layout.','']
+    credits+= [author+': '+', '.join(names) for author,names in sorted(authors.items())]
+    (ROOT/'reference/emblem-credits.txt').write_text('\n'.join(credits)+'\n\n'+(SRC/'license.txt').read_text())
+
+if __name__=='__main__': main()

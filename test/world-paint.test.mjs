@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { rules } from '../public/season-rules.mjs';
-import { artCell, sheetNames, sheetRows } from '../public/map-art.mjs';
+import { artCell, sheetNames, sheetColumns, sheetRows } from '../public/map-art.mjs';
 import { collectFrontier, edgeNeighbour, houseInk } from '../public/world-paint.mjs';
 import { neighbours, tile, col, row } from '../public/league-map.mjs';
 
@@ -12,7 +12,7 @@ test('each unit, building, improvement and resource has a distinct atlas cell', 
     for (const name of Object.keys(rules[group])) {
       const cell = artCell(group, name);
       assert.ok(cell, group + ': ' + name);
-      assert.ok(cell.slot >= 0 && cell.slot < sheetRows(cell.sheet) * 4);
+      assert.ok(cell.slot >= 0 && cell.slot < sheetRows(cell.sheet) * sheetColumns(cell.sheet));
       const key = cell.sheet + '/' + cell.slot;
       assert.ok(!occupied.has(key), key);
       occupied.add(key);

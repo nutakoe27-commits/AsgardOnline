@@ -1,9 +1,20 @@
 import { availableProjects, portraitClass } from './field-desk.mjs';
 import { rules as R } from './season-rules.mjs';
-import { around, col, row as latitude, ground, resource, hash } from './league-map.mjs';
+import { around, col, row as latitude, ground, resource, river, landmark, hash } from './league-map.mjs';
 import { landSlot } from './map-art.mjs';
+import { reliefFor } from './world-paint.mjs';
 import { colors } from './league-board.mjs';
-import { button, esc, fmt, group, row, statName, titleOf, bar } from './league-council.mjs';
+import {
+  button,
+  esc,
+  fmt,
+  group,
+  row,
+  statName,
+  titleOf,
+  bar,
+  yieldDetails
+} from './league-council.mjs';
 import { unitMark } from './league-world.mjs';
 
 const icon = (n) =>
@@ -30,7 +41,7 @@ const pill = (mark, name, val) =>
 export function cityScreen(s, c, k, tab = 'land') {
   const h = s.me,
     sel = k ?? c.k,
-    lookup = new Map(s.tiles.map((t) => [t.k, t])),
+    lookup = new Map([...s.tiles, ...(c.remotePlots || [])].map((t) => [t.k, t])),
     plots = around(c.k, 3);
   const current = c.queue[0],
     item = R.units[current] || R.buildings[current],
@@ -42,6 +53,8 @@ export function cityScreen(s, c, k, tab = 'land') {
     return {
       k: n,
       g: ground(n, s.season.seed),
+      river: river(n, s.season.seed),
+      landmark: landmark(n, s.season.seed),
       n:
         good && (!R.resources[good]?.revealedBy || h.tech.includes(R.resources[good].revealedBy))
           ? good
@@ -165,6 +178,7 @@ export function cityScreen(s, c, k, tab = 'land') {
         '<button class="city-hex ' +
         (own ? 'owned' : 'outer') +
         (slot >= 0 ? ' painted-land slot-' + slot : '') +
+        (reliefFor(t) || n === c.k ? ' relief' : '') +
         (worked ? ' worked' : '') +
         (n === sel ? ' chosen' : '') +
         '" style="--x:' +
@@ -229,6 +243,7 @@ export function cityScreen(s, c, k, tab = 'land') {
     '</h3>' +
     (t.n ? row('Ресурс', titleOf(t.n)) : '') +
     (t.work?.improvement ? row('Улучшение', titleOf(t.work.improvement)) : '') +
+    yieldDetails(t, h.tech, sel === c.k) +
     (owned && sel !== c.k
       ? button(
           locked ? 'Освободить жителя' : 'Закрепить жителя',

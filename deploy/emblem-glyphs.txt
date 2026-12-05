@@ -1,0 +1,336 @@
+units | Worker | stone-axe
+units | Settler | knapsack
+units | Scout | spyglass
+units | Warrior | crossed-swords
+units | Maori Warrior | tribal-mask
+units | Jaguar | tiger-head
+units | Brute | spiked-bat
+units | Archer | bow-arrow
+units | Bowman | bow-string
+units | Slinger | sling
+units | Atlatlist | thrown-spear
+units | Skirmisher | pocket-bow
+units | Work Boats | fishing-boat
+units | Trireme | trireme
+units | Quinquereme | galley
+units | Dromon | drakkar
+units | Galley | wood-canoe
+units | Chariot Archer | chariot
+units | War Chariot | tarot-07-the-chariot
+units | Horse Archer | horse-head
+units | War Elephant | elephant
+units | Spearman | stone-spear
+units | Hoplite | spartan-helmet
+units | Persian Immortal | dervish-swords
+units | Battering Ram | ram-profile
+units | Pictish Warrior | tribal-shield
+units | Marauder | hatchets
+units | Horseman | cavalry
+units | Companion Cavalry | mounted-knight
+units | African Forest Elephant | elephant-head
+units | Cataphract | heavy-helm
+units | Catapult | catapult
+units | Ballista | ballista
+units | Composite Bowman | bowman
+units | Swordsman | broadsword
+units | Legion | roman-shield
+units | Mohawk Warrior | feathered-wing
+units | Pikeman | pikeman
+units | Landsknecht | halberd
+units | Galleass | galley
+units | Knight | knight-banner
+units | Camel Archer | camel-head
+units | Conquistador | crested-helmet
+units | Naresuan's Elephant | elephant
+units | Mandekalu Cavalry | cavalry
+units | Keshik | mongolia
+units | Crossbowman | crossbow
+units | Chu-Ko-Nu | arrow-cluster
+units | Longbowman | pocket-bow
+units | Trebuchet | trebuchet
+units | Hwach'a | missile-swarm
+units | Longswordsman | two-handed-sword
+units | Samurai | samurai-helmet
+units | Berserker | horned-helm
+units | Caravel | caravel
+units | Turtle Ship | turtle-shell
+units | Musketman | musket
+units | Musketeer | crossed-pistols
+units | Janissary | turban
+units | Minuteman | winchester-rifle
+units | Tercio | sharp-halberd
+units | Privateer | pirate-flag
+units | Sea Beggar | shooner-sailboat
+units | Frigate | galleon
+units | Ship of the Line | battleship
+units | Lancer | sun-spear
+units | Sipahi | horse-head
+units | Hakkapeliitta | horseshoe
+units | Cannon | cannon
+units | Gatling Gun | chaingun
+units | Rifleman | rifle
+units | Norwegian Ski Infantry | skis
+units | Carolean | pickelhaube
+units | Mehal Sefari | tribal-shield
+units | Cavalry | saber-and-pistol
+units | Cossack | cavalry
+units | Hussar | winged-sword
+units | Ironclad | iron-hulled-warship
+units | Artillery | mortar
+units | Submarine | submarine
+units | Great War Infantry | brodie-helmet
+units | Foreign Legion | laurel-crown
+units | Triplane | biplane
+units | Great War Bomber | zeppelin
+units | Infantry | stahlhelm
+units | Carrier | carrier
+units | Battleship | dreadnought
+units | Machine Gun | machine-gun
+units | Anti-Aircraft Gun | artillery-shell
+units | Landship | great-war-tank
+units | Destroyer | cruiser
+units | Marine | anchor
+units | Fighter | light-fighter
+units | Zero | japan
+units | Bomber | airplane
+units | B17 | heavy-fighter
+units | Paratrooper | parachute
+units | Tank | tank
+units | Panzer | battle-tank
+units | Anti-Tank Gun | cannon-shot
+units | Atomic Bomb | mushroom-cloud
+units | Rocket Artillery | missile-launcher
+units | Mobile SAM | radar-dish
+units | Guided Missile | rocket
+units | Nuclear Missile | submarine-missile
+units | Helicopter Gunship | helicopter
+units | Nuclear Submarine | mini-submarine
+units | Mechanized Infantry | tracked-robot
+units | Missile Cruiser | missile-pod
+units | Modern Armor | tank-tread
+units | Jet Fighter | jet-fighter
+units | Giant Death Robot | robot-golem
+units | Stealth Bomber | stealth-bomber
+units | Great Artist | palette
+units | Great Scientist | microscope
+units | Great Merchant | scales
+units | Great Engineer | gear-hammer
+units | Great Prophet | prayer
+units | Great General | crossed-swords
+units | Khan | crown
+units | Great Admiral | ship-wheel
+units | Missionary | scroll-unfurled
+units | Inquisitor | burning-eye
+units | SS Booster | rocket-thruster
+units | SS Cockpit | space-shuttle
+units | SS Engine | rocket-flight
+units | SS Stasis Chamber | cryo-chamber
+buildings | Palace | viking-longhouse
+buildings | Monument | obelisk
+buildings | Stele | rune-stone
+buildings | Granary | granary
+buildings | Shrine | prayer-beads
+buildings | Pyramid | great-pyramid
+buildings | Temple of Artemis | bow-arrow
+buildings | Stone Works | stone-crafting
+buildings | Stonehenge | dolmen
+buildings | Library | bookshelf
+buildings | Paper Maker | scroll-quill
+buildings | The Great Library | open-book
+buildings | Circus | camping-tent
+buildings | Water Mill | water-mill
+buildings | Floating Gardens | lily-pads
+buildings | Walls | stone-wall
+buildings | Walls of Babylon | crenulated-shield
+buildings | The Pyramids | egyptian-pyramids
+buildings | Mausoleum of Halicarnassus | tombstone
+buildings | Barracks | barracks
+buildings | Krepost | medieval-barracks
+buildings | Statue of Zeus | zeus-sword
+buildings | Lighthouse | lighthouse
+buildings | The Great Lighthouse | lantern-flame
+buildings | Stable | horseshoe
+buildings | Circus Maximus | chariot
+buildings | Courthouse | scales
+buildings | Hanging Gardens | lotus-flower
+buildings | Colosseum | coliseum
+buildings | Terracotta Army | pikeman
+buildings | Temple | greek-temple
+buildings | Burial Tomb | sarcophagus
+buildings | Mud Pyramid Mosque | byzantin-temple
+buildings | National College | graduate-cap
+buildings | The Oracle | crystal-ball
+buildings | Amphitheater | theater
+buildings | National Epic | book-cover
+buildings | Market | shop
+buildings | Bazaar | scales
+buildings | Mint | gold-stack
+buildings | Petra | desert
+buildings | Aqueduct | aqueduct
+buildings | Great Wall | spiked-wall
+buildings | Heroic Epic | laurel-crown
+buildings | Colossus | colombian-statue
+buildings | Garden | fruit-tree
+buildings | Hagia Sophia | church
+buildings | Great Mosque of Djenne | temple-gate
+buildings | Grand Temple | pope-crown
+buildings | Chichen Itza | mayan-pyramid
+buildings | National Treasury | locked-chest
+buildings | Machu Picchu | mountains
+buildings | Workshop | anvil
+buildings | Longhouse | viking-longhouse
+buildings | Forge | furnace
+buildings | Harbor | anchor
+buildings | University | open-book
+buildings | Wat | byzantin-temple
+buildings | Oxford University | archive-research
+buildings | Angkor Wat | temple-door
+buildings | Castle | castle
+buildings | Mughal Fort | indian-palace
+buildings | Alhambra | sand-castle
+buildings | Ironworks | gear-hammer
+buildings | Notre Dame | gothic-cross
+buildings | Armory | swords-emblem
+buildings | Observatory | observatory
+buildings | Opera House | theater-curtains
+buildings | Ceilidh Hall | lyre
+buildings | Sistine Chapel | paint-brush
+buildings | Bank | bank
+buildings | Satrap's Court | gold-bar
+buildings | Constabulary | handcuffs
+buildings | Forbidden Palace | pagoda
+buildings | Theatre | drama-masks
+buildings | Leaning Tower of Pisa | pisa-tower
+buildings | Himeji Castle | elven-castle
+buildings | Seaport | ship-wheel
+buildings | Hermitage | portrait
+buildings | Taj Mahal | indian-palace
+buildings | Porcelain Tower | porcelain-vase
+buildings | Windmill | windmill
+buildings | Coffee House | coffee-cup
+buildings | Arsenal | cannon
+buildings | Kremlin | guarded-tower
+buildings | Museum | stone-bust
+buildings | The Louvre | louvre-pyramid
+buildings | Public School | notebook
+buildings | Factory | factory
+buildings | Big Ben | clock-tower
+buildings | Military Academy | rank-3
+buildings | Brandenburg Gate | india-gate
+buildings | Hospital | hospital
+buildings | Stock Exchange | chart
+buildings | Hydro Plant | radio-tower
+buildings | Police Station | police-badge
+buildings | Stadium | arena
+buildings | Broadcast Tower | radio-tower
+buildings | Eiffel Tower | radio-tower
+buildings | National Intelligence Agency | spy
+buildings | Military Base | barracks-tent
+buildings | Statue of Liberty | torch
+buildings | Neuschwanstein | stone-tower
+buildings | Research Lab | microscope
+buildings | Cristo Redentor | colombian-statue
+buildings | Medical Lab | caduceus
+buildings | Manhattan Project | atom
+buildings | Pentagon | capitol
+buildings | Solar Plant | solar-power
+buildings | Recycling Center | recycle
+buildings | Sydney Opera House | sydney-opera-house
+buildings | Nuclear Plant | nuclear-plant
+buildings | Apollo Program | astronaut-helmet
+buildings | Great Firewall | firewall
+buildings | CN Tower | tv-tower
+buildings | Bomb Shelter | underground-cave
+buildings | Hubble Space Telescope | satellite
+buildings | Spaceship Factory | spaceship
+buildings | United Nations | globe
+buildings | Utopia Project | laurels
+buildings | Cathedral | church
+buildings | Monastery | prayer
+buildings | Mosque | byzantin-temple
+buildings | Pagoda | pagoda
+resources | Cattle | bull
+resources | Sheep | sheep
+resources | Deer | stag-head
+resources | Bananas | banana-bunch
+resources | Wheat | wheat
+resources | Stone | stone-pile
+resources | Fish | salmon
+resources | Horses | horse-head
+resources | Iron | metal-bar
+resources | Coal | coal-pile
+resources | Oil | oil-can
+resources | Aluminum | metal-plate
+resources | Uranium | radioactive
+resources | Furs | fox-tail
+resources | Cotton | cotton-flower
+resources | Dyes | paint-bucket
+resources | Gems | cut-diamond
+resources | Gold Ore | gold-nuggets
+resources | Silver | crystal-bars
+resources | Incense | incense
+resources | Ivory | ivory-tusks
+resources | Silk | rolled-cloth
+resources | Spices | chili-pepper
+resources | Wine | grapes
+resources | Sugar | sugar-cane
+resources | Marble | stone-block
+resources | Whales | sperm-whale
+resources | Pearls | oyster-pearl
+resources | Jewelry | gem-pendant
+resources | Porcelain | porcelain-vase
+resources | Citrus | cut-lemon
+resources | Copper | ore
+resources | Crab | crab
+resources | Salt | salt-shaker
+resources | Truffles | mushrooms-cluster
+improvements | Farm | wheat
+improvements | Lumber mill | wood-pile
+improvements | Mine | mining
+improvements | Trading post | shop
+improvements | Camp | campfire
+improvements | Oil well | oil-pump
+improvements | Offshore Platform | oil-rig
+improvements | Pasture | ranch-gate
+improvements | Plantation | fruit-tree
+improvements | Quarry | stone-pile
+improvements | Fishing Boats | fishing-boat
+improvements | Fort | guarded-tower
+improvements | Road | stone-path
+improvements | Railroad | railway
+improvements | Remove Forest | wood-axe
+improvements | Remove Jungle | machete
+improvements | Remove Fallout | radioactive
+improvements | Remove Marsh | swamp
+improvements | Remove Road | stone-wheel
+improvements | Remove Railroad | rail-road
+improvements | Cancel improvement order | cancel
+improvements | Repair | claw-hammer
+improvements | Academy | graduate-cap
+improvements | Landmark | obelisk
+improvements | Manufactory | factory
+improvements | Customs house | gold-bar
+improvements | Holy site | prayer-beads
+improvements | Citadel | castle
+improvements | Moai | moai
+improvements | Terrace farm | mountains
+improvements | Polder | water-mill
+improvements | Ancient ruins | castle-ruins
+improvements | City ruins | damaged-house
+improvements | City center | viking-longhouse
+improvements | Barbarian encampment | barracks-tent
+sites | Viking royal capital | viking-church
+sites | Fortified independent market town | medieval-village-01
+sites | Hamlet at a silver mine | mine-wagon
+sites | Raiders camp with a bonfire | campfire
+sites | Ancient sacred standing stones | dolmen
+sites | Uncharted fjord mist | fog
+sites | Golden crown on a cushion | crown
+sites | Besieged walls | castle-ruins
+sites | Raider warband | hatchets
+terrain | Old Faithful | water-fountain
+terrain | Mount Fuji | mountaintop
+terrain | Cerro de Potosi | mountain-cave
+terrain | Krakatoa | volcano
+terrain | Great Barrier Reef | coral
+terrain | El Dorado | gold-stack
