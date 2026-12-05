@@ -168,9 +168,10 @@ test('friendly units reach a barbarian camp, clear a city-state quest and fight 
   assert.equal(w.cities[town].owner, h.seat);
   assert.equal(h.cities.length, 2);
 });
-test('two-sided treaties, finite resource contract and peace after war', () => {
+test('legacy orders replay two-sided treaties, instant resource contracts and peace after war', () => {
   const { w, h, c } = setup(),
     b = enlist(w, 'second', 'Сосед');
+  w.caravanRules = 0;
   const pasture = tile(col(c.k) - 1, row(c.k));
   w.works[pasture] = { improvement: 'Pasture' };
   command(w, h, { action: 'trade', seat: b.seat, name: 'Cattle' });

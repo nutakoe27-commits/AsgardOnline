@@ -139,6 +139,9 @@ export function cityScreen(s, c, k, tab = 'land') {
           'wide'
         )
       : '') +
+    (h.tech.includes('The Wheel')
+      ? button('Нанять караван · 40 зол.', 'order', { action: 'hireCaravan', id: c.k }, 'wide')
+      : '') +
     build(
       names.filter((n) => R.units[n]),
       'Отряды'
@@ -649,7 +652,47 @@ export function diplomacyScreen(h, id, name, view, good) {
     '</div>';
   if (view === 'trade' && !rel?.war) {
     const offer = rel?.trade,
-      price = offer?.price ?? 30;
+      price = offer?.price ?? 30,
+      shipment = rel?.shipment;
+    const passLabel = (p) => p.fee + ' зол. · ' + (p.escort ? 'охрана разрешена' : 'только караваны');
+    const transit = group(
+      'Торговый проход',
+      (rel?.open ? row('Общие границы', 'Свободный проход') : '') +
+        (rel?.passes?.[id] ? row('Через их земли', passLabel(rel.passes[id])) : '') +
+        (rel?.permits?.[id]
+          ? row('Входящее предложение', passLabel(rel.permits[id])) +
+            button('Принять проход', 'order', { action: 'acceptTransit', seat: id })
+          : '') +
+        (rel?.passes?.[h.seat] ? row('Через ваши земли', passLabel(rel.passes[h.seat])) : '') +
+        (rel?.permits?.[h.seat] ? row('Ваше предложение', passLabel(rel.permits[h.seat])) : '') +
+        '<label for="transit-fee">Плата за пересечение ваших земель</label><input id="transit-fee" type="number" min="0" max="50" value="0">' +
+        '<label><input type="checkbox" id="transit-escort"> Разрешить вооружённую охрану</label>' +
+        button('Предложить проход', 'transitOffer', { seat: id }, 'wide') +
+        (rel?.passes?.[h.seat] || rel?.permits?.[h.seat]
+          ? button('Отозвать свой проход', 'order', { action: 'closeTransit', seat: id }, 'wide')
+          : '')
+    );
+    const delivery = shipment
+      ? group(
+          'Ожидается доставка',
+          row(titleOf(shipment.resource), shipment.price + ' зол. в резерве') +
+            row(
+              'Доставить до',
+              new Date(shipment.expires).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
+            ) +
+            '<p>' +
+            (shipment.wagon
+              ? 'Караван в пути.'
+              : shipment.seller === h.seat
+                ? 'Отправьте караван из своего города в город покупателя.'
+                : 'Продавец готовит караван.') +
+            '</p>' +
+            (!shipment.wagon
+              ? button('Отменить заказ', 'order', { action: 'cancelShipment', seat: id })
+              : '')
+        )
+      : '';
+
     return (
       tabs +
       '<div class="deal-screen"><section><small>Ваши товары</small><h3>' +
@@ -670,8 +713,8 @@ export function diplomacyScreen(h, id, name, view, good) {
       '</section><section><small>Другая сторона</small><h3>' +
       esc(name) +
       '</h3>' +
-      row('Срок поставки', '24 часа') +
-      (good
+      row('Право на ресурс', '24 часа с прибытия') +
+      (good && !shipment
         ? '<label for="trade-price">Цена в золоте</label><input id="trade-price" type="number" min="1" max="50000" value="30">' +
           button('Предложить поставку', 'offerSend', { seat: id }, 'primary wide')
         : '') +
@@ -684,7 +727,9 @@ export function diplomacyScreen(h, id, name, view, good) {
                 ? button('Принять сделку', 'order', { action: 'acceptTrade', seat: id }, 'primary')
                 : 'Ожидается ответ')
           : '<p>Предложений нет.</p>'
-      )
+      ) +
+      delivery +
+      transit
     );
   }
   return (

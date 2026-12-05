@@ -32,7 +32,7 @@ const write=db.prepare('INSERT OR REPLACE INTO world VALUES(1,?)');
 const save=()=>write.run(JSON.stringify(w));
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const pages=new Map([['/',['league.html','text/html']],['/chronicles',['campaign.html','text/html']],['/saga',['index.html','text/html']],['/campaign.css',['campaign.css','text/css']],['/campaign.mjs',['campaign.mjs','text/javascript']],['/board.mjs',['board.mjs','text/javascript']],['/transport.mjs',['transport.mjs','text/javascript']],['/rules.mjs',['rules.mjs','text/javascript']],['/council.mjs',['council.mjs','text/javascript']],['/chronicles.mjs',['chronicles.mjs','text/javascript']],['/app.mjs',['app.mjs','text/javascript']],['/settlement-art.mjs',['settlement-art.mjs','text/javascript']],['/atlas.mjs',['atlas.mjs','text/javascript']],['/terrain.mjs',['terrain.mjs','text/javascript']],['/style.css',['style.css','text/css']],['/favicon.svg',['favicon.svg','image/svg+xml']]]);
-for(const file of ['league','plot-yields','map-art','world-paint','league-board','league-world','league-screens','league-engine','league-effects','league-map','season-rules','encyclopedia','field-desk','league-council','league-help','hover-help','archive-help'])pages.set('/'+file+'.mjs',[file+'.mjs','text/javascript']);
+for(const file of ['league','commerce','plot-yields','map-art','world-paint','league-board','league-world','league-screens','league-engine','league-effects','league-map','season-rules','encyclopedia','field-desk','league-council','league-help','hover-help','archive-help'])pages.set('/'+file+'.mjs',[file+'.mjs','text/javascript']);
 pages.set('/hover-help.css',['hover-help.css','text/css']);
 pages.set('/map-art.css',['map-art.css','text/css']);
 for (const name of ['land', ...sheetNames]) pages.set('/art/'+name+'.webp',['art/'+name+'.webp','image/webp']);
@@ -91,7 +91,7 @@ const server=http.createServer(async(req,res)=>{
       if(!me){json(res,401,{error:'Откройте сезон заново.'});return;}
       if(kind==='preview'){
         const via=u.searchParams.getAll('via').map(k=>/^\d+$/.test(k)?Number(k):NaN);
-        json(res,200,seasons.preview(me,Number(u.searchParams.get('id')),Number(u.searchParams.get('k')),u.searchParams.get('kind'),via));return;
+        json(res,200,seasons.preview(me,Number(u.searchParams.get('id')),Number(u.searchParams.get('k')),u.searchParams.get('kind'),via,Number(u.searchParams.get('escort')||0)));return;
       }
       if(kind==='recovery'){
         const state=seasons.view(me);if(!state.me)throw Error('Сначала вступите в сезон.');

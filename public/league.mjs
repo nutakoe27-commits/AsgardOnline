@@ -1,3 +1,4 @@
+import { logisticsKinds } from './commerce.mjs';
 import { articleList, articleText, codexLayout, findArticles } from './encyclopedia.mjs';
 import { armyGroups, projectGrid, projectOrder, portraitClass } from './field-desk.mjs';
 import { tileHelp, installLeagueHelp } from './league-help.mjs';
@@ -47,10 +48,14 @@ const $ = (id) => document.getElementById(id),
     new URLSearchParams(location.search).has('training'),
   scenario =
     new URLSearchParams(location.search).get('training') ||
-    (document.documentElement.dataset.training ? 'realm' : 'landing'),
+    (document.documentElement.dataset.training
+      ? document.documentElement.dataset.scenario || 'realm'
+      : 'landing'),
   trainingKey =
     'asgard.training.league.1.' +
-    (['realm', 'siege', 'defense', 'skirmish', 'withdrawal'].includes(scenario) ? scenario : 'landing');
+    (['realm', 'siege', 'defense', 'skirmish', 'withdrawal', 'trade'].includes(scenario)
+      ? scenario
+      : 'landing');
 let bookType = 'all',
   bookLimit = 60,
   bookMatches = [],
@@ -189,6 +194,14 @@ async function refresh(session = false) {
       selected = k;
       unit = s.me.cities.length ? null : s.me.units[0]?.id;
       chart.go(k);
+      if (s.tradeLesson) {
+        const wagon = s.me.units.find((u) => u.type === 'Caravan');
+        if (wagon) {
+          selected = wagon.k;
+          unit = wagon.id;
+          chart.go(selected);
+        }
+      }
       const fighter =
         s.me.units.find((u) => u.combat) ||
         (practice &&
@@ -218,6 +231,9 @@ async function refresh(session = false) {
         old?.me?.units.length !== s.me.units.length);
     render(
       modalChanged ||
+        (dlg.open &&
+          modal === 'diplo' &&
+          JSON.stringify(old?.me?.relations) !== JSON.stringify(s.me?.relations)) ||
         !old ||
         session ||
         old?.season.waiting !== s.season.waiting ||
@@ -236,19 +252,34 @@ async function destination(k) {
   const token = ++previewToken,
     { kind, id } = target;
   preview = null;
-  if (['move', 'queueMove', 'shot', 'bombard', 'retreat'].includes(kind)) {
+  if (['move', 'queueMove', 'shot', 'bombard', 'retreat', ...logisticsKinds].includes(kind)) {
     try {
       if (practice) advanceLeague(saved.w, simNow());
       const via = (target.legs || []).map((leg) => leg.k);
       const plan = practice
-        ? previewMove(saved.w, 'practice', id, k, kind, via)
+        ? previewMove(saved.w, 'practice', id, k, kind, via, target.escort || 0)
         : await api(
-            'preview?id=' + id + '&k=' + k + '&kind=' + kind + via.map((v) => '&via=' + v).join('')
+            'preview?id=' +
+              id +
+              '&k=' +
+              k +
+              '&kind=' +
+              kind +
+              '&escort=' +
+              (target.escort || 0) +
+              via.map((v) => '&via=' + v).join('')
           );
       if (token !== previewToken || !target) return;
+      delete target.fallback;
       preview = { ...plan, k };
     } catch (e) {
       if (token === previewToken) {
+        if (target?.fallback) {
+          const last = target.fallback;
+          target.kind = last.kind;
+          preview = last.preview;
+          delete target.fallback;
+        }
         toast(e.message);
         if (kind === 'move' && !target?.legs?.length) {
           selected = k;
@@ -284,6 +315,8 @@ function select(k, banner = false) {
     u &&
     (!u.due || valid(lastStop)) &&
     !u.combat &&
+    !u.trip &&
+    !u.escortFor &&
     !stack.length &&
     !c &&
     distance(lastStop ?? u.k, k) <= 18
@@ -380,7 +413,11 @@ function render(updateDialog = false) {
   chart.unit = unit;
   chart.focus = preview?.k ?? target?.legs?.at(-1)?.k ?? selected ?? chart.focus;
   const actor = h?.units.find((u) => u.id === unit);
-  if (target && ['move', 'shot'].includes(target.kind) && (!actor || actor.combat || actor.due)) {
+  if (
+    target &&
+    ['move', 'shot', ...logisticsKinds].includes(target.kind) &&
+    (!actor || actor.combat || actor.due)
+  ) {
     target = preview = null;
     ++previewToken;
   }
@@ -399,7 +436,14 @@ function render(updateDialog = false) {
   chart.plan =
     target && preview
       ? { ...preview, from: preview.from ?? actor?.k ?? selected, kind: target.kind }
-      : null;
+      : !target && actor?.trip
+        ? {
+            from: actor.k,
+            path: actor.trip.path,
+            kind: actor.trip.kind,
+            arrival: actor.trip.paused ? null : actor.trip.arrival
+          }
+        : null;
   chart.draftLegs = target?.legs || [];
   chart.update(s, practice);
   refreshHelp();
@@ -466,6 +510,7 @@ function render(updateDialog = false) {
         ) +
         button('Открыть учебную державу', 'training', { scenario: 'realm' }, 'wide') +
         button('Бой за поселенца', 'training', { scenario: 'skirmish' }, 'wide') +
+        button('Торговый тракт', 'training', { scenario: 'trade' }, 'wide') +
         button('Учебная осада', 'training', { scenario: 'siege' }, 'wide') +
         button('Вернуться в свой дом по ключу', 'access', {}, 'wide');
     }
@@ -581,7 +626,20 @@ function render(updateDialog = false) {
   }
   const weapon = $('weapon-status');
   let status = '';
-  if (u?.job === 'shot') status = combatTimer('Подготовка залпа', u.due - STEP, u.due, 'Залп');
+  if (u?.trip) {
+    const j = u.trip,
+      k = j.returning ? j.source : j.goal;
+    status =
+      row(
+        j.kind === 'tract' ? 'Тракт' : j.returning ? 'Обратный путь' : 'Доставка',
+        (j.paused ? 'Приостановлен · ' : j.build ? 'Строится участок · ' : '') +
+          col(k) +
+          ' / ' +
+          latitude(k)
+      ) +
+      (u.due ? '<small>Следующий этап через <time data-arrival="' + u.due + '"></time></small>' : '');
+  } else if (u?.escortFor) status = row('Приказ', 'Охрана каравана');
+  else if (u?.job === 'shot') status = combatTimer('Подготовка залпа', u.due - STEP, u.due, 'Залп');
   else if (u && R.units[u.type].rangedStrength)
     status =
       u.reloadUntil > world.now
@@ -623,6 +681,9 @@ function render(updateDialog = false) {
   $('target-panel').hidden = !target;
   if (target) {
     const captions = {
+      tract: 'Строительство тракта',
+      caravan: 'Самый быстрый путь',
+      freeCaravan: 'Обход транзитных пошлин',
       move: 'Маршрут отряда',
       queueMove: 'Следующая точка маршрута',
       shot: 'Дальний бой',
@@ -641,9 +702,11 @@ function render(updateDialog = false) {
       (preview
         ? '<p>' +
           esc(
-            practice && preview.ms
-              ? preview.message.replace(/\d+ мин/, Math.ceil(preview.ms / 60000) + ' с')
-              : preview.message
+            logisticsKinds.includes(target.kind)
+              ? marchTime(preview.ms, practice) + ' · ' + preview.message
+              : practice && preview.ms
+                ? preview.message.replace(/\d+ мин/, Math.ceil(preview.ms / 60000) + ' с')
+                : preview.message
           ) +
           '</p>' +
           (target.kind === 'queueMove'
@@ -678,6 +741,14 @@ function render(updateDialog = false) {
             {},
             'primary'
           ) +
+          (['freeCaravan', 'caravan'].includes(target.kind)
+            ? ' ' +
+              button(
+                target.kind === 'caravan' ? 'Сравнить с обходом' : 'Сравнить с быстрым путём',
+                'routePolicy',
+                { k: preview.k }
+              )
+            : '') +
           (target.kind === 'move' && !preview.combat && (target.legs?.length || 0) + 1 < MAX_WAYPOINTS
             ? ' ' + button('Ещё точка', 'stageWaypoint')
             : '')
@@ -885,6 +956,64 @@ function drawFronts(id) {
 async function open(kind, id = null) {
   modalId = id;
   const h = s?.me;
+  if (kind === 'freight' && h) {
+    const u = h.units.find((v) => v.id === id);
+    if (!u) return;
+    const source = h.cities.find((c) => c.k === u.k);
+    if (!source) {
+      toast('Сначала приведите караван в центр своего города.');
+      return;
+    }
+    const markets = s.tiles.filter((t) => t.c?.owner === 0 || t.townSite);
+    const opts = new Map(
+      markets.map((t) => [t.k, 'Вольный рынок · ' + (t.c?.name || col(t.k) + ' / ' + latitude(t.k))])
+    );
+    if (s.tradeLesson) opts.set(s.tradeLesson.market, 'Вольный рынок · учебный заказ');
+    for (const c of h.cities) if (c.k !== u.k) opts.set(c.k, 'Свой город · ' + c.name);
+    for (const r of Object.values(h.relations)) {
+      const d = r.shipment;
+      if (d?.seller === h.seat && d.receiving)
+        opts.set(d.receiving.k, 'Покупатель · ' + d.receiving.name);
+    }
+    for (const t of s.tiles)
+      if (
+        t.c?.owner &&
+        t.c.owner !== h.seat &&
+        Object.values(h.relations).some(
+          (r) => r.shipment?.seller === h.seat && r.shipment.buyer === t.c.owner
+        )
+      )
+        opts.set(t.k, 'Покупатель · ' + t.c.name);
+    const guards = h.units.filter(
+      (g) =>
+        g.k === u.k &&
+        !g.due &&
+        !g.combat &&
+        !g.escortFor &&
+        R.units[g.type].strength > 0 &&
+        R.types[R.units[g.type].unitType]?.movementType === 'Land'
+    );
+    sheet(
+      'freight',
+      'Отправить груз',
+      source.name,
+      row('Запас пищи в городе', fmt(source.food)) +
+        '<label for="freight-goal">Куда доставить</label><select id="freight-goal">' +
+        [...opts].map(([k, label]) => '<option value="' + k + '">' + esc(label) + '</option>').join('') +
+        '<option value="-1">Указать известный город на карте</option></select>' +
+        '<label for="freight-guard">Сопровождение</label><select id="freight-guard"><option value="0">Без охраны</option>' +
+        guards
+          .map(
+            (g) => '<option value="' + g.id + '">' + esc(titleOf(g.type)) + ' · ' + g.hp + ' ОЗ</option>'
+          )
+          .join('') +
+        '</select>' +
+        '<p>Свой город получит 8 пищи. Вольный рынок заплатит за зерно. Другому дому можно доставить ресурс по принятой сделке.</p>' +
+        button('Быстрый путь', 'freightPlan', { id, policy: 'caravan' }, 'primary wide') +
+        button('Обойти транзитные пошлины', 'freightPlan', { id, policy: 'freeCaravan' }, 'wide')
+    );
+    return;
+  }
   if (kind === 'menu') {
     sheet(
       'menu',
@@ -896,9 +1025,11 @@ async function open(kind, id = null) {
         button('Энциклопедия', 'book') +
         '</section><section><h3>Учения</h3>' +
         button('Учебная держава', 'training', { scenario: 'realm' }) +
+        button('Торговый тракт', 'training', { scenario: 'trade' }, 'wide') +
         button('Учебная осада', 'training', { scenario: 'siege' }) +
         button('Бой за поселенца', 'training', { scenario: 'skirmish' }) +
         button('Отход охраны', 'training', { scenario: 'withdrawal' }) +
+        (practice && scenario === 'trade' ? button('Повторить торговое учение', 'replayField') : '') +
         (practice && ['withdrawal', 'skirmish'].includes(scenario)
           ? button('Повторить учебный бой', 'replayField')
           : '') +
@@ -1249,6 +1380,9 @@ document.addEventListener('click', (e) => {
   }
   if (kind === 'confirmTarget' && target && (preview || target.legs?.length)) {
     const actions = {
+      tract: 'tract',
+      caravan: 'caravan',
+      freeCaravan: 'freeCaravan',
       move: 'move',
       queueMove: 'queueMove',
       shot: 'attack',
@@ -1266,6 +1400,11 @@ document.addEventListener('click', (e) => {
           stops: [...target.legs.map((leg) => leg.k), ...(preview ? [preview.k] : [])]
         }
       : { action: actions[target.kind], id: target.id, k: preview.k };
+    if (logisticsKinds.includes(target.kind)) {
+      body.escort = target.escort || 0;
+      body.maxToll = preview.toll;
+      body.terms = preview.terms;
+    }
     if (target.kind === 'queueMove') body.from = preview.from;
     preview = null;
     target = null;
@@ -1274,6 +1413,30 @@ document.addEventListener('click', (e) => {
     send(body);
     return;
   }
+  if (kind === 'routePolicy' && target) {
+    target.fallback = { kind: target.kind, preview };
+    target.kind = target.kind === 'caravan' ? 'freeCaravan' : 'caravan';
+    return destination(a.k);
+  }
+  if (kind === 'freightPlan') {
+    const k = Number($('freight-goal').value),
+      escort = Number($('freight-guard').value);
+    dlg.close();
+    target = { kind: a.policy, id: a.id, escort };
+    preview = null;
+    ++previewToken;
+    render();
+    if (valid(k)) return destination(k);
+    $('map').focus({ preventScroll: true });
+    return;
+  }
+  if (kind === 'transitOffer')
+    return send({
+      action: 'transit',
+      seat: a.seat,
+      fee: Number($('transit-fee').value),
+      guard: $('transit-escort').checked
+    });
   if (kind === 'order') return send(a);
   if (kind === 'projectPick') {
     projectSelection = a.name;
@@ -1366,7 +1529,7 @@ document.addEventListener('click', (e) => {
     dlg.close();
     return send({ action: 'found', id: a.id, name });
   }
-  if (kind === 'replayField' && practice && ['withdrawal', 'skirmish'].includes(scenario)) {
+  if (kind === 'replayField' && practice && ['withdrawal', 'skirmish', 'trade'].includes(scenario)) {
     const now = Date.now();
     saved = { w: trainingRealm(now, scenario), at: now, wall: now };
     savePractice();
@@ -1562,7 +1725,7 @@ if (practice) {
   if (!saved?.w || simNow() >= saved.w.end) {
     const now = Date.now();
     saved = {
-      w: ['realm', 'siege', 'defense', 'skirmish', 'withdrawal'].includes(scenario)
+      w: ['realm', 'siege', 'defense', 'skirmish', 'withdrawal', 'trade'].includes(scenario)
         ? trainingRealm(now, scenario)
         : league(now, 1, 481),
       at: now,
@@ -1574,6 +1737,11 @@ if (practice) {
   if (!saved.w.plotRules) {
     advanceLeague(saved.w, simNow());
     saved.w.plotRules = 1;
+    savePractice();
+  }
+  if (!saved.w.caravanRules) {
+    advanceLeague(saved.w, simNow());
+    saved.w.caravanRules = 1;
     savePractice();
   }
   upgradeCombat(saved.w);

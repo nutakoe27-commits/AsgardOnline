@@ -2,6 +2,7 @@
 import { sheetNames } from '../public/map-art.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 const destination = process.argv[2];
+const scenario = process.argv[3] === 'trade' ? 'trade' : 'realm';
 if (!destination) throw Error('Укажите путь к HTML-файлу.');
 const root = new URL('../', import.meta.url),
   read = (p) => readFile(new URL(p, root), 'utf8');
@@ -18,6 +19,7 @@ for (const name of [
   'league-help',
   'league-map',
   'league-effects',
+  'commerce',
   'plot-yields',
   'season-rules',
   'encyclopedia',
@@ -53,7 +55,7 @@ for (const art of ['fjord', 'company', 'workshops', ...['land', ...sheetNames].m
 }
 const icon = await read('public/favicon.svg');
 const html = (await read('public/league.html'))
-  .replace('<html lang="ru">', '<html lang="ru" data-training="true">')
+  .replace('<html lang="ru">', '<html lang="ru" data-training="true" data-scenario="' + scenario + '">')
   .replace(/<link rel="stylesheet"[^>]+>/, () => '<style>' + css + '</style>')
   .replace(/<link rel="stylesheet" href="\/hall.css"\s*\/?>/, '')
   .replace(/<link rel="stylesheet" href="\/hover-help.css"\s*\/?>/, '')

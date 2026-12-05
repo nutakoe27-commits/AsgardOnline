@@ -13,6 +13,7 @@ export const unitMark = (t) =>
     Settler: '⚑',
     Worker: '⚒',
     Scout: '⌖',
+    Caravan: '⛟',
     Archer: '➶',
     Catapult: '◩',
     Missionary: '✦',
@@ -54,6 +55,18 @@ export function unitOrders(h, u, t, now) {
       add('Отступить · −' + u.combat.retreatLoss + ' ОЗ', 'target', { kind: 'retreat', id: u.id }, true);
     return orders;
   }
+  if (u.trip) {
+    if (u.trip.paused) add('Продолжить путь', 'order', { action: 'resumeLogistics', id: u.id }, true);
+    add(u.trip.kind === 'tract' ? 'Прекратить строительство' : 'Прекратить рейс', 'order', {
+      action: 'stop',
+      id: u.id
+    });
+    return orders;
+  }
+  if (u.escortFor) {
+    add('Отозвать охрану', 'order', { action: 'stop', id: u.id });
+    return orders;
+  }
   if (u.due) {
     if (u.itinerary?.length) {
       if (u.itinerary.length < MAX_WAYPOINTS)
@@ -68,6 +81,10 @@ export function unitOrders(h, u, t, now) {
     } else add('Отменить приказ', 'order', { action: 'stop', id: u.id });
     return orders;
   }
+  if (u.type === 'Caravan' && h.cities.some((c) => c.k === u.k))
+    add('Отправить груз', 'freight', { id: u.id }, true);
+  if (u.type === 'Worker' && h.tech.includes('The Wheel'))
+    add('Проложить тракт', 'target', { kind: 'tract', id: u.id }, true);
   if (u.type === 'Settler') add('Основать город', 'found', { id: u.id }, true);
   add('Проложить маршрут', 'target', { kind: 'move', id: u.id }, u.type !== 'Settler');
   if (R.units[u.type].rangedStrength && !(u.reloadUntil > now))
@@ -100,6 +117,7 @@ export function unitOrders(h, u, t, now) {
 export function tilePanel(h, t) {
   if (!t) return '<p>Эта земля скрыта туманом. Отправьте отряд на разведку.</p>';
   let body = row('Координаты', col(t.k) + ' / ' + latitude(t.k)) + row('Местность', titleOf(t.g));
+  if (t.work?.road) body += row('Сообщение', titleOf(t.work.road));
   if (t.river) body += row('Вода', 'Река');
   if (t.landmark) body += row('Чудо природы', titleOf(t.landmark));
   if (t.n) body += row('Ресурс', titleOf(t.n));
@@ -140,6 +158,36 @@ export function tilePanel(h, t) {
     body += group(
       'Вольный город',
       row('Влияние', fmt(h.minor?.[t.k] || 0)) +
+        (t.market
+          ? row(
+              'Заказ рынка',
+              t.market.available
+                ? t.market.grain +
+                    ' пищи → ' +
+                    t.market.reward +
+                    ' зол. · +' +
+                    t.market.gain +
+                    ' влияния'
+                : 'Сегодня заказ уже принят'
+            ) +
+            row('Рыночный сбор', t.market.fee + ' зол.') +
+            row('Покровитель', t.market.patron ? 'Дом №' + t.market.patron : 'Место свободно') +
+            (t.market.claim
+              ? row('Слово совета', 'Дом №' + t.market.claim.seat + ' · удержать первенство 6 часов')
+              : '') +
+            (t.market.defenseDue
+              ? row(
+                  'Поручение покровителю',
+                  'Уничтожить лагерь до ' +
+                    new Date(t.market.defenseDue).toISOString().slice(0, 16).replace('T', ' ') +
+                    ' UTC'
+                )
+              : '') +
+            (t.market.influence >= 60 && t.market.patron !== h.seat && t.market.claim?.seat !== h.seat
+              ? button('Заявить покровительство', 'order', { action: 'claimCouncil', k: t.k }, 'wide')
+              : '') +
+            '<p>При 30 влияния рынок улучшает условия. Для покровительства удерживайте первое место и 60 влияния в течение 6 часов.</p>'
+          : '') +
         button('Посольство · 50 золота', 'order', { action: 'envoy', k: t.k }, 'wide') +
         '<p>Уничтожьте лагерь в этих землях, чтобы получить 50 влияния. Город можно захватить отрядом ближнего боя.</p>'
     );

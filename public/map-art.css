@@ -42,7 +42,7 @@
 .desk-icon.emblem {
   background-color: #20292b;
   background-image: var(--emblem-sheet);
-  background-size: 1600% 2100%;
+  background-size: 1600% 2200%;
   background-position: var(--ex) var(--ey);
   background-repeat: no-repeat;
 }
@@ -214,67 +214,67 @@
   --ex: 100%;
 }
 .erow-0 {
-  --ey: 0%;
+  --ey: 0.0%;
 }
 .erow-1 {
-  --ey: 5%;
+  --ey: 4.761905%;
 }
 .erow-2 {
-  --ey: 10%;
+  --ey: 9.52381%;
 }
 .erow-3 {
-  --ey: 15%;
+  --ey: 14.285714%;
 }
 .erow-4 {
-  --ey: 20%;
+  --ey: 19.047619%;
 }
 .erow-5 {
-  --ey: 25%;
+  --ey: 23.809524%;
 }
 .erow-6 {
-  --ey: 30%;
+  --ey: 28.571429%;
 }
 .erow-7 {
-  --ey: 35%;
+  --ey: 33.333333%;
 }
 .erow-8 {
-  --ey: 40%;
+  --ey: 38.095238%;
 }
 .erow-9 {
-  --ey: 45%;
+  --ey: 42.857143%;
 }
 .erow-10 {
-  --ey: 50%;
+  --ey: 47.619048%;
 }
 .erow-11 {
-  --ey: 55%;
+  --ey: 52.380952%;
 }
 .erow-12 {
-  --ey: 60%;
+  --ey: 57.142857%;
 }
 .erow-13 {
-  --ey: 65%;
+  --ey: 61.904762%;
 }
 .erow-14 {
-  --ey: 70%;
+  --ey: 66.666667%;
 }
 .erow-15 {
-  --ey: 75%;
+  --ey: 71.428571%;
 }
 .erow-16 {
-  --ey: 80%;
+  --ey: 76.190476%;
 }
 .erow-17 {
-  --ey: 85%;
+  --ey: 80.952381%;
 }
 .erow-18 {
-  --ey: 90%;
+  --ey: 85.714286%;
 }
 .erow-19 {
-  --ey: 95%;
+  --ey: 90.47619%;
 }
 .erow-20 {
-  --ey: 100%;
+  --ey: 95.238095%;
 }
 .city-hex small:has(.desk-icon) {
   display: flex;
@@ -286,3 +286,5 @@
   height: clamp(12px, 1.4vw, 21px);
   border-radius: 25%;
 }
+
+.erow-21 { --ey: 100%; }

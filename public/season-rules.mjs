@@ -13108,3 +13108,14 @@ export const rules = {
   }
  }
 };
+
+// Asgard seasonal trading unit.
+rules.units.Caravan = {
+  name: 'Caravan',
+  ru: 'Караван',
+  unitType: 'Civilian',
+  movement: 2,
+  requiredTech: 'The Wheel',
+  cost: 50,
+  notes: ['Перевозит пищу и ресурсы. В пути может идти с военной охраной.']
+};

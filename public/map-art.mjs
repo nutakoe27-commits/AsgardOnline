@@ -99,6 +99,7 @@ catalogue.terrain = ['Old Faithful', 'Mount Fuji', 'Cerro de Potosi', 'Krakatoa'
 export const emblems = Object.entries(catalogue).flatMap(([group, names]) =>
   names.map(name => ({ group, name }))
 );
+emblems.push({ group: 'units', name: 'Caravan' });
 // Shared by the atlas builder and the map's house-colour outlines (100 × 100 space).
 export const unitStandards = [
   { name: 'Круглая фибула', size: 73, outline: 'M50 4A46 46 0 1 1 50 96A46 46 0 1 1 50 4Z' },

@@ -250,7 +250,7 @@ export class Chart {
   }
   tickMarches(now) {
     this.routeNow = now;
-    if (this.hasMarches) {
+    if (this.hasMarches || this.plan?.arrival != null) {
       const second = Math.floor(now / (this.practice ? 60000 : 1000));
       if (second !== this.routeSecond) this.paintRoutes();
       this.routeSecond = second;
@@ -360,15 +360,26 @@ export class Chart {
       drawLeg(leg.from, { ...leg, kind: 'move' }, i, true, true, selected);
     }
     if (this.plan?.path.length && Number.isInteger(this.plan.from)) {
-      const isMarch = ['move', 'queueMove'].includes(this.plan.kind);
       drawLeg(
         this.plan.from,
-        isMarch ? this.plan : { ...this.plan, arrival: null },
+        ['shot', 'bombard', 'retreat'].includes(this.plan.kind)
+          ? { ...this.plan, arrival: null }
+          : this.plan,
         this.draftLegs?.length || selected?.itinerary?.length || 0,
         true,
         true,
         selected
       );
+    }
+    for (const k of this.plan?.missing || []) {
+      const [x, y] = point(k);
+      g.beginPath();
+      g.arc(x, y, 4, 0, Math.PI * 2);
+      g.fillStyle = '#ffcb74';
+      g.fill();
+      g.strokeStyle = '#352715';
+      g.lineWidth = 1.5;
+      g.stroke();
     }
     g.font = '600 11px system-ui';
     g.textAlign = 'center';
@@ -928,7 +939,8 @@ export class Chart {
         const companion = t.units.length === 2 && t.units.find((v) => v.id !== u.id);
         if (
           companion &&
-          (['Settler', 'Worker'].includes(companion.type) || ['Settler', 'Worker'].includes(u.type))
+          (['Settler', 'Worker', 'Caravan'].includes(companion.type) ||
+            ['Settler', 'Worker', 'Caravan'].includes(u.type))
         ) {
           this.art.token(
             a,

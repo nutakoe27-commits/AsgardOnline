@@ -132,6 +132,12 @@ curl -fsS https://attackdefence.online/ | grep -F 'name="asgard-edition" content
 curl -fsS https://attackdefence.online/api/season/ranking | python3 -m json.tool
 ```
 
+Проверить версию торговли можно из каталога репозитория. При совпадении модулей команда выводит сообщение об обновлении. Затем откройте [учебный тракт](https://attackdefence.online/?training=trade), выберите «Отправить груз» и сравните два маршрута.
+
+```bash
+curl -fsS https://attackdefence.online/commerce.mjs | cmp - public/commerce.mjs && echo 'Торговый модуль обновлён'
+```
+
 Чтобы проверить графику карты, сравните рельеф и наборы эмблем первой и последней эпох с файлами из текущего `main`.
 
 ```bash

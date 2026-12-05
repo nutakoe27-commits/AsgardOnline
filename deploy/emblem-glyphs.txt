@@ -334,3 +334,4 @@ terrain | Cerro de Potosi | mountain-cave
 terrain | Krakatoa | volcano
 terrain | Great Barrier Reef | coral
 terrain | El Dorado | gold-stack
+units | Caravan | old-wagon

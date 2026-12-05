@@ -1,3 +1,4 @@
+import { createCommerce, logisticsKinds, road, DAY } from './commerce.mjs';
 import {
   plotYields,
   rulesForPlot,
@@ -89,6 +90,7 @@ export function league(start, number = 1, seed = number * 571) {
     combatRules: 1,
     fieldCombat: true,
     plotRules: 1,
+    caravanRules: 1,
     events: [],
     members: {},
     houses: [],
@@ -172,6 +174,7 @@ function place(w, u, k) {
   watch(w.houses[u.owner - 1], k, sightRange(u));
 }
 function kill(w, u) {
+  commerce.interrupt(w, u);
   disengage(w, u);
   leave(w, u);
   const h = w.houses[u.owner - 1];
@@ -272,6 +275,16 @@ function landing(w, seat) {
 function checkDefeat(w, h) {
   if (h.defeated || h.cities.length || h.units.some((id) => w.units[id].type === 'Settler')) return;
   h.defeated = true;
+  for (const [key, rel] of Object.entries(w.relations))
+    if (rel.shipment && [rel.shipment.seller, rel.shipment.buyer].includes(h.seat))
+      commerce.refund(w, key);
+  for (const council of Object.values(w.councils || {})) {
+    if (council.patron === h.seat) {
+      delete council.patron;
+      delete council.defenseDue;
+    }
+    if (council.claim?.seat === h.seat) delete council.claim;
+  }
   h.finalScore = score(w, h);
   for (const k of h.villages || []) delete w.villages[k];
   h.villages = [];
@@ -368,6 +381,7 @@ function found(w, h, k, name, free = false) {
     great: {},
     lastShot: 0
   };
+  if (free && w.councils) delete w.councils[k];
   w.cities[k] = c;
   if (w.combatRules && !h.cities.length) h.home = k;
   h.cities.push(k);
@@ -402,6 +416,7 @@ function improvedResources(w, h) {
       if (m) stock[m[2]] = (stock[m[2]] || 0) - Number(m[1]);
     }
   }
+  for (const [n, count] of Object.entries(h.reserved || {})) stock[n] = (stock[n] || 0) - count;
   return stock;
 }
 function cityPlotRules(w, h, c) {
@@ -911,6 +926,7 @@ function economy(w, h) {
     }
     if (influence > (h.policies.includes('Aesthetics') ? 20 : 0))
       h.minor[k] -= h.policies.includes('Patronage') ? 0.75 : 1;
+    if (w.councils?.[k]?.claim?.seat === h.seat && h.minor[k] < 60) checkCouncil(w, k);
     if (influence >= 60 && h.policies.includes('Scholasticism')) h.science += 2;
   }
   const creed = h.creed;
@@ -995,6 +1011,7 @@ function economy(w, h) {
 }
 const atWar = (w, a, b) => w.relations[keyPair(a, b)]?.war === true;
 function stop(u) {
+  if (u.trip) u.trip.paused = true;
   u.path = [];
   delete u.marches;
   delete u.stepStarted;
@@ -1144,7 +1161,7 @@ function identifyRaider(band) {
   band.type = 'Warrior';
   return band;
 }
-const prisoner = (u) => u.type === 'Settler' || u.type === 'Worker';
+const prisoner = (u) => ['Settler', 'Worker', 'Caravan'].includes(u.type);
 function canTakePrisoner(w, u, v) {
   return (
     w.fieldCombat &&
@@ -1176,6 +1193,7 @@ function disengage(w, u) {
 }
 function takePrisoner(w, h, v) {
   const former = w.houses[v.owner - 1];
+  commerce.interrupt(w, v);
   disengage(w, v);
   stop(v);
   delete v.impact;
@@ -1280,6 +1298,7 @@ function retreat(w, u, k) {
     attackers = [...u.pursuers].map((id) => combatant(w, id)).filter((a) => a.owner && !a.battle.ranged);
   const loss = retreatLoss(u);
   disengage(w, u);
+  commerce.interrupt(w, u);
   stop(u);
   u.fort = false;
   u.hp -= loss;
@@ -1378,6 +1397,8 @@ function fight(w, u, k, ranged) {
       const town = tile((col(k) >> 5) * 32 + 23, (row(k) >> 5) * 32 + 18);
       if (neutral(w, town)) {
         h.minor[town] = (h.minor[town] || 0) + 50;
+        checkCouncil(w, town);
+        if (w.councils?.[town]) delete w.councils[town].defenseDue;
         notice(h, 'Поручение вольного города выполнено · 50 влияния');
       }
     }
@@ -1502,7 +1523,7 @@ const duration = (w, u, n, from = u.k) =>
   STEP *
   (u.promotions.includes('Woodsman') && climate(w, n) === 'Forest' ? 0.5 : 1) *
   (w.houses[u.owner - 1].nation === 'Denmark' && water(climate(w, n)) && !navy(u.type) ? 0.8 : 1) *
-  (w.works[from]?.road && w.works[n]?.road ? 0.5 : 1);
+  ((w.caravanRules ? road(w, from) && road(w, n) : w.works[from]?.road && w.works[n]?.road) ? 0.5 : 1);
 function activeMarch(u) {
   if (u.job === 'rebase') return [u.aim];
   return u.path;
@@ -1735,7 +1756,17 @@ export function advanceLeague(w, until) {
       economy(w, h);
       if ((e.at - h.joined) % (24 * HOUR) === 0) startRaid(w, h);
       if (e.at + HOUR <= w.end) later(w, e.at + HOUR, 'income', e.id, e.extra);
-    } else if (e.type === 'fieldRound') {
+    } else if (e.type === 'logistics') {
+      const u = w.units[e.id];
+      if (u?.trip?.token === e.extra && u.due === e.at) commerce.step(w, u);
+    } else if (e.type === 'marketExpiry') {
+      const u = w.units[e.id];
+      if (u?.trip?.kind === 'market' && !u.trip.returning && u.trip.day === e.extra)
+        commerce.abort(w, u);
+    } else if (e.type === 'freightExpiry') {
+      if (w.relations[e.id]?.shipment?.expires === e.extra) commerce.refund(w, e.id);
+    } else if (e.type === 'council') councilEvent(w, e);
+    else if (e.type === 'fieldRound') {
       const u = combatant(w, e.id);
       if (u?.battle?.token === e.extra && u.battle.next === e.at) fieldRound(w, u);
     } else if (e.type === 'village') {
@@ -1787,7 +1818,7 @@ export function advanceLeague(w, until) {
       }
     } else {
       const u = w.units[e.id];
-      if (u && u.due === e.extra) unitEvent(w, u);
+      if (u && !u.trip && u.due === e.extra) unitEvent(w, u);
     }
   }
   w.now = until;
@@ -1816,9 +1847,74 @@ export function command(w, h, order) {
   const needUnit = () => demand(u?.owner === h.seat, 'Выберите свой отряд.');
   const idle = () => {
     needUnit();
-    demand(!u.due && !engaged(u), 'Отряд занят.');
+    demand(!u.due && !u.trip && !u.escortFor && !engaged(u), 'Отряд занят.');
   };
   switch (action) {
+    case 'hireCaravan':
+      commerce.hire(w, h, id);
+      break;
+    case 'tract':
+    case 'caravan':
+    case 'freeCaravan':
+      commerce.dispatch(w, h, u, k, action, order.escort ?? 0, order.maxToll, order.terms);
+      break;
+    case 'resumeLogistics':
+      commerce.resume(w, h, u);
+      break;
+    case 'transit':
+    case 'acceptTransit':
+    case 'closeTransit':
+    case 'cancelShipment': {
+      const other = w.houses[order.seat - 1];
+      demand(
+        Number.isInteger(order.seat) &&
+          other &&
+          other !== h &&
+          !other.defeated &&
+          !atWar(w, h.seat, other.seat),
+        'Выберите действующий мирный дом.'
+      );
+      const key = keyPair(h.seat, other.seat),
+        rel = w.relations[key] || { war: false, open: false };
+      if (action === 'transit') {
+        demand(
+          Number.isInteger(order.fee) &&
+            order.fee >= 0 &&
+            order.fee <= 50 &&
+            typeof order.guard === 'boolean',
+          'Пошлина должна быть от 0 до 50.'
+        );
+        (rel.permits ??= {})[h.seat] = { fee: order.fee, escort: order.guard };
+      } else if (action === 'acceptTransit') {
+        demand(rel.permits?.[other.seat], 'Предложение уже снято.');
+        (rel.passes ??= {})[other.seat] = rel.permits[other.seat];
+        delete rel.permits[other.seat];
+      } else if (action === 'closeTransit') {
+        if (rel.permits) delete rel.permits[h.seat];
+        if (rel.passes) delete rel.passes[h.seat];
+      } else {
+        demand(rel.shipment && !rel.shipment.wagon, 'Отмена доступна до отправки груза.');
+        commerce.refund(w, key);
+      }
+      w.relations[key] = rel;
+      notice(other, 'Изменены торговые условия с домом ' + h.name);
+      break;
+    }
+    case 'claimCouncil': {
+      demand(
+        valid(k) && h.seen[k] && neutral(w, k) && (h.minor[k] || 0) >= 60,
+        'Для покровительства нужно 60 влияния.'
+      );
+      const prior = w.councils?.[k];
+      demand(
+        prior?.patron !== h.seat && prior?.claim?.seat !== h.seat && councilLead(w, k, h),
+        'Нужно единоличное первенство и свободная заявка от вашего дома.'
+      );
+      const c = ((w.councils ??= {})[k] ??= {});
+      c.claim = { seat: h.seat, due: w.now + 6 * HOUR };
+      later(w, c.claim.due, 'council', k, 'claim');
+      break;
+    }
     case 'found': {
       idle();
       demand(
@@ -1979,6 +2075,7 @@ export function command(w, h, order) {
     case 'stop':
       needUnit();
       demand(u.battle || !u.pursuers?.length, 'Для выхода из боя используйте отход.');
+      commerce.interrupt(w, u);
       if (u.battle) {
         const target = combatant(w, u.battle.target);
         if (target.owner) notice(w.houses[target.owner - 1], 'Противник прекратил атаку');
@@ -2225,6 +2322,7 @@ export function command(w, h, order) {
       );
       h.gold -= 50;
       h.minor[k] = (h.minor[k] || 0) + (h.policies.includes('Philantropy') ? 25 : 20);
+      checkCouncil(w, k);
       notice(h, 'Вольный город принял посольство');
       break;
     }
@@ -2235,6 +2333,7 @@ export function command(w, h, order) {
         'Подведите великого человека к вольному городу.'
       );
       h.minor[k] = (h.minor[k] || 0) + (h.nation === 'Sweden' ? 90 : 45);
+      checkCouncil(w, k);
       kill(w, u);
       break;
     }
@@ -2273,6 +2372,7 @@ export function command(w, h, order) {
       const key = keyPair(h.seat, other.seat),
         rel = w.relations[key] || { war: false, open: false };
       if (action === 'trade') {
+        demand(!rel.shipment, 'Предыдущий заказ ещё открыт.');
         demand(entry(R.resources, name) && improvedResources(w, h)[name] > 0, 'Нет излишка ресурса.');
         const price = order.price ?? 30;
         demand(
@@ -2288,14 +2388,17 @@ export function command(w, h, order) {
             improvedResources(w, other)[offer.resource] > 0,
           'Сделка недоступна.'
         );
-        h.gold -= offer.price ?? 30;
-        other.gold += offer.price ?? 30;
-        const until = w.now + 24 * HOUR;
-        for (const [a, b, quantity] of [
-          [h, other, 1],
-          [other, h, -1]
-        ])
-          a.deals.push({ resource: offer.resource, quantity, partner: b.seat, until });
+        if (w.caravanRules) commerce.book(w, other, h, rel, offer);
+        else {
+          h.gold -= offer.price ?? 30;
+          other.gold += offer.price ?? 30;
+          const until = w.now + 24 * HOUR;
+          for (const [a, b, quantity] of [
+            [h, other, 1],
+            [other, h, -1]
+          ])
+            a.deals.push({ resource: offer.resource, quantity, partner: b.seat, until });
+        }
         delete rel.trade;
         notice(other, 'Заключена сделка с домом ' + h.name);
       }
@@ -2347,6 +2450,9 @@ export function command(w, h, order) {
           [other, h]
         ])
           if (!a.contactsAtWar.includes(b.seat)) a.contactsAtWar.push(b.seat);
+        commerce.refund(w, key);
+        delete rel.passes;
+        delete rel.permits;
         rel.war = true;
         rel.open = false;
         delete rel.offer;
@@ -2548,6 +2654,8 @@ export function snapshotLeague(w, identity, center, radius = 11) {
     }
     const rules = plotRules.get(w.land[k]);
     if (base.v && rules?.length) applyPlotRules(base, rules);
+    if (!base.v && freeTown(k)) base.townSite = true;
+    if (base.v && neutral(w, k)) base.market = commerce.market(w, h, k);
     tiles.push(base);
   }
   const stock = improvedResources(w, h);
@@ -2573,6 +2681,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
   return {
     season,
     eras,
+    tradeLesson: w.tradeLesson,
     me: {
       ...info,
       cities,
@@ -2600,8 +2709,9 @@ export function snapshotLeague(w, identity, center, radius = 11) {
 }
 
 // Produce the same route as the order handler without reserving a tile or changing the clock.
-export function previewMove(w, identity, id, k, kind, via = []) {
+export function previewMove(w, identity, id, k, kind, via = [], escort = 0) {
   const h = w.houses[w.members[identity] - 1];
+  if (logisticsKinds.includes(kind)) return commerce.preview(w, h, w.units[id], k, kind, escort);
   if (via.length) {
     demand(kind === 'move', 'Промежуточные точки доступны для марша.');
     return planWaypoints(w, h, id, [...via, k]).at(-1);
@@ -2872,6 +2982,34 @@ export function trainingRealm(now, scenario = 'realm') {
   w.relations[keyPair(h.seat, rival.seat)] = { war: true, open: false };
   h.contactsAtWar.push(rival.seat);
   rival.contactsAtWar.push(h.seat);
+  if (scenario === 'trade') {
+    w.relations[keyPair(h.seat, rival.seat)] = {
+      war: false,
+      open: false,
+      passes: { [rival.seat]: { fee: 5, escort: true } }
+    };
+    h.contactsAtWar = [];
+    rival.contactsAtWar = [];
+    capital.food = 36;
+    const market = at(7, 2);
+    // A neighbouring house maintains the fast post road. The southern trail is free.
+    for (const [x, y] of [
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [3, 0],
+      [4, 0],
+      [5, 1],
+      [6, 1],
+      [7, 2]
+    ]) {
+      const road = at(x, y);
+      (w.works[road] ??= {}).road = 'Road';
+    }
+    claim(w, other, at(4, 0));
+    spawn(w, h, 'Caravan', k);
+    w.tradeLesson = { market, home: k };
+  }
   if (['siege', 'defense'].includes(scenario)) {
     const staging = (type, radius) =>
       around(other.k, radius).find(
@@ -2903,3 +3041,63 @@ export function trainingRealm(now, scenario = 'realm') {
   w.revision++;
   return w;
 }
+
+function councilLead(w, k, h) {
+  return (
+    !h.defeated &&
+    h.minor[k] >= 60 &&
+    w.houses.every((other) => other === h || other.defeated || (other.minor[k] || 0) < h.minor[k])
+  );
+}
+function checkCouncil(w, k) {
+  const c = w.councils?.[k];
+  if (c?.claim && !councilLead(w, k, w.houses[c.claim.seat - 1])) {
+    notice(w.houses[c.claim.seat - 1], 'Совет отозвал заявку: первенство утрачено');
+    delete c.claim;
+  }
+}
+function councilEvent(w, e) {
+  const c = w.councils?.[e.id];
+  if (!c) return;
+  if (!neutral(w, e.id)) {
+    delete w.councils[e.id];
+    return;
+  }
+  if (e.extra === 'claim' && c.claim?.due === e.at) {
+    const h = w.houses[c.claim.seat - 1];
+    delete c.claim;
+    if (!councilLead(w, e.id, h)) return;
+    c.patron = h.seat;
+    notice(h, 'Совет признал покровительство: ' + townName(e.id));
+    if (isCamp(w, campHex(e.id))) {
+      c.defenseDue = w.now + 12 * HOUR;
+      later(w, c.defenseDue, 'council', e.id, 'defense');
+      notice(h, 'Совет просит разгромить ближайший лагерь за 12 часов');
+    } else delete c.defenseDue;
+  } else if (e.extra === 'defense' && c.defenseDue === e.at) {
+    delete c.defenseDue;
+    if (c.patron && isCamp(w, campHex(e.id))) {
+      const h = w.houses[c.patron - 1];
+      h.minor[e.id] = Math.max(0, (h.minor[e.id] || 0) - 20);
+      delete c.patron;
+      notice(h, 'Совет снял покровительство: лагерь у тракта уцелел');
+    }
+  }
+}
+const commerce = createCommerce({
+  ownerAt,
+  neutral,
+  isCamp,
+  assets,
+  citizen,
+  engaged,
+  freeSlot,
+  place,
+  leave,
+  spawn,
+  later,
+  stop,
+  notice,
+  sight,
+  checkCouncil
+});
