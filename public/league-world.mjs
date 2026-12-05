@@ -55,6 +55,10 @@ export function unitOrders(h, u, t, now) {
       add('Отступить · −' + u.combat.retreatLoss + ' ОЗ', 'target', { kind: 'retreat', id: u.id }, true);
     return orders;
   }
+  if (u.assault) {
+    add('Прекратить атаку', 'order', { action: 'stop', id: u.id }, true);
+    return orders;
+  }
   if (u.trip) {
     if (u.trip.paused) add('Продолжить путь', 'order', { action: 'resumeLogistics', id: u.id }, true);
     add(u.trip.kind === 'tract' ? 'Прекратить строительство' : 'Прекратить рейс', 'order', {

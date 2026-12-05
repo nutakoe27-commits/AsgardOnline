@@ -50,8 +50,10 @@ export function seasonService(db, clock = Date.now, scheduled = process.env.ASGA
     const row = checkpoint.get(number);
     w = row ? JSON.parse(row.state) : league(epoch + (number - 1) * PERIOD, number);
     // Finish replaying already accepted orders under their original combat rules.
-    const needsCheckpoint = !row || !w.fieldCombat || !w.combatRules || !w.plotRules || !w.caravanRules;
+    const needsCheckpoint =
+      !row || !w.fieldCombat || !w.combatRules || !w.plotRules || !w.caravanRules || !w.siteCombat;
     if (!row && db.prepare('SELECT 1 FROM league_orders WHERE season=? LIMIT 1').get(number)) {
+      w.siteCombat = false;
       w.caravanRules = 0;
       w.plotRules = 0;
       w.combatRules = 0;
@@ -66,7 +68,8 @@ export function seasonService(db, clock = Date.now, scheduled = process.env.ASGA
     }
     if (needsCheckpoint) {
       // Resolve past harvests and movement under the rules in effect when orders were accepted.
-      if (!w.plotRules || !w.caravanRules) advanceLeague(w, Math.min(w.end, Math.max(w.now, clock())));
+      if (!w.plotRules || !w.caravanRules || !w.siteCombat)
+        advanceLeague(w, Math.min(w.end, Math.max(w.now, clock())));
       w.plotRules = 1;
       w.caravanRules = 1;
       upgradeCombat(w);

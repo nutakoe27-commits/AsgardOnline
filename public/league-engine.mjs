@@ -89,6 +89,7 @@ export function league(start, number = 1, seed = number * 571) {
     sequence: 0,
     combatRules: 1,
     fieldCombat: true,
+    siteCombat: true,
     plotRules: 1,
     caravanRules: 1,
     events: [],
@@ -294,9 +295,21 @@ function checkDefeat(w, h) {
 }
 export function upgradeCombat(w) {
   w.fieldCombat = true;
-  if (w.combatRules) return;
-  w.combatRules = 1;
-  for (const h of w.houses) checkDefeat(w, h);
+  if (!w.combatRules) {
+    w.combatRules = 1;
+    for (const h of w.houses) checkDefeat(w, h);
+  }
+  if (w.siteCombat) return;
+  // Convert live orders only. A finished shot has no pending objective.
+  for (const u of Object.values(w.units)) {
+    if (u.job === 'shot' && (!u.aimUnit || aimedUnit(w, u.owner, u.aim) === u.aimUnit))
+      u.aimSite = hostileSite(w, u, u.aim);
+    const b = u.battle;
+    if (!b) continue;
+    const site = hostileSite(w, u, b.k);
+    if (site) b.site = { k: b.k, site, ranged: b.ranged, round: b.round, last: b.last };
+  }
+  w.siteCombat = true;
 }
 function reland(w, h) {
   demand(w.houses[h.seat - 1] === h && h.defeated && !h.relanded, 'Повторная высадка недоступна.');
@@ -1018,6 +1031,8 @@ function stop(u) {
   u.job = null;
   u.due = 0;
   delete u.aimUnit;
+  delete u.aimSite;
+  delete u.assault;
 }
 function neutral(w, k) {
   return freeTown(k) && !w.settled[k] && !w.cities[k];
@@ -1189,7 +1204,12 @@ function cancelAttack(w, u) {
 }
 function disengage(w, u) {
   cancelAttack(w, u);
-  for (const id of [...(u.pursuers || [])]) cancelAttack(w, combatant(w, id));
+  for (const id of [...(u.pursuers || [])]) {
+    const attacker = combatant(w, id),
+      order = attacker.battle.site;
+    cancelAttack(w, attacker);
+    if (order && !engaged(attacker)) queueSiteRound(w, attacker, order);
+  }
 }
 function takePrisoner(w, h, v) {
   const former = w.houses[v.owner - 1];
@@ -1242,6 +1262,10 @@ function fieldRound(w, u) {
   }
   recordImpact(w, u, v, u.k, v.k, b.ranged, hit, loss);
   b.round++;
+  if (b.site) {
+    b.site.round++;
+    b.site.last = w.now;
+  }
   if (!v.hp) {
     removeFallen(w, v, u);
     if (h && !b.ranged && !engaged(u)) occupyHex(w, u, b.k);
@@ -1417,6 +1441,64 @@ function fight(w, u, k, ranged) {
   }
   return true;
 }
+// A site order stays tied to the original camp, town, or enemy owner. A new
+// occupant must never inherit an attack intended for a conquered site.
+function hostileSite(w, u, k) {
+  if (isCamp(w, k)) return 'camp';
+  if (neutral(w, k)) return 'town';
+  const owner = w.cities[k]?.owner;
+  return owner && atWar(w, u.owner, owner) ? owner : null;
+}
+function queueSiteRound(w, u, order, at = Math.max(w.now + STEP, (u.reloadUntil || 0) + STEP)) {
+  if (hostileSite(w, u, order.k) !== order.site) return;
+  u.assault = order;
+  u.job = 'assault';
+  u.due = at;
+  order.token = ++w.sequence;
+  later(w, at, 'siteRound', u.id, order.token);
+}
+function strikeSite(w, u, order) {
+  const { k, ranged, site } = order,
+    city = w.cities[k],
+    h = w.houses[u.owner - 1];
+  stop(u);
+  if (hostileSite(w, u, k) !== site || engaged(u) || (ranged && !sight(w, h).has(k))) return;
+  const reach = ranged
+    ? (R.units[u.type].range || 2) + Number(u.promotions.includes('Extended Range'))
+    : 1;
+  if (distance(u.k, k) > reach) return;
+  const guard = defendingUnit(w, u.owner, k) || raiderAt(w, k);
+  if (city && !ranged) {
+    beginSiege(w, u, city);
+    if (city.siege.attacker !== u.owner) return;
+    if (!guard && w.now < city.siege.ready) {
+      order.waiting = true;
+      queueSiteRound(w, u, order, city.siege.ready);
+      return;
+    }
+  }
+  order.waiting = false;
+  if (ranged && !guard && (city?.hp ?? w.raids[k]) === 1) return;
+  if (!fight(w, u, k, ranged) || !w.units[u.id]) return;
+  order.round++;
+  order.last = w.now;
+  if (ranged) {
+    u.reloadStart = w.now;
+    u.reloadUntil = w.now + reloadTime(u);
+    if (['Missile', 'Atomic Bomber'].includes(R.units[u.type].unitType)) {
+      kill(w, u);
+      return;
+    }
+  }
+  if (u.battle) {
+    // Normal field combat owns the timer while a garrison defends this site.
+    u.battle.site = order;
+  } else if (hostileSite(w, u, k) !== site) {
+    if (!ranged && u.k !== k) occupyHex(w, u, k);
+  } else if (!ranged || (city?.hp ?? w.raids[k]) !== 1) {
+    queueSiteRound(w, u, order);
+  } else notice(h, 'Обстрел завершён · для захвата нужен отряд ближнего боя');
+}
 function movement(w, u, n) {
   const h = w.houses[u.owner - 1],
     enemy = assets(w, n).find((v) => v.owner !== h.seat);
@@ -1427,6 +1509,11 @@ function movement(w, u, n) {
     neutral(w, n) ||
     (w.cities[n] && w.cities[n].owner !== h.seat)
   ) {
+    const site = w.siteCombat && w.combatRules && melee(u) && hostileSite(w, u, n);
+    if (site) {
+      strikeSite(w, u, { k: n, site, ranged: false, round: 0, last: w.now });
+      return;
+    }
     fight(w, u, n, false);
     stop(u);
     if (!w.units[u.id] || engaged(u) || u.k === n) return;
@@ -1644,6 +1731,10 @@ function unitEvent(w, u) {
       }
       return;
     } else if (j === 'shot') {
+      if (u.aimSite) {
+        strikeSite(w, u, { k: u.aim, site: u.aimSite, ranged: true, round: 0, last: w.now });
+        return;
+      }
       const stillThere = !u.aimUnit || aimedUnit(w, u.owner, u.aim) === u.aimUnit;
       if (stillThere && fight(w, u, u.aim, true) && w.combatRules) {
         u.reloadStart = w.now;
@@ -1661,6 +1752,7 @@ function unitEvent(w, u) {
     return;
   }
   if (u.path.length) movement(w, u, u.path.shift());
+  if (!w.units[u.id] || u.assault || u.battle?.site) return;
   if (u.path.length) scheduleUnit(w, u, duration(w, u, u.path[0]));
   else nextMarch(w, u);
 }
@@ -1756,6 +1848,9 @@ export function advanceLeague(w, until) {
       economy(w, h);
       if ((e.at - h.joined) % (24 * HOUR) === 0) startRaid(w, h);
       if (e.at + HOUR <= w.end) later(w, e.at + HOUR, 'income', e.id, e.extra);
+    } else if (e.type === 'siteRound') {
+      const u = w.units[e.id];
+      if (u?.assault?.token === e.extra && u.due === e.at) strikeSite(w, u, u.assault);
     } else if (e.type === 'logistics') {
       const u = w.units[e.id];
       if (u?.trip?.token === e.extra && u.due === e.at) commerce.step(w, u);
@@ -1818,7 +1913,7 @@ export function advanceLeague(w, until) {
       }
     } else {
       const u = w.units[e.id];
-      if (u && !u.trip && u.due === e.extra) unitEvent(w, u);
+      if (u && !u.trip && !u.assault && u.due === e.extra) unitEvent(w, u);
     }
   }
   w.now = until;
@@ -2103,9 +2198,15 @@ export function command(w, h, order) {
         w.barbs[k] !== undefined || isCamp(w, k) || neutral(w, k) || (enemy && atWar(w, h.seat, enemy)),
         'Выберите противника в состоянии войны.'
       );
+      if (w.siteCombat && hostileSite(w, u, k) && !aimedUnit(w, u.owner, k))
+        demand(
+          (w.cities[k]?.hp ?? w.raids[k]) !== 1,
+          'Защита уже сломлена. Для захвата нужен отряд ближнего боя.'
+        );
       u.job = 'shot';
       u.aim = k;
       if (w.fieldCombat) u.aimUnit = aimedUnit(w, u.owner, k);
+      if (w.siteCombat && w.combatRules) u.aimSite = hostileSite(w, u, k);
       scheduleUnit(w, u, STEP);
       break;
     }
@@ -2477,6 +2578,8 @@ export function command(w, h, order) {
             rel.war = false;
             for (const id of [...h.units, ...other.units]) {
               const unit = w.units[id];
+              const partner = unit.owner === h.seat ? other.seat : h.seat;
+              if (unit.assault?.site === partner || unit.aimSite === partner) stop(unit);
               if (unit.battle && [h.seat, other.seat].includes(combatant(w, unit.battle.target).owner))
                 cancelAttack(w, unit);
             }
@@ -2565,6 +2668,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
         ? {
             combat: {
               attacking: !!battle,
+              k: active.k,
               ranged: active.ranged,
               round: active.round,
               last: active.last,
@@ -2616,8 +2720,9 @@ export function snapshotLeague(w, identity, center, radius = 11) {
     if (base.v) {
       const c = w.cities[k];
       for (const v of [...assets(w, k), c, raiderAt(w, k)]) {
-        if (v?.battle && visible.has(v.battle.k))
-          engagements.push({ from: k, to: v.battle.k, ranged: v.battle.ranged });
+        const attack = v?.battle || (v?.assault?.waiting ? null : v?.assault);
+        if (attack && visible.has(attack.k))
+          engagements.push({ from: k, to: attack.k, ranged: attack.ranged });
         const impact = v?.impact;
         if (impact && w.now - impact.at <= STEP && visible.has(impact.from) && visible.has(impact.to))
           impacts.set(impact.seq, impact);
@@ -2813,6 +2918,11 @@ function previewOrder(w, h, id, k, kind, previousLeg) {
           (R.units[u.type].range || 2) + (u.promotions.includes('Extended Range') ? 1 : 0),
       'Цель вне дальности обстрела.'
     );
+    if (w.siteCombat && hostileSite(w, u, k) && !aimedUnit(w, u.owner, k))
+      demand(
+        (city?.hp ?? w.raids[k]) !== 1,
+        'Защита уже сломлена. Для захвата нужен отряд ближнего боя.'
+      );
     path = [k];
     ms = STEP;
   } else if (sky(u.type)) {
@@ -2911,7 +3021,11 @@ function previewOrder(w, h, id, k, kind, previousLeg) {
       Math.ceil(ms / 60000) +
       ' мин' +
       note +
-      (w.fieldCombat && enemy && !citizen(enemy) ? ' · бой по раундам' : '') +
+      (w.siteCombat && visible && (kind === 'shot' || melee(u)) && hostileSite(w, u, k)
+        ? ' · атака продолжится автоматически'
+        : w.fieldCombat && enemy && !citizen(enemy)
+          ? ' · бой по раундам'
+          : '') +
       (occupying ? ' · рудничный посёлок' : '') +
       (city && hostile && kind !== 'shot' && (!city.siege || departure + ms < city.siege.ready)
         ? ' · ' +

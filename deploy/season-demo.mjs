@@ -2,7 +2,7 @@
 import { sheetNames } from '../public/map-art.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 const destination = process.argv[2];
-const scenario = process.argv[3] === 'trade' ? 'trade' : 'realm';
+const scenario = ['trade', 'siege'].includes(process.argv[3]) ? process.argv[3] : 'realm';
 if (!destination) throw Error('Укажите путь к HTML-файлу.');
 const root = new URL('../', import.meta.url),
   read = (p) => readFile(new URL(p, root), 'utf8');

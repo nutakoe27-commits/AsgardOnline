@@ -321,7 +321,26 @@ function select(k, banner = false) {
     !c &&
     distance(lastStop ?? u.k, k) <= 18
   ) {
-    target = { kind: u.due ? 'queueMove' : 'move', id: u.id };
+    const tile = chart.data.get(k);
+    const enemies = (tile?.units || []).filter(
+      (v) => v.owner !== s.me.seat && s.me.contactsAtWar.includes(v.owner)
+    );
+    const unguardedCaptive =
+      enemies.length &&
+      enemies.every((v) => ['Worker', 'Settler', 'Caravan'].includes(v.type)) &&
+      !tile.c &&
+      !tile.camp &&
+      !tile.raider;
+    const rangedTarget =
+      tile?.v &&
+      R.units[u.type].rangedStrength &&
+      !unguardedCaptive &&
+      (enemies.length ||
+        tile.camp ||
+        tile.raider ||
+        tile.c?.owner === 0 ||
+        s.me.contactsAtWar.includes(tile.c?.owner));
+    target = { kind: u.due ? 'queueMove' : rangedTarget ? 'shot' : 'move', id: u.id };
     destination(k);
     return;
   }
@@ -651,10 +670,38 @@ function render(updateDialog = false) {
       (city.lastShot > world.now
         ? combatTimer('Обстрел города', city.lastShot - HOUR, city.lastShot, 'Готов к залпу')
         : '');
+  if (u?.assault) {
+    const a = u.assault;
+    const label =
+      a.site === 'camp' ? 'Лагерь варваров' : a.site === 'town' ? 'Вольный город' : 'Стены города';
+    status =
+      row(label, col(a.k) + ' / ' + latitude(a.k)) +
+      combatTimer(
+        a.waiting
+          ? 'До автоматического штурма'
+          : a.ranged
+            ? 'Следующий автоматический залп'
+            : 'Следующий автоматический удар',
+        a.last,
+        u.due,
+        a.waiting ? 'Штурм' : 'Удар'
+      ) +
+      (a.ranged && u.reloadUntil > world.now
+        ? combatTimer('Перезарядка', u.reloadStart, u.reloadUntil, 'Готово')
+        : '');
+  }
   if (u?.combat) {
     const b = u.combat;
-    if (!(b.attacking && b.ranged && u.reloadUntil > world.now))
-      status = combatTimer(b.ranged ? 'Следующий залп' : 'Следующий удар', b.last, b.next, 'Удар');
+    status =
+      combatTimer(
+        b.ranged ? 'Следующий автоматический залп' : 'Следующий удар',
+        b.last,
+        b.next,
+        'Удар'
+      ) +
+      (b.attacking && b.ranged && u.reloadUntil > world.now
+        ? combatTimer('Перезарядка', u.reloadStart, u.reloadUntil, 'Готово')
+        : '');
     status =
       '<div tabindex="0" data-help="Номер разрешённого раунда. Рядом показаны противник и его оставшееся здоровье, пока он в обзоре." class="field-status"><strong>Раунд ' +
       b.round +
@@ -891,6 +938,14 @@ function drawFronts(id) {
     .map((u) => {
       if (defending) return button(titleOf(u.type), 'unit', { id: u.id });
       const ranged = R.units[u.type].rangedStrength;
+      if (
+        ranged &&
+        c.hp === 1 &&
+        !chart.data
+          .get(c.k)
+          ?.units?.some((v) => v.owner === c.owner && !['Worker', 'Caravan', 'Settler'].includes(v.type))
+      )
+        return '';
       if (ranged && u.reloadUntil > s.season.now)
         return combatTimer(
           titleOf(u.type) + ' · перезарядка',
@@ -898,14 +953,32 @@ function drawFronts(id) {
           u.reloadUntil,
           'Готов к залпу'
         );
-      if (!ranged && (!R.units[u.type].strength || distance(u.k, c.k) !== 1 || s.season.now < g.ready))
-        return '';
-      return button((ranged ? 'Залп' : 'Штурм') + ' · ' + titleOf(u.type), 'frontOrder', {
-        kind: ranged ? 'shot' : 'move',
-        id: u.id,
-        k: c.k
-      });
+      if (!ranged && (!R.units[u.type].strength || distance(u.k, c.k) !== 1)) return '';
+      return button(
+        (ranged ? 'Обстрел' : s.season.now < g.ready ? 'Готовить штурм' : 'Штурм') +
+          ' · ' +
+          titleOf(u.type),
+        'frontOrder',
+        {
+          kind: ranged ? 'shot' : 'move',
+          id: u.id,
+          k: c.k
+        }
+      );
     })
+    .join('');
+  const orders = h.units
+    .filter(
+      (u) =>
+        u.assault?.k === c.k ||
+        (u.job === 'shot' && u.aim === c.k) ||
+        (u.combat?.attacking && u.combat.k === c.k)
+    )
+    .map(
+      (u) =>
+        row(titleOf(u.type), u.assault?.waiting ? 'Готовит штурм' : 'Ведёт атаку') +
+        button('К отряду', 'unit', { id: u.id })
+    )
     .join('');
   const ownCity = h.cities.find((city) => city.k === c.k);
   const bombard =
@@ -940,6 +1013,7 @@ function drawFronts(id) {
         ? 'Отбейте все отряды ближнего боя осаждающего дома на соседних гексах, чтобы снять осаду.'
         : 'Удерживайте ближний отряд у стен. После подготовки он сможет занять город с проломленными стенами.') +
       '</p><div class="front-actions">' +
+      orders +
       bombard +
       actions +
       (defending ? button('К гарнизону', 'frontCity', { k: c.k }) : '') +
@@ -1744,7 +1818,10 @@ if (practice) {
     saved.w.caravanRules = 1;
     savePractice();
   }
+  const migrateCombat = !saved.w.siteCombat;
+  if (migrateCombat) advanceLeague(saved.w, simNow());
   upgradeCombat(saved.w);
+  if (migrateCombat) savePractice();
 }
 await refresh(true);
 if (new URLSearchParams(location.search).get('view') === 'encyclopedia') open('book');

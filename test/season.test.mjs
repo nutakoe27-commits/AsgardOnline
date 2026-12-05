@@ -19,6 +19,7 @@ import {
   neighbours,
   distance,
   startHex,
+  around,
   ground,
   col,
   row,
@@ -150,18 +151,19 @@ test('friendly units reach a barbarian camp, clear a city-state quest and fight 
     u = w.units[h.units[0]],
     camp = tile(col(c.k) + 4, row(c.k) - 3),
     town = tile(col(c.k) + 7, row(c.k) + 2);
-  // A continuous discovered route is ordered through the same command as the browser.
+  // Scout the route first so a newly discovered coast cannot interrupt the approach.
+  for (const k of around(c.k, 10)) h.seen[k] = 1;
   for (const target of [camp, town]) {
-    let attempts = 0;
-    while (!w.settled[target] && attempts++ < 10) {
-      command(w, h, { action: 'move', id: u.id, k: target });
-      advanceLeague(w, w.now + HOUR);
-      if (u.hp < 80) {
-        command(w, h, { action: 'fort', id: u.id });
-        advanceLeague(w, w.now + 3 * HOUR);
-      }
-      assert.ok(w.units[u.id]);
+    if (target === town) {
+      command(w, h, { action: 'fort', id: u.id });
+      advanceLeague(w, w.now + 5 * HOUR);
+      assert.equal(u.hp, 100);
+      // A swordsman can survive the town's counterattacks over the full assault.
+      u.type = 'Swordsman';
     }
+    command(w, h, { action: 'move', id: u.id, k: target });
+    advanceLeague(w, w.now + 2 * HOUR);
+    assert.ok(w.units[u.id]);
     assert.ok(w.settled[target]);
     if (target === camp) assert.ok(h.minor[town] >= 30);
   }
@@ -272,15 +274,13 @@ test('PvP siege requires war and a surviving melee unit to hold the city and its
   const siege = enemyCity.siege;
   assert.equal(siege.ready - siege.start, 8 * HOUR);
   assert.equal(snapshotLeague(w, 'enemy').me.fronts[0].siege.attacker, h.seat);
-  advanceLeague(w, siege.ready - STEP - 1);
-  command(w, h, { action: 'move', id: u.id, k: dest });
+  assert.equal(u.assault.waiting, true);
   advanceLeague(w, siege.ready - 1);
   assert.equal(enemyCity.hp, 180);
   const previous = score(w, r).total;
-  for (let i = 0; i < 4 && enemyCity.owner !== h.seat; i++) {
-    command(w, h, { action: 'move', id: u.id, k: dest });
-    advanceLeague(w, w.now + STEP);
-  }
+  advanceLeague(w, siege.ready);
+  assert.ok(enemyCity.hp < 180);
+  advanceLeague(w, siege.ready + 4 * STEP);
   assert.equal(enemyCity.owner, h.seat);
   assert.equal(u.k, dest);
   assert.equal(r.cities.length, 0);
@@ -370,6 +370,8 @@ test('shots use separate aim and reload timers; peace and withdrawal break an on
   command(w, h, { action: 'move', id: foot.id, k: away });
   advanceLeague(w, 2 * STEP);
   assert.equal(c.siege, undefined);
+  assert.ok(first.assault || first.battle);
+  command(w, h, { action: 'stop', id: first.id });
   assert.doesNotThrow(() => previewMove(w, 'practice', first.id, c.k, 'shot'));
   advanceLeague(w, 4 * STEP);
   assert.doesNotThrow(() => previewMove(w, 'practice', cat.id, c.k, 'shot'));
@@ -515,11 +517,7 @@ test('secondary city has a two-hour siege; losing a capital promotes the survivi
   assert.equal(port.siege, undefined);
   command(w, rival, { action: 'war', seat: h.seat });
   stage(capital);
-  advanceLeague(w, capital.siege.ready);
-  for (let i = 0; i < 8 && capital.owner === h.seat; i++) {
-    command(w, rival, { action: 'move', id: u.id, k: capital.k });
-    advanceLeague(w, w.now + STEP);
-  }
+  advanceLeague(w, capital.siege.ready + 8 * STEP);
   assert.equal(capital.owner, rival.seat);
   assert.equal(port.buildings.includes('Palace'), true);
   assert.equal(h.home, port.k);

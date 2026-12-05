@@ -10,7 +10,7 @@ import {
   snapshotLeague,
   trainingRealm
 } from '../public/league-engine.mjs';
-import { STEP, neighbours } from '../public/league-map.mjs';
+import { STEP, neighbours, ground } from '../public/league-map.mjs';
 import { seasonService } from '../league-store.mjs';
 
 function formation() {
@@ -300,4 +300,141 @@ test('a roaming raider engages a defender in rounds and releases it on retreat',
   command(w, h, { action: 'retreat', id: u.id, k: combat.exits[0] });
   assert.equal(u.pursuers, undefined);
   assert.equal(band.battle, undefined);
+});
+
+test('one ranged order clears the garrison, then breaches the walls without taking the city', () => {
+  const w = trainingRealm(0, 'siege'),
+    [attacker, defender] = w.houses;
+  const c = w.cities[defender.home],
+    guard = w.units[defender.units[0]];
+  const catapult = attacker.units.map((id) => w.units[id]).find((u) => u.type === 'Catapult');
+  command(w, attacker, { action: 'attack', id: catapult.id, k: c.k });
+  advanceLeague(w, STEP);
+  assert.ok(guard.hp < 100 && c.hp === 180);
+  const second = catapult.battle.next;
+  assert.equal(second, 5 * STEP);
+  advanceLeague(w, second);
+  assert.equal(w.units[guard.id], undefined);
+  assert.equal(catapult.due, second + 4 * STEP);
+  const firstWallShot = catapult.due;
+  advanceLeague(w, firstWallShot - 1);
+  assert.equal(c.hp, 180);
+  advanceLeague(w, firstWallShot);
+  assert.ok(c.hp < 180 && c.hp > 1);
+  const due = catapult.due,
+    xp = catapult.xp;
+  advanceLeague(w, due - 1);
+  assert.equal(catapult.xp, xp);
+  advanceLeague(w, due + 12 * STEP);
+  assert.equal(c.hp, 1);
+  assert.equal(c.owner, defender.seat);
+  assert.equal(catapult.due, 0);
+  assert.equal(catapult.assault, undefined);
+  const endXp = catapult.xp;
+  advanceLeague(w, w.now + 5 * STEP);
+  assert.equal(catapult.xp, endXp);
+});
+
+test('stopping an ongoing assault invalidates its timer even when a new one is scheduled', () => {
+  const w = trainingRealm(0, 'siege'),
+    [h, d] = w.houses,
+    c = w.cities[d.home];
+  const cat = h.units.map((id) => w.units[id]).find((u) => u.type === 'Catapult');
+  command(w, d, {
+    action: 'move',
+    id: d.units[0],
+    k: neighbours(c.k).find((k) => !w.stack[k] && ground(k, w.seed) === 'Grassland')
+  });
+  advanceLeague(w, STEP);
+  command(w, h, { action: 'attack', id: cat.id, k: c.k });
+  advanceLeague(w, 2 * STEP);
+  const before = c.hp,
+    due = cat.due;
+  assert.ok(cat.assault);
+  command(w, h, { action: 'stop', id: cat.id });
+  advanceLeague(w, cat.reloadUntil);
+  command(w, h, { action: 'attack', id: cat.id, k: c.k });
+  assert.equal(cat.due, due);
+  advanceLeague(w, due);
+  assert.equal(cat.xp, 8);
+  assert.ok(c.hp < before);
+  const after = c.hp;
+  command(w, h, { action: 'peace', seat: d.seat });
+  command(w, d, { action: 'peace', seat: h.seat });
+  advanceLeague(w, due + 5 * STEP);
+  assert.equal(c.hp, after);
+  assert.equal(cat.assault, undefined);
+});
+
+test('server restores an ongoing bombardment and a retried order never adds a second volley', () => {
+  const w = trainingRealm(0, 'siege'),
+    [h, d] = w.houses,
+    c = w.cities[d.home];
+  const cat = h.units.map((id) => w.units[id]).find((u) => u.type === 'Catapult');
+  w.units[d.units[0]].hp = 1;
+  let now = 0;
+  const db = new DatabaseSync(':memory:');
+  seasonService(db, () => now);
+  db.prepare('UPDATE league_checkpoint SET state=? WHERE season=1').run(JSON.stringify(w));
+  const service = seasonService(db, () => now);
+  const order = { season: 1, request: 'keep-attacking', action: 'attack', id: cat.id, k: c.k };
+  service.order('practice', order);
+  now = STEP;
+  service.checkpoint();
+  const restored = seasonService(db, () => now);
+  assert.ok(restored.order('practice', order).me.units.find((u) => u.id === cat.id).assault);
+  now = 9 * STEP;
+  assert.deepEqual(restored.view('practice').me, service.view('practice').me);
+  assert.ok(restored.tick().cities[c.k].hp < 180);
+  assert.equal(restored.tick().units[cat.id].xp, 12);
+  db.close();
+});
+
+test('legacy single strikes are replayed before the new standing orders become available', () => {
+  const w = trainingRealm(0, 'siege'),
+    [h, d] = w.houses,
+    c = w.cities[d.home];
+  const cat = h.units.map((id) => w.units[id]).find((u) => u.type === 'Catapult');
+  delete w.siteCombat;
+  command(w, d, {
+    action: 'move',
+    id: d.units[0],
+    k: neighbours(c.k).find((k) => !w.stack[k] && ground(k, w.seed) === 'Grassland')
+  });
+  advanceLeague(w, STEP);
+  const db = new DatabaseSync(':memory:');
+  let now = STEP;
+  seasonService(db, () => now);
+  db.prepare('UPDATE league_checkpoint SET state=? WHERE season=1').run(JSON.stringify(w));
+  const add = db.prepare('INSERT INTO league_orders(season,actor,request,at,payload) VALUES(1,?,?,?,?)');
+  for (const [request, at] of [
+    ['old-first', STEP],
+    ['old-second', 5 * STEP]
+  ]) {
+    add.run('practice', request, at, JSON.stringify({ action: 'attack', id: cat.id, k: c.k }));
+  }
+  now = 12 * STEP;
+  const svc = seasonService(db, () => now);
+  assert.equal(svc.tick().siteCombat, true);
+  assert.equal(svc.tick().units[cat.id].xp, 8);
+  assert.equal(svc.tick().units[cat.id].assault, undefined);
+  db.close();
+});
+
+test('upgrading a live season keeps a shot already being aimed at a garrison', () => {
+  const w = trainingRealm(0, 'siege'),
+    [h, d] = w.houses;
+  const cat = h.units.map((id) => w.units[id]).find((u) => u.type === 'Catapult');
+  const c = w.cities[d.home];
+  delete w.siteCombat;
+  command(w, h, { action: 'attack', id: cat.id, k: c.k });
+  let now = STEP / 2;
+  const db = new DatabaseSync(':memory:');
+  seasonService(db, () => now);
+  db.prepare('UPDATE league_checkpoint SET state=? WHERE season=1').run(JSON.stringify(w));
+  const service = seasonService(db, () => now);
+  assert.equal(service.tick().units[cat.id].aimSite, d.seat);
+  now = 10 * STEP;
+  assert.ok(service.tick().cities[c.k].hp < 180);
+  db.close();
 });
