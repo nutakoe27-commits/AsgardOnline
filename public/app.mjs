@@ -1,5 +1,5 @@
 import {settlementSprite} from './settlement-art.mjs';
-import {RALLY_RANGE,SCOUT_COST,SCOUT_RANGE,hexDistance,travel,price,district,plotCount,PLOT_NAMES,BUILDINGS,FOUND_COST,IMPROVE_COST} from './terrain.mjs';
+import {RALLY_RANGE,SCOUT_COST,SCOUT_RANGE,wallBonus,defensePower,hexDistance,travel,price,district,plotCount,PLOT_NAMES,BUILDINGS,FOUND_COST,IMPROVE_COST} from './terrain.mjs';
 import {createAtlas} from './atlas.mjs';
 const $=s=>document.querySelector(s);
 const paths={
@@ -54,6 +54,13 @@ const kind=c=>c.kind==='village'?'Поселение':'Город';
 const ownerName=c=>c.owner===state.me?'Ваше владение':c.owner?state.owners[c.owner]:'Вольное владение';
 function apply(next){
  const previous=state;state=next;syncTime=performance.now();
+ const incoming=next.marches.filter(m=>m.owner!==next.me && next.owned.some(t=>t.id===m.to));
+ const alarm=$('#alarm');alarm.hidden=!incoming.length;
+ if(incoming.length){
+   const first=incoming.reduce((a,b)=>a.arrive<b.arrive?a:b);
+   alarm.querySelector('span').textContent='Атака на '+first.target;
+   alarm.querySelector('b').textContent=clockLeft(first);alarm.querySelector('b').dataset.eta=first.id;
+ }
  if(!origin())source=state.owned[0]?.id??null;
  if(initial){
    initial=false;selected=source;
@@ -182,7 +189,7 @@ function render(){
  $('#house-name').textContent=state.name;
  $('#scout').disabled=scouting || !state.owned.length;
  $('#metrics').innerHTML=[['coin',state.silver,'Серебро'],['people',state.population,'Воины'],['flag',state.owned.length,'Владения']].map(([i,v,t])=>'<div title="'+t+'">'+ic(i)+'<b>'+n(v)+'</b><small>'+t+'</small></div>').join('');
- const marches=state.marches.filter(m=>m.owner===state.me).length;
+ const marches=state.marches.filter(m=>m.owner===state.me || state.owned.some(t=>t.id===m.to)).length;
  $('#march-count').textContent=marches;$('#march-count').hidden=!marches;
  $('#maphint').hidden=!choose;mapMarkers();renderPanel();if($('#domain').open)renderDomain();
 }
@@ -265,9 +272,11 @@ function roster(c,icon,sub){
 }
 function info(c){
  let html='<div class="card-stats">'+tile('Гарнизон',unitCount(c),'shield')+tile('Уровень',n(c.level),'castle')+tile('Серебро / мин',rate(c.incomeRate),'coin')+'</div>';
+ if(c.kind==='city')html+='<p>Укрепления зала <b>+'+wallBonus(c)+'% к защите</b></p>';
  if(c.owner===state.me)html+='<p>Набор дружины <b>+'+rate(c.recruitRate)+' / мин</b></p>';
  if(c.kind==='city')html+=btn('open-domain','secondary','Зал ярла и поселения · '+buildingsOf(c.id).length,'castle');
  else html+=buildingControls(c)+(c.parent?btn('parent-domain','secondary','Город и окрестности','map'):'');
+ if(c.owner===state.me)html+=btn('choose-destination','primary','Выбрать цель для дружины','march');
  if(c.owner!==state.me && origin())html+=btn('prepare','primary','Подготовить поход','march');
  return html;
 }
@@ -277,7 +286,7 @@ function attack(c){
  const opts=state.owned.filter(t=>t.id!==c.id).map(t=>'<option value="'+t.id+'" '+(t.id===source?'selected':'')+'>'+esc(t.name)+' · '+n(t.troops)+'</option>').join('');
  return '<div class="versus"><i>'+ic('flag')+'</i><div><small>Ваша дружина</small><select id="origin" aria-label="Откуда выступать">'+opts+'</select></div><b>→</b><div><small>'+esc(ownerName(c))+'</small><strong>'+esc(c.name)+'</strong></div><i>'+ic('shield')+'</i></div>'+
  '<div class="split"><label for="fraction">Доля гарнизона</label><strong id="percent">'+pct+'%</strong></div><input type="range" id="fraction" min="1" max="100" value="'+pct+'">'+
- '<div class="pair"><span>В поход <b id="sendcount"></b></span><span>Останется <b id="remain"></b></span><span>'+ic('clock')+' '+travel(home,c)+' с</span></div>'+
+ '<div class="pair"><span>В поход <b id="sendcount"></b></span><span>Останется <b id="remain"></b></span><span>'+ic('clock')+' <b id="trip-time"></b></span></div>'+
  (self?'':'<div id="balance"></div>')+
  btn('dispatch','primary',self?'Отправить подкрепление':'Отправить дружину','march');
 }
@@ -285,24 +294,24 @@ function rangeUpdate(){
  if(!$('#fraction')||!origin())return;
  const c=city(),home=origin(),count=Math.floor(home.troops*pct/100);
  $('#percent').textContent=pct+'%';$('#sendcount').textContent=n(count);$('#remain').textContent=n(home.troops-count);
- $('#dispatch').disabled=count<1;
+ $('#dispatch').disabled=count<1;$('#trip-time').textContent=travel(home,c,count)+' с';
  if($('#balance')){
-   const diff=count-Math.floor(c.troops??0);
+   const power=defensePower({...c,level:c.scoutedLevel??c.level},c.troops??0),diff=count-power;
    $('#balance').textContent=c.troops===null?'Численность врага неизвестна. Можно послать ворона.':
-     (c.scouted!=null?'По донесению в '+fmt(c.scouted)+' · ':'Гарнизон '+unitCount(c)+' · ')+(diff>0?'перевес +'+n(diff):'для захвата нужно ещё '+n(1-diff));
+     (c.scouted!=null?'По донесению в '+fmt(c.scouted)+' · ':'Защита '+n(power)+' · ')+(diff>0?'перевес +'+n(diff):'для захвата нужно ещё '+n(1-diff));
    $('#balance').dataset.favour=String(c.troops!==null && diff>0);
  }
 }
 function rally(c){
  const nearby=state.owned.filter(o=>o.id!==c.id && hexDistance(c,o)<=RALLY_RANGE && o.troops>=2);
  return '<p>Половина гарнизона каждого вашего владения в радиусе 65 гексов выступит к '+esc(c.name)+'. Отряды прибудут по мере прохождения пути.</p>'+
- (nearby.length?'<div class="list">'+nearby.map(o=>'<div class="record"><b>'+esc(o.name)+'</b><span>'+n(Math.floor(o.troops/2))+' воинов · '+travel(o,c)+' с</span></div>').join('')+'</div>':'<p>Для сбора нужно второе владение с двумя воинами в пределах радиуса.</p>')+
+ (nearby.length?'<div class="list">'+nearby.map(o=>'<div class="record"><b>'+esc(o.name)+'</b><span>'+n(Math.floor(o.troops/2))+' воинов · '+travel(o,c,Math.floor(o.troops/2))+' с</span></div>').join('')+'</div>':'<p>Для сбора нужно второе владение с двумя воинами в пределах радиуса.</p>')+
  btn('gather','primary','Подтвердить сбор · '+n(nearby.reduce((t,o)=>t+Math.floor(o.troops/2),0)),'flag',!nearby.length);
 }
 function reports(){
  const cards=state.reports.map(r=>{
    const victory=r.won===(r.attacker===state.me),youAttack=r.attacker===state.me;
-   return '<article class="battle"><div class="split"><b>'+esc(r.city)+'</b><time>'+fmt(r.time)+'</time></div><strong>'+ (victory?'Победа':'Поражение')+' · '+(youAttack?'Нападение':'Оборона')+'</strong><p>В походе '+n(r.attack)+' · Защита '+n(r.defense)+' · Потери каждой стороны '+n(r.loss)+' · Гарнизон после боя '+n(r.survivors)+'</p></article>';
+   return '<article class="battle"><div class="split"><b>'+esc(r.city)+'</b><time>'+fmt(r.time)+'</time></div><strong>'+ (victory?'Победа':'Поражение')+' · '+(youAttack?'Нападение':'Оборона')+'</strong><p>В походе '+n(r.attack)+' · Гарнизон '+n(r.defense)+' · Сила обороны '+n(r.power??r.defense)+' · Потери атакующих '+n(r.attackLoss??r.loss)+' · Потери защитников '+n(r.defenseLoss??r.loss)+' · Гарнизон после боя '+n(r.survivors)+'</p></article>';
  }).join('');
  return (cards||'<p>Здесь появятся ваши отчёты о боях.</p>')+'<h3>Хроника мира</h3><div class="list">'+state.log.map(e=>'<div class="record"><time>'+fmt(e.time)+'</time><span>'+esc(e.text)+'</span></div>').join('')+'</div>';
 }
@@ -319,7 +328,7 @@ function renderPanel(){
  if(panel==='attack'){type=c.owner===state.me?'Подкрепление':'Военный совет';heading='Поход на '+c.name;html=attack(c);}
  if(panel==='intel'){
    type='Разведка';heading=c.name;
-   html=c.scouted!=null?'<div class="card-stats">'+tile('Гарнизон',unitCount(c),'shield')+tile('Время донесения',fmt(c.scouted),'clock')+'</div>':'<p>Ворон узнает численность гарнизона. Дальность полёта — 128 гексов от ближайшего вашего владения.</p>';
+   html=c.scouted!=null?'<div class="card-stats">'+tile('Гарнизон',unitCount(c),'shield')+tile('Сила обороны',n(defensePower({...c,level:c.scoutedLevel??c.level})),'castle')+tile('Время',fmt(c.scouted),'clock')+'</div>':'<p>Ворон узнает численность гарнизона. Дальность полёта — 128 гексов от ближайшего вашего владения.</p>';
    const reachable=state.owned.some(t=>hexDistance(t,c)<=SCOUT_RANGE);
    html+=btn('recon','secondary',reachable?'Послать ворона · 4 серебра':'За пределами разведки','compass',state.silver<SCOUT_COST||!reachable||!c.owner||c.owner===state.me)+btn('prepare','primary','Подготовить поход','march',!house);
  }
@@ -391,6 +400,7 @@ $('#details').onclick=async e=>{
  if(b.dataset.improve)order({action:'improve',city:c.id,building:b.dataset.improve});
  if(b.dataset.levelUp)order({action:'upgrade',city:c.id});
  if(b.id==='open-domain'||b.id==='parent-domain')openDomain(c.parent??c.id);
+ if(b.id==='choose-destination'){source=c.id;show('map');choose=true;render();}
  if(b.id==='prepare')show('attack');
  if(b.id==='recon')order({action:'scout',city:c.id});
  if(b.id==='dispatch')order({action:'march',from:source,to:c.id,percent:pct});
@@ -426,6 +436,7 @@ $('#scout').onclick=async()=>{
  finally{scouting=false;$('#scout').disabled=!state?.owned.length;}
 };
 $('#home').onclick=async()=>{if(!state)return;const t=origin();if(!t){show('lands');return;}selected=t.id;atlas.locate(t.x,t.y);if(!city())await refresh();selectSite(city());};
+$('#alarm').onclick=()=>show('marches');
 $('#house').onclick=()=>{if(state)show('house');};
 $('#close-tray').onclick=()=>show('map');
 for(const b of document.querySelectorAll('.dock button'))b.onclick=()=>{if(state)show(b.dataset.panel===panel?'map':b.dataset.panel);};

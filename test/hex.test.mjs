@@ -45,11 +45,16 @@ test('saved marches keep their arrival time and new orders use hex distance', ()
   const a = settle(w,'player','Дом');
   const b = region(w,-1,-1)[0];
   send(w,'player',a.id,b.id,80);
-  assert.equal(w.marches[0].arrive, travel(a,b)*1000);
+  assert.equal(w.marches[0].arrive, travel(a,b,w.marches[0].count)*1000);
   w.marches[0].arrive = 13000;
   const saved = JSON.parse(JSON.stringify(w));
   advance(saved,12999);
   assert.equal(saved.marches.length,1);
   advance(saved,13000);
   assert.equal(saved.regions['-1,-1'][0].owner,'player');
+});
+
+test('large forces take longer on the same route',()=>{
+ const a={x:10,y:10},b={x:35,y:90};
+ assert.ok(travel(a,b,120)>travel(a,b,20));
 });

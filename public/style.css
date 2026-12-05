@@ -57,3 +57,5 @@ dialog{color:var(--text);max-width:min(510px,93vw);max-height:85dvh;padding:20px
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 .board.strategic .city{display:none}.board.strategic{cursor:zoom-in}.board.strategic.dragging{cursor:grabbing}
 #map-scale{font:normal 14px var(--serif)}:root{--rule:#566660}
+#alarm{position:absolute;z-index:4;right:73px;top:80px;padding:8px 11px;display:flex;align-items:center;gap:7px;color:#ffe0ca;background:#724137;border-color:#d7a284;font-size:12px}#alarm b{font:11px var(--mono)}
+@media(max-width:740px){#alarm{top:auto;bottom:65px;right:10px}body:not([data-panel=map]) #alarm{display:none}}

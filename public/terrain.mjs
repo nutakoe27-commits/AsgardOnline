@@ -82,7 +82,16 @@ export function settlements(rx,ry,seed) {
     return {id:[rx,ry,i].join(':'),kind,rx,ry,x,y,name,owner:null,level:1,troops};
   });
 }
-export function travel(a,b) {return Math.max(6, Math.ceil(hexDistance(a,b)/5));}
+export function travel(a,b,count=0) {
+  const distance=hexDistance(a,b), assembly=Math.floor(Math.log2(1+count/50));
+  return Math.max(6,Math.ceil(distance/5))+assembly;
+}
+export function wallBonus(site) {
+  return site.kind==='city'?Math.min(80,Math.max(0,site.level-1)*8):0;
+}
+export function defensePower(site,troops=site.troops) {
+  return Math.floor(Math.floor(troops)*(100+wallBonus(site))/100);
+}
 export function price(level){return Math.ceil(45*level**1.4);}
 export function recruit(level){return 2+level;}
 export function income(level){return 4+level*2;}

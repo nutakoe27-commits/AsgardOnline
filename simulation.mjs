@@ -1,4 +1,4 @@
-import {WIDTH,HEIGHT,hexDistance,SCOUT_COST,RALLY_RANGE,SCOUT_RANGE,settlements,travel,price,recruit,income,district,plotCount,BUILDINGS,FOUND_COST,IMPROVE_COST} from './public/terrain.mjs';
+import {WIDTH,HEIGHT,hexDistance,SCOUT_COST,RALLY_RANGE,SCOUT_RANGE,wallBonus,defensePower,settlements,travel,price,recruit,income,district,plotCount,BUILDINGS,FOUND_COST,IMPROVE_COST} from './public/terrain.mjs';
 export const BOT='wolves';
 export function region(w,x,y) {
   const key=x+','+y;
@@ -119,7 +119,7 @@ export function send(w,owner,from,to,percent,discovered=[]) {
   const count=Math.floor(Math.floor(a.troops)*percent/100);
   if(count<1) throw Error('Для похода нужен хотя бы один воин.');
   a.troops-=count;
-  w.marches.push({id:w.nextMarch++,owner,from,to,count,depart:w.time,arrive:w.time+travel(a,b)*1000,ax:a.x,ay:a.y,bx:b.x,by:b.y,target:b.name});
+  w.marches.push({id:w.nextMarch++,owner,from,to,count,depart:w.time,arrive:w.time+travel(a,b,count)*1000,ax:a.x,ay:a.y,bx:b.x,by:b.y,target:b.name});
   record(w,'Из '+a.name+' в '+b.name+' выступила дружина ('+count+').','march');
 }
 export function upgrade(w,owner,id) {
@@ -146,9 +146,11 @@ function resolve(w,m) {
   const c=allCities(w).find(c=>c.id===m.to);
   if(c.owner===m.owner){c.troops+=m.count;record(w,'Подкрепление прибыло в '+c.name+'.','march');return;}
   const defense=Math.floor(c.troops);
-  const defender=c.owner,won=m.count>defense;
+  const power=defensePower(c),defender=c.owner,won=m.count>power;
+  const attackLoss=won?power:m.count;
+  const defenseLoss=won?defense:Math.min(defense,Math.ceil(m.count*100/(100+wallBonus(c))));
   if(won){
-    c.owner=m.owner;c.reign=(c.reign??0)+1;c.troops=m.count-defense;
+    c.owner=m.owner;c.reign=(c.reign??0)+1;c.troops=m.count-power;
     const house=w.players[m.owner];
     house.conquered??={};
     if(!house.conquered[c.id]){
@@ -156,10 +158,10 @@ function resolve(w,m) {
     }
     record(w,house.name+' занимает '+c.name+'.','flag');
   }else{
-    c.troops=Math.max(0,c.troops-m.count);record(w,'Гарнизон '+c.name+' отразил атаку.','shield');
+    c.troops=Math.max(0,c.troops-defenseLoss);record(w,'Гарнизон '+c.name+' отразил атаку.','shield');
   }
   const report={id:m.id,time:w.time,city:c.name,site:c.id,attacker:m.owner,defender,won,
-    attack:m.count,defense,loss:Math.min(m.count,defense),survivors:Math.floor(c.troops)};
+    attack:m.count,defense,power,attackLoss,defenseLoss,survivors:Math.floor(c.troops)};
   for(const player of [m.owner,defender]){
     if(!player)continue;
     const house=w.players[player];house.reports??=[];house.reports.unshift(report);
@@ -170,7 +172,7 @@ function rival(w) {
   const towns=allCities(w);
   const sources=towns.filter(c=>c.owner===BOT).sort((a,b)=>b.troops-a.troops);
   for(const a of sources) {
-    const targets=towns.filter(c=>c.owner!==BOT && travel(a,c)<35 && Math.floor(a.troops*.6)>c.troops && !w.marches.some(m=>m.to===c.id))
+    const targets=towns.filter(c=>c.owner!==BOT && travel(a,c)<35 && Math.floor(a.troops*.6)>defensePower(c) && !w.marches.some(m=>m.to===c.id))
       .sort((b,c)=>travel(a,b)-travel(a,c));
     if(targets.length){send(w,BOT,a.id,targets[0].id,60);break;}
     if(a.kind==='village' && !a.building) {
@@ -218,6 +220,7 @@ export function view(w,me,rx,ry,radius=0,focus=null) {
       const report=house.intel?.[c.id];
       result.scouted=report?.owner===c.owner && report.reign===(c.reign??0)?report.time:null;
       result.troops=result.scouted!==null?report.troops:null;
+      if(result.scouted!==null)result.scoutedLevel=report.level;
     }
     return result;
   }));
