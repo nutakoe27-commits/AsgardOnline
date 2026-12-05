@@ -42,12 +42,23 @@ export async function requestData(mode,kind,order) {
 }
 `
 );
-const style = (await read('public/campaign.css')) + '\n' + (await read('public/hover-help.css'));
+const style =
+  (await read('public/campaign.css')) +
+  '\n' +
+  (await read('public/hover-help.css')) +
+  '\n' +
+  (await read('public/hall.css')).replace(
+    '/fjord.webp',
+    'data:image/webp;base64,' +
+      (await readFile(new URL('../public/fjord.webp', import.meta.url))).toString('base64')
+  );
 const icon =
   'data:image/svg+xml;base64,' + Buffer.from(await read('public/favicon.svg')).toString('base64');
 const html = (await read('public/campaign.html'))
   .replace(/<link\b[^>]*href="\/campaign.css"[^>]*>/, () => '<style>' + style + '</style>')
+  .replace(/<link rel="stylesheet" href="\/hall.css"\s*\/?>/, '')
   .replace(/<link rel="stylesheet" href="\/hover-help.css"\s*\/?>/, '')
+  .replace('href="/?view=encyclopedia"', 'href="https://attackdefence.online/?view=encyclopedia"')
   .replace('/favicon.svg', icon)
   .replace(
     /<select\b[\s\S]*?<\/select>/,

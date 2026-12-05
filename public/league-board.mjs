@@ -1,14 +1,15 @@
-import { rules as R } from './unciv-rules.mjs';
+import { rules as R } from './season-rules.mjs';
+import { settlementSprite } from './settlement-art.mjs';
 import { unitMark, marchTime } from './league-world.mjs';
 import { SIZE, tile, col, row, ground, freeTown, hash, startHex } from './league-map.mjs';
 export const colors = {
-  Grassland: '#86aa76',
-  Plains: '#b3b779',
-  Forest: '#609172',
-  Hill: '#a8a383',
-  Mountain: '#a59880',
-  Coast: '#477b80',
-  Ocean: '#315e6b',
+  Grassland: '#93a47b',
+  Plains: '#b5ab7a',
+  Forest: '#698c6a',
+  Hill: '#aa9c79',
+  Mountain: '#9a9785',
+  Coast: '#578784',
+  Ocean: '#386668',
   Desert: '#b19d75'
 };
 const SQ = Math.sqrt(3),
@@ -454,9 +455,9 @@ export class Chart {
       cy = k >= 0 ? row(k) : row(focus);
     const left = Math.max(0, Math.min(SIZE - span, cx - span / 2)),
       top = Math.max(0, Math.min(SIZE - span, cy - span / 2));
-    a.fillStyle = '#162737';
+    a.fillStyle = '#1b2d23';
     a.fillRect(0, 0, w, h);
-    a.strokeStyle = '#32495b';
+    a.strokeStyle = '#485343';
     a.lineWidth = 0.5;
     for (let i = 0; i < 8; i++) {
       a.beginPath();
@@ -509,7 +510,7 @@ export class Chart {
       el.height = Math.round(h * dpr);
     }
     a.setTransform(dpr, 0, 0, dpr, 0, 0);
-    a.fillStyle = '#152d33';
+    a.fillStyle = '#273b2e';
     a.fillRect(0, 0, w, h);
     const px = (x, y) => [
       (SQ * (x + (y % 2) * 0.5) - this.x) * z + w / 2,
@@ -530,7 +531,7 @@ export class Chart {
           g = this.preview ? ground(k, 337) : t?.g,
           grain = hash(x, y, 1) % 11;
         outline(a, sx, sy, z + 0.35);
-        a.fillStyle = g ? colors[g] || colors.Plains : grain < 4 ? '#1c303d' : '#1e333e';
+        a.fillStyle = g ? colors[g] || colors.Plains : grain < 4 ? '#273a30' : '#2c3e33';
         a.fill();
         a.strokeStyle = g ? '#293f3d46' : '#60736c28';
         a.lineWidth = 0.8;
@@ -551,13 +552,48 @@ export class Chart {
             [0.02, -0.12],
             [0.27, 0.17]
           ]) {
+            const x = sx + z * dx,
+              y = sy + z * dy;
+            a.fillStyle = '#536749';
+            a.fillRect(x - z * 0.024, y + z * 0.06, z * 0.048, z * 0.14);
+            a.fillStyle = '#304e3b';
             a.beginPath();
-            a.moveTo(sx + z * dx, sy + z * (dy - 0.23));
-            a.lineTo(sx + z * (dx - 0.13), sy + z * (dy + 0.13));
-            a.lineTo(sx + z * (dx + 0.13), sy + z * (dy + 0.13));
+            for (const [i, j] of [
+              [0, -0.26],
+              [-0.1, -0.04],
+              [-0.055, -0.065],
+              [-0.15, 0.14],
+              [0.15, 0.14],
+              [0.055, -0.065],
+              [0.1, -0.04]
+            ]) {
+              a.lineTo(x + z * i, y + z * j);
+            }
             a.closePath();
             a.fill();
+            a.fillStyle = '#557658';
+            a.beginPath();
+            a.moveTo(x, y - z * 0.24);
+            a.lineTo(x - z * 0.1, y - z * 0.035);
+            a.lineTo(x, y - z * 0.09);
+            a.lineTo(x - z * 0.14, y + z * 0.13);
+            a.lineTo(x, y + z * 0.07);
+            a.fill();
           }
+        }
+        if ((g === 'Grassland' || g === 'Plains') && z >= 20) {
+          a.strokeStyle = g === 'Grassland' ? '#586c4c65' : '#776d495c';
+          a.lineWidth = Math.max(0.65, z * 0.016);
+          const offset = (grain - 5) * z * 0.042;
+          a.beginPath();
+          for (const shift of [-0.21, 0.17]) {
+            const x = sx + shift * z,
+              y = sy + offset + shift * z * 0.45;
+            a.moveTo(x - z * 0.055, y);
+            a.lineTo(x, y + z * 0.045);
+            a.lineTo(x + z * 0.04, y - z * 0.035);
+          }
+          a.stroke();
         }
         if (g === 'Mountain' || g === 'Hill') {
           for (const d of [-0.18, 0.17]) {
@@ -566,6 +602,10 @@ export class Chart {
             a.lineTo(sx + z * d, sy - z * (g === 'Hill' ? 0.1 : 0.35));
             a.lineTo(sx + z * (d + 0.22), sy + z * 0.16);
             a.stroke();
+            a.lineTo(sx + z * (d + 0.055), sy + z * 0.1);
+            a.lineTo(sx + z * d, sy - z * (g === 'Hill' ? 0.1 : 0.35));
+            a.fillStyle = '#68705a77';
+            a.fill();
           }
         }
         if (g === 'Ocean' || g === 'Coast') {
@@ -630,7 +670,7 @@ export class Chart {
         }
         if (t && !t.v) {
           outline(a, sx, sy, z);
-          a.fillStyle = '#172f3990';
+          a.fillStyle = '#1d302788';
           a.fill();
         }
         if (
@@ -707,17 +747,9 @@ export class Chart {
         a.fillText(mark, x, y);
       };
       if (c) {
-        a.fillStyle = '#374840';
-        a.strokeStyle = ink;
-        a.lineWidth = 1.5;
-        outline(a, sx, sy, z * 0.38);
-        a.fill();
-        a.stroke();
-        a.font = 'bold ' + z * 0.52 + 'px Georgia';
-        a.fillStyle = ink;
-        a.textAlign = 'center';
-        a.textBaseline = 'middle';
-        a.fillText('♜', sx, sy);
+        const faction = !owner ? 'free' : owner === this.s.me.seat ? 'self' : 'rival';
+        const hall = settlementSprite(faction, false, !!c.capital);
+        a.drawImage(hall, sx - z * 0.77, sy - z * 0.86, z * 1.54, z * 1.35);
         if (c.siege) {
           const fraction = Math.min(
             1,
@@ -743,7 +775,7 @@ export class Chart {
           y,
           c ? r * 0.82 : r,
           unitMark(u.type),
-          u.owner === this.s?.me?.seat ? '#355668' : '#785247'
+          u.owner === this.s?.me?.seat ? '#315747' : '#804b3c'
         );
         if (u.reloadUntil) {
           const fraction = (this.s.season.now - u.reloadStart) / (u.reloadUntil - u.reloadStart);
@@ -790,7 +822,7 @@ export class Chart {
       const label = (pop ? pop + '  ' : '') + name,
         size = a.measureText(label).width + 15;
       this.banners.push({ k, x, y, w: size });
-      a.fillStyle = '#213a45f5';
+      a.fillStyle = '#2a382af7';
       a.fillRect(x - size / 2, y - 9, size, 18);
       a.strokeStyle = '#d4b67e';
       a.lineWidth = 1;

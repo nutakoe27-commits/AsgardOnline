@@ -1,0 +1,206 @@
+/* Shared materials for the atlas, council and chronicles. */
+:root {
+  --pine: #182734;
+  --timber: #233343;
+  --iron: #344557;
+  --brass: #d5b778;
+  --rim: #78818a;
+  --linen: #f3e8d4;
+  --mist: #bac9ca;
+  --engraving: url('/fjord.webp');
+  --grain: repeating-linear-gradient(177deg, transparent 0 5px, #dab98108 6px, transparent 7px 12px);
+  --carved: var(--grain), linear-gradient(108deg, #334553, #1e2d3b 74%);
+  --frame: inset 0 0 0 2px #18232e, inset 0 0 0 3px #b4c6d142, 0 4px 13px #07110d5c;
+}
+:focus-visible {
+  outline: 2px solid #ffe0a1;
+  outline-offset: 2px;
+}
+#game-tooltip {
+  background: #243344;
+  color: var(--linen);
+  border: 1px solid var(--rim);
+  border-left: 3px solid var(--brass);
+  border-radius: 2px;
+}
+#game-tooltip strong {
+  color: #f3ce86;
+}
+button,
+input,
+select {
+  accent-color: #c3a467;
+}
+dialog::backdrop {
+  background: #0b14217d;
+}
+.chronicle,
+.saga {
+  --serif: Georgia, serif;
+  --gold: var(--brass);
+}
+.chronicle header,
+.saga .mast,
+.saga .glass,
+.saga dialog,
+.chronicle .map .plate,
+.chronicle .map-tools,
+.chronicle .float,
+.chronicle .dialog-title,
+.chronicle #council .dialog-title {
+  background: var(--carved);
+  color: var(--linen);
+  border-color: var(--rim);
+  box-shadow: var(--frame);
+  border-radius: 2px;
+}
+.chronicle {
+  --paper: #e6dcc0;
+  --line: #b8a988;
+  --ink: #26382c;
+  --muted: #475848;
+  --teal: #355540;
+  background: var(--paper);
+}
+.chronicle main > aside,
+.chronicle dialog {
+  background: linear-gradient(115deg, #eee6d2, #dcd0b2);
+  color: var(--ink);
+}
+.chronicle .wordmark,
+.saga .brand,
+.chronicle .brandmark,
+.chronicle .needle {
+  color: var(--brass);
+}
+.chronicle .mode select,
+.chronicle .guide-btn {
+  color: var(--linen);
+  background: #24352b;
+  border-color: var(--rim);
+}
+.chronicle :is(.dialog-title, #council .dialog-title) :is(h2, small, button) {
+  color: var(--linen);
+}
+.chronicle :is(.tabs, .group, #council-tabs) button,
+.chronicle .project,
+.chronicle .queue-row {
+  border-radius: 2px;
+  border-color: #ad9e7e;
+  background: #f4eddb;
+}
+.chronicle .primary,
+.chronicle button.primary:hover:enabled {
+  background: #385842;
+  color: #fff0ca;
+  border-color: #263d2e;
+}
+.chronicle .stat,
+.chronicle .ledger div {
+  border-inline-start: 2px solid #aa9163;
+  padding-inline: 8px;
+}
+.chronicle .council-row {
+  padding-block: 12px;
+}
+.saga .mast {
+  border-block-width: 0 2px;
+}
+.saga :is(.dock button, .round, .close, .map-tools button, .btn, .action, .project, .slot) {
+  border-radius: 2px;
+}
+.saga .dock {
+  padding: 4px;
+  gap: 3px;
+}
+.saga .dock button.active {
+  background: #4a5b46;
+  color: #ffdf9d;
+  box-shadow: inset 0 -2px var(--brass);
+}
+.saga .tray-head,
+.saga .domain-head {
+  background: var(--carved);
+  border-bottom: 1px solid var(--rim);
+}
+.saga dialog h2,
+.saga #tray h2 {
+  font-family: var(--serif);
+  color: var(--linen);
+}
+.saga :is(.domain-summary, #plot-detail, .card, .stat, .report) {
+  border-color: #72684d;
+}
+.saga .primary {
+  background: #d2b079;
+  color: #202a20;
+  border-radius: 2px;
+}
+.chronicle .dialog-title,
+.saga .domain-head {
+  background-image: linear-gradient(90deg, #19291ff5, #19291f75), var(--engraving);
+  background-size: cover;
+  background-position: center 56%;
+}
+@media (max-width: 720px) {
+  .chronicle :is(.map-tools button, .guide-btn, .council-row button, .group button, .tabs button),
+  .saga :is(.dock button, .round, .close, #tray button:not(.city)) {
+    min-height: 40px;
+  }
+  .chronicle #council-tabs {
+    flex-wrap: nowrap;
+    overflow: auto;
+  }
+  .chronicle #council-tabs button {
+    flex: none;
+    min-height: 40px;
+  }
+  .saga .dock {
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
+  }
+}
+
+.archive-book {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 5px 12px;
+  background: #344b3a;
+  color: #ffedc5;
+  border: 1px solid var(--rim);
+  text-decoration: none;
+}
+
+#command-drawer {
+  display: none;
+}
+@media (min-width: 900px) {
+  .saga #tray {
+    left: 22px;
+    bottom: 22px;
+    transform: none;
+    width: clamp(290px, 24vw, 380px);
+  }
+  .saga #details {
+    max-height: 42dvh;
+  }
+  body.saga:not([data-panel='map']) .map-key {
+    visibility: hidden;
+  }
+}
+@media (max-width: 720px) {
+  .chronicle #command-drawer {
+    display: block;
+    min-height: 38px;
+  }
+  .chronicle.map-expanded #campaign-orders {
+    display: none;
+  }
+  .chronicle.map-expanded .map {
+    height: 100%;
+    flex: 1;
+  }
+  .chronicle #campaign-orders {
+    border-top: 3px double #8b7953;
+  }
+}

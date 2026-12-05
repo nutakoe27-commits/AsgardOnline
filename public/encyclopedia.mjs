@@ -1,0 +1,202 @@
+import { portraitClass } from './field-desk.mjs';
+import { rules } from './season-rules.mjs';
+import { button, esc, group, row, statName, titleOf } from './league-council.mjs';
+import { ruleHelp } from './league-help.mjs';
+
+const sections = {
+  field: ['Полевой устав', '⌖'],
+  units: ['Отряды', '⚔'],
+  buildings: ['Здания и чудеса', '▥'],
+  tech: ['Технологии', '✧'],
+  improvements: ['Улучшения', '⚒'],
+  resources: ['Ресурсы', '◆'],
+  terrain: ['Местность', '△'],
+  policies: ['Институты', '⚖'],
+  promotions: ['Повышения', '✶'],
+  beliefs: ['Верования', '✦'],
+  specialists: ['Специалисты', '⚙'],
+  nations: ['Народы', '⚑'],
+  quests: ['Поручения', '◈']
+};
+const field = {
+  march: [
+    'Маршрут и очередь приказов',
+    'Выберите отряд, нажмите «Проложить маршрут» и укажите гекс. Стрелка показывает путь и время прибытия. Добавляйте точки, чтобы отряд выполнил переходы по очереди. Обычный шаг в сезоне занимает пять минут.'
+  ],
+  capture: [
+    'Захват поселенцев и рабочих',
+    'Боевой отряд и гражданский могут занимать один гекс. Чтобы взять поселенца или рабочего в плен, отправьте бойца на его клетку. Сначала придётся победить охрану, если она там есть.'
+  ],
+  siege: [
+    'Осада города',
+    'Подведите войска к вражескому городу. На панели осады видны прочность стен и время до штурма. Обстреливайте стены и оставьте рядом отряд ближнего боя для захвата. Столица тоже уязвима.'
+  ],
+  volleys: [
+    'Залп и перезарядка',
+    'Выберите лучника или катапульту и укажите цель в пределах дальности. Панель оружия показывает подготовку выстрела и время до следующего залпа.'
+  ],
+  battle: [
+    'Бой и отступление',
+    'После сближения отряды обмениваются ударами до гибели одного из них. Атакующий может прекратить атаку. Защитник может отойти на доступный соседний гекс, потеряв часть здоровья.'
+  ],
+  season: [
+    'Очки и вторая высадка',
+    'Победителя сезона определяют по очкам за 30 суток. Потеряв все города и поселенцев, дом один раз за сезон может высадиться вновь и начать с нуля очков. Разбивка счёта доступна в обзоре державы.'
+  ]
+};
+const normalize = (text) =>
+  text
+    .toLocaleLowerCase('ru')
+    .replaceAll('ё', 'е')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+let index;
+function catalog() {
+  if (index) return index;
+  index = [];
+  for (const [type, [section]] of Object.entries(sections)) {
+    const entries =
+      type === 'field'
+        ? Object.entries(field).map(([name, [ru, summary]]) => ({ name, ru, summary }))
+        : Object.values(rules[type]);
+    for (const d of entries) {
+      const summary = d.summary || ruleHelp(type, d.name) || '';
+      const requires = [
+        ...(d.prerequisites || d.requires || []),
+        d.requiredTech,
+        d.techRequired,
+        d.requiredBuilding,
+        d.requiredResource,
+        d.revealedBy
+      ].filter(Boolean);
+      const names = [d.ru, d.name].map(normalize);
+      const words = normalize(
+        [section, summary, ...(d.notes || []), ...requires.map(titleOf)].join(' ')
+      );
+      index.push({ type, d, summary, requires, names, words });
+    }
+  }
+  return index;
+}
+export function findArticles(query, section = 'all') {
+  const phrase = normalize(query);
+  const tokens = phrase.split(' ');
+  const matches = [];
+  for (const entry of catalog()) {
+    if (section !== 'all' && entry.type !== section) continue;
+    const { names, words } = entry;
+    const rank =
+      !phrase || names.includes(phrase)
+        ? 0
+        : names.some((n) => n.startsWith(phrase))
+          ? 1
+          : names.some((n) => n.includes(phrase))
+            ? 2
+            : tokens.every((t) => names.some((n) => n.includes(t)) || words.includes(t))
+              ? 3
+              : -1;
+    if (rank >= 0) matches.push({ rank, entry });
+  }
+  return matches
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        (phrase ? 0 : Number(b.entry.type === 'field') - Number(a.entry.type === 'field')) ||
+        a.entry.d.ru.localeCompare(b.entry.d.ru, 'ru')
+    )
+    .map((m) => m.entry);
+}
+export function codexLayout() {
+  return (
+    '<div class="codex"><aside class="book-library"><div class="book-filters"><label for="index-search">Найти статью</label><div class="book-search"><span aria-hidden="true">⌕</span><input id="index-search" type="search" autocomplete="off" enterkeyhint="search" placeholder="Название или свойство"><button id="clear-search" type="button" aria-label="Очистить поиск" hidden>×</button></div><label for="index-section">Раздел</label><select id="index-section"><option value="all">Все разделы</option>' +
+    Object.entries(sections)
+      .map(([key, [label]]) => '<option value="' + key + '">' + esc(label) + '</option>')
+      .join('') +
+    '</select></div><div id="index-count" role="status"></div><div id="index-results"></div></aside><div class="book-reader"><button id="book-back" type="button">‹ К списку</button><article id="article" tabindex="-1"></article></div></div>'
+  );
+}
+export function articleList(matches, limit) {
+  return (
+    matches
+      .slice(0, limit)
+      .map(({ type, d, summary }) => {
+        const [label, mark] = sections[type];
+        const help =
+          type === 'field' ? ' data-name="' + esc(d.ru) + '" data-help="' + esc(summary) + '"' : '';
+        return (
+          '<button type="button" data-act="article"' +
+          help +
+          ' data-args="' +
+          esc(JSON.stringify({ type, name: d.name })) +
+          '"><i aria-hidden="true">' +
+          mark +
+          '</i><span><b>' +
+          esc(d.ru) +
+          '</b><small>' +
+          esc(label) +
+          '</small></span></button>'
+        );
+      })
+      .join('') + (matches.length > limit ? button('Показать ещё', 'bookMore', {}, 'more-articles') : '')
+  );
+}
+export function articleText(type, name) {
+  const entry = catalog().find((e) => e.type === type && e.d.name === name);
+  if (!entry) return '';
+  const { d, summary, requires } = entry;
+  const [label, mark] = sections[type];
+  const links = (entries) =>
+    '<div class="book-links">' +
+    entries
+      .map(([cat, key]) => button(rules[cat][key].ru, 'bookLink', { type: cat, name: key }))
+      .join('') +
+    '</div>';
+  const conditions = requires
+    .map((n) => [Object.keys(sections).find((cat) => rules[cat] && Object.hasOwn(rules[cat], n)), n])
+    .filter(([cat]) => cat);
+  const unlocks =
+    type === 'tech'
+      ? ['tech', 'units', 'buildings', 'improvements', 'resources'].flatMap((cat) =>
+          Object.values(rules[cat])
+            .filter((x) =>
+              [x.requiredTech, x.techRequired, x.revealedBy, ...(x.prerequisites || [])].includes(name)
+            )
+            .map((x) => [cat, x.name])
+        )
+      : [];
+  const facts = [
+    ['Эпоха', rules.eras[d.era]],
+    ['Стоимость', d.cost],
+    ['Ближний бой', d.strength],
+    ['Сила залпа', d.rangedStrength],
+    ['Дальность', d.range ? d.range + ' гекс.' : null],
+    ['Время работы', d.turnsToBuild ? d.turnsToBuild * 5 + ' мин' : null],
+    ...Object.entries(statName).map(([k, n]) => [n, d[k]])
+  ].filter(([, v]) => v);
+  const notes = (d.notes || []).filter((n) => !summary.includes(n));
+  return (
+    '<header class="article-title"><small>' +
+    esc(label) +
+    '</small><h3>' +
+    esc(d.ru) +
+    '</h3><i aria-hidden="true" class="desk-icon ' +
+    portraitClass(type, name) +
+    '">' +
+    (portraitClass(type, name) ? '' : mark) +
+    '</i></header><div class="article-copy">' +
+    (summary ? '<p>' + esc(summary) + '</p>' : '') +
+    (facts.length
+      ? '<div class="book-facts">' + facts.map(([k, v]) => row(k, v)).join('') + '</div>'
+      : '') +
+    (conditions.length ? group('Требуется', links(conditions)) : '') +
+    (unlocks.length ? group('Открывает', links(unlocks)) : '') +
+    (rules.units[d.upgradesTo] ? group('Перевооружение', links([['units', d.upgradesTo]])) : '') +
+    (rules.improvements[d.improvement]
+      ? group('Улучшение ресурса', links([['improvements', d.improvement]]))
+      : '') +
+    (notes.length
+      ? group('Свойства', '<ul>' + notes.map((n) => '<li>' + esc(n) + '</li>').join('') + '</ul>')
+      : '') +
+    '</div>'
+  );
+}

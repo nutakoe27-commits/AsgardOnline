@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ruleHelp, tileHelp } from '../public/league-help.mjs';
-import { rules as R } from '../public/unciv-rules.mjs';
+import { rules as R } from '../public/season-rules.mjs';
 
 test('a construction or research hint explains the benefit using season rules', () => {
   const granary = R.buildings.Granary;

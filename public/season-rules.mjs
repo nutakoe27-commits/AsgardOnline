@@ -1,4 +1,4 @@
-// Mechanical rules and names adapted from Unciv. MPL-2.0. See reference/Unciv-MPL-2.0.txt.
+// Rules and translations adapted under MPL-2.0. Source and contributors: reference/NOTICE.txt.
 export const rules = {
  "tech": {
   "Agriculture": {

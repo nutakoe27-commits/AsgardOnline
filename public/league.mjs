@@ -1,4 +1,6 @@
-import { installLeagueHelp } from './league-help.mjs';
+import { articleList, articleText, codexLayout, findArticles } from './encyclopedia.mjs';
+import { armyGroups, projectGrid, projectOrder, portraitClass } from './field-desk.mjs';
+import { tileHelp, installLeagueHelp } from './league-help.mjs';
 import {
   league,
   enlist,
@@ -15,7 +17,7 @@ import {
   nations
 } from './league-engine.mjs';
 import { STEP, HOUR, MAX_WAYPOINTS, distance, col, row as latitude, valid } from './league-map.mjs';
-import { rules as R } from './unciv-rules.mjs';
+import { rules as R } from './season-rules.mjs';
 import {
   cityScreen,
   scienceScreen,
@@ -23,8 +25,6 @@ import {
   drawPolicyLinks,
   institutions,
   empireScreen,
-  codexLayout,
-  codexPage,
   diplomacyScreen
 } from './league-screens.mjs';
 import {
@@ -51,7 +51,10 @@ const $ = (id) => document.getElementById(id),
   trainingKey =
     'asgard.training.league.1.' +
     (['realm', 'siege', 'defense', 'skirmish', 'withdrawal'].includes(scenario) ? scenario : 'landing');
-let bookType = 'tech',
+let bookType = 'all',
+  bookLimit = 60,
+  bookMatches = [],
+  bookListOrigin = null,
   bookEntry = null,
   bookQuery = '',
   empireTab = 'cities',
@@ -305,6 +308,63 @@ function fly(k, id = null) {
   chart.go(k);
   render();
 }
+let deskCity = null,
+  projectSelection = null;
+const wideDesk = matchMedia('(min-width: 960px) and (min-height: 520px)');
+function toggleDesk(section, expanded) {
+  $(section + '-toggle').setAttribute('aria-expanded', String(expanded));
+  $(section + '-drawer').hidden = !expanded;
+}
+function setDeskHtml(el, html) {
+  if (el.deskHtml !== html) {
+    el.innerHTML = html;
+    el.deskHtml = html;
+  }
+}
+function renderDesk(h) {
+  const picker = $('project-city');
+  $('projects-toggle').disabled = !h.cities.length;
+  if (!$('army-drawer').hidden)
+    setDeskHtml($('army-drawer'), armyGroups(h) || '<p>У дома пока нет отрядов.</p>');
+  if ($('projects-drawer').hidden) return;
+  const city = h.cities.find((c) => c.k === deskCity) || h.cities[0];
+  if (!city) return toggleDesk('projects', false);
+  deskCity = city.k;
+  setDeskHtml(
+    picker,
+    h.cities.map((c) => '<option value="' + c.k + '">' + esc(c.name) + '</option>').join('')
+  );
+  picker.value = String(city.k);
+  setDeskHtml($('project-grid'), projectGrid(city, projectSelection));
+  setDeskHtml($('project-order'), projectOrder(city, projectSelection));
+}
+for (const section of ['army', 'projects']) {
+  $(section + '-toggle').onclick = () => {
+    if (!s?.me) return;
+    const expanded = $(section + '-drawer').hidden;
+    toggleDesk(section, expanded);
+    if (expanded) {
+      toggleDesk(section === 'army' ? 'projects' : 'army', false);
+      if (section === 'projects') {
+        deskCity = s.me.cities.find((c) => c.k === selected)?.k ?? deskCity;
+        projectSelection = null;
+      }
+      renderDesk(s.me);
+    }
+  };
+}
+function resetDesk() {
+  toggleDesk('projects', false);
+  toggleDesk('army', wideDesk.matches);
+  if (s?.me) renderDesk(s.me);
+}
+wideDesk.addEventListener('change', resetDesk);
+resetDesk();
+$('project-city').onchange = () => {
+  deskCity = Number($('project-city').value);
+  projectSelection = null;
+  renderDesk(s.me);
+};
 function primary(text, act, args = {}) {
   return button(text, act, args, 'primary wide');
 }
@@ -363,7 +423,7 @@ function render(updateDialog = false) {
   if (h?.defeated) {
     target = preview = null;
     $('target-panel').hidden = true;
-    if (dlg.open && !['ranking', 'reland'].includes(modal)) dlg.close();
+    if (dlg.open && !['ranking', 'reland', 'book', 'menu'].includes(modal)) dlg.close();
     $('eyebrow').textContent = h.relanded ? 'Выбывание из сезона' : 'Дом разгромлен';
     $('lobby-panel').innerHTML =
       '<p>Городов и поселенцев не осталось. Ваш счёт — ' +
@@ -376,8 +436,8 @@ function render(updateDialog = false) {
     return;
   }
   $('training-clock').hidden = !practice || !h;
-  $('realm-title').textContent = h?.name || 'Асгард';
-  $('currency').innerHTML = h ? stockBar(h) : '<span>Северный атлас</span>';
+  $('realm-title').textContent = h?.name || 'Северный атлас';
+  $('currency').innerHTML = h ? stockBar(h) : '';
   if (!h) {
     $('eyebrow').textContent = practice
       ? 'Учебный мир'
@@ -414,6 +474,7 @@ function render(updateDialog = false) {
     city = h.cities.find((c) => c.k === selected),
     stack = h.units.filter((u) => u.k === selected),
     u = h.units.find((v) => v.id === unit);
+  renderDesk(h);
   const decision = nextDecision(h, unit);
   $('next-action').querySelector('span').textContent = decision.text;
   $('next-action').classList.toggle('quiet', decision.kind === 'events');
@@ -426,7 +487,20 @@ function render(updateDialog = false) {
   $('last-event').textContent = h.log[0] || 'События';
   $('title').textContent = u ? titleOf(u.type) : city?.name || 'Выберите отряд';
   $('unit-icon').textContent = u ? unitMark(u.type) : city ? '♜' : '⌖';
-  $('selection').hidden = !u && !city;
+  const inspectGround = !u && !city && valid(selected) && !target;
+  $('selection').hidden = !u && !city && !inspectGround;
+  $('actor-card').hidden = !u && !city;
+  $('ground-card').hidden = !inspectGround;
+  if (inspectGround) {
+    const info = tileHelp(t, selected);
+    setDeskHtml(
+      $('ground-card'),
+      '<h3>' + esc(info.name) + '</h3><p>' + esc(info.text) + '</p>' + button('Осмотреть гекс', 'tile')
+    );
+  }
+  $('unit-icon').className = 'token desk-icon ' + (u ? portraitClass('units', u.type) : 'hall');
+  if (city || (u && portraitClass('units', u.type))) $('unit-icon').textContent = '';
+
   const options = u
     ? unitOrders(h, u, t, world.now)
     : city
@@ -803,10 +877,11 @@ async function open(kind, id = null) {
       'menu',
       'Асгард',
       'Северный атлас',
-      '<p class="help-instructions">Для подсказки оставьте курсор на элементе на 1,5 секунды или удерживайте его пальцем 0,8 секунды. С клавиатуры выберите элемент клавишей Tab и подождите.</p><div class="menu-list">' +
+      '<div class="menu-list"><section><h3>Совет дома</h3>' +
         (h ? button('Обзор державы', 'empire') : '') +
         button('Рейтинг сезона', 'ranking') +
-        button('Цивилопедия', 'book') +
+        button('Энциклопедия', 'book') +
+        '</section><section><h3>Учения</h3>' +
         button('Учебная держава', 'training', { scenario: 'realm' }) +
         button('Учебная осада', 'training', { scenario: 'siege' }) +
         button('Бой за поселенца', 'training', { scenario: 'skirmish' }) +
@@ -817,7 +892,7 @@ async function open(kind, id = null) {
         button('Оборона заставы', 'training', { scenario: 'defense' }) +
         button('Новая высадка', 'training', { scenario: '1' }) +
         button(practice ? 'В сетевой сезон' : 'Тренировка', 'mode') +
-        '<a href="/chronicles">Летописи (архив)</a></div>'
+        '<a href="/chronicles">Летописи (архив)</a></section></div><p class="help-instructions">Подсказка появится через 1,5 секунды под курсором или через 0,8 секунды удержания пальцем.</p><details class="legal"><summary>Правовые сведения</summary><a download="rules-notices.txt" href="/rules-notices.txt">Авторы и лицензия данных</a><a download="season-rules.mjs" href="/season-rules.mjs">Скачать исходные таблицы</a></details>'
     );
     return;
   }
@@ -910,14 +985,33 @@ async function open(kind, id = null) {
     return;
   }
   if (kind === 'book') {
-    sheet('book', 'Цивилопедия', 'Правила мира', codexLayout(bookType));
-    $('index-search').value = bookQuery;
-    $('index-search').oninput = () => {
-      bookQuery = $('index-search').value;
-      bookEntry = null;
-      drawBook();
+    sheet('book', 'Энциклопедия', 'Справочник Асгарда', codexLayout());
+    const search = $('index-search'),
+      section = $('index-section');
+    search.value = bookQuery;
+    section.value = bookType;
+    search.oninput = () => {
+      bookQuery = search.value;
+      filterBook();
     };
-    drawBook();
+    search.onkeydown = (e) => {
+      if (e.key === 'Enter') $('index-results').querySelector('[data-act="article"]')?.click();
+    };
+    section.onchange = () => {
+      bookType = section.value;
+      filterBook();
+    };
+    $('clear-search').onclick = () => {
+      search.value = bookQuery = '';
+      filterBook();
+      search.focus();
+    };
+    $('book-back').onclick = () => {
+      dlg.classList.remove('reading-article');
+      (bookListOrigin?.isConnected ? bookListOrigin : section).focus({ preventScroll: true });
+    };
+    filterBook();
+    if (matchMedia('(pointer:fine)').matches) search.focus();
     return;
   }
   if (!h) {
@@ -1005,10 +1099,38 @@ async function open(kind, id = null) {
     sheet('diplo', name, 'Дипломатия', diplomacyScreen(h, id, name, diplomacyTab, tradeGood));
   }
 }
-function drawBook() {
-  const d = codexPage(bookType, bookQuery, bookEntry);
-  $('index-results').innerHTML = d.list;
-  $('article').innerHTML = d.article;
+function filterBook() {
+  bookLimit = 60;
+  bookMatches = findArticles(bookQuery, bookType);
+  dlg.classList.remove('reading-article');
+  $('clear-search').hidden = !bookQuery;
+  $('index-results').scrollTop = 0;
+  $('index-count').textContent = 'Найдено статей · ' + bookMatches.length;
+  showBookList();
+  const first = bookMatches[0];
+  if (first) readArticle(first.type, first.d.name, false);
+  else {
+    bookEntry = null;
+    $('article').replaceChildren();
+  }
+}
+function showBookList() {
+  $('index-results').innerHTML = bookMatches.length
+    ? articleList(bookMatches, bookLimit)
+    : '<p class="book-empty">Совпадений нет. Попробуйте другое название или выберите «Все разделы».</p>';
+}
+function readArticle(type, name, reading = true) {
+  bookEntry = { type, name };
+  const current = $('index-results').querySelector('[aria-current]');
+  current?.removeAttribute('aria-current');
+  const selected = [...$('index-results').querySelectorAll('[data-act="article"]')].find(
+    (b) => b.dataset.args === JSON.stringify(bookEntry)
+  );
+  selected?.setAttribute('aria-current', 'true');
+  $('article').innerHTML = articleText(type, name);
+  $('article').scrollTop = 0;
+  dlg.classList.toggle('reading-article', reading);
+  if (reading) $('article').focus({ preventScroll: true });
 }
 function nextOrder() {
   const d = nextDecision(s.me, unit);
@@ -1134,15 +1256,30 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (kind === 'order') return send(a);
-  if (kind === 'bookTab' || kind === 'bookLink') {
-    bookType = a.type || 'tech';
-    bookQuery = '';
-    bookEntry = a.name || null;
-    return open('book');
+  if (kind === 'projectPick') {
+    projectSelection = a.name;
+    renderDesk(s.me);
+    if (e.detail === 0) $('project-order').querySelector('button')?.focus({ preventScroll: true });
+    return;
   }
-  if (kind === 'article') {
-    bookEntry = a.name;
-    return drawBook();
+  if (kind === 'cycleTroop') {
+    const troops = s.me.units.filter((u) => u.type === a.name);
+    if (!troops.length) return;
+    const next = troops[(troops.findIndex((u) => u.id === unit) + 1) % troops.length];
+    if (!wideDesk.matches) toggleDesk('army', false);
+    return fly(next.k, next.id);
+  }
+  if (kind === 'bookLink' || kind === 'article') {
+    if (kind === 'article') bookListOrigin = el;
+    return readArticle(a.type, a.name);
+  }
+  if (kind === 'bookMore') {
+    const next = bookLimit;
+    bookLimit += 60;
+    showBookList();
+    if (bookEntry) readArticle(bookEntry.type, bookEntry.name, false);
+    $('index-results').children[next]?.focus();
+    return;
   }
   if (kind === 'empireTab') {
     empireTab = a.tab;
@@ -1297,6 +1434,7 @@ function openFound(id) {
 }
 for (const [id, kind] of [
   ['menu', 'menu'],
+  ['open-book', 'book'],
   ['research-open', 'science'],
   ['policies', 'policy'],
   ['faith', 'faith'],
@@ -1330,6 +1468,33 @@ dlg.onclick = (e) => {
       dlg.close();
   }
 };
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || dlg.open) return;
+  const section = !$('projects-drawer').hidden
+    ? 'projects'
+    : !wideDesk.matches && !$('army-drawer').hidden
+      ? 'army'
+      : null;
+  if (section) {
+    toggleDesk(section, false);
+    $(section + '-toggle').focus();
+  }
+});
+const mapToggle = $('map-controls-toggle');
+function closeMapDrawer() {
+  mapToggle.setAttribute('aria-expanded', 'false');
+}
+mapToggle.onclick = () =>
+  mapToggle.setAttribute('aria-expanded', String(mapToggle.getAttribute('aria-expanded') !== 'true'));
+document.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('.right-dock')) closeMapDrawer();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !dlg.open && mapToggle.getAttribute('aria-expanded') === 'true') {
+    closeMapDrawer();
+    mapToggle.focus();
+  }
+});
 $('mini-scale').onclick = () => {
   chart.overviewWorld = !chart.overviewWorld;
   $('mini').hidden = false;
@@ -1390,6 +1555,7 @@ if (practice) {
   upgradeCombat(saved.w);
 }
 await refresh(true);
+if (new URLSearchParams(location.search).get('view') === 'encyclopedia') open('book');
 setInterval(
   () => {
     if (!pending && !document.hidden && (!s || s.me || !dlg.open)) refresh();

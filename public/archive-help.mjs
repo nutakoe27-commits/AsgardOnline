@@ -1,6 +1,7 @@
 import { installHelp } from './hover-help.mjs';
 
 const common = {
+  'command-drawer': 'На телефоне сворачивает или раскрывает панель приказов под картой.',
   help: 'Открывает правила этого мира и объясняет, с каких приказов можно начать.',
   home: 'Переводит камеру к собственным владениям.',
   in: 'Увеличивает карту вокруг текущей позиции.',
@@ -127,6 +128,7 @@ export function installArchiveHelp(itemInfo, mapInfo) {
     const name =
       el.getAttribute('aria-label') || el.querySelector('b')?.textContent || el.innerText?.trim();
     const detail = el.closest('.council-row')?.querySelector('p')?.textContent;
+    if (el.matches('.archive-book')) return {name, text: 'Открывает справочник мирового сезона с поиском по статьям.'};
     if (el.id === 'board' && mapInfo && point) return mapInfo(point);
     let text = common[code] || panels[d.panel];
     if (el.matches('.council-row') && detail)

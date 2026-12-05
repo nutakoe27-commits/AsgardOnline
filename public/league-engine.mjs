@@ -1,5 +1,5 @@
 import { ruleYields } from './league-effects.mjs';
-import { rules as R } from './unciv-rules.mjs';
+import { rules as R } from './season-rules.mjs';
 import {
   SIZE,
   CAPACITY,

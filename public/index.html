@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#131917"><title>Asgard Online — карта мира</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/hover-help.css" />
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#131917"><title>Asgard Online — карта мира</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/hover-help.css" /><link rel="stylesheet" href="/hall.css" />
   </head>
-<body>
+<body class="saga">
 <main class="world">
  <div id="board" class="board" tabindex="0" role="region" aria-label="Карта мира. Перетаскивайте карту, используйте стрелки и кнопки масштаба.">
   <canvas id="terrain" aria-hidden="true"></canvas><div id="markers"></div><div id="fleet"></div>
@@ -36,7 +36,7 @@
 <div class="domain-body"><div><div id="plots" class="plots" role="group" aria-label="Зал ярла и шесть соседних участков"></div>
 <div id="domain-summary" class="domain-summary"></div></div><section id="plot-detail" aria-live="polite"></section></div>
 </dialog>
-<dialog id="guide"><form method="dialog"><button class="close" aria-label="Закрыть">×</button></form><div class="eyebrow">Asgard Online</div><h2>Как играть</h2>
+<dialog id="guide"><form method="dialog"><button class="close" aria-label="Закрыть">×</button></form><div class="eyebrow">Asgard Online</div><h2>Как играть</h2><a class="archive-book" href="/?view=encyclopedia">Энциклопедия сезона</a>
 <p>Ваш дом живёт в общем мире. Поселения приносят серебро и набирают воинов даже между входами. У мира нет последнего хода.</p>
 <ol><li>Нажмите на свой город, затем на кнопку «Город». Зал ярла даёт доход и места для поселений на соседних гексах. Выберите свободный участок и нажмите «Основать».</li><li>Каждый уровень торжища даёт всем вашим владениям +10% к доходу серебра, учебного двора — +10% к набору. Бонус принадлежит владельцу поселения. Города и поселения захватываются по отдельности.</li><li>Кнопка «Найти вольное владение» покажет нейтральное владение поблизости от вашей дружины. Можно также выбрать цель на карте. Время похода зависит от расстояния в гексах. Нажмите «Поход», задайте долю гарнизона и отправьте дружину. Знамя соперника можно разведать за 4 серебра. В саге сохраняются отчёты о боях. Первое завоевание каждого владения приносит знак славы для совета ярла. В своё владение придёт подкрепление.</li><li>Нападающим нужно превзойти силу обороны на момент прибытия. Зал даёт гарнизону +8% защиты за каждый уровень после первого, до +80%. Большие дружины идут дольше. При входящей атаке появится предупреждение.</li><li>Тяните карту мышью или пальцем. Колесо, щипок двумя пальцами и кнопки «+» и «−» меняют масштаб. Кнопка прицела возвращает домой. Другие дома и Клан Волка могут отвоевать любое владение.</li></ol><p>Этот браузер запоминает ваш дом. После потери всех поселений и походов можно основать новый дом.</p><button id="guideok" class="primary">К карте</button></dialog>
 <div id="notice" role="status"></div><script type="module" src="/app.mjs"></script></body></html>

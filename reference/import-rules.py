@@ -1,4 +1,4 @@
-"""Import numeric rules and names from a local pinned Unciv checkout, without artwork."""
+"""Import numeric rules and names from a local pinned upstream checkout, without artwork."""
 import json
 import re
 import subprocess
@@ -38,7 +38,7 @@ for branch in load("Policies"):
     for p in policies:out["policies"][p["name"]]={**clean(p),"branch":b["name"],"era":b['era']}
 out["eras"]={v["name"]:tr.get(v["name"],v["name"]) for v in load('Eras')}
 out['nations']={v['name']:{k:v[k] for k in ['name','uniqueName','uniques','cityStateType'] if k in v}|{'ru':tr.get(v['name'],v['name'])} for v in load('Nations')}
-target=Path(__file__).resolve().parents[1]/'public'/'unciv-rules.mjs'
+target=Path(__file__).resolve().parents[1]/'public'/'season-rules.mjs'
 # Ruleset text uses positional arguments such as "[Shrine]" where the translation
 # table uses typed placeholders such as "[buildingFilter]". Resolve whole nested
 # arguments first so filters containing a second pair of brackets stay intact.
@@ -100,4 +100,4 @@ for group in ("tech", "buildings", "units", "improvements", "promotions", "polic
         if notes:
             item["notes"] = notes
 
-target.write_text('// Mechanical rules and names adapted from Unciv. MPL-2.0. See reference/Unciv-MPL-2.0.txt.\nexport const rules = '+json.dumps(out,ensure_ascii=False,indent=1)+';\n')
+target.write_text('// Rules and translations adapted under MPL-2.0. Source and contributors: reference/NOTICE.txt.\nexport const rules = '+json.dumps(out,ensure_ascii=False,indent=1)+';\n')

@@ -1,4 +1,4 @@
-import { rules as R } from './unciv-rules.mjs';
+import { rules as R } from './season-rules.mjs';
 export const esc = (v) =>
   String(v ?? '').replace(
     /[&<>"']/g,

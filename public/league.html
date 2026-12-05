@@ -3,23 +3,30 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#111f30" />
+    <meta name="theme-color" content="#182521" />
     <meta name="asgard-edition" content="season" />
     <title>Асгард Онлайн — Северный атлас</title>
     <link rel="icon" href="/favicon.svg" />
     <link rel="stylesheet" href="/league.css" />
     <link rel="stylesheet" href="/hover-help.css" />
+    <link rel="stylesheet" href="/hall.css" />
   </head>
   <body class="in-lobby">
     <header class="worldbar">
       <button class="realm-menu" id="menu" aria-label="Меню игры" title="Меню игры">
-        <span class="bars" aria-hidden="true">☰</span><span id="house-badge" aria-hidden="true">ᚼ</span
-        ><span id="realm-title">Асгард</span>
+        <span id="house-badge" aria-hidden="true">ᛟ</span
+        ><span class="brand-words"><b>Асгард</b><small id="realm-title">Северный атлас</small></span
+        ><span class="bars" aria-hidden="true">▾</span>
       </button>
       <div id="currency" aria-label="Запасы державы"></div>
-      <button id="empire" class="world-overview" aria-label="Держава">
-        <span>♜</span> <b>Держава</b>
-      </button>
+      <nav class="realm-nav" aria-label="Совет дома">
+        <button class="world-overview" id="open-book" aria-label="Энциклопедия">
+          <span aria-hidden="true">▤</span><b>Энциклопедия</b>
+        </button>
+        <button id="empire" class="world-overview" aria-label="Держава">
+          <span>♜</span> <b>Держава</b>
+        </button>
+      </nav>
     </header>
     <main class="atlas" aria-label="Игровое поле">
       <canvas
@@ -45,7 +52,8 @@
         </div>
       </div>
       <div class="top-right hud">
-        <button id="next-action" class="next-action"><span>Следующий приказ</span><b>➜</b></button
+        <button id="next-action" class="next-action">
+          <small>Следующий приказ</small><span>Следующий приказ</span><b>➜</b></button
         ><button id="start-skirmish" class="plate" hidden>Начать учебный бой</button>
         <button id="fronts" class="plate" hidden></button>
         <button id="events" aria-label="Уведомления">
@@ -53,16 +61,20 @@
         </button>
       </div>
       <div id="lobby" class="lobby-card plate">
-        <div class="lobby-meta">
-          <span class="roundel">ᛟ</span>
-          <div><small id="chart">Северный атлас</small><strong id="eyebrow">Мировой сезон</strong></div>
+        <div class="lobby-hero">
+          <div class="lobby-meta">
+            <span class="roundel">ᛟ</span>
+            <div>
+              <small id="chart">Северный атлас</small><strong id="eyebrow">Мировой сезон</strong>
+            </div>
+          </div>
+          <h1>Северный <br />атлас</h1>
         </div>
-        <h1>Северный атлас</h1>
         <div id="lobby-panel"></div>
       </div>
       <section class="selection hud" id="selection" aria-live="polite">
-        <div id="panel" class="unit-orders"></div>
-        <div class="unit-card plate">
+        <div id="ground-card" class="unit-card plate" hidden></div>
+        <div id="actor-card" class="unit-card plate">
           <div class="unit-title">
             <button id="prev-unit" title="Предыдущий отряд" aria-label="Предыдущий отряд">‹</button
             ><span id="unit-icon" class="token">⚑</span><strong id="title" tabindex="0"></strong
@@ -72,36 +84,63 @@
           <ol id="march-queue" aria-label="Точки маршрута" hidden></ol>
           <div id="weapon-status"></div>
           <div class="stack-switch" id="stack-switch"></div>
+          <div id="panel" class="unit-orders"></div>
         </div>
       </section>
       <section id="target-panel" class="target-panel plate" hidden aria-live="polite"></section>
       <section class="right-dock hud">
-        <button id="tile-info" class="tile-card plate" title="Подробности гекса">
-          <span id="tile-symbol">⬡</span
-          ><span><strong id="tile-name">Северные земли</strong><small id="position"></small></span>
+        <button id="map-controls-toggle" type="button" aria-controls="map-drawer" aria-expanded="false">
+          ⌖ Карта
         </button>
-        <div class="map-dock">
-          <div class="map-tools">
-            <button id="home" title="К столице" aria-label="К столице">⌖</button
-            ><button id="in" aria-label="Приблизить">+</button
-            ><button id="out" aria-label="Отдалить">−</button
-            ><button id="layers" title="Урожай" aria-label="Урожай" aria-pressed="false">♧</button
-            ><button
-              id="mini-scale"
-              aria-label="Показать весь мир на мини-карте"
-              title="Мини-карта · весь мир"
-            >
-              ⊙</button
-            ><button id="mini-toggle" aria-label="Обзор мира" aria-expanded="true" aria-controls="mini">
-              ▦
-            </button>
+        <div id="map-drawer">
+          <button id="tile-info" class="tile-card plate" title="Подробности гекса">
+            <span id="tile-symbol">⬡</span
+            ><span><strong id="tile-name">Северные земли</strong><small id="position"></small></span>
+          </button>
+          <div class="map-dock">
+            <div class="map-tools">
+              <button id="home" title="К столице" aria-label="К столице">⌖</button
+              ><button id="in" aria-label="Приблизить">+</button
+              ><button id="out" aria-label="Отдалить">−</button
+              ><button id="layers" title="Урожай" aria-label="Урожай" aria-pressed="false">♧</button
+              ><button
+                id="mini-scale"
+                aria-label="Показать весь мир на мини-карте"
+                title="Мини-карта · весь мир"
+              >
+                ⊙</button
+              ><button
+                id="mini-toggle"
+                aria-label="Обзор мира"
+                aria-expanded="true"
+                aria-controls="mini"
+              >
+                ▦
+              </button>
+            </div>
+            <canvas
+              id="mini"
+              tabindex="0"
+              width="155"
+              height="117"
+              aria-label="Мини-карта. Нажмите, чтобы перейти к участку мира."
+            ></canvas>
           </div>
-          <canvas
-            id="mini" tabindex="0"
-            width="155"
-            height="117"
-            aria-label="Мини-карта. Нажмите, чтобы перейти к участку мира."
-          ></canvas>
+        </div>
+      </section>
+      <section class="command-dock hud" aria-label="Силы и производство">
+        <div id="projects-drawer" class="desk-panel" hidden>
+          <label for="project-city">Производство города</label
+          ><select id="project-city"></select>
+          <div id="project-grid"></div>
+          <div id="project-order"></div>
+        </div>
+        <div id="army-drawer" class="desk-panel" hidden></div>
+        <div class="desk-switches">
+          <button id="army-toggle" aria-controls="army-drawer" aria-expanded="false">Дружина</button>
+          <button id="projects-toggle" aria-controls="projects-drawer" aria-expanded="false">
+            Строить
+          </button>
         </div>
       </section>
       <div id="training-clock" class="training-clock hud" hidden>
@@ -112,11 +151,11 @@
       <div id="tile-tag" hidden></div>
     </main>
     <footer>
-      <span id="connection" tabindex="0" role="status">Подключение…</span><span id="clock" tabindex="0"></span
-      ><span id="counter" tabindex="0"></span>
+      <span id="connection" tabindex="0" role="status">Подключение…</span
+      ><span id="clock" tabindex="0"></span><span id="counter" tabindex="0"></span>
     </footer>
     <div id="toast" role="status" hidden></div>
-    <dialog id="sheet">
+    <dialog id="sheet" aria-labelledby="sheet-title">
       <div class="dialog-top">
         <div>
           <small id="sheet-kicker">Асгард</small>

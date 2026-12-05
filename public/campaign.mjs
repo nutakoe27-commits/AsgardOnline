@@ -1119,3 +1119,11 @@ installArchiveHelp(
     return { name: terrain.name + ' · ' + coords(p), text: info.join(' ') };
   }
 );
+
+const drawerButton = document.getElementById('command-drawer');
+drawerButton.onclick = () => {
+  const expanded = drawerButton.getAttribute('aria-expanded') !== 'true';
+  drawerButton.setAttribute('aria-expanded', String(expanded));
+  drawerButton.textContent = expanded ? 'Скрыть приказы' : 'Приказы';
+  document.body.classList.toggle('map-expanded', !expanded);
+};

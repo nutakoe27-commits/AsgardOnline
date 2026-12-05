@@ -49,7 +49,7 @@ test('season bookmarks reach the current client and archived campaigns keep thei
   }
   const saga = await fetch(origin + '/saga');
   assert.match(await saga.text(), /<title>Asgard Online/);
-  for (const asset of ['/league.css', '/league.mjs', '/hover-help.css', '/hover-help.mjs', '/league-help.mjs', '/archive-help.mjs']) {
+  for (const asset of ['/league.css', '/league.mjs', '/hover-help.css', '/hover-help.mjs', '/league-help.mjs', '/archive-help.mjs', '/season-rules.mjs', '/field-desk.mjs', '/encyclopedia.mjs', '/hall.css', '/fjord.webp', '/company.webp', '/workshops.webp']) {
     const response = await fetch(origin + asset);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-cache');

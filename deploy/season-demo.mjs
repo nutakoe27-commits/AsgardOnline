@@ -4,14 +4,18 @@ const destination = process.argv[2];
 if (!destination) throw Error('Укажите путь к HTML-файлу.');
 const root = new URL('../', import.meta.url),
   read = (p) => readFile(new URL(p, root), 'utf8');
-const license = await read('reference/Unciv-MPL-2.0.txt');
+const license = (await read('reference/NOTICE.txt')) + '\n' + (await read('reference/MPL-2.0.txt'));
+const ruleSource = Buffer.from(await read('public/season-rules.mjs')).toString('base64');
 const imports = {};
 for (const name of [
   'hover-help',
   'league-help',
   'league-map',
   'league-effects',
-  'unciv-rules',
+  'season-rules',
+  'encyclopedia',
+  'field-desk',
+  'settlement-art',
   'league-engine',
   'league-board',
   'league-world',
@@ -22,14 +26,25 @@ for (const name of [
   const code = (await read('public/' + name + '.mjs'))
     .replace(/from (['"])\.\/([\w-]+)\.mjs\1/g, "from 'atlas/$2'")
     .replaceAll('href="/chronicles"', 'href="https://attackdefence.online/chronicles"')
-    .replace('/unciv-license.txt', 'data:text/plain;base64,' + Buffer.from(license).toString('base64'));
+    .replace('href="/season-rules.mjs"', 'href="data:text/javascript;base64,' + ruleSource + '"')
+    .replace('/rules-notices.txt', 'data:text/plain;base64,' + Buffer.from(license).toString('base64'));
   imports['atlas/' + name] = 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
 }
-const css = (await read('public/league.css')) + '\n' + (await read('public/hover-help.css')),
-  icon = await read('public/favicon.svg');
+let css =
+  (await read('public/league.css')) +
+  '\n' +
+  (await read('public/hover-help.css')) +
+  '\n' +
+  (await read('public/hall.css'));
+for (const art of ['fjord', 'company', 'workshops']) {
+  const webp = await readFile(new URL('../public/' + art + '.webp', import.meta.url));
+  css = css.replaceAll('/' + art + '.webp', 'data:image/webp;base64,' + webp.toString('base64'));
+}
+const icon = await read('public/favicon.svg');
 const html = (await read('public/league.html'))
   .replace('<html lang="ru">', '<html lang="ru" data-training="true">')
   .replace(/<link rel="stylesheet"[^>]+>/, () => '<style>' + css + '</style>')
+  .replace(/<link rel="stylesheet" href="\/hall.css"\s*\/?>/, '')
   .replace(/<link rel="stylesheet" href="\/hover-help.css"\s*\/?>/, '')
   .replace('/favicon.svg', 'data:image/svg+xml;base64,' + Buffer.from(icon).toString('base64'))
   .replace('href="/"', 'href="https://attackdefence.online/"')

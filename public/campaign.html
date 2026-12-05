@@ -8,9 +8,10 @@
     <title>Асгард Онлайн — Северные земли</title>
     <link rel="icon" href="/favicon.svg" />
     <link rel="stylesheet" href="/campaign.css" />
-  <link rel="stylesheet" href="/hover-help.css" />
+    <link rel="stylesheet" href="/hover-help.css" />
+    <link rel="stylesheet" href="/hall.css" />
   </head>
-  <body>
+  <body class="chronicle">
     <header>
       <div class="wordmark"><span class="brandmark" aria-hidden="true">ᚼ</span><span>АСГАРД</span></div>
       <span class="divider"></span>
@@ -42,11 +43,14 @@
             ><button id="out" aria-label="Отдалить карту">−</button
             ><button id="in" aria-label="Приблизить карту">+</button>
           </div>
+          <button class="plate" id="command-drawer" aria-expanded="true" aria-controls="campaign-orders">
+            Скрыть приказы
+          </button>
           <button class="plate" id="legend">Легенда</button>
         </div>
         <div id="legend-list" class="float" hidden></div>
       </section>
-      <aside aria-label="Приказы">
+      <aside id="campaign-orders" aria-label="Приказы">
         <div id="realm" class="realm">Соединяемся с миром…</div>
         <div id="panel"></div>
         <div id="notice" role="status" aria-live="polite"></div>
@@ -73,6 +77,7 @@
         <h2>Первые приказы</h2>
         <button id="close" aria-label="Закрыть правила">×</button>
       </div>
+      <p><a class="archive-book" href="/?view=encyclopedia">Энциклопедия сезона</a></p>
       <ol>
         <li>
           <b>Выведите следопытов.</b> Выберите отряд в городе, укажите цель на карте и подтвердите

@@ -1,4 +1,4 @@
-import { rules as R } from './unciv-rules.mjs';
+import { rules as R } from './season-rules.mjs';
 import { esc, button, fmt, group, row, titleOf } from './league-council.mjs';
 import { col, row as latitude, MAX_WAYPOINTS } from './league-map.mjs';
 export function marchTime(ms, practice) {
@@ -157,7 +157,9 @@ export function stockBar(h) {
         esc(name + ' ' + fmt(stock)) +
         '"><em>' +
         mark +
-        '</em><b>' +
+        '</em><small>' +
+        name +
+        '</small><b>' +
         fmt(stock) +
         '</b>' +
         (k !== 'happiness' && gain ? '<i>(' + (gain >= 0 ? '+' : '') + fmt(gain) + ')</i>' : '') +

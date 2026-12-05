@@ -1,4 +1,5 @@
-import { rules as R } from './unciv-rules.mjs';
+import { availableProjects, portraitClass } from './field-desk.mjs';
+import { rules as R } from './season-rules.mjs';
 import { around, col, row as latitude, ground, resource } from './league-map.mjs';
 import { colors } from './league-board.mjs';
 import { button, esc, fmt, group, row, statName, titleOf, bar } from './league-council.mjs';
@@ -59,8 +60,10 @@ export function cityScreen(s, c, k, tab = 'land') {
             return (
               '<div class="build-row"' +
               ruleAttrs(R.units[n] ? 'units' : 'buildings', n) +
-              '><span class="build-mark">' +
-              icon(n) +
+              '><span class="build-mark desk-icon ' +
+              portraitClass(R.units[n] ? 'units' : 'buildings', n) +
+              '">' +
+              (portraitClass(R.units[n] ? 'units' : 'buildings', n) ? '' : icon(n)) +
               '</span><span><strong>' +
               esc(titleOf(n)) +
               '</strong><small>' +
@@ -78,7 +81,7 @@ export function cityScreen(s, c, k, tab = 'land') {
           .join('') +
         '</details>'
       : '';
-  const names = c.options.filter((n) => !c.queue.includes(n) || R.units[n]);
+  const names = availableProjects(c);
   const left =
     '<aside class="city-construction"><h3>Производство</h3><div class="current-build"' +
     (current ? ruleAttrs(R.units[current] ? 'units' : 'buildings', current) : '') +
@@ -391,7 +394,13 @@ export function scienceScreen(h, choice) {
           : '<span tabindex="0" data-help="Чтобы открыть следующую технологию, изучите её предшественников и накопите указанную стоимость в науке." class="research-state">Требуются предшествующие открытия</span>') +
     '</div>';
   return (
-    '<div class="tech-view"><div class="tree-scroll"><div class="tree-field">' +
+    '<div class="tech-view">' +
+    studyProgress(
+      h.target ? titleOf(h.target) : 'Запас науки',
+      h.science,
+      h.target ? R.tech[h.target].cost : null
+    ) +
+    '<div class="tree-scroll"><div class="tree-field">' +
     bg +
     '<canvas id="tech-links" width="3580" height="490"></canvas>' +
     nodes +
@@ -421,10 +430,31 @@ export function drawTechLinks(canvas, h) {
     }
   }
 }
+function studyProgress(label, current, cost) {
+  return (
+    '<div class="study-progress"><strong>' +
+    esc(label) +
+    '</strong>' +
+    (cost
+      ? '<progress value="' +
+        current +
+        '" max="' +
+        cost +
+        '" aria-label="' +
+        esc(label) +
+        '"></progress>'
+      : '') +
+    '<span>' +
+    fmt(current) +
+    (cost ? ' / ' + fmt(cost) : '') +
+    '</span></div>'
+  );
+}
 export function institutions(h, choice) {
   const chosen = R.policies[choice] || R.policies[h.policiesAvailable[0]] || R.policies.Tradition;
   const branches = Object.values(R.policies).filter((p) => p.name === p.branch);
   return (
+    studyProgress('Следующий институт', h.culture, h.policyCost) +
     '<div class="policy-branches">' +
     branches
       .map((p) => {
@@ -485,88 +515,6 @@ export function institutions(h, choice) {
         : '<span>Пока недоступно</span>') +
     '</div>'
   );
-}
-const catalogTabs = {
-  tech: 'Технологии',
-  units: 'Отряды',
-  buildings: 'Здания и чудеса',
-  improvements: 'Улучшения',
-  resources: 'Ресурсы',
-  terrain: 'Местность',
-  policies: 'Институты',
-  promotions: 'Повышения',
-  beliefs: 'Верования',
-  specialists: 'Специалисты',
-  nations: 'Народы',
-  quests: 'Поручения'
-};
-export function codexLayout(type) {
-  return (
-    '<div class="index-tabs" aria-label="Разделы цивилопедии">' +
-    Object.entries(catalogTabs)
-      .map(([k, n]) => button(n, 'bookTab', { type: k }, k === type ? 'active' : ''))
-      .join('') +
-    '</div><div class="codex"><aside><label for="index-search">Поиск в разделе</label><input id="index-search" type="search" placeholder="Название"><div id="index-results"></div></aside><article id="article"></article></div>'
-  );
-}
-export function codexPage(type, query, selected) {
-  const matches = Object.values(R[type]).filter((d) =>
-      (d.ru + ' ' + d.name).toLocaleLowerCase('ru').includes(query.toLocaleLowerCase('ru'))
-    ),
-    d = matches.find((v) => v.name === selected) || matches[0];
-  const list = matches
-    .map((v) => button(v.ru, 'article', { name: v.name }, v === d ? 'active' : ''))
-    .join('');
-  if (!d) return { list: '<p>Совпадений нет.</p>', article: '' };
-  const cond = [
-    ...(d.prerequisites || d.requires || []),
-    d.requiredTech,
-    d.techRequired,
-    d.requiredBuilding,
-    d.requiredResource
-  ].filter(Boolean);
-  const links = (arr, cat) =>
-    arr
-      .map((n) =>
-        button(titleOf(n), 'bookLink', {
-          type: cat || Object.keys(catalogTabs).find((k) => Object.hasOwn(R[k], n)),
-          name: n
-        })
-      )
-      .join('');
-  const out =
-    type === 'tech'
-      ? [...Object.values(R.units), ...Object.values(R.buildings), ...Object.values(R.improvements)]
-          .filter((b) => b.requiredTech === d.name || b.techRequired === d.name)
-          .map((b) => b.name)
-      : [];
-  const facts = [
-    ['Эпоха', R.eras[d.era]],
-    ['Стоимость', d.cost],
-    ['Сила', d.strength],
-    ['Сила обстрела', d.rangedStrength],
-    ['Дальность', d.range],
-    ['Время улучшения', d.turnsToBuild ? d.turnsToBuild * 5 + ' мин' : null],
-    ...Object.entries(statName).map(([k, n]) => [n, d[k]])
-  ].filter(([, v]) => v);
-  return {
-    list,
-    article:
-      '<small>' +
-      esc(catalogTabs[type]) +
-      '</small><h3>' +
-      esc(d.ru) +
-      '</h3>' +
-      facts.map(([k, v]) => row(k, v)).join('') +
-      (cond.length ? group('Требуется', '<div class="line-buttons">' + links(cond) + '</div>') : '') +
-      (out.length ? group('Открывает', '<div class="line-buttons">' + links(out) + '</div>') : '') +
-      (d.upgradesTo ? group('Перевооружение', links([d.upgradesTo], 'units')) : '') +
-      (d.improvement ? group('Улучшение ресурса', links([d.improvement], 'improvements')) : '') +
-      (d.notes?.length
-        ? group('Свойства в Unciv', d.notes.map((n) => '<p>' + esc(n) + '</p>').join(''))
-        : '') +
-      '<div class="codex-credit">Правила Gods &amp; Kings · <a href="https://github.com/yairm210/Unciv/tree/26e324305685ef7eb742e82354d2bb214c7f151d">Unciv contributors</a> · <a href="/unciv-license.txt">MPL 2.0</a></div>'
-  };
 }
 export function empireScreen(h, tab, practice) {
   const tabs = { cities: 'Города', army: 'Войска', stock: 'Ресурсы', score: 'Очки' };

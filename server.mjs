@@ -31,8 +31,12 @@ const write=db.prepare('INSERT OR REPLACE INTO world VALUES(1,?)');
 const save=()=>write.run(JSON.stringify(w));
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const pages=new Map([['/',['league.html','text/html']],['/chronicles',['campaign.html','text/html']],['/saga',['index.html','text/html']],['/campaign.css',['campaign.css','text/css']],['/campaign.mjs',['campaign.mjs','text/javascript']],['/board.mjs',['board.mjs','text/javascript']],['/transport.mjs',['transport.mjs','text/javascript']],['/rules.mjs',['rules.mjs','text/javascript']],['/council.mjs',['council.mjs','text/javascript']],['/chronicles.mjs',['chronicles.mjs','text/javascript']],['/app.mjs',['app.mjs','text/javascript']],['/settlement-art.mjs',['settlement-art.mjs','text/javascript']],['/atlas.mjs',['atlas.mjs','text/javascript']],['/terrain.mjs',['terrain.mjs','text/javascript']],['/style.css',['style.css','text/css']],['/favicon.svg',['favicon.svg','image/svg+xml']]]);
-for(const file of ['league','league-board','league-world','league-screens','league-engine','league-effects','league-map','unciv-rules','league-council','league-help','hover-help','archive-help'])pages.set('/'+file+'.mjs',[file+'.mjs','text/javascript']);
+for(const file of ['league','league-board','league-world','league-screens','league-engine','league-effects','league-map','season-rules','encyclopedia','field-desk','league-council','league-help','hover-help','archive-help'])pages.set('/'+file+'.mjs',[file+'.mjs','text/javascript']);
 pages.set('/hover-help.css',['hover-help.css','text/css']);
+pages.set('/workshops.webp',['workshops.webp','image/webp']);
+pages.set('/company.webp',['company.webp','image/webp']);
+pages.set('/fjord.webp',['fjord.webp','image/webp']);
+pages.set('/hall.css',['hall.css','text/css']);
 pages.set('/league.css',['league.css','text/css']);
 function json(res,status,data) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
@@ -47,8 +51,8 @@ async function body(req) {
 const server=http.createServer(async(req,res)=>{
   try {
     const u=new URL(req.url,'http://localhost');
-    if(req.method==='GET'&&u.pathname==='/unciv-license.txt'){
-      res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'});res.end(readFileSync(new URL('./reference/Unciv-MPL-2.0.txt',import.meta.url)));return;
+    if(req.method==='GET'&&u.pathname==='/rules-notices.txt'){
+      res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'});res.end(['NOTICE.txt','MPL-2.0.txt'].map(file=>readFileSync(new URL('./reference/'+file,import.meta.url),'utf8')).join('\n'));return;
     }
     if(req.method==='GET' && pages.has(u.pathname)){
       if(u.pathname==='/' && u.searchParams.has('mode')){
@@ -60,7 +64,7 @@ const server=http.createServer(async(req,res)=>{
         return;
       }
       const [file,type]=pages.get(u.pathname);
-      res.writeHead(200,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-cache'});
+      res.writeHead(200,{'Content-Type':type.startsWith('text/') ? type+'; charset=utf-8' : type,'Cache-Control':'no-cache'});
       res.end(readFileSync(new URL('./public/'+file,import.meta.url)));return;
     }
     const campaignAPI=['/api/campaign/session','/api/campaign/state','/api/campaign/order'].includes(u.pathname);

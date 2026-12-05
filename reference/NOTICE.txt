@@ -1,0 +1,6 @@
+Данные правил и переводы
+Авторы исходных материалов — участники проекта Unciv.
+Набор Civ V – Gods & Kings, ревизия 26e324305685ef7eb742e82354d2bb214c7f151d.
+Исходный проект: https://github.com/yairm210/Unciv
+Адаптированные данные: public/season-rules.mjs (на игровом сервере /season-rules.mjs).
+Данные распространяются по Mozilla Public License 2.0. Текст лицензии находится в MPL-2.0.txt.
