@@ -824,7 +824,7 @@ export class Chart {
         t.units?.[0];
       const ink = houseInk(c?.owner ?? u?.owner ?? t.owner, self);
       const settled = c || t.village || t.camp;
-      const r = z * (settled ? 0.32 : 0.52);
+      const r = z * (settled ? 0.34 : 0.58);
       if (c) {
         const capital = town?.capital || town?.buildings?.includes('Palace');
         const site = c.siege
@@ -888,8 +888,7 @@ export class Chart {
           sy - (settled || u ? z * 0.32 : 0),
           z * (settled || u ? 0.3 : 0.42),
           '#ee9b87',
-          '⚔',
-          true
+          '⚔'
         );
       }
       if (u) {
@@ -904,7 +903,6 @@ export class Chart {
           r,
           houseInk(u.owner, self),
           unitMark(u.type),
-          true,
           eraFor(u.owner)
         );
         if (u.reloadUntil) {
@@ -941,7 +939,6 @@ export class Chart {
             Math.max(6, r * 0.67),
             houseInk(companion.owner, self),
             unitMark(companion.type),
-            true,
             eraFor(companion.owner)
           );
         } else if (t.units.length > 1) {

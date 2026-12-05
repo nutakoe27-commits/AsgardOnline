@@ -1,3 +1,4 @@
+import { unitStandards } from './map-art.mjs';
 import { plotYields, yieldText } from './plot-yields.mjs';
 import { installHelp } from './hover-help.mjs';
 import { basicWorks } from './league-engine.mjs';
@@ -405,7 +406,11 @@ function atTile(chart, point) {
     chart.hit(x, y)
   );
 }
-export function tileHelp(tile, k, tech = []) {
+const eraNames = Object.values(R.eras);
+function unitEra(era) {
+  return unitStandards[era] ? eraNames[era] + ' · ' + unitStandards[era].name : '';
+}
+export function tileHelp(tile, k, tech = [], eras = {}) {
   const coords = col(k) + ' / ' + row(k);
   if (!tile)
     return {
@@ -432,7 +437,11 @@ export function tileHelp(tile, k, tech = []) {
   if (tile.camp || tile.raider) parts.push('Варвары угрожают соседним отрядам и городам.');
   if (tile.ruin) parts.push('Первый отряд, вошедший в руины, получит золото и опыт.');
   if (tile.units?.length)
-    parts.push(tile.units.map((u) => titleOf(u.type) + ' · ' + u.hp + ' ОЗ').join(', ') + '.');
+    parts.push(
+      tile.units
+        .map((u) => [titleOf(u.type), u.hp + ' ОЗ', unitEra(eras[u.owner])].filter(Boolean).join(' · '))
+        .join('; ') + '.'
+    );
   if (tile.n) {
     const { deposit, extraction } = plotYields(tile, tech);
     const base = yieldText(deposit, true);
@@ -468,7 +477,7 @@ export function installLeagueHelp(context) {
     if (id === 'map') {
       const k = atTile(chart, point);
       return h && valid(k)
-        ? tileHelp(chart.data.get(k), k, h.tech)
+        ? tileHelp(chart.data.get(k), k, h.tech, s.eras)
         : answer(
             'Тяните карту, чтобы осмотреть мир. Выберите свой отряд, затем гекс назначения. Колесо и кнопки масштаба меняют обзор.',
             'Карта мира'
@@ -498,7 +507,10 @@ export function installLeagueHelp(context) {
     if (id === 'title' || id === 'unit-icon') {
       const actor = h?.units.find((v) => v.id === unit);
       return actor
-        ? answer(ruleHelp('units', actor.type), titleOf(actor.type))
+        ? answer(
+            [unitEra(s.eras?.[actor.owner]), ruleHelp('units', actor.type)].filter(Boolean).join('. '),
+            titleOf(actor.type)
+          )
         : answer(actions.city, 'Город');
     }
     if (el.matches('.progress')) {
@@ -508,7 +520,7 @@ export function installLeagueHelp(context) {
     if (id === 'research-open' && h?.target)
       return answer(ids[id] + ' ' + ruleHelp('tech', h.target, h.nation), titleOf(h.target));
     if (id === 'tile-info' && valid(selected)) {
-      const tile = tileHelp(chart.data.get(selected), selected, h?.tech);
+      const tile = tileHelp(chart.data.get(selected), selected, h?.tech, s?.eras);
       return answer(tile.text + ' Нажмите, чтобы открыть подробности.', tile.name);
     }
     if (id === 'clock' && practice)

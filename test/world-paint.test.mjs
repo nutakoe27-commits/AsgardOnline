@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { rules } from '../public/season-rules.mjs';
-import { artCell, sheetNames, sheetColumns, sheetRows } from '../public/map-art.mjs';
+import { artCell, sheetNames, sheetColumns, sheetRows, unitStandards } from '../public/map-art.mjs';
 import { collectFrontier, edgeNeighbour, houseInk } from '../public/world-paint.mjs';
 import { neighbours, tile, col, row } from '../public/league-map.mjs';
 
@@ -22,6 +22,21 @@ test('each unit, building, improvement and resource has a distinct atlas cell', 
     const bytes = await readFile(new URL('../public/art/' + name + '.webp', import.meta.url));
     assert.equal(bytes.toString('ascii', 8, 12), 'WEBP', name);
   }
+});
+
+test('each research era has a distinct named unit outline and every unit has its own role mark', async () => {
+  assert.equal(unitStandards.length, Object.keys(rules.eras).length);
+  for (const key of ['outline', 'name']) {
+    assert.equal(new Set(unitStandards.map((standard) => standard[key])).size, unitStandards.length);
+  }
+  const source = await readFile(new URL('../deploy/emblem-glyphs.txt', import.meta.url), 'utf8');
+  const units = source
+    .trim()
+    .split('\n')
+    .map((line) => line.split(' | '))
+    .filter(([group]) => group === 'units');
+  assert.deepEqual(new Set(units.map(([, name]) => name)), new Set(Object.keys(rules.units)));
+  assert.equal(new Set(units.map(([, , mark]) => mark)).size, units.length);
 });
 
 test('border edges meet the opposite edge on both offsets and at the world limits', () => {

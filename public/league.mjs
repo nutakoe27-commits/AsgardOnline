@@ -493,7 +493,7 @@ function render(updateDialog = false) {
   $('actor-card').hidden = !u && !city;
   $('ground-card').hidden = !inspectGround;
   if (inspectGround) {
-    const info = tileHelp(t, selected, s.me.tech);
+    const info = tileHelp(t, selected, s.me.tech, s.eras);
     setDeskHtml(
       $('ground-card'),
       '<h3>' + esc(info.name) + '</h3><p>' + esc(info.text) + '</p>' + button('Осмотреть гекс', 'tile')

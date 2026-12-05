@@ -19,12 +19,13 @@ test('map inspection reveals live objects only inside current vision', () => {
     g: 'Hill',
     k: 1025,
     c: { name: 'Скрытый город', hp: 80, owner: 2 },
-    units: [{ type: 'Archer', hp: 70 }],
+    units: [{ type: 'Archer', hp: 70, owner: 2 }],
     v: false
   };
-  const hidden = tileHelp(t, t.k);
+  const eras = { 1: 0, 2: 2 };
+  const hidden = tileHelp(t, t.k, [], eras);
   assert.match(hidden.name, /Холм.*1 \/ 1/);
-  assert.doesNotMatch(JSON.stringify(hidden), /Скрытый|Лучник|70|80/);
+  assert.doesNotMatch(JSON.stringify(hidden), /Скрытый|Лучник|70|80|Средневековье/);
   assert.match(tileHelp(null, t.k).name, /Неизведанный/);
-  assert.match(tileHelp({ ...t, v: true }, t.k).text, /Лучник · 70 ОЗ/);
+  assert.match(tileHelp({ ...t, v: true }, t.k, [], eras).text, /Лучник · 70 ОЗ · Средневековье · Щит/);
 });

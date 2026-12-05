@@ -1,11 +1,11 @@
-units | Worker | stone-axe
-units | Settler | knapsack
-units | Scout | spyglass
-units | Warrior | crossed-swords
-units | Maori Warrior | tribal-mask
-units | Jaguar | tiger-head
+units | Worker | asgard-tools
+units | Settler | asgard-camp
+units | Scout | asgard-track
+units | Warrior | asgard-axe
+units | Maori Warrior | shark-fin
+units | Jaguar | claw-slashes
 units | Brute | spiked-bat
-units | Archer | bow-arrow
+units | Archer | asgard-bow
 units | Bowman | bow-string
 units | Slinger | sling
 units | Atlatlist | thrown-spear
@@ -15,74 +15,74 @@ units | Trireme | trireme
 units | Quinquereme | galley
 units | Dromon | drakkar
 units | Galley | wood-canoe
-units | Chariot Archer | chariot
-units | War Chariot | tarot-07-the-chariot
-units | Horse Archer | horse-head
+units | Chariot Archer | asgard-chariot
+units | War Chariot | cartwheel
+units | Horse Archer | winged-arrow
 units | War Elephant | elephant
-units | Spearman | stone-spear
-units | Hoplite | spartan-helmet
+units | Spearman | asgard-spear
+units | Hoplite | round-shield
 units | Persian Immortal | dervish-swords
-units | Battering Ram | ram-profile
+units | Battering Ram | siege-ram
 units | Pictish Warrior | tribal-shield
 units | Marauder | hatchets
-units | Horseman | cavalry
-units | Companion Cavalry | mounted-knight
+units | Horseman | horse-head
+units | Companion Cavalry | saddle
 units | African Forest Elephant | elephant-head
-units | Cataphract | heavy-helm
+units | Cataphract | winged-shield
 units | Catapult | catapult
 units | Ballista | ballista
-units | Composite Bowman | bowman
+units | Composite Bowman | bow-arrow
 units | Swordsman | broadsword
 units | Legion | roman-shield
 units | Mohawk Warrior | feathered-wing
-units | Pikeman | pikeman
+units | Pikeman | spears
 units | Landsknecht | halberd
-units | Galleass | galley
-units | Knight | knight-banner
+units | Galleass | sailboat
+units | Knight | templar-shield
 units | Camel Archer | camel-head
-units | Conquistador | crested-helmet
-units | Naresuan's Elephant | elephant
-units | Mandekalu Cavalry | cavalry
-units | Keshik | mongolia
+units | Conquistador | globe
+units | Naresuan's Elephant | ivory-tusks
+units | Mandekalu Cavalry | chess-knight
+units | Keshik | target-arrows
 units | Crossbowman | crossbow
 units | Chu-Ko-Nu | arrow-cluster
-units | Longbowman | pocket-bow
+units | Longbowman | striking-arrows
 units | Trebuchet | trebuchet
 units | Hwach'a | missile-swarm
 units | Longswordsman | two-handed-sword
-units | Samurai | samurai-helmet
-units | Berserker | horned-helm
+units | Samurai | katana
+units | Berserker | crossed-axes
 units | Caravel | caravel
 units | Turtle Ship | turtle-shell
 units | Musketman | musket
 units | Musketeer | crossed-pistols
-units | Janissary | turban
+units | Janissary | sparkling-sabre
 units | Minuteman | winchester-rifle
 units | Tercio | sharp-halberd
-units | Privateer | pirate-flag
+units | Privateer | black-flag
 units | Sea Beggar | shooner-sailboat
 units | Frigate | galleon
 units | Ship of the Line | battleship
 units | Lancer | sun-spear
-units | Sipahi | horse-head
+units | Sipahi | quiver
 units | Hakkapeliitta | horseshoe
 units | Cannon | cannon
 units | Gatling Gun | chaingun
 units | Rifleman | rifle
 units | Norwegian Ski Infantry | skis
-units | Carolean | pickelhaube
-units | Mehal Sefari | tribal-shield
+units | Carolean | bayonet
+units | Mehal Sefari | edged-shield
 units | Cavalry | saber-and-pistol
-units | Cossack | cavalry
+units | Cossack | crossed-sabres
 units | Hussar | winged-sword
 units | Ironclad | iron-hulled-warship
 units | Artillery | mortar
 units | Submarine | submarine
-units | Great War Infantry | brodie-helmet
-units | Foreign Legion | laurel-crown
+units | Great War Infantry | barbed-wire
+units | Foreign Legion | ribbon-medal
 units | Triplane | biplane
 units | Great War Bomber | zeppelin
-units | Infantry | stahlhelm
+units | Infantry | bullets
 units | Carrier | carrier
 units | Battleship | dreadnought
 units | Machine Gun | machine-gun
@@ -91,9 +91,9 @@ units | Landship | great-war-tank
 units | Destroyer | cruiser
 units | Marine | anchor
 units | Fighter | light-fighter
-units | Zero | japan
+units | Zero | asgard-propeller
 units | Bomber | airplane
-units | B17 | heavy-fighter
+units | B17 | asgard-bomber
 units | Paratrooper | parachute
 units | Tank | tank
 units | Panzer | battle-tank
@@ -109,22 +109,22 @@ units | Mechanized Infantry | tracked-robot
 units | Missile Cruiser | missile-pod
 units | Modern Armor | tank-tread
 units | Jet Fighter | jet-fighter
-units | Giant Death Robot | robot-golem
+units | Giant Death Robot | robot-grab
 units | Stealth Bomber | stealth-bomber
 units | Great Artist | palette
 units | Great Scientist | microscope
-units | Great Merchant | scales
+units | Great Merchant | two-coins
 units | Great Engineer | gear-hammer
-units | Great Prophet | prayer
-units | Great General | crossed-swords
+units | Great Prophet | candle-flame
+units | Great General | vertical-banner
 units | Khan | crown
 units | Great Admiral | ship-wheel
 units | Missionary | scroll-unfurled
-units | Inquisitor | burning-eye
+units | Inquisitor | scales
 units | SS Booster | rocket-thruster
 units | SS Cockpit | space-shuttle
 units | SS Engine | rocket-flight
-units | SS Stasis Chamber | cryo-chamber
+units | SS Stasis Chamber | energy-tank
 buildings | Palace | viking-longhouse
 buildings | Monument | obelisk
 buildings | Stele | rune-stone

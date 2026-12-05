@@ -1,4 +1,4 @@
-import { artCell, landSlot, sheetRows, sheetColumns } from './map-art.mjs';
+import { artCell, landSlot, sheetRows, sheetColumns, unitStandards } from './map-art.mjs';
 import { tile, hash } from './league-map.mjs';
 
 const root3 = Math.sqrt(3);
@@ -109,6 +109,7 @@ export class WorldPaint {
     this.redraw = redraw;
     this.images = new Map();
     this.stamps = new Map();
+    this.unitOutlines = unitStandards.map(({ outline }) => new Path2D(outline));
     this.style = getComputedStyle(document.documentElement);
   }
   source(sheet) {
@@ -122,7 +123,7 @@ export class WorldPaint {
     const image = this.images.get(sheet);
     return image.complete && image.naturalWidth ? image : null;
   }
-  cell(ctx, sheet, slot, x, y, w, h) {
+  cell(ctx, sheet, slot, x, y, w, h, inset = 2) {
     const image = this.source(sheet);
     if (!image) return false;
     const columns = sheetColumns(sheet),
@@ -130,10 +131,10 @@ export class WorldPaint {
       sh = image.naturalHeight / sheetRows(sheet);
     ctx.drawImage(
       image,
-      (slot % columns) * sw + 2,
-      Math.floor(slot / columns) * sh + 2,
-      sw - 4,
-      sh - 4,
+      (slot % columns) * sw + inset,
+      Math.floor(slot / columns) * sh + inset,
+      sw - inset * 2,
+      sh - inset * 2,
       x,
       y,
       w,
@@ -166,27 +167,37 @@ export class WorldPaint {
     ctx.drawImage(this.stamps.get(key), x - (size * root3) / 2, y - size, size * root3, 2 * size);
     return true;
   }
-  token(ctx, group, name, x, y, r, ink, fallback, round = false, era = this.era) {
+  token(ctx, group, name, x, y, r, ink, fallback, era = this.era) {
     const art = artCell(group, name, era);
+    const unit = group === 'units' || name === 'Raider warband';
+    const outline = unit && (this.unitOutlines[era] || this.unitOutlines[0]);
     ctx.save();
-    if (round) {
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fillStyle = '#1c272c';
-      ctx.fill();
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = Math.max(1.3, r * 0.081);
-      ctx.stroke();
+    ctx.translate(x - r, y - r);
+    ctx.scale(r / 50, r / 50);
+    if (outline) {
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#122125';
+      ctx.fillStyle = '#24343a';
+      ctx.lineWidth = 10;
+      ctx.stroke(outline);
+      ctx.fill(outline);
+    } else {
+      ctx.shadowColor = '#112022ab';
+      ctx.shadowOffsetY = 1;
     }
-    const size = round ? r * 0.87 : r;
-    ctx.shadowColor = '#112022ab';
-    ctx.shadowOffsetY = 1;
-    if (!art || !this.cell(ctx, art.sheet, art.slot, x - size, y - size, 2 * size, 2 * size)) {
+    const drawn = art && this.cell(ctx, art.sheet, art.slot, 0, 0, 100, 100, unit ? 0 : 2);
+    if (outline) {
+      // Trace the actual edge, also for the smaller civilian in a stack.
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = Math.max(4, 55 / r);
+      ctx.stroke(outline);
+    }
+    if (!drawn) {
       ctx.fillStyle = ink;
-      ctx.font = 'bold ' + Math.max(9, r) + 'px Georgia';
+      ctx.font = 'bold 50px Georgia';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(fallback, x, y);
+      ctx.fillText(fallback, 50, 50);
     }
     ctx.restore();
   }

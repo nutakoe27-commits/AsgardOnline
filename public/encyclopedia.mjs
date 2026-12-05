@@ -1,4 +1,5 @@
 import { yieldText } from './plot-yields.mjs';
+import { unitStandards } from './map-art.mjs';
 import { portraitClass } from './field-desk.mjs';
 import { rules } from './season-rules.mjs';
 import { button, esc, group, row, statName, titleOf } from './league-council.mjs';
@@ -190,7 +191,9 @@ export function articleText(type, name, era = 0) {
     (emblem ? '' : mark) +
     '</i></header><div class="article-copy">' +
     (emblem
-      ? '<label class="article-era">Облик эпохи<select id="article-era">' +
+      ? '<label class="article-era">' +
+        (type === 'units' ? 'Жетон эпохи' : 'Облик эпохи') +
+        '<select id="article-era">' +
         Object.values(rules.eras)
           .map(
             (label, i) =>
@@ -199,11 +202,14 @@ export function articleText(type, name, era = 0) {
               '"' +
               (era === i ? ' selected' : '') +
               '>' +
-              esc(label) +
+              esc(type === 'units' ? label + ' · ' + unitStandards[i].name : label) +
               '</option>'
           )
           .join('') +
         '</select></label>'
+      : '') +
+    (type === 'units'
+      ? '<p>Знак в центре обозначает отряд. Форма жетона показывает эпоху державы, а цвет каймы на карте — владельца.</p>'
       : '') +
     (summary ? '<p>' + esc(summary) + '</p>' : '') +
     (facts.length
