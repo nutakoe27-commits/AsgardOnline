@@ -1,0 +1,372 @@
+:root {
+  color-scheme: dark;
+  --ink: #f2ecda;
+  --soft: #bfcbc7;
+  --line: #445554;
+  --gold: #e5bc7b;
+  --panel: #17282e;
+  --accent: #92c4b8;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+  color: var(--ink);
+  background: #101b20;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 82% 28%, #253b3e, transparent 58%), #101b20;
+}
+a {
+  color: inherit;
+}
+button,
+input,
+select {
+  font: inherit;
+}
+button,
+.action,
+nav a {
+  cursor: pointer;
+}
+button,
+.action {
+  border: 1px solid #576969;
+  color: var(--ink);
+  background: #263b41;
+  border-radius: 4px;
+  padding: 0.55rem 0.95rem;
+  text-decoration: none;
+  font-weight: 650;
+}
+button:hover,
+.action:hover {
+  background: #344a4e;
+  border-color: var(--gold);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+.primary {
+  background: #e2bf87;
+  color: #202720;
+  border-color: #e2bf87;
+}
+.primary:hover {
+  background: #f4d49b;
+}
+.mast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px max(5vw, calc((100vw - 1060px) / 2));
+  border-bottom: 1px solid var(--line);
+  background: #101d23;
+}
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font:
+    700 1.4rem Georgia,
+    serif;
+  text-decoration: none;
+}
+.brand span {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  background: #294747;
+  color: var(--gold);
+  border: 1px solid #a69266;
+  width: 35px;
+  height: 38px;
+}
+.brand small {
+  font: 500 0.84rem system-ui;
+  letter-spacing: 0.08em;
+  color: var(--soft);
+}
+#identity button {
+  font-size: 0.89rem;
+}
+main {
+  max-width: 1100px;
+  margin: auto;
+  padding: 24px 20px 60px;
+}
+.landscape {
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  align-items: end;
+  min-height: clamp(170px, 25vh, 300px);
+  padding: clamp(20px, 4vw, 48px);
+  background: #28414a url('/fjord.webp') center 39% / cover;
+  border: 1px solid #67736a;
+  border-radius: 6px 6px 0 0;
+}
+.landscape:before {
+  content: '';
+  z-index: -1;
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(8, 24, 32, 0.92), rgba(8, 24, 32, 0.35) 60%, transparent),
+    linear-gradient(0deg, #13232bb3, transparent 68%);
+}
+h1,
+h2,
+h3 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 600;
+  line-height: 1.15;
+}
+h1 {
+  font-size: clamp(2.4rem, 5vw, 4.2rem);
+  margin: 0;
+}
+.landscape p {
+  margin: 8px 0 0;
+  color: #e3e7dd;
+}
+nav {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  background: #18282d;
+  border: 1px solid var(--line);
+  border-top: 0;
+}
+nav button,
+nav a {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.85rem 1.2rem;
+  color: var(--soft);
+  text-decoration: none;
+  font-weight: 600;
+}
+nav [aria-current='page'] {
+  color: var(--gold);
+  border-bottom-color: var(--gold);
+  background: #233337;
+}
+nav a {
+  margin-left: auto;
+}
+#content {
+  padding: 10px 0;
+}
+h2 {
+  font-size: 1.75rem;
+  margin: 20px 0 15px;
+}
+h3 {
+  margin: 0;
+  font-size: 1.55rem;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 16px;
+}
+.card,
+.form,
+.room {
+  background: linear-gradient(135deg, #22363b, #18282f);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: clamp(16px, 2.4vw, 28px);
+}
+.card {
+  border-top: 3px solid #94b5a8;
+}
+.card.fast {
+  border-top-color: #c49a63;
+}
+.card-head,
+.between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.speed {
+  color: var(--gold);
+  font:
+    600 1.2rem Georgia,
+    serif;
+}
+.stats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 18px;
+  font-size: 0.95rem;
+  margin: 18px 0;
+}
+.stats dt,
+.hint,
+.members small,
+small {
+  color: var(--soft);
+}
+.stats dd {
+  margin: 0;
+  text-align: right;
+}
+.form,
+.room {
+  max-width: 620px;
+}
+.form label,
+.room label {
+  display: grid;
+  gap: 5px;
+  margin: 12px 0;
+}
+.form input,
+.form select,
+.room input {
+  color: var(--ink);
+  background: #101e24;
+  border: 1px solid #546765;
+  border-radius: 3px;
+  padding: 0.65rem;
+  width: 100%;
+  min-width: 0;
+}
+.form details {
+  margin: 14px 0;
+}
+.form summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.tools {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.tools a {
+  color: var(--accent);
+}
+.hint {
+  margin: 0.5rem 0 1rem;
+}
+.members {
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.members li,
+.room-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.room-row strong,
+.card h3,
+.room h2 {
+  overflow-wrap: anywhere;
+}
+.room-row p {
+  margin: 0;
+}
+.room-row small {
+  display: block;
+}
+.room-row button {
+  flex: none;
+}
+.rooms {
+  max-width: 780px;
+}
+.back {
+  margin-top: 12px;
+}
+.text-btn {
+  background: transparent;
+  color: var(--accent);
+  border: 0;
+  text-decoration: underline;
+}
+.form .primary,
+.room .primary,
+.card .primary {
+  min-height: 44px;
+}
+#feedback {
+  position: sticky;
+  bottom: 10px;
+  max-width: 650px;
+  background: #312d25;
+  border: 1px solid #b39c70;
+  border-radius: 4px;
+  padding: 10px 16px;
+}
+.link-field {
+  display: flex;
+  gap: 8px;
+}
+.link-field input {
+  flex: 1;
+}
+@media (max-width: 600px) {
+  main {
+    padding: 12px 12px 40px;
+  }
+  .mast {
+    padding: 10px 12px;
+  }
+  .landscape {
+    min-height: 150px;
+  }
+  nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  nav a {
+    margin: 0;
+    text-align: center;
+  }
+  nav button,
+  nav a {
+    padding: 0.6rem 0.3rem;
+  }
+  .card,
+  .form,
+  .room {
+    padding: 16px;
+  }
+  .grid {
+    gap: 12px;
+  }
+  .room-row button {
+    padding: 0.5rem;
+  }
+  .brand small {
+    display: none;
+  }
+}

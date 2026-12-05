@@ -638,11 +638,11 @@ export function empireScreen(h, tab, practice) {
     body +
     '</div><div class="line-buttons">' +
     button('Дипломатия', 'ranking') +
-    (practice ? '' : button('Ключ дома', 'access')) +
+    (practice ? '' : button('Главное меню и миры', 'hall')) +
     '</div>'
   );
 }
-export function diplomacyScreen(h, id, name, view, good) {
+export function diplomacyScreen(h, id, name, view, good, wallDate = at => at) {
   const rel = h.relations[[h.seat, id].sort((a, b) => a - b).join('/')],
     goods = Object.keys(h.stock).filter((n) => h.stock[n] > 0);
   const tabs =
@@ -678,7 +678,7 @@ export function diplomacyScreen(h, id, name, view, good) {
           row(titleOf(shipment.resource), shipment.price + ' зол. в резерве') +
             row(
               'Доставить до',
-              new Date(shipment.expires).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
+              new Date(wallDate(shipment.expires)).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
             ) +
             '<p>' +
             (shipment.wagon

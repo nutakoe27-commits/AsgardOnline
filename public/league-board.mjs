@@ -209,6 +209,7 @@ export class Chart {
       this.s?.season.number === s.season.number &&
       this.s?.me?.seat === s.me?.seat;
     this.practice = practice;
+    this.speed = practice ? 60 : s.season.speed || 1;
     this.hasMarches = !!s.me?.units.some((u) => u.itinerary?.length);
     this.preview = !s.me;
     if (!sameWorld) {
@@ -241,7 +242,7 @@ export class Chart {
     const fresh = (s.impacts || []).filter((e) => e.seq > this.lastImpact);
     for (const e of fresh) {
       this.lastImpact = Math.max(this.lastImpact, e.seq);
-      if (s.season.now - e.at <= (practice ? 120000 : 20000))
+      if (s.season.now - e.at <= (practice ? 120000 : 20000 * this.speed))
         this.bursts.push({ ...e, born: performance.now() });
     }
     if ((this.bursts.length || this.trails.length) && !this.fxFrame)
@@ -251,7 +252,7 @@ export class Chart {
   tickMarches(now) {
     this.routeNow = now;
     if (this.hasMarches || this.plan?.arrival != null) {
-      const second = Math.floor(now / (this.practice ? 60000 : 1000));
+      const second = Math.floor(now / (1000 * this.speed));
       if (second !== this.routeSecond) this.paintRoutes();
       this.routeSecond = second;
     }
@@ -343,7 +344,7 @@ export class Chart {
           x,
           y,
           color,
-          label: (selected ? index + 1 + ' · ' : '') + marchTime(time, this.practice)
+          label: (selected ? index + 1 + ' · ' : '') + marchTime(time, this.speed)
         });
       }
       g.restore();

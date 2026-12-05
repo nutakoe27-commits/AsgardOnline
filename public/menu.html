@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#101c22" />
+    <meta name="asgard-edition" content="hall" />
+    <meta name="referrer" content="same-origin" />
+    <title>Асгард Онлайн — Главное меню</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/menu.css" />
+  </head>
+  <body>
+    <header class="mast">
+      <a class="brand" href="/"><span aria-hidden="true">ᛟ</span> Асгард <small>Онлайн</small></a
+      ><span id="identity"></span>
+    </header>
+    <main>
+      <div class="landscape">
+        <div>
+          <h1>Северный атлас</h1>
+          <p id="world-intro">Выберите мир для своего дома.</p>
+        </div>
+      </div>
+      <nav id="sections" aria-label="Главное меню">
+        <button data-tab="worlds" aria-current="page">Миры</button>
+        <button data-tab="friends">Игра с друзьями</button>
+        <button data-tab="profile">Аккаунт</button>
+        <a href="/?training=realm">Тренировка</a>
+      </nav>
+      <section id="content" aria-label="Содержимое меню"><p role="status">Загружаем миры…</p></section>
+      <p id="feedback" role="status" hidden></p>
+    </main>
+    <script type="module" src="/menu.mjs"></script>
+  </body>
+</html>

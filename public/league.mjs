@@ -42,9 +42,11 @@ import { Chart } from './league-board.mjs';
 import { esc, titleOf, row, button, group, bar, fmt, policyPanel } from './league-council.mjs';
 const $ = (id) => document.getElementById(id),
   dlg = $('sheet'),
+  worldId = new URLSearchParams(location.search).get('world') || 'classic',
   practice =
     document.documentElement.dataset.training === 'true' ||
     location.protocol === 'file:' ||
+    (location.pathname === '/' && new URLSearchParams(location.search).get('view') === 'encyclopedia') ||
     new URLSearchParams(location.search).has('training'),
   scenario =
     new URLSearchParams(location.search).get('training') ||
@@ -78,6 +80,7 @@ let receivedAt = performance.now(),
 let saved = null,
   s = null,
   selected = null,
+  inspecting = false,
   unit = null,
   target = null,
   center = null,
@@ -88,6 +91,7 @@ let saved = null,
   pending = false,
   rankToken = 0,
   pollToken = 0,
+  refreshing = false,
   panTimer = null;
 const requestId = () =>
   globalThis.crypto?.randomUUID?.() || String(Date.now()) + '-' + Math.random().toString(36).slice(2);
@@ -118,6 +122,12 @@ function toast(msg) {
     out.hidden = true;
   }, 3000);
 }
+function gameSpeed() {
+  return practice ? 60 : s?.season.speed || 1;
+}
+function wallDate(at) {
+  return practice ? saved.wall + (at - saved.at) / 60 : s.season.realStart + (at - s.season.start) / gameSpeed();
+}
 function left(ms) {
   const m = Math.max(0, Math.ceil(ms / 60000));
   return m >= 1440
@@ -138,13 +148,16 @@ function dates(ms) {
   );
 }
 async function api(path, method = 'GET', body) {
-  const res = await fetch('/api/season/' + path, {
+  const url = new URL('/api/season/' + path, location.origin);
+  url.searchParams.set('world', worldId);
+  const res = await fetch(url, {
     method,
     headers: method === 'POST' ? { 'Content-Type': 'application/json' } : {},
     body: method === 'POST' ? JSON.stringify(body || {}) : undefined,
     cache: 'no-store'
   });
   const data = await res.json();
+  if (res.status === 401) location.replace('/?world=' + encodeURIComponent(worldId));
   if (!res.ok) throw Error(data.error || 'Связь с миром прервалась.');
   return data;
 }
@@ -168,6 +181,7 @@ function practiceView() {
 }
 async function refresh(session = false) {
   const generation = ++pollToken;
+  refreshing = true;
   try {
     const state = practice
       ? practiceView()
@@ -192,6 +206,7 @@ async function refresh(session = false) {
       target = preview = null;
       const k = s.me.cities[0]?.k ?? s.me.units[0]?.k ?? s.me.home;
       selected = k;
+      inspecting = false;
       unit = s.me.cities.length ? null : s.me.units[0]?.id;
       chart.go(k);
       if (s.tradeLesson) {
@@ -239,6 +254,7 @@ async function refresh(session = false) {
         old?.season.waiting !== s.season.waiting ||
         (old?.season.count < s.season.limit && s.season.count >= s.season.limit)
     );
+    if (s.season.finished && !old?.season.finished) open('ranking');
   } catch (e) {
     if (generation !== pollToken) return;
     $('connection').textContent = e.message;
@@ -246,6 +262,8 @@ async function refresh(session = false) {
       $('lobby-panel').innerHTML =
         '<p>' + esc(e.message) + '</p>' + button('Подключиться снова', 'retry', {}, 'primary wide');
     }
+  } finally {
+    if (generation === pollToken) refreshing = false;
   }
 }
 async function destination(k) {
@@ -299,58 +317,20 @@ function select(k, banner = false) {
     destination(k);
     return;
   }
-  const c = s.me.cities.find((c) => c.k === k),
-    stack = s.me.units.filter((u) => u.k === k);
-  if (c && (banner || !stack.length || (!unit && selected === k))) {
-    selected = k;
-    unit = null;
-    cityPlot = k;
-    open('city', k);
-    render();
-    return;
-  }
-  const u = s.me.units.find((v) => v.id === unit);
-  const lastStop = u?.itinerary?.at(-1)?.path.at(-1);
-  if (
-    u &&
-    (!u.due || valid(lastStop)) &&
-    !u.combat &&
-    !u.trip &&
-    !u.escortFor &&
-    !stack.length &&
-    !c &&
-    distance(lastStop ?? u.k, k) <= 18
-  ) {
-    const tile = chart.data.get(k);
-    const enemies = (tile?.units || []).filter(
-      (v) => v.owner !== s.me.seat && s.me.contactsAtWar.includes(v.owner)
-    );
-    const unguardedCaptive =
-      enemies.length &&
-      enemies.every((v) => ['Worker', 'Settler', 'Caravan'].includes(v.type)) &&
-      !tile.c &&
-      !tile.camp &&
-      !tile.raider;
-    const rangedTarget =
-      tile?.v &&
-      R.units[u.type].rangedStrength &&
-      !unguardedCaptive &&
-      (enemies.length ||
-        tile.camp ||
-        tile.raider ||
-        tile.c?.owner === 0 ||
-        s.me.contactsAtWar.includes(tile.c?.owner));
-    target = { kind: u.due ? 'queueMove' : rangedTarget ? 'shot' : 'move', id: u.id };
-    destination(k);
-    return;
-  }
   selected = k;
   chart.focus = k;
-  unit = stack[0]?.id ?? null;
+  unit = null;
+  inspecting = true;
+  if (banner && s.me.cities.some(c => c.k === k)) {
+    inspecting = false;
+    cityPlot = k;
+    open('city', k);
+  }
   moreOrders = false;
   render();
 }
 function fly(k, id = null) {
+  inspecting = false;
   selected = k;
   unit = id;
   target = null;
@@ -468,17 +448,26 @@ function render(updateDialog = false) {
   refreshHelp();
   $('chart').textContent = practice
     ? 'Учебный атлас'
-    : 'Атлас · сезон ' + String(world.number).padStart(2, '0');
+    : world.title + ' · ×' + world.speed;
   $('position').textContent = valid(selected)
     ? 'Гекс ' + col(selected) + ' / ' + latitude(selected)
     : 'Северные земли';
   $('clock').textContent = practice
     ? 'Тренировка · 5 секунд на гекс'
     : world.waiting
-      ? 'До старта · ' + left(world.start - world.now)
-      : 'До конца · ' + left(world.end - world.now);
-  $('counter').textContent = practice ? '×60' : world.count + ' / ' + world.limit;
-  document.body.classList.toggle('in-lobby', !h || !!h.defeated);
+      ? 'До старта · ' + left((world.start - world.now) / gameSpeed())
+      : 'До конца · ' + left((world.end - world.now) / gameSpeed());
+  $('counter').textContent = practice ? '×60' : '×' + world.speed + ' · ' + world.count + ' / ' + world.limit;
+  document.body.classList.toggle('in-lobby', !h || !!h.defeated || !!world.finished);
+  if (world.finished) {
+    target = preview = null;
+    $('target-panel').hidden = true;
+    if (dlg.open && !['ranking', 'book', 'menu'].includes(modal)) dlg.close();
+    $('eyebrow').textContent = 'Матч завершён';
+    $('lobby-panel').innerHTML = '<p>Итоговый счёт вашего дома · <b>' + (h?.score.total ?? 0) +
+      '</b></p>' + button('Итоговый рейтинг', 'ranking', {}, 'primary wide');
+    return;
+  }
   $('fronts').hidden = !h?.fronts?.length;
   if (h?.fronts?.length) {
     const f = h.fronts.find((c) => c.k === selected) || h.fronts[0];
@@ -510,13 +499,13 @@ function render(updateDialog = false) {
       const full = world.count >= world.limit;
       $('lobby-panel').innerHTML =
         '<p>Высадите поселенца, заложите город и приведите свой дом к первому месту по очкам.</p>' +
-        row('Начало сезона', dates(world.start)) +
-        row('Общий финиш', dates(world.end)) +
+        row('Начало сезона', dates(world.realStart ?? world.start)) +
+        row('Общий финиш', dates(world.realEnd ?? world.end)) +
         row('Место в мире', world.count + ' из ' + world.limit) +
         group(
           'Ваш дом',
           world.waiting
-            ? '<p>Вход откроется в ' + dates(world.start) + '. До старта доступна тренировка.</p>'
+            ? '<p>Вход откроется в ' + dates(world.realStart ?? world.start) + '. До старта доступна тренировка.</p>'
             : full
               ? '<p>Все места заняты. Таблица домов открыта для наблюдателей.</p>' +
                 button('Смотреть рейтинг', 'ranking', {}, 'wide')
@@ -530,8 +519,7 @@ function render(updateDialog = false) {
         button('Открыть учебную державу', 'training', { scenario: 'realm' }, 'wide') +
         button('Бой за поселенца', 'training', { scenario: 'skirmish' }, 'wide') +
         button('Торговый тракт', 'training', { scenario: 'trade' }, 'wide') +
-        button('Учебная осада', 'training', { scenario: 'siege' }, 'wide') +
-        button('Вернуться в свой дом по ключу', 'access', {}, 'wide');
+        button('Учебная осада', 'training', { scenario: 'siege' }, 'wide');
     }
     return;
   }
@@ -552,15 +540,17 @@ function render(updateDialog = false) {
   $('last-event').textContent = h.log[0] || 'События';
   $('title').textContent = u ? titleOf(u.type) : city?.name || 'Выберите отряд';
   $('unit-icon').textContent = u ? unitMark(u.type) : city ? '♜' : '⌖';
-  const inspectGround = !u && !city && valid(selected) && !target;
+  const inspectGround = !u && (inspecting || !city) && valid(selected) && !target;
   $('selection').hidden = !u && !city && !inspectGround;
-  $('actor-card').hidden = !u && !city;
+  $('actor-card').hidden = inspectGround || (!u && !city);
   $('ground-card').hidden = !inspectGround;
   if (inspectGround) {
     const info = tileHelp(t, selected, s.me.tech, s.eras);
     setDeskHtml(
       $('ground-card'),
-      '<h3>' + esc(info.name) + '</h3><p>' + esc(info.text) + '</p>' + button('Осмотреть гекс', 'tile')
+      '<h3>' + esc(info.name) + '</h3><p>' + esc(info.text) + '</p>' + button('Осмотреть гекс', 'tile') +
+        (city ? button('Управлять городом', 'city', {id: city.k}) : '') +
+        stack.map(v => button(titleOf(v.type), 'pickUnit', {id:v.id})).join('')
     );
   }
   const portrait = u
@@ -604,7 +594,7 @@ function render(updateDialog = false) {
       ' ОП</span>' +
       (u.due && !u.itinerary
         ? '<span tabindex="0" data-help="Столько игрового времени осталось до завершения текущего приказа.">◷ ' +
-          left(u.due - world.now) +
+          marchTime(u.due - world.now, gameSpeed()) +
           '</span>'
         : '')
     : city
@@ -750,9 +740,9 @@ function render(updateDialog = false) {
         ? '<p>' +
           esc(
             logisticsKinds.includes(target.kind)
-              ? marchTime(preview.ms, practice) + ' · ' + preview.message
-              : practice && preview.ms
-                ? preview.message.replace(/\d+ мин/, Math.ceil(preview.ms / 60000) + ' с')
+              ? marchTime(preview.ms, gameSpeed()) + ' · ' + preview.message
+              : gameSpeed() !== 1 && preview.ms
+                ? preview.message.replace(/\d+ мин/, marchTime(preview.ms, gameSpeed()))
                 : preview.message
           ) +
           '</p>' +
@@ -760,7 +750,7 @@ function render(updateDialog = false) {
             ? '<p>Прибытие через <time data-arrival="' + preview.arrival + '"></time></p>'
             : '') +
           (target.legs?.length
-            ? '<p>Весь маршрут · ' + marchTime(preview.totalMs, practice) + '</p>'
+            ? '<p>Весь маршрут · ' + marchTime(preview.totalMs, gameSpeed()) + '</p>'
             : '') +
           (preview.battle
             ? '<div tabindex="0" data-help="Прогноз первого удара сравнивает силу сторон и учитывает местность. До прибытия положение может измениться." class="combat-odds"><span>⚔ ' +
@@ -824,6 +814,7 @@ async function send(body) {
   if (pending || !s) return;
   pending = true;
   ++pollToken;
+  refreshing = false;
   const input = { ...body, request: requestId(), season: s.season.number, radius: viewRadius(), center };
   try {
     if (practice) {
@@ -890,10 +881,10 @@ function sheet(kind, title, kicker, html) {
 }
 function updateCombatTimers() {
   if (!s || document.hidden) return;
-  const now = practice ? simNow() : s.season.now + performance.now() - receivedAt;
+  const now = practice ? simNow() : Math.min(s.season.end, s.season.now + (performance.now() - receivedAt) * gameSpeed());
   let needsState = false;
   for (const el of document.querySelectorAll('time[data-arrival]')) {
-    const label = marchTime(Number(el.dataset.arrival) - now, practice);
+    const label = marchTime(Number(el.dataset.arrival) - now, gameSpeed());
     if (el.textContent !== label) el.textContent = label;
   }
   chart.tickMarches(now);
@@ -901,7 +892,7 @@ function updateCombatTimers() {
   for (const el of document.querySelectorAll('.combat-meter[data-end]')) {
     const start = Number(el.dataset.start),
       end = Number(el.dataset.end);
-    const seconds = Math.max(0, Math.ceil((end - now) / (practice ? 60000 : 1000)));
+    const seconds = Math.max(0, Math.ceil((end - now) / (1000 * gameSpeed())));
     el.querySelector('progress').value = Math.max(0, Math.min(1, (now - start) / (end - start)));
     const clock =
       seconds >= 3600
@@ -912,7 +903,7 @@ function updateCombatTimers() {
     if (output.textContent !== label) output.textContent = label;
     if (end <= now && end > s.season.now) needsState = true;
   }
-  if (needsState && !pending && performance.now() - lastTimerSync > 2000) {
+  if (needsState && !refreshing && !pending && performance.now() - lastTimerSync > 2000) {
     lastTimerSync = performance.now();
     refresh();
   }
@@ -1094,6 +1085,7 @@ async function open(kind, id = null) {
       'Асгард',
       'Северный атлас',
       '<div class="menu-list"><section><h3>Совет дома</h3>' +
+        button('Главное меню и миры', 'hall') +
         (h ? button('Обзор державы', 'empire') : '') +
         button('Рейтинг сезона', 'ranking') +
         button('Энциклопедия', 'book') +
@@ -1129,7 +1121,7 @@ async function open(kind, id = null) {
       'tile',
       t?.c?.name || titleOf(t?.g || 'Гекс'),
       col(selected) + ' / ' + latitude(selected),
-      tilePanel(h, t)
+      tilePanel(h, t, wallDate)
     );
     return;
   }
@@ -1149,7 +1141,7 @@ async function open(kind, id = null) {
       result.rows.forEach((r) => houseNames.set(r.seat, r.name));
       const n = result.season.number;
       $('sheet-body').innerHTML =
-        row('Сезон ' + n, result.final ? 'Завершён · итог' : dates(result.season.end)) +
+        row('Сезон ' + n, result.final ? 'Завершён · итог' : dates(result.season.realEnd ?? result.season.end)) +
         (result.final && result.winners?.length
           ? row(
               result.winners.length === 1 ? 'Победитель' : 'Первое место делят',
@@ -1186,20 +1178,6 @@ async function open(kind, id = null) {
     } catch (e) {
       $('sheet-body').textContent = e.message;
     }
-    return;
-  }
-  if (kind === 'access') {
-    sheet(
-      'access',
-      'Ключ дома',
-      'Вход с другого устройства',
-      (h
-        ? '<p>Новый ключ даёт доступ к вашему дому в другом браузере и заменяет прежний ключ.</p>' +
-          button('Выпустить новый ключ', 'issueKey', {}, 'wide')
-        : '') +
-        '<label for="recovery-key">Сохранённый ключ</label><input id="recovery-key" type="password" autocomplete="off">' +
-        button('Войти по ключу', 'restoreHome', {}, 'wide')
-    );
     return;
   }
   if (kind === 'book') {
@@ -1314,7 +1292,7 @@ async function open(kind, id = null) {
     );
   else if (kind === 'diplo') {
     const name = houseNames.get(id) || 'Дом №' + id;
-    sheet('diplo', name, 'Дипломатия', diplomacyScreen(h, id, name, diplomacyTab, tradeGood));
+    sheet('diplo', name, 'Дипломатия', diplomacyScreen(h, id, name, diplomacyTab, tradeGood, wallDate));
   }
 }
 function filterBook() {
@@ -1408,25 +1386,8 @@ document.addEventListener('click', (e) => {
     );
     return;
   }
-  if (kind === 'issueKey') {
-    api('recovery', 'POST', {})
-      .then((v) => {
-        sheet(
-          'access',
-          'Сохраните ключ',
-          'Доступ к дому',
-          '<p>Скопируйте ключ в менеджер паролей. Войти по нему сможет владелец ключа.</p><input id="issued-key" readonly>'
-        );
-        $('issued-key').value = v.key;
-        $('issued-key').select();
-      })
-      .catch((e) => toast(e.message));
-    return;
-  }
-  if (kind === 'restoreHome') {
-    api('restore', 'POST', { key: $('recovery-key').value.trim() })
-      .then(() => location.reload())
-      .catch((e) => toast(e.message));
+  if (kind === 'hall') {
+    location.assign(document.documentElement.dataset.training || location.protocol === 'file:' ? 'https://attackdefence.online/' : '/');
     return;
   }
   if (kind === 'mode') {
@@ -1827,7 +1788,7 @@ await refresh(true);
 if (new URLSearchParams(location.search).get('view') === 'encyclopedia') open('book');
 setInterval(
   () => {
-    if (!pending && !document.hidden && (!s || s.me || !dlg.open)) refresh();
+    if (!refreshing && !pending && !document.hidden && !s?.season.finished && (!s || s.me || !dlg.open)) refresh();
   },
-  practice ? 1800 : 12000
+  practice ? 1800 : Math.max(1000, 12000 / gameSpeed())
 );

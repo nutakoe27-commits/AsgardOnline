@@ -50,7 +50,7 @@ git pull --ff-only origin main
 ```bash
 cd "$HOME/AsgardOnline" &&
 docker compose -f compose.shared.yaml config --services &&
-docker compose -f compose.shared.yaml up -d --build --wait asgard-online-game &&
+docker compose -f compose.shared.yaml up -d --build --no-deps --wait asgard-online-game &&
 docker compose -f compose.shared.yaml ps
 ```
 
@@ -60,7 +60,7 @@ docker compose -f compose.shared.yaml ps
 docker exec praktika-caddy-1 wget -Y off -qO- http://asgard-online-game:3000/ | grep -o '<title>[^<]*'
 ```
 
-Ожидается `<title>Асгард Онлайн — Северный атлас`. Если это не так, сначала проверьте `docker compose -f compose.shared.yaml logs --tail=50 asgard-online-game`. До следующего шага конфигурация Praktika остаётся прежней.
+Ожидается `<title>Асгард Онлайн — Главное меню`. Если это не так, сначала проверьте `docker compose -f compose.shared.yaml logs --tail=50 asgard-online-game`. До следующего шага конфигурация Praktika остаётся прежней.
 
 ## 4. Добавить домен в действующий Caddy
 
@@ -114,21 +114,23 @@ docker compose -f compose.shared.yaml exec -T asgard-online-game node -e "requir
 ls -lh "$HOME/asgard-backups/$snapshot"
 ```
 
-После успешного создания копии получите код из GitHub и пересоберите игровой сервис. Сервер добавляет в существующую SQLite таблицы сезонов. Главная страница открывает «Северный атлас», старые партии доступны по `/chronicles` и `/saga`. Для ускоренной тренировки откройте `/?training=1`. Резервную копию сохраните до проверки игры.
+После успешного создания копии получите код из GitHub и пересоберите игровой сервис. Сервер добавляет в существующую SQLite таблицы сезонов. Главная страница открывает меню аккаунта, миров и матчей. Карта обычного мира доступна по `/play?world=classic`, старые партии доступны по `/chronicles` и `/saga`. Для ускоренной тренировки откройте `/?training=1`. Резервную копию сохраните до проверки игры.
 
 ```bash
 cd "$HOME/AsgardOnline" &&
 git switch main &&
 git pull --ff-only origin main &&
-docker compose -f compose.shared.yaml up -d --build --wait asgard-online-game &&
+docker compose -f compose.shared.yaml up -d --build --no-deps --wait asgard-online-game &&
 docker compose -f compose.shared.yaml ps asgard-online-game &&
 curl -fsS https://attackdefence.online/ | grep -o '<title>[^<]*'
 ```
 
-Ожидаемый заголовок — `Асгард Онлайн — Северный атлас`. Для проверки сезонного клиента и открытого рейтинга выполните команды ниже. Запрос рейтинга не занимает игровое место.
+Ожидаемый заголовок — `Асгард Онлайн — Главное меню`. Аккаунты, оба мира, лобби и приказы хранятся в существующем томе и входят в резервную копию `world.sqlite`. Для привязки прежнего дома игрок регистрируется в том же браузере или указывает свой сохранённый ключ. Для проверки сезонного клиента и открытого рейтинга выполните команды ниже. Запрос рейтинга не занимает игровое место.
 
 ```bash
-curl -fsS https://attackdefence.online/ | grep -F 'name="asgard-edition" content="season"'
+curl -fsS https://attackdefence.online/ | grep -F 'name="asgard-edition" content="hall"'
+curl -fsS https://attackdefence.online/api/hall | python3 -m json.tool
+curl -fsS 'https://attackdefence.online/play?world=classic' | grep -F 'name="asgard-edition" content="season"'
 curl -fsS https://attackdefence.online/api/season/ranking | python3 -m json.tool
 ```
 
@@ -147,7 +149,7 @@ for atlas in land seals-0 seals-8; do
 done
 ```
 
-Если после обновления видна прежняя игра, откройте [учебную державу с двумя городами](https://attackdefence.online/?training=realm). Старые закладки `/?mode=shared` и `/?mode=practice` теперь перенаправляют в сетевой сезон и в учебную высадку. Прежняя кампания доступна по `/chronicles`, первая версия — по `/saga`.
+Если после обновления видна прежняя игра, откройте [учебную державу с двумя городами](https://attackdefence.online/?training=realm). Старые закладки `/?mode=shared` и `/?mode=practice` теперь перенаправляют в главное меню и в учебную высадку. Прежняя кампания доступна по `/chronicles`, первая версия — по `/saga`.
 
 Чтобы найти расхождение, выполните в каталоге репозитория на VPS следующие команды. Они покажут версию в Git, заголовок страницы у игрового сервиса и результат запроса через публичный домен.
 
@@ -157,7 +159,7 @@ docker exec praktika-caddy-1 wget -Y off -qO- http://asgard-online-game:3000/ | 
 curl -fsSL 'https://attackdefence.online/?mode=practice' | grep -o '<title>[^<]*'
 ```
 
-В обеих последних строках должен появиться «Северный атлас». Если старый заголовок виден уже внутри Docker, проверьте результат пересборки игрового сервиса. Если внутри Docker версия новая, а домен отдаёт другую, сравните публичный ответ с ответом локального Caddy для того же адреса.
+Прямой ответ из Docker должен содержать «Главное меню», а ответ учебной высадки — «Северный атлас». Если старый заголовок виден уже внутри Docker, проверьте результат пересборки игрового сервиса. Если внутри Docker версия новая, а домен отдаёт другую, сравните публичный ответ с ответом локального Caddy для того же адреса.
 
 ```bash
 curl --resolve attackdefence.online:443:127.0.0.1 -fsSL 'https://attackdefence.online/?mode=practice' | grep -o '<title>[^<]*'

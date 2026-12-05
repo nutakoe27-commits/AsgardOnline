@@ -3173,3 +3173,6 @@ progress {
   height: 32px;
   border-radius: 1px;
 }
+
+.hall-return { display: block; padding: 10px 16px; text-align: center; color: #ebd5a5; }
+#ground-card button { margin: 3px; }

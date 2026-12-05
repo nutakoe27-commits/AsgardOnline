@@ -1,8 +1,8 @@
 import { rules as R } from './season-rules.mjs';
 import { esc, button, fmt, group, row, titleOf, yieldDetails } from './league-council.mjs';
 import { col, row as latitude, MAX_WAYPOINTS } from './league-map.mjs';
-export function marchTime(ms, practice) {
-  const seconds = Math.max(0, Math.ceil(ms / (practice ? 60000 : 1000)));
+export function marchTime(ms, speed = 1) {
+  const seconds = Math.max(0, Math.ceil(ms / (1000 * speed)));
   if (seconds >= 3600)
     return Math.floor(seconds / 3600) + ' ч ' + Math.floor((seconds % 3600) / 60) + ' мин';
   if (seconds >= 60) return Math.floor(seconds / 60) + ' мин ' + (seconds % 60) + ' с';
@@ -118,7 +118,7 @@ export function unitOrders(h, u, t, now) {
     add('Разграбить улучшение', 'order', { action: 'pillage', id: u.id });
   return orders;
 }
-export function tilePanel(h, t) {
+export function tilePanel(h, t, wallDate = at => at) {
   if (!t) return '<p>Эта земля скрыта туманом. Отправьте отряд на разведку.</p>';
   let body = row('Координаты', col(t.k) + ' / ' + latitude(t.k)) + row('Местность', titleOf(t.g));
   if (t.work?.road) body += row('Сообщение', titleOf(t.work.road));
@@ -183,7 +183,7 @@ export function tilePanel(h, t) {
               ? row(
                   'Поручение покровителю',
                   'Уничтожить лагерь до ' +
-                    new Date(t.market.defenseDue).toISOString().slice(0, 16).replace('T', ' ') +
+                    new Date(wallDate(t.market.defenseDue)).toISOString().slice(0, 16).replace('T', ' ') +
                     ' UTC'
                 )
               : '') +
