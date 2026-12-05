@@ -16,8 +16,15 @@ const glyph = {
   Ocean: '≈',
   Desert: '∿'
 };
+const ruleAttrs = (type, key) => ' tabindex="0" data-rule="' + type + '" data-key="' + esc(key) + '"';
 const pill = (mark, name, val) =>
-  '<span class="yield-pill" title="' + esc(name) + '"><i>' + mark + '</i> ' + fmt(val) + '</span>';
+  '<span class="yield-pill" tabindex="0" data-stat="' +
+  name +
+  '"><i>' +
+  mark +
+  '</i> ' +
+  fmt(val) +
+  '</span>';
 export function cityScreen(s, c, k, tab = 'land') {
   const h = s.me,
     sel = k ?? c.k,
@@ -50,7 +57,9 @@ export function cityScreen(s, c, k, tab = 'land') {
           .map((n) => {
             const d = R.units[n] || R.buildings[n];
             return (
-              '<div class="build-row"><span class="build-mark">' +
+              '<div class="build-row"' +
+              ruleAttrs(R.units[n] ? 'units' : 'buildings', n) +
+              '><span class="build-mark">' +
               icon(n) +
               '</span><span><strong>' +
               esc(titleOf(n)) +
@@ -71,7 +80,9 @@ export function cityScreen(s, c, k, tab = 'land') {
       : '';
   const names = c.options.filter((n) => !c.queue.includes(n) || R.units[n]);
   const left =
-    '<aside class="city-construction"><h3>Производство</h3><div class="current-build"><small>Текущий проект</small><strong>' +
+    '<aside class="city-construction"><h3>Производство</h3><div class="current-build"' +
+    (current ? ruleAttrs(R.units[current] ? 'units' : 'buildings', current) : '') +
+    '><small>Текущий проект</small><strong>' +
     esc(current ? titleOf(current) : 'Очередь свободна') +
     '</strong>' +
     (item
@@ -87,7 +98,9 @@ export function cityScreen(s, c, k, tab = 'land') {
         c.queue
           .map(
             (n, i) =>
-              '<div><span>' +
+              '<div><span' +
+              ruleAttrs(R.units[n] ? 'units' : 'buildings', n) +
+              '>' +
               String(i + 1).padStart(2, '0') +
               ' · ' +
               esc(titleOf(n)) +
@@ -175,7 +188,7 @@ export function cityScreen(s, c, k, tab = 'land') {
         : c.buy.includes(sel)
           ? button('Купить · 35 зол.', 'order', { action: 'buyLand', id: c.k, k: sel })
           : '') +
-    '</div><div class="city-legend"><span>● Обрабатывается</span><span>◆ Закреплено</span></div><div class="city-cycle">' +
+    '</div><div class="city-legend"><span tabindex="0" data-help="С этого гекса житель приносит городу пищу, производство и другие доступные доходы.">● Обрабатывается</span><span tabindex="0" data-help="Житель останется на этом гексе при смене приоритета. Снять закрепление можно в карточке участка.">◆ Закреплено</span></div><div class="city-cycle">' +
     button('‹', 'cycleCity', { d: -1 }, 'city-arrow') +
     '<strong>' +
     esc(c.name) +
@@ -225,7 +238,7 @@ export function cityScreen(s, c, k, tab = 'land') {
             faith: '✦',
             happiness: '☼'
           }[n],
-          statName[n],
+          n,
           v
         )
       )
@@ -253,7 +266,12 @@ export function cityScreen(s, c, k, tab = 'land') {
           '</div>'
       )
       .join('') +
-    group('Строения', c.buildings.map((n) => esc(titleOf(n))).join(' · ')) +
+    group(
+      'Строения',
+      c.buildings
+        .map((n) => '<span' + ruleAttrs('buildings', n) + '>' + esc(titleOf(n)) + '</span>')
+        .join(' · ')
+    ) +
     (Object.keys(c.faithShop).length
       ? group(
           'Покупка за веру',
@@ -356,7 +374,7 @@ export function scienceScreen(h, choice) {
     esc((selected.prerequisites || []).map(titleOf).join(' + ')) +
     '</small></div>' +
     (h.target === selected.name
-      ? '<span class="research-state">Исследуется · ' +
+      ? '<span tabindex="0" data-help="Чтобы открыть следующую технологию, изучите её предшественников и накопите указанную стоимость в науке." class="research-state">Исследуется · ' +
         fmt(h.science) +
         ' / ' +
         selected.cost +
@@ -369,8 +387,8 @@ export function scienceScreen(h, choice) {
             'primary'
           )
         : h.tech.includes(selected.name)
-          ? '<span class="research-state">Изучено</span>'
-          : '<span class="research-state">Требуются предшествующие открытия</span>') +
+          ? '<span tabindex="0" data-help="Чтобы открыть следующую технологию, изучите её предшественников и накопите указанную стоимость в науке." class="research-state">Изучено</span>'
+          : '<span tabindex="0" data-help="Чтобы открыть следующую технологию, изучите её предшественников и накопите указанную стоимость в науке." class="research-state">Требуются предшествующие открытия</span>') +
     '</div>';
   return (
     '<div class="tech-view"><div class="tree-scroll"><div class="tree-field">' +
@@ -598,7 +616,7 @@ export function empireScreen(h, tab, practice) {
       : '<p>Улучшите клетку с ресурсом в городских владениях.</p>';
   else
     body =
-      '<div class="metric">' +
+      '<div class="metric" tabindex="0" data-help="Суммарный счёт определяет позицию дома в рейтинге. Ниже показан вклад каждого источника.">' +
       fmt(h.score.total) +
       ' очк.</div>' +
       Object.entries(h.score.breakdown)

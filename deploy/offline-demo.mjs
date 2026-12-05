@@ -5,6 +5,8 @@ if (!process.argv[2]) throw Error('Укажите путь для HTML-файл�
 const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 const files = {
+  'hover-help': 'public/hover-help.mjs',
+  'archive-help': 'public/archive-help.mjs',
   terrain: 'public/terrain.mjs',
   chronicles: 'public/chronicles.mjs',
   council: 'public/council.mjs',
@@ -40,11 +42,12 @@ export async function requestData(mode,kind,order) {
 }
 `
 );
-const style = await read('public/campaign.css');
+const style = (await read('public/campaign.css')) + '\n' + (await read('public/hover-help.css'));
 const icon =
   'data:image/svg+xml;base64,' + Buffer.from(await read('public/favicon.svg')).toString('base64');
 const html = (await read('public/campaign.html'))
   .replace(/<link\b[^>]*href="\/campaign.css"[^>]*>/, () => '<style>' + style + '</style>')
+  .replace(/<link rel="stylesheet" href="\/hover-help.css"\s*\/?>/, '')
   .replace('/favicon.svg', icon)
   .replace(
     /<select\b[\s\S]*?<\/select>/,

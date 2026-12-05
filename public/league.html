@@ -8,6 +8,7 @@
     <title>Асгард Онлайн — Северный атлас</title>
     <link rel="icon" href="/favicon.svg" />
     <link rel="stylesheet" href="/league.css" />
+    <link rel="stylesheet" href="/hover-help.css" />
   </head>
   <body class="in-lobby">
     <header class="worldbar">
@@ -64,7 +65,7 @@
         <div class="unit-card plate">
           <div class="unit-title">
             <button id="prev-unit" title="Предыдущий отряд" aria-label="Предыдущий отряд">‹</button
-            ><span id="unit-icon" class="token">⚑</span><strong id="title"></strong
+            ><span id="unit-icon" class="token">⚑</span><strong id="title" tabindex="0"></strong
             ><button id="next-unit" title="Следующий отряд" aria-label="Следующий отряд">›</button>
           </div>
           <div id="unit-status"></div>
@@ -96,7 +97,7 @@
             </button>
           </div>
           <canvas
-            id="mini"
+            id="mini" tabindex="0"
             width="155"
             height="117"
             aria-label="Мини-карта. Нажмите, чтобы перейти к участку мира."
@@ -111,8 +112,8 @@
       <div id="tile-tag" hidden></div>
     </main>
     <footer>
-      <span id="connection" role="status">Подключение…</span><span id="clock"></span
-      ><span id="counter"></span>
+      <span id="connection" tabindex="0" role="status">Подключение…</span><span id="clock" tabindex="0"></span
+      ><span id="counter" tabindex="0"></span>
     </footer>
     <div id="toast" role="status" hidden></div>
     <dialog id="sheet">

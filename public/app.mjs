@@ -1,3 +1,4 @@
+import { installArchiveHelp } from './archive-help.mjs';
 import {settlementSprite} from './settlement-art.mjs';
 import {RALLY_RANGE,SCOUT_COST,SCOUT_RANGE,wallBonus,defensePower,hexDistance,travel,price,district,plotCount,PLOT_NAMES,BUILDINGS,FOUND_COST,IMPROVE_COST} from './terrain.mjs';
 import {createAtlas} from './atlas.mjs';
@@ -455,3 +456,5 @@ async function start(){
  }catch(e){$('#connection').textContent='Связь потеряна';notify('Не удалось открыть мир. Повторяем подключение.');setTimeout(start,4000);}
 }
 start();
+
+installArchiveHelp();

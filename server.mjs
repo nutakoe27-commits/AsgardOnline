@@ -31,7 +31,8 @@ const write=db.prepare('INSERT OR REPLACE INTO world VALUES(1,?)');
 const save=()=>write.run(JSON.stringify(w));
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const pages=new Map([['/',['league.html','text/html']],['/chronicles',['campaign.html','text/html']],['/saga',['index.html','text/html']],['/campaign.css',['campaign.css','text/css']],['/campaign.mjs',['campaign.mjs','text/javascript']],['/board.mjs',['board.mjs','text/javascript']],['/transport.mjs',['transport.mjs','text/javascript']],['/rules.mjs',['rules.mjs','text/javascript']],['/council.mjs',['council.mjs','text/javascript']],['/chronicles.mjs',['chronicles.mjs','text/javascript']],['/app.mjs',['app.mjs','text/javascript']],['/settlement-art.mjs',['settlement-art.mjs','text/javascript']],['/atlas.mjs',['atlas.mjs','text/javascript']],['/terrain.mjs',['terrain.mjs','text/javascript']],['/style.css',['style.css','text/css']],['/favicon.svg',['favicon.svg','image/svg+xml']]]);
-for(const file of ['league','league-board','league-world','league-screens','league-engine','league-effects','league-map','unciv-rules','league-council'])pages.set('/'+file+'.mjs',[file+'.mjs','text/javascript']);
+for(const file of ['league','league-board','league-world','league-screens','league-engine','league-effects','league-map','unciv-rules','league-council','league-help','hover-help','archive-help'])pages.set('/'+file+'.mjs',[file+'.mjs','text/javascript']);
+pages.set('/hover-help.css',['hover-help.css','text/css']);
 pages.set('/league.css',['league.css','text/css']);
 function json(res,status,data) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});

@@ -1520,7 +1520,7 @@ function scheduleUnit(w, u, delay) {
   u.due = w.now + delay;
   later(w, u.due, 'unit', u.id, u.due);
 }
-const basicWorks = [
+export const basicWorks = [
   'Farm',
   'Mine',
   'Pasture',

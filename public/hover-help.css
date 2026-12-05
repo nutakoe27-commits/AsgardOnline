@@ -1,0 +1,39 @@
+#game-tooltip[hidden],
+#game-tooltip strong[hidden] {
+  display: none;
+}
+#game-tooltip {
+  position: fixed;
+  inset: auto;
+  display: grid;
+  gap: 4px;
+  z-index: 10000;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid #928466;
+  border-radius: 6px;
+  background: #142633;
+  color: #e2e9e8;
+  box-shadow: 0 4px 16px #08121970;
+  text-align: left;
+  font:
+    400 13px/1.45 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+#game-tooltip strong {
+  color: #f4da9f;
+  font-size: 13px;
+}
+:is([data-stat], [data-rule], [data-help], .combat-meter):not(button) {
+  cursor: help;
+}
+:is([data-stat], [data-rule], [data-help], .combat-meter, .line):focus-visible {
+  outline: 2px solid #f2cf88;
+  outline-offset: 2px;
+}

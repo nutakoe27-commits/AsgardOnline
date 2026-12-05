@@ -1,3 +1,4 @@
+import { installArchiveHelp } from './archive-help.mjs';
 import { realmBar, councilBody, specialOrders } from './council.mjs';
 import { ERAS, eraOf, SUPPLIES, UPGRADES, LANDMARKS } from './chronicles.mjs';
 import { resourceAt, landmarkAt, annexReason, parkCells, coastal } from './rules.mjs';
@@ -1099,3 +1100,22 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refresh();
 });
 enter();
+
+installArchiveHelp(
+  (key) => ITEMS[key]?.desc,
+  (point) => {
+    const rect = board.canvas.getBoundingClientRect();
+    const p = board.cell({ x: point.x - rect.left, y: point.y - rect.top });
+    if (!world || !p || !seen?.has(idOf(p)))
+      return { name: 'Неизведанный гекс', text: 'Отправьте отряд, чтобы разведать местность.' };
+    const terrain = BIOMES[biome(p, world.seed)],
+      info = [terrain.food + ' пищи и ' + terrain.work + ' труда при обработке.'];
+    if (visible.has(idOf(p))) {
+      const town = townAt(p),
+        troop = unitAt(p);
+      if (town) info.push('Город «' + town.name + '».');
+      if (troop) info.push(ITEMS[troop.type].name + ' · ' + troop.hp + ' здоровья.');
+    } else info.push('Верните гекс в обзор, чтобы увидеть отряды.');
+    return { name: terrain.name + ' · ' + coords(p), text: info.join(' ') };
+  }
+);

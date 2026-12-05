@@ -31,7 +31,11 @@ export const statName = {
   happiness: 'Счастье'
 };
 export const row = (key, value) =>
-  '<div class="line"><span>' + esc(key) + '</span><strong>' + esc(value) + '</strong></div>';
+  '<div class="line" tabindex="0"><span>' +
+  esc(key) +
+  '</span><strong>' +
+  esc(value) +
+  '</strong></div>';
 export function button(text, action, args = {}, cls = '') {
   return (
     '<button type="button" class="' +

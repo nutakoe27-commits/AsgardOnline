@@ -151,8 +151,8 @@ export function stockBar(h) {
       const gain = h.cities.reduce((sum, c) => sum + (c.yields[k] || 0), 0);
       const stock = k === 'happiness' ? (h.happy ?? 9) : h[k];
       return (
-        '<span title="' +
-        esc(name + ' · ' + fmt(stock)) +
+        '<span tabindex="0" data-stat="' +
+        k +
         '" aria-label="' +
         esc(name + ' ' + fmt(stock)) +
         '"><em>' +
@@ -169,7 +169,7 @@ export function stockBar(h) {
 
 export function combatTimer(label, start, end, done) {
   return (
-    '<div class="combat-meter" data-start="' +
+    '<div tabindex="0" class="combat-meter" data-start="' +
     start +
     '" data-end="' +
     end +
@@ -184,7 +184,7 @@ export function combatTimer(label, start, end, done) {
 }
 export function wallMeter(c) {
   return (
-    '<div class="combat-meter walls"><div><b>Прочность стен</b><span>' +
+    '<div tabindex="0" class="combat-meter walls"><div><b>Прочность стен</b><span>' +
     c.hp +
     ' / 180</span></div><progress max="180" value="' +
     c.hp +

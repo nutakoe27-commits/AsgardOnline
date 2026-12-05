@@ -1,3 +1,4 @@
+import { installLeagueHelp } from './league-help.mjs';
 import {
   league,
   enlist,
@@ -90,6 +91,16 @@ const chart = new Chart($('map'), select, (k) => {
     if (s?.me && !pending) refresh();
   }, 220);
 });
+const refreshHelp = installLeagueHelp(() => ({
+  s,
+  chart,
+  target,
+  practice,
+  bookType,
+  unit,
+  selected,
+  preview
+}));
 function toast(msg) {
   const out = dlg.open ? $('sheet-feedback') : $('toast');
   out.textContent = msg;
@@ -330,6 +341,7 @@ function render(updateDialog = false) {
       : null;
   chart.draftLegs = target?.legs || [];
   chart.update(s, practice);
+  refreshHelp();
   $('chart').textContent = practice
     ? 'Учебный атлас'
     : 'Атлас · сезон ' + String(world.number).padStart(2, '0');
@@ -430,22 +442,33 @@ function render(updateDialog = false) {
     : options.slice(0, moreOrders ? options.length : 3).join('') +
       (options.length > 3 ? button(moreOrders ? 'Свернуть' : 'Ещё приказы', 'more') : '');
   $('unit-status').innerHTML = u
-    ? '<span>♥ ' +
+    ? '<span tabindex="0" data-name="Здоровье" data-help="Раненый отряд сражается слабее. При нуле здоровья он погибает.">♥ ' +
       u.hp +
-      '</span><span title="Сила атаки">⚔ ' +
+      '</span><span tabindex="0" data-name="Сила атаки" data-help="Влияет на урон противнику. Перед атакой можно увидеть прогноз с учётом конкретной цели и местности.">⚔ ' +
       u.attack +
-      '</span><span title="Сила обороны">⛨ ' +
+      '</span><span tabindex="0" data-name="Сила обороны" data-help="Влияет на урон, получаемый при атаке противника. Чем выше защита, тем труднее сломить оборону.">⛨ ' +
       u.defense +
-      '</span><span>✶ ' +
+      '</span><span tabindex="0" data-name="Опыт" data-help="Бои приносят опыт. За 10 очков можно выбрать доступное повышение для отряда.">✶ ' +
       u.xp +
       ' ОП</span>' +
-      (u.due && !u.itinerary ? '<span>◷ ' + left(u.due - world.now) + '</span>' : '')
+      (u.due && !u.itinerary
+        ? '<span tabindex="0" data-help="Столько игрового времени осталось до завершения текущего приказа.">◷ ' +
+          left(u.due - world.now) +
+          '</span>'
+        : '')
     : city
-      ? '<span>♟ ' +
+      ? '<span tabindex="0" data-name="Население" data-help="Жители обрабатывают гексы и занимают места специалистов. Избыток пищи увеличивает население.">♟ ' +
         city.pop +
-        '</span><span>' +
+        '</span>' +
+        (city.queue.length
+          ? '<span tabindex="0" data-rule="' +
+            (R.units[city.queue[0]] ? 'units' : 'buildings') +
+            '" data-key="' +
+            esc(city.queue[0]) +
+            '">'
+          : '<span tabindex="0" data-help="В очереди нет проекта. Откройте город, чтобы выбрать отряд или здание.">') +
         esc(city.queue.length ? titleOf(city.queue[0]) : 'Свободное производство') +
-        '</span><span title="Сила обороны">⛨ ' +
+        '</span><span tabindex="0" data-name="Сила обороны" data-help="Влияет на урон, получаемый при атаке противника. Чем выше защита, тем труднее сломить оборону.">⛨ ' +
         city.defense +
         '</span>'
       : '';
@@ -476,7 +499,7 @@ function render(updateDialog = false) {
     status =
       u.reloadUntil > world.now
         ? combatTimer('Перезарядка', u.reloadStart, u.reloadUntil, 'Готов к залпу')
-        : '<span class="weapon-ready">● Готов к залпу</span>';
+        : '<span tabindex="0" data-help="Перезарядка завершена. Выберите вражескую цель в пределах дальности, чтобы начать подготовку выстрела." class="weapon-ready">● Готов к залпу</span>';
   else if (city)
     status =
       wallMeter(city) +
@@ -488,7 +511,7 @@ function render(updateDialog = false) {
     if (!(b.attacking && b.ranged && u.reloadUntil > world.now))
       status = combatTimer(b.ranged ? 'Следующий залп' : 'Следующий удар', b.last, b.next, 'Удар');
     status =
-      '<div class="field-status"><strong>Раунд ' +
+      '<div tabindex="0" data-help="Номер разрешённого раунда. Рядом показаны противник и его оставшееся здоровье, пока он в обзоре." class="field-status"><strong>Раунд ' +
       b.round +
       '</strong> · ' +
       (b.foe
@@ -543,7 +566,7 @@ function render(updateDialog = false) {
             ? '<p>Весь маршрут · ' + marchTime(preview.totalMs, practice) + '</p>'
             : '') +
           (preview.battle
-            ? '<div class="combat-odds"><span>⚔ ' +
+            ? '<div tabindex="0" data-help="Прогноз первого удара сравнивает силу сторон и учитывает местность. До прибытия положение может измениться." class="combat-odds"><span>⚔ ' +
               preview.battle.attack +
               ' атака</span><span>⛨ ' +
               preview.battle.defend +
@@ -780,7 +803,7 @@ async function open(kind, id = null) {
       'menu',
       'Асгард',
       'Северный атлас',
-      '<div class="menu-list">' +
+      '<p class="help-instructions">Подсказки появляются при наведении или выборе клавишей Tab. На сенсорном экране удерживайте элемент.</p><div class="menu-list">' +
         (h ? button('Обзор державы', 'empire') : '') +
         button('Рейтинг сезона', 'ranking') +
         button('Цивилопедия', 'book') +
