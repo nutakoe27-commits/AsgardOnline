@@ -1,6 +1,8 @@
-import {WIDTH,HEIGHT,SEA,elevation,hexCenter,hexDistance,marchCell,travel,price,recruit,income} from './terrain.mjs';
+import {WIDTH,HEIGHT,SEA,elevation,hexCenter,hexDistance,marchCell,travel,price,district,plotCount,PLOT_NAMES,BUILDINGS,FOUND_COST,IMPROVE_COST} from './terrain.mjs';
 const $=s=>document.querySelector(s);
 const paths={
+ plus:"M12 5v14 M5 12h14",
+ lock:"M6 10h12v10H6z M8 10V7a4 4 0 0 1 8 0v3",
  map:'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2z M9 3v16 M15 5v16',
  book:'M5 3h13a1 1 0 0 1 1 1v16H6a3 3 0 0 1-3-3V6a3 3 0 0 1 2-3z M4 16h15 M8 7h7 M8 10h5',
  flag:'M5 21V4m0 1c5-4 9 3 15 0l-2 4 2 4c-6 3-10-4-15 0',
@@ -23,6 +25,8 @@ const n=v=>Math.floor(v).toLocaleString('ru');
 const fmt=t=>new Date(t).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});
 let state, rx=0, ry=0, selected=null, source=null, choose=false, pct=60, request=0, posting=false, noticeTimer;
 let terrainKey='', cachedMap=null;
+let domainId=null, slotChoice=-1;
+const rate = value=>value.toLocaleString('ru', {maximumFractionDigits:1});
 function notify(text){$('#notice').textContent=text;$('#notice').className='show';clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#notice').className='',3300);}
 async function api(path,data){
  const res=await fetch(path,{method:data===undefined?'GET':'POST',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
@@ -47,7 +51,9 @@ async function order(o){
  try{const next=await api(path('order'),o);choose=false;
  if(o.action==='resettle'){rx=next.rx;ry=next.ry;source=next.owned[0]?.id;selected=source;}
  if(o.action==='march'){selected=source;notify('Дружина отправилась в поход.');}
- if(o.action==='upgrade')notify('Уровень поселения повышен.');
+ if(o.action==='upgrade')notify('Уровень здания повышен.');
+ if(o.action==='found')notify('Поселение основано.');
+ if(o.action==='improve')notify('Улучшение действует во всей державе.');
  apply(next);
  }catch(e){notify(e.message);await refresh();}finally{posting=false;}
 }
@@ -105,9 +111,20 @@ function drawMap(){
 }
 function mapMarkers(){
  const focused=document.activeElement?.closest('.city')?.dataset.id;
- $('#markers').innerHTML=state.cities.map(c=>{
- const self=c.owner===state.me,type=self?'self':c.owner?'rival':'free', [x,y]=local(c.x,c.y);
- return '<button class="city '+type+(c.id===selected?' active':'')+'" style="left:'+x+'%;top:'+y+'%" data-id="'+c.id+'" aria-label="'+esc(c.name)+', '+(self?'ваше поселение':c.owner?'соперник':'свободное поселение')+', гарнизон '+Math.floor(c.troops)+'"><span class="pin">'+ic(self?'crown':c.owner?'castle':'hut')+'</span><span class="town">'+esc(c.name)+'<span class="count">'+n(c.troops)+'</span></span></button>';
+ const sites = state.cities.filter(c=>!c.parent);
+ const chosen = state.cities.find(c=>c.id===selected);
+ $('#markers').innerHTML=sites.map(c=>{
+   const self=c.owner===state.me, type=self?'self':c.owner?'rival':'free', [x,y]=local(c.x,c.y);
+   const village=c.kind==='village';
+   const owner=self?'ваше владение':c.owner?'соперник':'нейтральное владение';
+   const suburbs=state.cities.filter(v=>v.parent===c.id);
+   const extent=suburbs.length?' · поселений '+suburbs.length:'';
+   const badge=suburbs.length?'<span class="suburb-count'+(suburbs.some(v=>v.owner===state.me)?' allied':'')+'">'+ic('hut')+suburbs.length+'</span>':'';
+   const title=(village?'Поселение ':'Город ')+c.name+', '+owner+', гарнизон '+n(c.troops)+extent;
+   return '<button class="city '+type+(village?' village':'')+
+     (c.id===selected || c.id===chosen?.parent?' active':'')+'" style="left:'+x+'%;top:'+y+'%" data-id="'+c.id+
+     '" aria-label="'+esc(title)+'" title="'+esc(title)+'"><span class="pin">'+ic(village?'hut':'castle')+
+     '</span>'+badge+'<span class="town">'+esc(c.name)+'<span class="count">'+n(c.troops)+'</span></span></button>';
  }).join('');
  if(focused)$('#markers').querySelector('[data-id="'+focused+'"]')?.focus({preventScroll:true});
  $('#fleet').innerHTML=state.marches.map(m=>{const f=Math.min(1,Math.max(0,(state.time-m.depart)/(m.arrive-m.depart)));const cell=marchCell(m,f);const [x,y]=local(cell.x,cell.y);return x<0||x>100||y<0||y>100?'':'<span class="traveler" style="left:'+x+'%;top:'+y+'%">➤ '+n(m.count)+'</span>';}).join('');
@@ -118,10 +135,78 @@ function eventRow(e){return '<div class="event"><time>'+fmt(e.time)+'</time><spa
 function render(){
  $('#regioncode').textContent='X '+rx+'  ·  Y '+ry;
  $('#metrics').innerHTML=[['flag','Владения',state.owned.length],['people','Дружина',state.population],['coin','Серебро',state.silver]].map(([i,l,v])=>'<div class="metric"><i>'+ic(i)+'</i><span>'+l+'</span><strong>'+n(v)+'</strong></div>').join('');
- mapMarkers();details();$('#recent').innerHTML=state.log.slice(0,2).map(eventRow).join('');$('#history').innerHTML=state.log.map(eventRow).join('');
+ mapMarkers();details();if($('#domain').open)renderDomain();$('#recent').innerHTML=state.log.slice(0,2).map(eventRow).join('');$('#history').innerHTML=state.log.map(eventRow).join('');
 }
 function tile(label,value,icon){return '<div class="tile"><span>'+label+'</span><strong><i>'+ic(icon)+'</i>'+value+'</strong></div>';}
 function btn(id,cls,label,icon,disabled=false){return '<button id="'+id+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+(icon?ic(icon):'')+label+'</button>';}
+function buildingControls(village) {
+ const building=BUILDINGS[village.building], self=village.owner===state.me;
+ let html='<div class="village-building"><h3>'+(building?building.name:'Улучшение поселения')+'</h3>';
+ if(building){
+   html+='<p>+'+(village.level*10)+'% · '+building.effect+' во всей державе</p>';
+   if(self)html+='<button class="secondary" data-level-up="'+village.id+'" '+(state.silver<price(village.level)?'disabled':'')+'>Улучшить до ур. '+(village.level+1)+' · '+price(village.level)+' серебра</button>';
+ } else if(self){
+   for(const [type,item] of Object.entries(BUILDINGS)){
+     html+='<button class="building-option" data-improve="'+type+'" '+(state.silver<IMPROVE_COST?'disabled':'')+'>'+
+       '<i>'+ic(type==='market'?'coin':'people')+'</i><span><strong>'+item.name+'</strong><small>+10% · '+item.effect+' державы</small></span><b>'+IMPROVE_COST+' ср.</b></button>';
+   }
+ }else html+='<p>Специализация пока не выбрана.</p>';
+ return html+'</div>';
+}
+const plotPositions=[[37,21],[63,21],[76,50],[63,79],[37,79],[24,50]];
+function openDomain(id,slot=-1){
+ domainId=id;slotChoice=slot;
+ $('#domain').showModal();renderDomain();
+}
+function renderDomain(){
+ const city=state.cities.find(c=>c.id===domainId);
+ if(!city){$('#domain').close();return;}
+ const previousFocus=$('#domain').contains(document.activeElement)?document.activeElement:null;
+ const self=city.owner===state.me, capacity=plotCount(city.level);
+ const neighbours=PLOT_NAMES.map((name,i)=>state.cities.find(c=>c.id===district(city,i).id));
+ $('#domain-name').textContent=city.name;
+ function hex(slot,x,y,style,icon,label,sub){
+   return '<button class="plot '+style+'" data-slot="'+slot+'" aria-pressed="'+(slot===slotChoice)+'" style="left:'+x+'%;top:'+y+'%">'+
+     ic(icon)+'<strong>'+esc(label)+'</strong><small>'+esc(sub)+'</small></button>';
+ }
+ let tiles=hex(-1,50,50,'hall','castle','Зал ярла','Ур. '+city.level);
+ neighbours.forEach((v,i)=>{
+   const open=i<capacity;
+   const owner=v?.owner===state.me?'Ваше':v?.owner?'Соперник':'Нейтральное';
+   tiles+=hex(i,...plotPositions[i],v?(v.owner===state.me?'owned':'occupied'):open?'vacant':'locked',
+     v?'hut':open?'plus':'lock',v?v.name:open?'Свободно':'Закрыто',v?owner:open?'Участок':'Зал ур. '+i);
+ });
+ $('#plots').innerHTML=tiles;
+ $('#domain-summary').innerHTML='<span>Поселения <b>'+neighbours.filter(Boolean).length+' / '+capacity+'</b></span><span>В казне <b>'+n(state.silver)+' ср.</b></span>';
+ let content='';
+ if(slotChoice===-1){
+   content='<div class="eyebrow">Главное здание</div><h3>Зал ярла</h3><div class="split smalllabel"><span>Уровень</span><strong>'+city.level+'</strong></div>'+
+     '<div class="split smalllabel"><span>Участки для поселений</span><strong>'+capacity+' / 6</strong></div>';
+   if(self){
+     content+='<p class="feedback">'+(capacity<6?'Следующий уровень откроет ещё один участок и увеличит доход и набор.':'Все участки открыты. Новый уровень увеличит доход и набор.')+'</p>'+
+       btn('hall-upgrade','secondary','Улучшить зал · '+price(city.level)+' серебра','upgrade',state.silver<price(city.level));
+   }
+ }else{
+   const v=neighbours[slotChoice], open=slotChoice<capacity;
+   content='<div class="eyebrow">'+PLOT_NAMES[slotChoice]+'</div>';
+   if(v){
+     content+='<h3>'+esc(v.name)+'</h3><div class="split smalllabel"><span>'+esc(v.owner===state.me?'Ваш гарнизон':'Гарнизон')+'</span><strong>'+n(v.troops)+'</strong></div>'+buildingControls(v)+
+       btn('open-village','secondary',v.owner===state.me?'Управлять дружиной':'Выбрать целью похода','march');
+     if(v.owner===state.me && source && source!==v.id)content+=btn('reinforce-village','secondary','Отправить подкрепление','shield');
+   }else{
+     content+='<h3>'+(open?'Свободный участок':'Закрытый участок')+'</h3><p class="feedback">'+
+       (open?'Здесь можно основать поселение, а затем выбрать улучшение для всей державы.':'Для строительства нужен зал ярла уровня '+slotChoice+'.')+'</p>';
+     if(self && open)content+=btn('found','primary','Основать · '+FOUND_COST+' серебра','hut',state.silver<FOUND_COST);
+   }
+ }
+ content+='<div class="realm-bonus"><span>Бонусы вашей державы</span><div>'+ic('coin')+' Доход <b>+'+state.bonus.market+'%</b></div><div>'+ic('people')+' Набор <b>+'+state.bonus.camp+'%</b></div></div>';
+ $('#plot-detail').innerHTML=content;
+ if(previousFocus && !previousFocus.isConnected){
+   const replacement=previousFocus.id?document.getElementById(previousFocus.id):
+     previousFocus.dataset.slot!==undefined?$('#plots [data-slot="'+previousFocus.dataset.slot+'"]'):null;
+   if(replacement && $('#domain').contains(replacement))replacement.focus({preventScroll:true});
+ }
+}
 function details(){
  const aside=$('#details');
  // Preserve keyboard focus and allow an active native slider or select to finish its gesture.
@@ -135,11 +220,16 @@ function details(){
   return;
  }
  const self=c.owner===state.me;
- const owner=self?'Ваше владение':c.owner?state.owners[c.owner]:'Свободное поселение';
- let html='<div class="asidehead"><div class="sigil">'+ic(self?'crown':c.owner?'castle':'hut')+'</div><div><div class="eyebrow">'+esc(owner)+'</div><h2>'+esc(c.name)+'</h2></div></div>';
- html+='<div class="split"><span class="smalllabel">Уровень поселения</span><strong>'+n(c.level)+'</strong></div><div class="detailstats">'+tile('Гарнизон',n(c.troops),'shield')+tile('Серебро / мин',c.owner?'+'+income(c.level):'0','coin')+'</div>';
- if(self) html+='<div class="split smalllabel"><span>Набор дружины</span><strong>+'+recruit(c.level)+' / мин</strong></div>';
- if(self) html+=btn('upgrade','secondary','Улучшить · '+price(c.level)+' серебра','upgrade',state.silver<price(c.level));
+ const city=c.kind==='city', owner=self?'Ваше владение':c.owner?state.owners[c.owner]:'Нейтральное владение';
+ let html='<div class="asidehead"><div class="sigil">'+ic(city?'castle':'hut')+'</div><div><div class="eyebrow">'+(city?'Город':'Поселение')+' · '+esc(owner)+'</div><h2>'+esc(c.name)+'</h2></div></div>';
+ if(city)html+='<div class="split"><span class="smalllabel">Зал ярла</span><strong>Ур. '+n(c.level)+'</strong></div>';
+ html+='<div class="detailstats">'+tile('Гарнизон',n(c.troops),'shield')+tile('Серебро / мин','+'+rate(c.incomeRate),'coin')+'</div>';
+ if(self)html+='<div class="split smalllabel"><span>Набор дружины</span><strong>+'+rate(c.recruitRate)+' / мин</strong></div>';
+ if(city)html+=btn('open-domain','secondary','Город и окрестности','castle');
+ else{
+   html+=buildingControls(c);
+   if(c.parent)html+=btn('parent-domain','secondary','Окрестности города','map');
+ }
  html+='<div class="sep"></div>';
  if(home){
   const target=c.id!==source;
@@ -170,9 +260,29 @@ $('#details').addEventListener('change',e=>{if(e.target.id==='origin'){holding=f
 $('#markers').addEventListener('click',e=>{const b=e.target.closest('.city');if(!b)return;selected=b.dataset.id;
  const c=state.cities.find(t=>t.id===selected);if(c.owner===state.me&&!choose)source=c.id;
  if(choose && selected!==source)choose=false;render();});
+$('#close-domain').onclick=()=>$('#domain').close();
+$('#domain').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.slot!==undefined){slotChoice=Number(b.dataset.slot);renderDomain();$('#plots [data-slot="'+slotChoice+'"]')?.focus({preventScroll:true});return;}
+ const city=state.cities.find(c=>c.id===domainId);if(!city)return;
+ const id=slotChoice>=0?district(city,slotChoice).id:city.id;
+ if(b.id==='hall-upgrade')order({action:'upgrade',city:city.id});
+ if(b.id==='found')order({action:'found',city:city.id,slot:slotChoice});
+ if(b.dataset.improve)order({action:'improve',city:id,building:b.dataset.improve});
+ if(b.dataset.levelUp)order({action:'upgrade',city:b.dataset.levelUp});
+ if(b.id==='open-village'||b.id==='reinforce-village'){
+   selected=id;const v=state.cities.find(c=>c.id===id);
+   if(v?.owner===state.me && b.id==='open-village')source=id;
+   choose=false;$('#domain').close();render();$('#details').scrollIntoView({block:'nearest'});
+ }
+});
 $('#details').addEventListener('click',e=>{
  const id=e.target.closest('button')?.id;
- if(id==='upgrade')order({action:'upgrade',city:selected});
+ const b=e.target.closest('button'), c=state.cities.find(t=>t.id===selected);
+ if(b?.dataset.improve)order({action:'improve',city:selected,building:b.dataset.improve});
+ if(b?.dataset.levelUp)order({action:'upgrade',city:b.dataset.levelUp});
+ if(id==='open-domain')openDomain(selected);
+ if(id==='parent-domain' && c)openDomain(c.parent);
  if(id==='dispatch')order({action:'march',from:source,to:selected,percent:pct});
  if(id==='resettle')order({action:'resettle'});
  if(id==='tocenter')center();

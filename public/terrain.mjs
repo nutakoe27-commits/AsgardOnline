@@ -44,7 +44,25 @@ export function marchCell(march, progress) {
 const names=['Храфнвик','Вестхольм','Эйдфьорд','Скархейм','Рундал','Хольмгард','Нордхавн'];
 const first=['Бьёрн','Ульф','Хель','Соль','Тор','Равн','Берг','Винд','Грим','Фрост','Линд','Эйр'];
 const last=['хейм','вик','хольм','гард','фьорд','дал','борг','нес','хавн','лунд'];
-const anchors=[[.20,.53],[.28,.23],[.30,.79],[.48,.44],[.58,.73],[.69,.2],[.81,.51]];
+const anchors=[[.20,.53],[.28,.23],[.30,.79],[.48,.44],[.58,.73],[.69,.2],[.81,.51],[.12,.83],[.88,.78]];
+export const CITY_COUNT = 7;
+export const WILD_SITE_COUNT = anchors.length;
+export const PLOT_NAMES = ['Северо-запад','Северо-восток','Восток','Юго-восток','Юго-запад','Запад'];
+export const FOUND_COST = 30, IMPROVE_COST = 25;
+export const BUILDINGS = {
+  market: {name:'Торжище', effect:'доход серебра'},
+  camp: {name:'Учебный двор', effect:'набор дружины'}
+};
+export function plotCount(level) {return Math.min(6, level + 1);}
+export function district(city, slot) {
+  const odd = city.y & 1;
+  const offsets = [[odd-1,-1],[odd,-1],[1,0],[odd,1],[odd-1,1],[-1,0]];
+  const [dx,dy] = offsets[slot];
+  const index = Number(city.id.split(':')[2]);
+  return {id:[city.rx,city.ry,WILD_SITE_COUNT + index*6 + slot].join(':'),
+    x:city.x+dx, y:city.y+dy};
+}
+
 export function settlements(rx,ry,seed) {
   return anchors.map(([a,b],i)=>{
     const ax=rx*WIDTH, ay=ry*HEIGHT;
@@ -56,8 +74,10 @@ export function settlements(rx,ry,seed) {
       if(score>best){best=score;x=bx+dx;y=by+dy;}
     }
     const h=hash(rx,i+ry*11,seed);
-    const name=rx===0 && ry===0?names[i]:first[Math.floor(h*first.length)]+last[Math.floor(hash(rx+i,ry,seed+1)*last.length)];
-    return {id:[rx,ry,i].join(':'),rx,ry,x,y,name,owner:null,level:1,troops:20+Math.floor(h*20)};
+    const name=rx===0 && ry===0?(names[i]??['Ольховый брод','Тихая заводь'][i-CITY_COUNT]):first[Math.floor(h*first.length)]+last[Math.floor(hash(rx+i,ry,seed+1)*last.length)];
+    const kind = i < CITY_COUNT ? 'city' : 'village';
+    const troops = kind === 'city' ? 20+Math.floor(h*20) : 8+Math.floor(h*10);
+    return {id:[rx,ry,i].join(':'),kind,rx,ry,x,y,name,owner:null,level:1,troops};
   });
 }
 export function travel(a,b) {return Math.max(6, Math.ceil(hexDistance(a,b)/5));}

@@ -9,3 +9,29 @@ aside{padding:22px;display:flex;flex-direction:column;gap:18px}.asidehead{displa
 /* Pointy-top hexes have a row pitch of sqrt(3)/2 times their width. */
 .board{flex:none;height:auto;max-height:none;min-height:0;aspect-ratio:128 / 83.13844}
 .mapframe{align-self:start}
+.city.village .pin{width:24px;height:24px;transform:none;border-radius:50%}
+.city.village .pin .ico{width:15px;height:15px;transform:none}
+.city.village .town{margin-top:4px;font-size:10px}
+.village-building,.realm-bonus,#plot-detail{display:grid;gap:10px;align-content:start}
+.village-building p{font-size:12px;color:var(--muted)}
+.building-option{display:flex;align-items:center;gap:10px;text-align:left;background:#263027;border:1px solid #465443;padding:9px 10px;width:100%}
+.building-option i,.building-option b,.realm-bonus .ico{color:var(--gold)}
+.building-option span{display:grid;flex:1}.building-option small{color:var(--muted);font-size:11px}
+.building-option b{font-size:11px;white-space:nowrap}
+#domain{width:min(800px,95vw);max-width:95vw;max-height:90dvh;padding:0;border-radius:10px}
+.domain-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 22px;border-bottom:1px solid var(--rule)}
+.domain-head h2{margin:4px 0 0;font-size:30px}.domain-body{display:grid;grid-template-columns:1.3fr 1fr}
+.domain-body>div{padding:14px;background:#1e2821}
+.plots{position:relative;aspect-ratio:1.27;width:100%;background:radial-gradient(ellipse,#354134,transparent 70%)}
+.plot{position:absolute;display:flex;flex-direction:column;gap:2px;align-items:center;justify-content:center;transform:translate(-50%,-50%);width:25%;height:37%;border:0;border-radius:0;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:#364335;color:#d5ddca;padding:4px;line-height:1.1}
+.plot strong{font-size:clamp(10px,1.2vw,14px);max-width:95%}.plot small{font-size:10px;opacity:.78}
+.plot.hall,.plot.owned{background:#60583b;color:#f3dfaf}.plot.locked{background:#2b332c;color:#9aa797}.plot.occupied{background:#594944;color:#edcabe}
+.plot[aria-pressed=true],.plot:focus-visible{background:#cab27b;color:#242b20}.plot .ico{width:20px;height:20px}
+.domain-summary{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted)}.domain-summary b{color:var(--text)}
+#plot-detail{padding:22px;gap:13px}#plot-detail p{margin:0}
+.realm-bonus{border-top:1px solid var(--rule);padding-top:12px;margin-top:5px;font-size:12px;color:var(--muted)}
+.realm-bonus div{display:flex;gap:8px;align-items:center}.realm-bonus b{color:var(--text);margin-left:auto}.realm-bonus .ico{width:14px;height:14px}
+@media(max-width:650px){.domain-body{grid-template-columns:1fr}.plots{max-width:350px;margin:auto}.domain-head,#plot-detail{padding:14px 16px}.domain-body>div{padding:8px 14px}.plot strong{font-size:11px}.city.village .pin{width:16px;height:16px}.city.village .pin .ico{width:10px;height:10px}.city.village .town{font-size:8px}}
+
+.suburb-count{position:absolute;top:-3px;left:calc(50% + 10px);display:flex;align-items:center;gap:2px;padding:1px 3px;border:1px solid #8c9a88;background:#29332d;color:#dae0d4;border-radius:3px;font:10px var(--mono)}
+.suburb-count .ico{width:11px;height:11px}.suburb-count.allied{color:#f1d291;border-color:#a78e57}

@@ -99,7 +99,20 @@ docker logs --since 10m praktika-caddy-1 2>&1 | grep -F 'attackdefence.online' |
 
 ## Обновления и откат
 
-После изменений игры достаточно обновить и пересобрать её контейнер. Имя сервиса остаётся постоянным. Для резервного копирования мира используйте [шаг 5 основной инструкции](DEPLOY.md#5-сделайте-резервную-копию-мира) с `docker compose -f compose.shared.yaml` и именем сервиса `asgard-online-game` вместо `game`.
+После изменений игры достаточно обновить и пересобрать её контейнер. Имя сервиса остаётся постоянным. Перед обновлением сделайте согласованную копию SQLite. В неё входят владения, игроки и походы. Следующий блок выполняется от root в SSH-сессии.
+
+```bash
+cd "$HOME/AsgardOnline" &&
+install -d -m 700 "$HOME/asgard-backups" &&
+snapshot="world-$(date -u +%Y%m%dT%H%M%SZ).sqlite" &&
+docker compose -f compose.shared.yaml exec -T asgard-online-game node -e "const {DatabaseSync}=require('node:sqlite'); new DatabaseSync('/var/lib/asgard/world.sqlite').prepare('VACUUM INTO ?').run('/tmp/'+process.argv[1])" "$snapshot" &&
+docker compose -f compose.shared.yaml cp "asgard-online-game:/tmp/$snapshot" "$HOME/asgard-backups/$snapshot" &&
+test -s "$HOME/asgard-backups/$snapshot" &&
+docker compose -f compose.shared.yaml exec -T asgard-online-game node -e "require('node:fs').unlinkSync('/tmp/'+process.argv[1])" "$snapshot" &&
+ls -lh "$HOME/asgard-backups/$snapshot"
+```
+
+После успешного создания копии получите код из GitHub и пересоберите игровой сервис. При первом запуске версии с залом ярла сервер автоматически переносит прежние владения в модель городов. Резервную копию сохраните до проверки игры.
 
 ```bash
 cd "$HOME/AsgardOnline" &&

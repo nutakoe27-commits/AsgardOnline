@@ -4,14 +4,15 @@ import {randomUUID, randomBytes,createHash} from 'node:crypto';
 import {mkdirSync,readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
-import {world,region,settle,send,upgrade,advance,view} from './simulation.mjs';
+import {world,loadWorld,settle,send,upgrade,foundVillage,improveVillage,advance,view} from './simulation.mjs';
+import {settlements} from './public/terrain.mjs';
 
 const dir=process.env.ASGARD_DATA || fileURLToPath(new URL('./data/',import.meta.url));
 mkdirSync(dir,{recursive:true});
 const db=new DatabaseSync(join(dir,'world.sqlite'));
 db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS world (id INTEGER PRIMARY KEY, state TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, player TEXT NOT NULL)');
 const saved=db.prepare('SELECT state FROM world WHERE id=1').get();
-const w=saved?JSON.parse(saved.state):world();
+const w=saved?loadWorld(JSON.parse(saved.state)):world();
 const write=db.prepare('INSERT OR REPLACE INTO world VALUES(1,?)');
 const save=()=>write.run(JSON.stringify(w));
 const digest=s=>createHash('sha256').update(s).digest('hex');
@@ -63,11 +64,17 @@ const server=http.createServer(async(req,res)=>{
       advance(w,Date.now());
       if(order.action==='march'){
         const parts=String(order.to).split(':').map(Number);
-        if(parts.length!==3||!point(parts[0])||!point(parts[1])||!Number.isInteger(parts[2])||parts[2]<0||parts[2]>6||parts.join(':')!==order.to)throw Error('Неизвестная цель.');
+        if(parts.length!==3||!point(parts[0])||!point(parts[1])||!Number.isInteger(parts[2])||parts[2]<0||parts.join(':')!==order.to)throw Error('Неизвестная цель.');
         const known=Object.values(w.regions).flat().find(c=>c.id===order.from);
         if(!known||known.owner!==me)throw Error('Выберите своё поселение.');
-        region(w,parts[0],parts[1]);send(w,me,order.from,order.to,order.percent);
+        const key=parts[0]+','+parts[1];
+        const sites=w.regions[key]??settlements(parts[0],parts[1],w.seed);
+        if (!sites.some(site=>site.id===order.to)) throw Error('На этом участке нет владения.');
+        w.regions[key]=sites;
+        send(w,me,order.from,order.to,order.percent);
       }else if(order.action==='upgrade') upgrade(w,me,order.city);
+      else if(order.action==='found') foundVillage(w,me,order.city,order.slot);
+      else if(order.action==='improve') improveVillage(w,me,order.city,order.building);
       else if(order.action==='resettle') {const c=settle(w,me,w.players[me].name);rx=c.rx;ry=c.ry;}
       else throw Error('Неизвестный приказ.');
       save();
