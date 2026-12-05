@@ -2,5 +2,6 @@
 !Dockerfile
 !server.mjs
 !simulation.mjs
+!campaign.mjs
 !public/
 !public/**

@@ -58,7 +58,7 @@ docker compose -f compose.shared.yaml ps
 docker exec praktika-caddy-1 wget -Y off -qO- http://asgard-online-game:3000/ | grep -o '<title>[^<]*'
 ```
 
-Ожидается `<title>Asgard Online — карта мира`. Если это не так, сначала проверьте `docker compose -f compose.shared.yaml logs --tail=50 asgard-online-game`. До следующего шага конфигурация Praktika остаётся прежней.
+Ожидается `<title>Асгард Онлайн — Северные земли`. Если это не так, сначала проверьте `docker compose -f compose.shared.yaml logs --tail=50 asgard-online-game`. До следующего шага конфигурация Praktika остаётся прежней.
 
 ## 4. Добавить домен в действующий Caddy
 
@@ -112,14 +112,18 @@ docker compose -f compose.shared.yaml exec -T asgard-online-game node -e "requir
 ls -lh "$HOME/asgard-backups/$snapshot"
 ```
 
-После успешного создания копии получите код из GitHub и пересоберите игровой сервис. При первом запуске версии с залом ярла сервер автоматически переносит прежние владения в модель городов. Резервную копию сохраните до проверки игры.
+После успешного создания копии получите код из GitHub и пересоберите игровой сервис. Сервер добавляет в существующую SQLite отдельную таблицу кампаний. Главная страница открывает «Северные земли», прежние владения доступны по `/saga`. Для проверки новой механики в ускоренном режиме откройте `/?mode=practice`. Резервную копию сохраните до проверки игры.
 
 ```bash
 cd "$HOME/AsgardOnline" &&
 git switch main &&
 git pull --ff-only origin main &&
-docker compose -f compose.shared.yaml up -d --build --wait asgard-online-game
+docker compose -f compose.shared.yaml up -d --build --wait asgard-online-game &&
+docker compose -f compose.shared.yaml ps asgard-online-game &&
+curl -fsS https://attackdefence.online/ | grep -o '<title>[^<]*'
 ```
+
+Ожидаемый заголовок — `Асгард Онлайн — Северные земли`.
 
 Если нужно снять игру с домена, команда `remove` удалит только точный блок, который добавила утилита. После успешного применения можно остановить игру. Том с миром сохранится.
 

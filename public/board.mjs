@@ -1,0 +1,420 @@
+import { idOf, disc, biome, ITEMS, LIMIT, valid, neighbours } from './rules.mjs';
+
+const ROOT3 = Math.sqrt(3);
+const palette = {
+  plain: '#adc397',
+  woods: '#85a58b',
+  hill: '#b4aa87',
+  peak: '#a1a9a4',
+  water: '#709ba5'
+};
+const vectors = Array.from({ length: 6 }, (_, i) => [
+  Math.cos(((i * 60 - 90) * Math.PI) / 180),
+  Math.sin(((i * 60 - 90) * Math.PI) / 180)
+]);
+const center = (p) => ({ x: (p.x + (p.y & 1) / 2) * ROOT3, y: p.y * 1.5 });
+function hex(g, x, y, r) {
+  g.beginPath();
+  vectors.forEach(([a, b], i) => (i ? g.lineTo(x + a * r, y + b * r) : g.moveTo(x + a * r, y + b * r)));
+  g.closePath();
+}
+function line(g, points, color, width = 1) {
+  g.beginPath();
+  points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+  g.strokeStyle = color;
+  g.lineWidth = width;
+  g.stroke();
+}
+function label(g, value, x, y, color, size, bold = false) {
+  g.font = (bold ? 'bold ' : '') + size + 'px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = color;
+  g.fillText(value, x, y);
+}
+function terrainMark(g, kind, x, y, r) {
+  const s = r * 0.15,
+    ink = '#465f548f';
+  if (kind === 'plain')
+    line(
+      g,
+      [
+        [x - s, y],
+        [x, y - 2],
+        [x + s, y]
+      ],
+      ink
+    );
+  if (kind === 'woods') {
+    for (const a of [-0.8, 0.8]) {
+      const cx = x + a * s;
+      g.beginPath();
+      g.moveTo(cx, y - s * 1.7);
+      g.lineTo(cx - s * 0.85, y + s * 0.55);
+      g.lineTo(cx + s * 0.85, y + s * 0.55);
+      g.closePath();
+      g.fillStyle = '#506f5c';
+      g.fill();
+      line(
+        g,
+        [
+          [cx, y + s * 0.5],
+          [cx, y + s * 1.3]
+        ],
+        ink,
+        1.4
+      );
+    }
+  }
+  if (kind === 'hill' || kind === 'peak') {
+    line(
+      g,
+      [
+        [x - 2 * s, y + s],
+        [x - s, y - s],
+        [x, y],
+        [x + s, y - 1.5 * s],
+        [x + 2 * s, y + s]
+      ],
+      ink,
+      1.4
+    );
+    if (kind === 'peak')
+      line(
+        g,
+        [
+          [x + 0.5 * s, y - 0.6 * s],
+          [x + s, y - 0.2 * s],
+          [x + 1.4 * s, y - 0.65 * s]
+        ],
+        ink
+      );
+  }
+  if (kind === 'water')
+    for (const d of [-2, 2])
+      line(
+        g,
+        [
+          [x - 2 * s, y + d],
+          [x - s, y + d - 1],
+          [x + s, y + d + 1],
+          [x + 2 * s, y + d]
+        ],
+        ink
+      );
+}
+export class Board {
+  constructor(canvas, pick) {
+    this.canvas = canvas;
+    this.g = canvas.getContext('2d');
+    this.pick = pick;
+    this.camera = { x: 0, y: 0 };
+    this.r = canvas.clientWidth < 600 ? 25 : 41;
+    this.pointers = new Map();
+    new ResizeObserver(() => this.draw()).observe(canvas);
+    const pos = (e) => {
+      const b = canvas.getBoundingClientRect();
+      return { x: e.clientX - b.left, y: e.clientY - b.top };
+    };
+    const distance = () => {
+      const [a, b] = [...this.pointers.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    canvas.onpointerdown = (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      const p = pos(e);
+      this.pointers.set(e.pointerId, p);
+      if (this.pointers.size === 1) {
+        this.start = p;
+        this.dragging = false;
+      } else if (this.pointers.size === 2) {
+        this.dragging = true;
+        this.pinch = distance();
+      }
+    };
+    canvas.onpointermove = (e) => {
+      const prev = this.pointers.get(e.pointerId);
+      if (!prev) return;
+      const p = pos(e);
+      this.pointers.set(e.pointerId, p);
+      if (this.pointers.size === 2) {
+        const d = distance();
+        if (this.pinch && d) this.zoom(d / this.pinch, p);
+        this.pinch = d;
+        return;
+      }
+      if (Math.hypot(this.start.x - p.x, this.start.y - p.y) > 4) this.dragging = true;
+      if (this.dragging) {
+        this.camera.x -= (p.x - prev.x) / this.r;
+        this.camera.y -= (p.y - prev.y) / this.r;
+        this.clamp();
+        this.draw();
+      }
+    };
+    canvas.onpointerup = (e) => {
+      const p = pos(e);
+      if (!this.dragging && this.pointers.size === 1) this.pick(this.cell(p));
+      this.pointers.delete(e.pointerId);
+    };
+    canvas.onpointercancel = (e) => {
+      this.dragging = true;
+      this.pointers.delete(e.pointerId);
+    };
+    canvas.onwheel = (e) => {
+      e.preventDefault();
+      this.zoom(Math.exp(-e.deltaY * 0.0015), pos(e));
+    };
+    canvas.onkeydown = (e) => {
+      const { selected, cursor } = this.view ?? {};
+      const focus = this.keyAt ?? cursor ?? selected;
+      if (!focus) return;
+      const directions = { ArrowRight: 0, ArrowDown: 1, ArrowLeft: 3, ArrowUp: 5 };
+      if (Object.hasOwn(directions, e.key)) {
+        e.preventDefault();
+        this.keyAt = neighbours(focus)[directions[e.key]] ?? focus;
+        this.look(this.keyAt);
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.pick(focus);
+        this.keyAt = null;
+        this.draw();
+      }
+    };
+    canvas.onblur = () => {
+      this.keyAt = null;
+      this.draw();
+    };
+  }
+  clamp() {
+    this.camera.x = Math.max(-LIMIT * ROOT3, Math.min((LIMIT + 0.5) * ROOT3, this.camera.x));
+    this.camera.y = Math.max(-LIMIT * 1.5, Math.min(LIMIT * 1.5, this.camera.y));
+  }
+  look(p) {
+    this.camera = center(p);
+    this.draw();
+  }
+  zoom(by, anchor) {
+    const old = this.r;
+    this.r = Math.min(66, Math.max(15, old * by));
+    if (anchor) {
+      this.camera.x += (anchor.x - this.w / 2) * (1 / old - 1 / this.r);
+      this.camera.y += (anchor.y - this.h / 2) * (1 / old - 1 / this.r);
+    }
+    this.clamp();
+    this.draw();
+  }
+  pixel(p) {
+    const c = center(p);
+    return {
+      x: (c.x - this.camera.x) * this.r + this.w / 2,
+      y: (c.y - this.camera.y) * this.r + this.h / 2
+    };
+  }
+  cell(p) {
+    const x = (p.x - this.w / 2) / this.r + this.camera.x,
+      y = (p.y - this.h / 2) / this.r + this.camera.y;
+    let best = null,
+      dist = Infinity;
+    for (let row = Math.round(y / 1.5) - 1; row <= Math.round(y / 1.5) + 1; row++) {
+      const tile = { x: Math.round(x / ROOT3 - (row & 1) / 2), y: row },
+        c = center(tile),
+        d = Math.hypot(c.x - x, c.y - y);
+      if (valid(tile) && d < dist) {
+        dist = d;
+        best = tile;
+      }
+    }
+    return best;
+  }
+  show(view) {
+    this.view = view;
+    this.draw();
+  }
+  draw() {
+    const canvas = this.canvas,
+      g = this.g,
+      w = (this.w = canvas.clientWidth),
+      h = (this.h = canvas.clientHeight),
+      r = this.r;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = '#2a3e42';
+    g.fillRect(0, 0, w, h);
+    if (!this.view) return;
+    const { world, seen, visible, selected, route, cursor, sites, source, radius } = this.view;
+    const towns = new Map(world.cities.map((c) => [idOf(c), c])),
+      units = new Map(world.units.map((u) => [idOf(u), u]));
+    const districts = new Map(world.cities.flatMap((c) => c.districts.map((d) => [idOf(d), d])));
+    const planned = new Map(
+      world.cities.flatMap((c) => c.queue.filter((j) => j.at).map((j) => [idOf(j.at), j]))
+    );
+    const used = new Set(source?.rates?.worked.map(idOf)),
+      pins = new Set(source?.pins?.map(idOf));
+    const min = this.cell({ x: 0, y: 0 }),
+      max = this.cell({ x: w, y: h });
+    if (!min || !max) return;
+    for (let y = min.y - 1; y <= max.y + 1; y++)
+      for (let x = min.x - 2; x <= max.x + 2; x++) {
+        const p = { x, y },
+          key = idOf(p),
+          known = seen.has(key),
+          lit = visible.has(key);
+        const { x: a, y: b } = this.pixel(p),
+          kind = known ? biome(p, world.seed) : null;
+        hex(g, a, b, r);
+        g.fillStyle = known ? palette[kind] : '#2e4347';
+        g.fill();
+        g.strokeStyle = known ? '#52695873' : '#405456';
+        g.lineWidth = 0.8;
+        g.stroke();
+        if (!known) {
+          g.fillStyle = '#5a6a677a';
+          g.fillRect(a - 1, b - 1, 2, 2);
+          continue;
+        }
+        terrainMark(g, kind, a, b, r);
+        if (!lit) {
+          hex(g, a, b, r);
+          g.fillStyle = '#22323d82';
+          g.fill();
+        }
+        if (used.has(key)) {
+          g.fillStyle = '#31523b';
+          g.beginPath();
+          g.arc(a, b + r * 0.58, pins.has(key) ? 4.1 : 2.4, 0, Math.PI * 2);
+          g.fill();
+          if (pins.has(key)) {
+            g.strokeStyle = '#fff0c5';
+            g.lineWidth = 1;
+            g.stroke();
+          }
+        }
+        if (sites.has(key)) {
+          hex(g, a, b, r * 0.83);
+          g.strokeStyle = '#f9eaca';
+          g.lineWidth = 1.6;
+          g.stroke();
+          label(g, '+' + sites.get(key), a, b, '#0f382e', Math.round(r * 0.48), true);
+        }
+      }
+    if (source && radius) {
+      const cells = disc(source, radius),
+        area = new Set(cells.map(idOf));
+      g.setLineDash([4, 3]);
+      for (const cell of cells) {
+        const p = this.pixel(cell);
+        neighbours(cell).forEach((n, i) => {
+          if (area.has(idOf(n))) return;
+          const a = vectors[(i + 1) % 6],
+            b = vectors[(i + 2) % 6];
+          line(
+            g,
+            [
+              [p.x + a[0] * r, p.y + a[1] * r],
+              [p.x + b[0] * r, p.y + b[1] * r]
+            ],
+            '#6e5938',
+            2
+          );
+        });
+      }
+      g.setLineDash([]);
+    }
+    if (route?.length) {
+      const points = route.map((p) => this.pixel(p));
+      g.setLineDash([5, 4]);
+      line(
+        g,
+        points.map((p) => [p.x, p.y]),
+        '#fcedad',
+        3
+      );
+      g.setLineDash([]);
+      for (const p of points.slice(1)) {
+        g.beginPath();
+        g.arc(p.x, p.y, 3.5, 0, 7);
+        g.fillStyle = '#72572d';
+        g.fill();
+        g.strokeStyle = '#ffde90';
+        g.lineWidth = 1.5;
+        g.stroke();
+      }
+    }
+    for (const [key, d] of [...districts, ...planned]) {
+      const p = this.pixel(d.at ?? d);
+      hex(g, p.x, p.y, r * 0.41);
+      g.fillStyle = d.at ? '#dec991' : '#eae5ce';
+      g.fill();
+      g.strokeStyle = '#525c49';
+      g.stroke();
+      label(g, ITEMS[d.type].mark, p.x, p.y, '#34483b', Math.max(11, r * 0.36), true);
+    }
+    for (const v of world.villages) {
+      const p = this.pixel(v),
+        s = r * 0.37;
+      g.beginPath();
+      g.moveTo(p.x, p.y - s);
+      g.lineTo(p.x + s, p.y);
+      g.lineTo(p.x, p.y + s);
+      g.lineTo(p.x - s, p.y);
+      g.closePath();
+      g.fillStyle = v.owner === world.me ? '#e9bd73' : v.owner === 'free' ? '#e6dfc8' : '#db9c86';
+      g.fill();
+      g.lineWidth = 1.6;
+      g.strokeStyle = '#344743';
+      g.stroke();
+      label(g, 'Д', p.x, p.y, '#30423b', Math.max(9, r * 0.33), true);
+    }
+    for (const [key, c] of towns) {
+      const { x, y } = this.pixel(c);
+      hex(g, x, y, r * 0.54);
+      g.fillStyle = c.owner === world.me ? '#e9bd73' : c.owner === 'free' ? '#e5dcc6' : '#da9381';
+      g.fill();
+      g.strokeStyle = '#253f3f';
+      g.lineWidth = 2;
+      g.stroke();
+      label(g, '⌂', x, y - 1, '#2d3732', Math.max(15, r * 0.72), true);
+      if (r >= 23) {
+        g.font = '600 11px system-ui';
+        const width = g.measureText(c.name).width + 10;
+        g.fillStyle = '#283b3df0';
+        g.fillRect(x - width / 2, y + r * 0.55, width, 15);
+        label(g, c.name, x, y + r * 0.55 + 7, '#f4edda', 11, true);
+      }
+    }
+    for (const [key, u] of units) {
+      const p = this.pixel(u),
+        over = towns.has(key) || world.villages.some((v) => idOf(v) === key),
+        x = p.x + (over ? r * 0.43 : 0),
+        y = p.y - (over ? r * 0.36 : 0),
+        s = Math.max(8, r * 0.35);
+      g.beginPath();
+      g.arc(x, y, s, 0, 7);
+      g.fillStyle = u.owner === world.me ? '#23615c' : '#8d4940';
+      g.fill();
+      g.strokeStyle = '#f3e6c2';
+      g.lineWidth = 1.8;
+      g.stroke();
+      label(g, ITEMS[u.type].mark, x, y, '#fff2cd', Math.max(10, r * 0.36), true);
+    }
+    for (const [i, p] of [selected, cursor, this.keyAt].entries())
+      if (p) {
+        const { x, y } = this.pixel(p);
+        hex(g, x, y, r * (0.94 - i * 0.08));
+        g.strokeStyle = i ? '#fff5cb' : '#724727';
+        g.lineWidth = i ? 3 : 3.6;
+        g.stroke();
+        if (!i) {
+          hex(g, x, y, r * 0.99);
+          g.strokeStyle = '#f5d391';
+          g.lineWidth = 2;
+          g.stroke();
+        }
+      }
+  }
+}

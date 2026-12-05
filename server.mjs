@@ -5,18 +5,29 @@ import {mkdirSync,readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {world,loadWorld,settle,send,regroup,scoutCity,train,upgrade,foundVillage,improveVillage,advance,view} from './simulation.mjs';
+import {campaign,join as joinCampaign,act,elapse,snapshot} from './campaign.mjs';
 import {settlements} from './public/terrain.mjs';
 
 const dir=process.env.ASGARD_DATA || fileURLToPath(new URL('./data/',import.meta.url));
 mkdirSync(dir,{recursive:true});
 const db=new DatabaseSync(join(dir,'world.sqlite'));
 db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS world (id INTEGER PRIMARY KEY, state TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, player TEXT NOT NULL)');
+db.exec('CREATE TABLE IF NOT EXISTS campaigns (id TEXT PRIMARY KEY, state TEXT NOT NULL)');
+const readCampaign=db.prepare('SELECT state FROM campaigns WHERE id=?');
+const writeCampaign=db.prepare('INSERT OR REPLACE INTO campaigns VALUES(?,?)');
+function newSession(res){
+  const key=randomBytes(32).toString('hex'),player=randomUUID();
+  db.prepare('INSERT INTO sessions VALUES(?,?)').run(digest(key),player);
+  const secure=process.env.ASGARD_SECURE_COOKIE==='1'?'; Secure':'';
+  res.setHeader('Set-Cookie','asgard='+key+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000'+secure);
+  return player;
+}
 const saved=db.prepare('SELECT state FROM world WHERE id=1').get();
 const w=saved?loadWorld(JSON.parse(saved.state)):world();
 const write=db.prepare('INSERT OR REPLACE INTO world VALUES(1,?)');
 const save=()=>write.run(JSON.stringify(w));
 const digest=s=>createHash('sha256').update(s).digest('hex');
-const pages=new Map([['/',['index.html','text/html']],['/app.mjs',['app.mjs','text/javascript']],['/settlement-art.mjs',['settlement-art.mjs','text/javascript']],['/atlas.mjs',['atlas.mjs','text/javascript']],['/terrain.mjs',['terrain.mjs','text/javascript']],['/style.css',['style.css','text/css']],['/favicon.svg',['favicon.svg','image/svg+xml']]]);
+const pages=new Map([['/',['campaign.html','text/html']],['/saga',['index.html','text/html']],['/campaign.css',['campaign.css','text/css']],['/campaign.mjs',['campaign.mjs','text/javascript']],['/board.mjs',['board.mjs','text/javascript']],['/transport.mjs',['transport.mjs','text/javascript']],['/rules.mjs',['rules.mjs','text/javascript']],['/app.mjs',['app.mjs','text/javascript']],['/settlement-art.mjs',['settlement-art.mjs','text/javascript']],['/atlas.mjs',['atlas.mjs','text/javascript']],['/terrain.mjs',['terrain.mjs','text/javascript']],['/style.css',['style.css','text/css']],['/favicon.svg',['favicon.svg','image/svg+xml']]]);
 function json(res,status,data) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
   res.end(JSON.stringify(data));
@@ -35,28 +46,46 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});
       res.end(readFileSync(new URL('./public/'+file,import.meta.url)));return;
     }
-    if(u.pathname!='/api/session' && u.pathname!='/api/world' && u.pathname!='/api/order'){json(res,404,{});return;}
+    const campaignAPI=['/api/campaign/session','/api/campaign/state','/api/campaign/order'].includes(u.pathname);
+    if(!campaignAPI && u.pathname!='/api/session' && u.pathname!='/api/world' && u.pathname!='/api/order'){json(res,404,{});return;}
     if(req.method==='POST' && (req.headers['sec-fetch-site']==='cross-site'||req.headers['content-type']?.split(';')[0]!=='application/json')){json(res,403,{});return;}
     const token=(req.headers.cookie||'').match(/(?:^|; *)asgard=([a-f0-9]{64})(?:;|$)/)?.[1];
     let me=token && db.prepare('SELECT player FROM sessions WHERE token=?').get(digest(token))?.player;
+    if(campaignAPI){
+      const kind=u.pathname.split('/').pop();
+      if(req.method!==(kind==='state'?'GET':'POST')){json(res,405,{});return;}
+      const mode=u.searchParams.get('mode')??'shared';
+      if(!['shared','practice'].includes(mode))throw Error('Неизвестный мир.');
+      const order=kind==='order'?await body(req):null;
+      if(!me && kind!=='session'){json(res,401,{error:'Войдите в мир.'});return;}
+      db.exec('BEGIN');
+      try{
+        if(!me)me=newSession(res);
+        const id=mode==='shared'?'north':'practice/'+me, row=readCampaign.get(id),now=Date.now();
+        const game=row?JSON.parse(row.state):campaign(now,mode==='practice');
+        const checkpoint=now-game.time>=60000;
+        elapse(game,now);
+        if(kind==='session')joinCampaign(game,me);
+        else if(!game.players[me])throw Error('Войдите в выбранный мир.');
+        if(kind==='order')act(game,me,order);
+        const result=snapshot(game,me);
+        if(kind!=='state'||checkpoint)writeCampaign.run(id,JSON.stringify(game));
+        db.exec('COMMIT');json(res,200,result);return;
+      }catch(e){db.exec('ROLLBACK');throw e;}
+    }
     advance(w,Date.now());
     if(req.method==='POST' && u.pathname==='/api/session'){
-      if(!me){
-        const key=randomBytes(32).toString('hex');
-        me=randomUUID();
+      if(!me || !w.players[me]){
         db.exec('BEGIN');
-        try {
-          settle(w,me,'Дом '+(Object.keys(w.players).length));
-          db.prepare('INSERT INTO sessions VALUES(?,?)').run(digest(key),me);
-          save(); db.exec('COMMIT');
-        } catch(e){db.exec('ROLLBACK');throw e;}
-        const secure = process.env.ASGARD_SECURE_COOKIE === '1' ? '; Secure' : '';
-        res.setHeader('Set-Cookie','asgard='+key+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000'+secure);
+        try{
+          if(!me)me=newSession(res);
+          settle(w,me,'Дом '+Object.keys(w.players).length);save();db.exec('COMMIT');
+        }catch(e){db.exec('ROLLBACK');throw e;}
       }
       const home=Object.values(w.regions).flat().find(c=>c.owner===me);
       json(res,200,{rx:home?.rx??0,ry:home?.ry??0});return;
     }
-    if(!me){json(res,401,{error:'Требуется вход в мир.'});return;}
+    if(!me||!w.players[me]){json(res,401,{error:'Требуется вход в мир.'});return;}
     let rx=Number(u.searchParams.get('x')||0),ry=Number(u.searchParams.get('y')||0);
     if(!point(rx)||!point(ry))throw Error('Координаты за пределами карты.');
     const radius=u.searchParams.get('near')==='1'?1:0;

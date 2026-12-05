@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#202e32" />
+    <title>Асгард Онлайн — Северные земли</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/campaign.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wordmark"><span class="brandmark" aria-hidden="true">ᚼ</span><span>АСГАРД</span></div>
+      <span class="divider"></span>
+      <h1>Северные земли</h1>
+      <label class="mode"
+        ><span>Мир</span
+        ><select id="mode" aria-label="Игровой мир">
+          <option value="shared">Общий · 5 мин/гекс</option>
+          <option value="practice">Учебный · 5 с/гекс</option>
+        </select></label
+      >
+      <button class="guide-btn" id="help" aria-label="Правила игры">?</button>
+    </header>
+    <main>
+      <section class="map" aria-label="Карта мира">
+        <canvas
+          tabindex="0"
+          id="board"
+          aria-label="Гексовая карта. Стрелки выбирают соседнюю клетку, Enter подтверждает выбор."
+        ></canvas>
+        <div class="map-top">
+          <div class="plate"><span class="needle">⌖</span><span id="position">Карта мира</span></div>
+          <button class="plate" id="roster">Места ▾</button>
+        </div>
+        <div id="roster-list" class="float" hidden></div>
+        <div class="map-bottom">
+          <div class="map-tools">
+            <button id="home" title="К своему городу" aria-label="К своему городу">⌂</button
+            ><button id="out" aria-label="Отдалить карту">−</button
+            ><button id="in" aria-label="Приблизить карту">+</button>
+          </div>
+          <button class="plate" id="legend">Легенда</button>
+        </div>
+        <div id="legend-list" class="float" hidden></div>
+      </section>
+      <aside aria-label="Приказы">
+        <div id="realm" class="realm">Соединяемся с миром…</div>
+        <div id="panel"></div>
+        <div id="notice" role="status" aria-live="polite"></div>
+        <details id="reports">
+          <summary>Хроника дома</summary>
+          <ol></ol>
+        </details>
+      </aside>
+    </main>
+    <dialog id="guide">
+      <div class="dialog-title">
+        <h2>Первые приказы</h2>
+        <button id="close" aria-label="Закрыть правила">×</button>
+      </div>
+      <ol>
+        <li>
+          <b>Выведите следопытов.</b> Выберите отряд в городе, укажите цель на карте и подтвердите
+          маршрут. Первый шаг занимает полный интервал. Следопыты могут занять вольное селение и наладить
+          поставку пищи.
+        </li>
+        <li>
+          <b>Заложите район.</b> В городе откройте строительство. Поля получают пищу от соседних лугов,
+          слобода получает производство от холмов. Торжище даёт жильё и получает труд от берега. Районы,
+          построенные рядом, усиливают друг друга.
+        </li>
+        <li>
+          <b>Соберите хирд.</b> Готовый отряд выходит на городской гекс. Для захвата отправьте хирд на
+          вольный борг через список «Места». Контакт с защитником приводит к бою.
+        </li>
+        <li>
+          <b>Расширьте державу.</b> Отправьте поселенцев в семи гексах от ближайшего города и отдайте
+          приказ основать новый город.
+        </li>
+      </ol>
+      <p>
+        В общем мире один шаг длится 5 минут. В личном учебном мире те же правила работают в 60 раз
+        быстрее. Приказы обоих миров продолжаются в ваше отсутствие.
+      </p>
+    </dialog>
+    <script type="module" src="/campaign.mjs"></script>
+  </body>
+</html>
