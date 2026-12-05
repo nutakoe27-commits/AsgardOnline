@@ -1,0 +1,115 @@
+import { rules as R } from './unciv-rules.mjs';
+import { esc, button, fmt, group, row, titleOf } from './league-council.mjs';
+import { col, row as latitude } from './league-map.mjs';
+export const unitMark = (t) =>
+  ({ Settler: '⚑', Worker: '⚒', Scout: '⌖', Archer: '➶', Missionary: '✦', Inquisitor: '✧' })[t] ||
+  (R.units[t]?.unitType.includes('Water') ? '⚓' : '⚔');
+export function nextDecision(h, last) {
+  const settler = h.units.find((u) => u.type === 'Settler' && !u.due && !u.fort);
+  if (settler) return { text: 'Основать город', kind: 'settler', id: settler.id };
+  const city = h.cities.find((c) => !c.queue.length);
+  if (city) return { text: 'Выбрать производство', kind: 'city', id: city.k };
+  if (!h.target && h.research.length) return { text: 'Выбрать технологию', kind: 'science' };
+  if (h.policiesAvailable.length && h.culture >= h.policyCost)
+    return { text: 'Принять институт', kind: 'policy' };
+  if (!h.religion && h.faith >= 10) return { text: 'Основать пантеон', kind: 'faith' };
+  const idle = h.units.filter((u) => !u.due && !u.fort);
+  if (idle.length)
+    return {
+      text: 'Приказы отряду',
+      kind: 'unit',
+      id: idle[(idle.findIndex((u) => u.id === last) + 1) % idle.length].id
+    };
+  return { text: 'Приказы назначены', kind: 'events' };
+}
+export function unitOrders(h, u, t) {
+  const orders = [],
+    add = (label, act, args, primary = false) =>
+      orders.push(button(label, act, args, primary ? 'primary' : ''));
+  if (u.due) {
+    add('Отменить приказ', 'order', { action: 'stop', id: u.id });
+    return orders;
+  }
+  if (u.type === 'Settler') add('Основать город', 'found', { id: u.id }, true);
+  add('Проложить маршрут', 'target', { kind: 'move', id: u.id }, u.type !== 'Settler');
+  if (R.units[u.type].rangedStrength) add('Обстрелять гекс', 'target', { kind: 'shot', id: u.id });
+  for (const n of u.projects)
+    add(titleOf(n) + ' · ' + R.improvements[n].turnsToBuild * 5 + ' мин', 'order', {
+      action: 'work',
+      id: u.id,
+      name: n
+    });
+  add(u.fort ? 'Снять укрепление' : 'Укрепиться и лечиться', 'order', { action: 'fort', id: u.id });
+  for (const n of u.promotionsAvailable)
+    add(titleOf(n), 'order', { action: 'promote', id: u.id, name: n });
+  if (u.faithOf && u.charges > 0) add('Распространить веру', 'target', { kind: 'spread', id: u.id });
+  if (R.units[u.type].uniques?.includes('Spaceship part'))
+    add('Собрать часть корабля', 'order', { action: 'assemble', id: u.id });
+  if (u.type.startsWith('Great ')) {
+    if (u.type !== 'Great Admiral') add('Великое улучшение', 'order', { action: 'greatWork', id: u.id });
+    add('Покровительство', 'target', { kind: 'patron', id: u.id });
+    if (['Great Scientist', 'Great Merchant', 'Great Engineer', 'Great Artist'].includes(u.type))
+      add('Использовать способность', 'order', { action: 'great', id: u.id });
+  }
+  const next = R.units[u.type].upgradesTo;
+  if (next && h.tech.includes(R.units[next].requiredTech))
+    add('Перевооружить · ' + titleOf(next), 'order', { action: 'upgrade', id: u.id });
+  if (t?.work && t.owner !== h.seat)
+    add('Разграбить улучшение', 'order', { action: 'pillage', id: u.id });
+  return orders;
+}
+export function tilePanel(h, t) {
+  if (!t) return '<p>Эта земля скрыта туманом. Отправьте отряд на разведку.</p>';
+  let body = row('Координаты', col(t.k) + ' / ' + latitude(t.k)) + row('Местность', titleOf(t.g));
+  if (t.river) body += row('Вода', 'Река');
+  if (t.landmark) body += row('Чудо природы', titleOf(t.landmark));
+  if (t.n) body += row('Ресурс', titleOf(t.n));
+  if (t.work?.improvement) body += row('Улучшение', titleOf(t.work.improvement));
+  if (t.owner) body += row('Владение', 'Дом №' + t.owner);
+  if (t.ruin) body += row('Разведка', 'Древние руины');
+  if (t.c) body += row(t.c.owner ? 'Город' : 'Вольный город', t.c.name + ' · ' + t.c.hp + ' защиты');
+  if (t.raider) body += row('Отряд варваров', t.raider + ' здоровья');
+  if (t.camp) body += row('Лагерь варваров', t.camp + ' защиты');
+  for (const v of t.units || []) body += row(titleOf(v.type), 'Дом №' + v.owner + ' · ' + v.hp + '%');
+  const foreign = t.c?.owner || t.units?.find((u) => u.owner !== h.seat)?.owner || t.owner;
+  if (foreign && foreign !== h.seat)
+    body += button('Открыть дипломатию', 'diplo', { id: foreign }, 'wide');
+  if (t.c?.owner === 0)
+    body += group(
+      'Вольный город',
+      row('Влияние', fmt(h.minor?.[t.k] || 0)) +
+        button('Посольство · 50 золота', 'order', { action: 'envoy', k: t.k }, 'wide') +
+        '<p>Уничтожьте лагерь в этих землях, чтобы получить 50 влияния. Город можно захватить отрядом ближнего боя.</p>'
+    );
+  if (t.c?.owner > 0 && h.tech.includes('Printing Press'))
+    body += button('Отправить разведчика', 'order', { action: 'spy', k: t.k }, 'wide');
+  return body;
+}
+export function stockBar(h) {
+  const items = [
+    ['◈', 'Золото', 'gold'],
+    ['✧', 'Наука', 'science'],
+    ['❖', 'Культура', 'culture'],
+    ['✦', 'Вера', 'faith'],
+    ['☼', 'Счастье', 'happiness']
+  ];
+  return items
+    .map(([mark, name, k]) => {
+      const gain = h.cities.reduce((sum, c) => sum + (c.yields[k] || 0), 0);
+      const stock = k === 'happiness' ? (h.happy ?? 9) : h[k];
+      return (
+        '<span title="' +
+        esc(name + ' · ' + fmt(stock)) +
+        '" aria-label="' +
+        esc(name + ' ' + fmt(stock)) +
+        '"><em>' +
+        mark +
+        '</em><b>' +
+        fmt(stock) +
+        '</b>' +
+        (k !== 'happiness' && gain ? '<i>(' + (gain >= 0 ? '+' : '') + fmt(gain) + ')</i>' : '') +
+        '</span>'
+      );
+    })
+    .join('');
+}

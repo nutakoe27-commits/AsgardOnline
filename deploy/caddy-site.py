@@ -96,7 +96,7 @@ def main():
             if f'"{DOMAIN}"' in json.dumps(active):
                 sys.exit(f"Домен {DOMAIN} уже упоминается в конфигурации. Проверьте существующий маршрут.")
             html = caddy("wget", "-Y", "off", "-qO-", f"http://{UPSTREAM}/", capture=True)
-            if b"<title>Asgard Online" not in html:
+            if b'name="asgard-edition" content="season"' not in html and b"<title>Asgard Online" not in html:
                 sys.exit("Из контейнера Caddy не получена страница Asgard Online.")
             new = old + BLOCK
         else:

@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {seasonService} from './league-store.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomUUID, randomBytes,createHash} from 'node:crypto';
 import {mkdirSync,readFileSync} from 'node:fs';
@@ -13,10 +14,12 @@ mkdirSync(dir,{recursive:true});
 const db=new DatabaseSync(join(dir,'world.sqlite'));
 db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS world (id INTEGER PRIMARY KEY, state TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, player TEXT NOT NULL)');
 db.exec('CREATE TABLE IF NOT EXISTS campaigns (id TEXT PRIMARY KEY, state TEXT NOT NULL)');
+const seasons=seasonService(db);
 const readCampaign=db.prepare('SELECT state FROM campaigns WHERE id=?');
 const writeCampaign=db.prepare('INSERT OR REPLACE INTO campaigns VALUES(?,?)');
-function newSession(res){
-  const key=randomBytes(32).toString('hex'),player=randomUUID();
+db.exec('CREATE TABLE IF NOT EXISTS league_recovery (player TEXT PRIMARY KEY, proof TEXT UNIQUE NOT NULL)');
+function newSession(res,player=randomUUID()){
+  const key=randomBytes(32).toString('hex');
   db.prepare('INSERT INTO sessions VALUES(?,?)').run(digest(key),player);
   const secure=process.env.ASGARD_SECURE_COOKIE==='1'?'; Secure':'';
   res.setHeader('Set-Cookie','asgard='+key+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000'+secure);
@@ -27,7 +30,9 @@ const w=saved?loadWorld(JSON.parse(saved.state)):world();
 const write=db.prepare('INSERT OR REPLACE INTO world VALUES(1,?)');
 const save=()=>write.run(JSON.stringify(w));
 const digest=s=>createHash('sha256').update(s).digest('hex');
-const pages=new Map([['/',['campaign.html','text/html']],['/saga',['index.html','text/html']],['/campaign.css',['campaign.css','text/css']],['/campaign.mjs',['campaign.mjs','text/javascript']],['/board.mjs',['board.mjs','text/javascript']],['/transport.mjs',['transport.mjs','text/javascript']],['/rules.mjs',['rules.mjs','text/javascript']],['/council.mjs',['council.mjs','text/javascript']],['/chronicles.mjs',['chronicles.mjs','text/javascript']],['/app.mjs',['app.mjs','text/javascript']],['/settlement-art.mjs',['settlement-art.mjs','text/javascript']],['/atlas.mjs',['atlas.mjs','text/javascript']],['/terrain.mjs',['terrain.mjs','text/javascript']],['/style.css',['style.css','text/css']],['/favicon.svg',['favicon.svg','image/svg+xml']]]);
+const pages=new Map([['/',['league.html','text/html']],['/chronicles',['campaign.html','text/html']],['/saga',['index.html','text/html']],['/campaign.css',['campaign.css','text/css']],['/campaign.mjs',['campaign.mjs','text/javascript']],['/board.mjs',['board.mjs','text/javascript']],['/transport.mjs',['transport.mjs','text/javascript']],['/rules.mjs',['rules.mjs','text/javascript']],['/council.mjs',['council.mjs','text/javascript']],['/chronicles.mjs',['chronicles.mjs','text/javascript']],['/app.mjs',['app.mjs','text/javascript']],['/settlement-art.mjs',['settlement-art.mjs','text/javascript']],['/atlas.mjs',['atlas.mjs','text/javascript']],['/terrain.mjs',['terrain.mjs','text/javascript']],['/style.css',['style.css','text/css']],['/favicon.svg',['favicon.svg','image/svg+xml']]]);
+for(const file of ['league','league-board','league-world','league-screens','league-engine','league-effects','league-map','unciv-rules','league-council'])pages.set('/'+file+'.mjs',[file+'.mjs','text/javascript']);
+pages.set('/league.css',['league.css','text/css']);
 function json(res,status,data) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
   res.end(JSON.stringify(data));
@@ -41,16 +46,47 @@ async function body(req) {
 const server=http.createServer(async(req,res)=>{
   try {
     const u=new URL(req.url,'http://localhost');
+    if(req.method==='GET'&&u.pathname==='/unciv-license.txt'){
+      res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'});res.end(readFileSync(new URL('./reference/Unciv-MPL-2.0.txt',import.meta.url)));return;
+    }
     if(req.method==='GET' && pages.has(u.pathname)){
-      const [file,type]=pages.get(u.pathname);
+      const [file,type]=pages.get(u.pathname==='/' && u.searchParams.has('mode')?'/chronicles':u.pathname);
       res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});
       res.end(readFileSync(new URL('./public/'+file,import.meta.url)));return;
     }
     const campaignAPI=['/api/campaign/session','/api/campaign/state','/api/campaign/order'].includes(u.pathname);
-    if(!campaignAPI && u.pathname!='/api/session' && u.pathname!='/api/world' && u.pathname!='/api/order'){json(res,404,{});return;}
+    const seasonAPI=['/api/season/session','/api/season/state','/api/season/order','/api/season/ranking','/api/season/recovery','/api/season/restore','/api/season/preview'].includes(u.pathname);
+    if(!seasonAPI && !campaignAPI && u.pathname!='/api/session' && u.pathname!='/api/world' && u.pathname!='/api/order'){json(res,404,{});return;}
     if(req.method==='POST' && (req.headers['sec-fetch-site']==='cross-site'||req.headers['content-type']?.split(';')[0]!=='application/json')){json(res,403,{});return;}
     const token=(req.headers.cookie||'').match(/(?:^|; *)asgard=([a-f0-9]{64})(?:;|$)/)?.[1];
     let me=token && db.prepare('SELECT player FROM sessions WHERE token=?').get(digest(token))?.player;
+    if(seasonAPI){
+      const kind=u.pathname.split('/').pop();
+      if(req.method!==(['state','ranking','preview'].includes(kind)?'GET':'POST')){json(res,405,{});return;}
+      if(kind==='ranking'){
+        const num=Number(u.searchParams.get('season')||0),page=Number(u.searchParams.get('page')||1);
+        if(!Number.isSafeInteger(num)||!Number.isSafeInteger(page))throw Error('Некорректный номер страницы или сезона.');
+        json(res,200,seasons.ranking(num,page));return;
+      }
+      if(!me&&kind==='session')me=newSession(res);
+      if(!me){json(res,401,{error:'Откройте сезон заново.'});return;}
+      if(kind==='preview'){json(res,200,seasons.preview(me,Number(u.searchParams.get('id')),Number(u.searchParams.get('k')),u.searchParams.get('kind')));return;}
+      if(kind==='recovery'){
+        const state=seasons.view(me);if(!state.me)throw Error('Сначала вступите в сезон.');
+        const key=randomBytes(24).toString('base64url');
+        db.prepare('INSERT OR REPLACE INTO league_recovery(player,proof) VALUES(?,?)').run(me,digest(key));
+        json(res,200,{key});return;
+      }
+      if(kind==='restore'){
+        const {key}=await body(req);
+        if(typeof key!=='string'||key.length!==32)throw Error('Ключ дома не найден.');
+        const owner=db.prepare('SELECT player FROM league_recovery WHERE proof=?').get(digest(key));
+        if(!owner)throw Error('Ключ дома не найден.');
+        newSession(res,owner.player);json(res,200,{ok:true});return;
+      }
+      const hex=u.searchParams.has('center')?Number(u.searchParams.get('center')):null;
+      json(res,200,kind==='order'?seasons.order(me,await body(req)):seasons.view(me,hex,Number(u.searchParams.get('radius')||11)));return;
+    }
     if(campaignAPI){
       const kind=u.pathname.split('/').pop();
       if(req.method!==(kind==='state'?'GET':'POST')){json(res,405,{});return;}
@@ -118,13 +154,14 @@ const server=http.createServer(async(req,res)=>{
     json(res,200,view(w,me,rx,ry,radius,focus));
   }catch(e){json(res,400,{error:e instanceof SyntaxError?'Некорректные данные.':e.message});}
 });
-const timer=setInterval(()=>{advance(w,Date.now());save();},5000);
+const timer=setInterval(()=>{advance(w,Date.now());save();seasons.maintain();},5000);
 server.listen(Number(process.env.PORT||3000),process.env.HOST||'0.0.0.0',()=>console.log('Asgard Online on port '+server.address().port));
 let closing=false;
 function shutdown() {
   if(closing)return;
   closing=true;
   clearInterval(timer);
+  seasons.checkpoint();
   advance(w,Date.now());
   save();
   server.close();

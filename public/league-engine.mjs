@@ -1,0 +1,2067 @@
+import { ruleYields } from './league-effects.mjs';
+import { rules as R } from './unciv-rules.mjs';
+import {
+  SIZE,
+  CAPACITY,
+  HOUR,
+  STEP,
+  PERIOD,
+  valid,
+  around,
+  neighbours,
+  distance,
+  startHex,
+  ground,
+  water,
+  resource,
+  freeTown,
+  ruin,
+  campHex,
+  landmark,
+  river,
+  col,
+  row,
+  tile
+} from './league-map.mjs';
+
+export const stats = ['food', 'production', 'gold', 'science', 'culture', 'faith', 'happiness'];
+const objects = Object.values;
+const replacements = Object.values(R.units)
+  .concat(Object.values(R.buildings))
+  .filter((d) => d.uniqueTo && d.replaces);
+export const nations = ['Denmark', 'Sweden', 'Celts'];
+export const founders = objects(R.beliefs)
+  .filter((b) => b.type === 'Founder')
+  .map((b) => b.name);
+export const followers = objects(R.beliefs)
+  .filter((b) => b.type === 'Follower')
+  .map((b) => b.name);
+export const enhancers = objects(R.beliefs)
+  .filter((b) => b.type === 'Enhancer')
+  .map((b) => b.name);
+const isCamp = (w, k) => campHex(k) === k && !w.settled[k];
+const entry = (group, name) =>
+  typeof name === 'string' && Object.hasOwn(group, name) ? group[name] : null;
+function demand(ok, message) {
+  if (!ok) throw Error(message);
+}
+const has = (arr, name) => !name || arr.includes(name);
+const remove = (arr, id) => {
+  const at = arr.indexOf(id);
+  if (at >= 0) arr.splice(at, 1);
+};
+const ownCities = (w, h) => h.cities.map((id) => w.cities[id]);
+const watch = (h, k, r) => {
+  for (const p of around(k, r)) {
+    if (!h.seen[p]) h.known++;
+    h.seen[p] = 1;
+    h.atlas[(row(p) >> 4) * 64 + (col(p) >> 4)] = 1;
+  }
+};
+function notice(h, text) {
+  h.log.unshift(text);
+  if (h.log.length > 12) h.log.pop();
+}
+const climate = (w, k) => ground(k, w.seed);
+const citizen = (u) => R.units[u.type].unitType.includes('Civilian');
+const navy = (t) => R.types[R.units[t].unitType]?.movementType === 'Water';
+const sky = (t) => R.types[R.units[t].unitType]?.movementType === 'Air';
+const strength = (u) => (R.units[u.type].strength || 0) * (0.6 + 0.004 * u.hp);
+const keyPair = (a, b) => [a, b].sort((x, y) => x - y).join('/');
+export function league(start, number = 1, seed = number * 571) {
+  return {
+    start,
+    number,
+    seed,
+    now: start,
+    end: start + PERIOD,
+    serial: 0,
+    sequence: 0,
+    events: [],
+    members: {},
+    houses: [],
+    cities: {},
+    units: {},
+    stack: {},
+    land: {},
+    works: {},
+    wonders: {},
+    raids: {},
+    raiders: {},
+    barbs: {},
+    settled: {},
+    relations: {},
+    beliefs: {},
+    revision: 0
+  };
+}
+// Heap order makes simultaneous finishes and attacks deterministic on replay.
+const before = (a, b) => a.at < b.at || (a.at === b.at && a.seq < b.seq);
+function later(w, at, type, id, extra = null) {
+  const e = { at, type, id, extra, seq: ++w.sequence },
+    a = w.events;
+  let i = a.length;
+  a.push(e);
+  while (i) {
+    const parent = (i - 1) >> 1;
+    if (!before(e, a[parent])) break;
+    a[i] = a[parent];
+    i = parent;
+  }
+  a[i] = e;
+}
+function earliest(w) {
+  const a = w.events,
+    e = a[0],
+    last = a.pop();
+  if (!a.length) return e;
+  let i = 0;
+  while (i * 2 + 1 < a.length) {
+    let j = i * 2 + 1;
+    if (j + 1 < a.length && before(a[j + 1], a[j])) j++;
+    if (!before(a[j], last)) break;
+    a[i] = a[j];
+    i = j;
+  }
+  a[i] = last;
+  return e;
+}
+const assets = (w, k) => (w.stack[k] || []).map((id) => w.units[id]);
+const ownerAt = (w, k) => w.cities[w.land[k]]?.owner;
+function leave(w, u) {
+  const arr = w.stack[u.k];
+  remove(arr, u.id);
+  if (!arr.length) delete w.stack[u.k];
+}
+const sightRange = (u) =>
+  (u.type === 'Scout' ? 3 : 2) +
+  u.promotions.filter((n) => n === 'Scouting I' || n === 'Scouting II').length;
+function place(w, u, k) {
+  u.k = k;
+  (w.stack[k] ??= []).push(u.id);
+  watch(w.houses[u.owner - 1], k, sightRange(u));
+}
+function kill(w, u) {
+  leave(w, u);
+  remove(w.houses[u.owner - 1].units, u.id);
+  delete w.units[u.id];
+}
+function spawn(w, h, type, k, xp = 0) {
+  const u = {
+    id: ++w.serial,
+    owner: h.seat,
+    k,
+    type,
+    hp: 100,
+    xp,
+    promotions: [],
+    due: 0,
+    path: [],
+    job: null,
+    fort: false
+  };
+  if (type === 'Great Prophet' && h.creed) {
+    u.faithOf = h.seat;
+    u.charges = 4;
+  }
+  w.units[u.id] = u;
+  h.units.push(u.id);
+  place(w, u, k);
+  return u;
+}
+export function enlist(w, identity, name, nation = 'Denmark') {
+  if (Object.hasOwn(w.members, identity)) return w.houses[w.members[identity] - 1];
+  demand(w.now < w.end, 'Сезон завершён.');
+  demand(w.houses.length < CAPACITY, 'Все 1000 мест заняты.');
+  const seat = w.houses.length + 1,
+    k = startHex(seat);
+  const h = {
+    seat,
+    nation: nations.includes(nation) ? nation : 'Denmark',
+    minor: {},
+    contactsAtWar: [],
+    deals: [],
+    spy: null,
+    creed: null,
+    name:
+      String(name || 'Дом ' + seat)
+        .trim()
+        .slice(0, 32) || 'Дом ' + seat,
+    home: k,
+    joined: w.now,
+    gold: 50,
+    culture: 0,
+    faith: 0,
+    science: 0,
+    tech: ['Agriculture'],
+    future: 0,
+    target: null,
+    policies: [],
+    religion: null,
+    golden: 0,
+    prosperity: 0,
+    seen: {},
+    known: 0,
+    atlas: {},
+    units: [],
+    cities: [],
+    log: []
+  };
+  w.houses.push(h);
+  w.members[identity] = seat;
+  spawn(w, h, 'Settler', k);
+  spawn(w, h, 'Warrior', k);
+  later(w, w.now + HOUR, 'income', seat);
+  w.revision++;
+  return h;
+}
+function claim(w, c, k) {
+  if (w.land[k] !== undefined || (freeTown(k) && !w.cities[k]) || isCamp(w, k)) return;
+  w.land[k] = c.k;
+  if (!water(climate(w, k))) c.dry = (c.dry || 0) + 1;
+  c.land.push(k);
+  watch(w.houses[c.owner - 1], k, 1);
+}
+function found(w, h, k, name, free = false) {
+  const c = {
+    k,
+    owner: h.seat,
+    name,
+    pop: free ? 2 : 1,
+    dry: 0,
+    faithOf: h.creed ? h.seat : 0,
+    food: 0,
+    prod: 0,
+    border: 0,
+    hp: 180,
+    land: [],
+    buildings: h.cities.length ? [] : ['Palace'],
+    queue: [],
+    focus: 'food',
+    locks: [],
+    specialists: {},
+    great: {},
+    lastShot: 0
+  };
+  w.cities[k] = c;
+  h.cities.push(k);
+  claim(w, c, k);
+  for (const n of neighbours(k)) claim(w, c, n);
+  watch(h, k, 3);
+  w.revision++;
+  return c;
+}
+const harvest = (n, work) =>
+  n === 'Oil' ? ['Oil well', 'Offshore Platform'].includes(work) : R.resources[n]?.improvement === work;
+const resourceAt = (w, h, k) => {
+  const n = resource(k, w.seed);
+  return n && has(h.tech, R.resources[n].revealedBy) ? n : null;
+};
+function improvedResources(w, h) {
+  const stock = {};
+  for (const c of ownCities(w, h))
+    for (const k of c.land) {
+      const n = resourceAt(w, h, k);
+      if (n && (k === c.k || harvest(n, w.works[k]?.improvement || '')))
+        stock[n] = (stock[n] || 0) + (R.resources[n].resourceType === 'Strategic' ? 3 : 1);
+    }
+  for (const d of h.deals || []) {
+    if (d.until > w.now && !atWar(w, h.seat, d.partner))
+      stock[d.resource] = (stock[d.resource] || 0) + d.quantity;
+  }
+  for (const id of h.units) {
+    const r = R.units[w.units[id].type].requiredResource;
+    if (r) stock[r] = (stock[r] || 0) - 1;
+    for (const line of R.units[w.units[id].type].uniques || []) {
+      const m = line.match(/^Consumes \[(\d+)\] \[([^\]]+)\]/);
+      if (m) stock[m[2]] = (stock[m[2]] || 0) - Number(m[1]);
+    }
+  }
+  return stock;
+}
+const add = (a, b, m = 1) => {
+  if (b) for (const s of stats) if (Number.isFinite(b[s])) a[s] = (a[s] || 0) + b[s] * m;
+};
+function workedTile(w, h, k) {
+  const v = {};
+  add(v, R.terrain[climate(w, k)]);
+  if (river(k, w.seed)) v.gold = 1;
+  add(v, R.terrain[landmark(k, w.seed)]);
+  const n = resourceAt(w, h, k),
+    work = w.works[k]?.improvement;
+  if (n) add(v, R.resources[n]);
+  if (work) {
+    add(v, R.improvements[work]);
+    if (n && harvest(n, work)) add(v, R.resources[n].improvementStats);
+  }
+  return v;
+}
+export const pantheons = objects(R.beliefs)
+  .filter((b) => b.type === 'Pantheon')
+  .map((b) => b.name);
+export const branches = objects(R.policies)
+  .filter((p) => p.name === p.branch)
+  .map((p) => p.name);
+const policyPrice = (h) =>
+  h.freePolicies
+    ? 0
+    : Math.ceil(
+        (25 + 10 * h.policies.filter((n) => !n.endsWith(' Complete')).length ** 2) *
+          (h.policies.includes('Free Religion') ? 0.9 : 1)
+      );
+const isCapital = (h, c) => h.cities[0] === c.k;
+const hasWonder = (w, h, n) => w.cities[w.wonders[n]]?.owner === h.seat;
+function policyGift(w, h, p) {
+  const c = w.cities[h.cities[0]];
+  if (!c) return;
+  const direct = {
+    Citizenship: 'Worker',
+    'Collective Rule': 'Settler',
+    'Warrior Code': 'Great General',
+    'Naval Tradition': 'Great Admiral',
+    'Liberty Complete': 'Great Scientist'
+  };
+  if (direct[p]) deploy(w, h, c, direct[p]);
+  if (p === 'Legalism' || p === 'Tradition Complete') {
+    const n = p === 'Legalism' ? 'Monument' : 'Aqueduct';
+    for (const city of ownCities(w, h).slice(0, 4))
+      if (!city.buildings.includes(n)) city.buildings.push(n);
+  }
+  if (p === 'Reformation' || p === 'Representation') h.golden = w.now + 8 * HOUR;
+  if (p === 'Rationalism Complete') h.freeTech = (h.freeTech || 0) + 2;
+}
+export function cityIncome(w, h, c) {
+  const v = { food: 2, production: 1, gold: 0, science: c.pop, culture: 0, faith: 0, happiness: 0 },
+    pct = {},
+    slots = {},
+    great = {};
+  for (const n of c.buildings) {
+    const b = R.buildings[n];
+    add(v, b);
+    add(pct, b.percentStatBonus);
+    v.gold -= b.maintenance || 0;
+    for (const [s, num] of Object.entries(b.specialistSlots || {})) slots[s] = (slots[s] || 0) + num;
+    for (const [s, num] of Object.entries(b.greatPersonPoints || {})) great[s] = (great[s] || 0) + num;
+  }
+  let workers = c.pop;
+  for (const [s, limit] of Object.entries(slots)) {
+    const count = Math.min(workers, limit, c.specialists[s] || 0);
+    workers -= count;
+    add(v, R.specialists[s], count);
+    for (const [n, num] of Object.entries(R.specialists[s].greatPersonPoints || {}))
+      great[n] = (great[n] || 0) + num * count;
+  }
+  const value = (y) => (y[c.focus] || 0) * 3 + stats.reduce((sum, s) => sum + (y[s] || 0), 0);
+  const plots = c.land
+    .filter((k) => k !== c.k && climate(w, k) !== 'Mountain')
+    .map((k) => ({ k, y: workedTile(w, h, k) }))
+    .sort(
+      (a, b) =>
+        Number(c.locks.includes(b.k)) - Number(c.locks.includes(a.k)) ||
+        value(b.y) - value(a.y) ||
+        a.k - b.k
+    )
+    .slice(0, workers);
+  for (const { y } of plots) add(v, y);
+  const item = R.units[c.queue[0]] || R.buildings[c.queue[0]],
+    ctx = {
+      c,
+      h,
+      capital: isCapital(h, c),
+      coastal: neighbours(c.k).some((k) => water(climate(w, k))),
+      garrison: assets(w, c.k).some((u) => !citizen(u)),
+      wonders: c.buildings.filter((n) => R.buildings[n].isWonder).length,
+      specialists: c.pop - workers,
+      plots: plots.map(({ k }) => ({
+        k,
+        g: climate(w, k),
+        n: resourceAt(w, h, k),
+        work: w.works[k]?.improvement
+      })),
+      project: item
+        ? {
+            name: item.name,
+            type: item.unitType,
+            era: R.tech[item.requiredTech]?.era,
+            military: !!item.strength,
+            category: R.units[item.name] ? 'units' : item.isWonder ? 'wonders' : 'buildings'
+          }
+        : null
+    };
+  for (const n of [...c.buildings, ...h.policies, h.religion]) {
+    const rule = R.buildings[n] || R.policies[n] || R.beliefs[n];
+    for (const line of rule?.uniques || []) ruleYields(line, ctx, v, pct);
+  }
+  for (const [n, k] of Object.entries(w.wonders)) {
+    if (k !== c.k && w.cities[k].owner === h.seat) {
+      for (const line of R.buildings[n].uniques || [])
+        if (line.includes('[in all cities]')) ruleYields(line, ctx, v, pct);
+    }
+  }
+  if (h.policies.includes('Civil Society')) v.food += ctx.specialists;
+  if (h.policies.includes('Socialism'))
+    v.gold += c.buildings.reduce((g, n) => g + (R.buildings[n].maintenance || 0) * 0.15, 0);
+  if (
+    h.policies.includes('Freedom') ||
+    c.buildings.includes('National Epic') ||
+    hasWonder(w, h, 'Leaning Tower of Pisa')
+  )
+    for (const n of Object.keys(great)) great[n] *= 1.25;
+  if (h.religion === 'Sacred Waters' && river(c.k, w.seed)) v.happiness++;
+  if (h.religion === 'One with Nature')
+    v.faith += ctx.plots.filter((p) => landmark(p.k, w.seed)).length * 4;
+  if (h.nation === 'Celts') {
+    const trees = neighbours(c.k).filter(
+      (k) => climate(w, k) === 'Forest' && !w.works[k]?.improvement
+    ).length;
+    v.faith += trees >= 3 ? 2 : trees ? 1 : 0;
+  }
+  const creed = w.houses[(c.faithOf || 0) - 1]?.creed;
+  if (creed) {
+    for (const line of R.beliefs[creed.follower].uniques || []) ruleYields(line, ctx, v, pct);
+    if (creed.follower === 'Swords into Ploughshares' && !h.contactsAtWar?.length) v.food *= 1.15;
+    if (creed.follower === 'Religious Community') v.production *= 1 + Math.min(c.pop, 15) / 100;
+  }
+  if (h.happy < 0) v.food *= 0.75;
+  if (h.golden > w.now) {
+    v.production *= 1.2;
+    v.gold += 2;
+  }
+  for (const s of stats) v[s] = Math.round(v[s] * (1 + (pct[s] || 0) / 100) * 10) / 10;
+  return { yields: v, worked: plots.map((p) => p.k), slots, great };
+}
+function optionsTech(h) {
+  return objects(R.tech)
+    .filter(
+      (t) =>
+        (t.name === 'Future Tech' || !h.tech.includes(t.name)) &&
+        (t.prerequisites || []).every((n) => h.tech.includes(n))
+    )
+    .map((t) => t.name);
+}
+function eraIndex(h) {
+  return Math.max(0, ...h.tech.map((n) => Object.keys(R.eras).indexOf(R.tech[n].era)));
+}
+function optionsPolicy(h) {
+  return objects(R.policies)
+    .filter(
+      (p) =>
+        !p.name.endsWith(' Complete') &&
+        !h.policies.includes(p.name) &&
+        !(p.uniques || []).some((x) => {
+          const m = x.match(/before adopting \[([^\]]+)\]/);
+          return m && h.policies.includes(m[1]);
+        }) &&
+        (p.name === p.branch || h.policies.includes(p.branch)) &&
+        (p.requires || []).every((n) => h.policies.includes(n)) &&
+        Object.keys(R.eras).indexOf(p.era) <= eraIndex(h)
+    )
+    .map((p) => p.name);
+}
+
+function allowed(w, h, c, n, stock = improvedResources(w, h)) {
+  const u = entry(R.units, n),
+    b = entry(R.buildings, n),
+    d = b || u;
+  if (typeof n !== 'string') return false;
+  if (n === 'Utopia Project' && h.policies.filter((p) => p.endsWith(' Complete')).length < 5)
+    return false;
+  if (n.startsWith('SS ') && !ownCities(w, h).some((c) => c.buildings.includes('Apollo Program')))
+    return false;
+  if (
+    !d ||
+    !d.cost ||
+    (d.uniqueTo && d.uniqueTo !== h.nation) ||
+    !has(h.tech, d.requiredTech) ||
+    d.uniques?.includes('Unbuildable') ||
+    !has(c.buildings, d.requiredBuilding)
+  )
+    return false;
+  if (
+    !d.uniqueTo &&
+    replacements.some((replacement) => replacement.uniqueTo === h.nation && replacement.replaces === n)
+  )
+    return false;
+  for (const line of d.uniques || []) {
+    const requires = line.match(/^Only available <if \[([^\]]+)\] is constructed>/);
+    if (requires && !ownCities(w, h).some((city) => city.buildings.includes(requires[1]))) return false;
+    const uses = line.match(/^Consumes \[(\d+)\] \[([^\]]+)\]/);
+    if (uses && !(stock[uses[2]] >= Number(uses[1]))) return false;
+  }
+  if (d.requiredResource && !(stock[d.requiredResource] > 0)) return false;
+  if (b) {
+    if (
+      c.buildings.includes(n) ||
+      (b.isWonder && w.wonders[n] !== undefined) ||
+      (b.isNationalWonder && ownCities(w, h).some((other) => other.buildings.includes(n)))
+    )
+      return false;
+    if (['Monastery', 'Cathedral', 'Mosque', 'Pagoda'].includes(n)) return false;
+    for (const text of b.uniques || []) {
+      let m = text.match(/if \[([^\]]+)\] is constructed in all/);
+      if (m && !ownCities(w, h).every((other) => other.buildings.includes(m[1]))) return false;
+      if (
+        text.includes('Must be next to [Desert]') &&
+        !around(c.k).some((k) => climate(w, k) === 'Desert')
+      )
+        return false;
+      if (text.includes('Can only be built <in [Holy] cities>') && h.creed?.holy !== c.k) return false;
+      if (
+        text.includes('{Mountain}] within') &&
+        !c.land.some((k) => distance(k, c.k) <= 2 && climate(w, k) === 'Mountain')
+      )
+        return false;
+      if (text.includes('Must be next to [Coast]') && !neighbours(c.k).some((k) => water(climate(w, k))))
+        return false;
+    }
+  } else if (
+    (u.obsoleteTech && h.tech.includes(u.obsoleteTech)) ||
+    (n === 'Settler' && c.pop < 2) ||
+    (navy(n) && !neighbours(c.k).some((k) => water(climate(w, k))))
+  )
+    return false;
+  return true;
+}
+function openFor(w, h, type, k) {
+  const g = climate(w, k);
+  if (g === 'Mountain' && !sky(type)) return false;
+  if (
+    !sky(type) &&
+    navy(type) !== water(g) &&
+    !(navy(type) && w.cities[k]?.owner === h.seat) &&
+    !(water(g) && !navy(type) && has(h.tech, 'Optics'))
+  )
+    return false;
+  if (
+    g === 'Ocean' &&
+    R.units[type].uniques?.some(
+      (x) =>
+        x === 'Cannot enter ocean tiles' ||
+        (x.startsWith('Cannot enter ocean tiles <before') && !h.tech.includes('Astronomy'))
+    )
+  )
+    return false;
+  if (g === 'Ocean' && !navy(type) && !sky(type) && !h.tech.includes('Astronomy')) return false;
+  return true;
+}
+function freeSlot(w, h, type, k) {
+  return (
+    openFor(w, h, type, k) &&
+    (sky(type)
+      ? w.cities[k]?.owner === h.seat && assets(w, k).filter((u) => sky(u.type)).length < 6
+      : !assets(w, k).some(
+          (u) =>
+            u.owner !== h.seat ||
+            (!sky(u.type) && citizen(u) === R.units[type].unitType.includes('Civilian'))
+        ))
+  );
+}
+function deploy(w, h, c, type) {
+  const k = [c.k, ...neighbours(c.k)].find((n) => freeSlot(w, h, type, n));
+  if (k === undefined) return false;
+  const u = spawn(
+    w,
+    h,
+    type,
+    k,
+    (c.buildings.includes('Barracks') ? 15 : 0) +
+      (c.buildings.includes('Armory') ? 15 : 0) +
+      (h.policies.includes('Total War') ? 15 : 0)
+  );
+  if (c.buildings.includes('Heroic Epic') && !sky(type)) u.promotions.push('Morale');
+  return true;
+}
+function complete(w, h, c) {
+  const n = c.queue[0];
+  if (!n) return;
+  if (!allowed(w, h, c, n)) {
+    c.queue.shift();
+    notice(h, 'Очередь пересмотрена: ' + (R.units[n] || R.buildings[n]).ru);
+    return;
+  }
+  const d = R.units[n] || R.buildings[n];
+  if (c.prod < d.cost) return;
+  if (R.units[n]) {
+    if (!deploy(w, h, c, n)) return;
+  } else {
+    c.buildings.push(n);
+    if (d.isWonder) w.wonders[n] = c.k;
+    for (const line of d.uniques || []) {
+      const free = line.match(/^Gain a free \[([^\]]+)\] \[in (this city|all cities)\]/);
+      if (free) {
+        for (const dest of free[2] === 'this city' ? [c] : ownCities(w, h))
+          if (!dest.buildings.includes(free[1])) dest.buildings.push(free[1]);
+      }
+      const unit = line.match(/^(?:\[(\d+)\] free|Free) \[([^\]]+)\] (?:units appear|appears)/);
+      if (unit) for (let i = 0; i < Number(unit[1] || 1); i++) deploy(w, h, c, unit[2]);
+      if (line === 'Free Technology') h.freeTech = (h.freeTech || 0) + 1;
+      if (line === 'Free Social Policy') h.freePolicies = (h.freePolicies || 0) + 1;
+      if (line === 'Empire enters golden age') h.golden = w.now + 8 * HOUR;
+      if (line === 'Free Great Person') deploy(w, h, c, 'Great Engineer');
+      if (line === '[+1] population [in all cities]') ownCities(w, h).forEach((c) => c.pop++);
+    }
+  }
+  c.prod -= d.cost;
+  c.queue.shift();
+  notice(h, c.name + ' · готово: ' + d.ru);
+  w.revision++;
+}
+function expand(w, c) {
+  const places = new Set(
+    c.land
+      .flatMap(neighbours)
+      .filter((k) => !neutral(w, k) && !isCamp(w, k) && w.land[k] === undefined && distance(c.k, k) <= 3)
+  );
+  return [...places].sort(
+    (a, b) =>
+      distance(c.k, a) - distance(c.k, b) ||
+      Number(water(climate(w, a))) - Number(water(climate(w, b))) ||
+      a - b
+  );
+}
+function connected(w, h, c) {
+  if (c.k === h.cities[0]) return false;
+  const capital = h.cities[0],
+    visited = new Set([c.k]),
+    queue = [c.k];
+  for (let i = 0; i < queue.length; i++)
+    for (const n of neighbours(queue[i])) {
+      if (n === capital) return true;
+      if (!visited.has(n) && ownerAt(w, n) === h.seat && w.works[n]?.road) {
+        visited.add(n);
+        queue.push(n);
+      }
+    }
+  return false;
+}
+function faithShop(w, h, c) {
+  const creed = w.houses[(c.faithOf || 0) - 1]?.creed;
+  if (!creed) return {};
+  const discount = h.policies.includes('Piety Complete') ? 0.8 : 1,
+    missionCost = Math.ceil(100 * discount * (creed.enhancer === 'Holy Order' ? 0.7 : 1));
+  const items = {
+    Missionary: missionCost,
+    Inquisitor: missionCost,
+    'Great Prophet': Math.ceil(200 * discount * (creed.enhancer === 'Messiah' ? 0.75 : 1))
+  };
+  const b = { Pagodas: 'Pagoda', Cathedrals: 'Cathedral', Mosques: 'Mosque', Monasteries: 'Monastery' }[
+    creed.follower
+  ];
+  if (b && !c.buildings.includes(b)) items[b] = Math.ceil(150 * discount);
+  if (creed.follower === 'Holy Warriors')
+    for (const u of objects(R.units))
+      if (
+        u.strength &&
+        !navy(u.name) &&
+        !sky(u.name) &&
+        u.cost &&
+        eraIndex({ tech: [u.requiredTech || 'Agriculture'] }) <
+          Object.keys(R.eras).indexOf('Industrial era') &&
+        allowed(w, h, c, u.name)
+      )
+        items[u.name] = u.cost * 2;
+  return items;
+}
+function economy(w, h) {
+  const stock = improvedResources(w, h);
+  let happy =
+    9 +
+    Object.keys(stock).filter((n) => stock[n] > 0 && R.resources[n].resourceType === 'Luxury').length *
+      4;
+  for (const c of ownCities(w, h)) {
+    const { yields: v, great } = cityIncome(w, h, c);
+    if (connected(w, h, c)) {
+      v.gold += Math.max(1, c.pop);
+      if (h.policies.includes('Meritocracy')) v.happiness++;
+      if (h.religion === 'Messenger of the Gods') v.science += 2;
+    }
+    if (!c.faithOf) {
+      const neighbour = around(c.k, 8)
+        .map((k) => w.cities[k])
+        .find(
+          (other) =>
+            other?.faithOf &&
+            distance(c.k, other.k) <=
+              (w.houses[other.faithOf - 1].creed?.enhancer === 'Itinerant Preachers' ? 8 : 5)
+        );
+      if (neighbour) {
+        const enhancer = w.houses[neighbour.faithOf - 1].creed?.enhancer;
+        c.pressure = (c.pressure || 0) + (enhancer === 'Religious Texts' ? 1.34 : 1);
+        if (c.pressure >= 12) {
+          c.faithOf = neighbour.faithOf;
+          w.houses[c.faithOf - 1].creed.cities.push(c.k);
+        }
+      }
+    }
+    const net = v.food - 2 * c.pop;
+    happy += v.happiness - 2 - c.pop;
+    h.gold += v.gold;
+    h.faith += v.faith;
+    h.culture += v.culture;
+    h.science += v.science;
+    if (c.queue[0] !== 'Settler')
+      c.food +=
+        net > 0
+          ? net *
+            (1 +
+              (h.policies.includes('Tradition Complete') ? 0.15 : 0) +
+              (isCapital(h, c) && h.policies.includes('Landed Elite') ? 0.1 : 0) +
+              (h.religion === 'Fertility Rites' ? 0.1 : 0))
+          : net;
+    const threshold = 12 + 8 * c.pop;
+    if (c.food >= threshold) {
+      c.food -= threshold;
+      c.pop++;
+      w.revision++;
+    }
+    while (c.locks.length > c.pop) c.locks.pop();
+    if (c.food < 0) {
+      if (c.pop > 1) {
+        c.pop--;
+        if (c.locks.length > c.pop) c.locks.pop();
+        w.revision++;
+      }
+      c.food = 0;
+    }
+    if (c.queue.length) {
+      c.prod += v.production + (c.queue[0] === 'Settler' ? Math.max(0, net) : 0);
+      complete(w, h, c);
+    }
+    c.hp = Math.min(180, c.hp + 12);
+    c.border +=
+      v.culture /
+      (1 -
+        (h.policies.includes('Tradition') ? 0.25 : 0) -
+        (h.religion === 'Religious Settlements' ? 0.15 : 0));
+    if (c.border >= 12 + c.land.length * 3) {
+      const k = expand(w, c)[0];
+      if (k !== undefined) {
+        c.border -= 12 + c.land.length * 3;
+        claim(w, c, k);
+        w.revision++;
+      }
+    }
+    for (const [n, points] of Object.entries(great)) {
+      c.great[n] = (c.great[n] || 0) + points;
+      if (c.great[n] >= 100 && deploy(w, h, c, n)) {
+        c.great[n] -= 100;
+        notice(h, 'В городе появился ' + R.units[n].ru);
+      }
+    }
+  }
+  for (const k of Object.keys(h.minor || {})) {
+    if (!neutral(w, Number(k))) continue;
+    const influence = h.minor[k];
+    if (influence >= 30) {
+      h.culture += influence >= 60 ? 4 : 2;
+      if (influence >= 60) h.gold += 3;
+    }
+    if (influence > (h.policies.includes('Aesthetics') ? 20 : 0))
+      h.minor[k] -= h.policies.includes('Patronage') ? 0.75 : 1;
+    if (influence >= 60 && h.policies.includes('Scholasticism')) h.science += 2;
+  }
+  const creed = h.creed;
+  if (creed) {
+    const cities = [...new Set(creed.cities)]
+      .map((k) => w.cities[k])
+      .filter((c) => c?.faithOf === h.seat);
+    if (creed.founder === 'Ceremonial Burial') happy += cities.length;
+    if (creed.founder === 'Peace Loving')
+      happy += Math.floor(
+        cities
+          .filter((c) => c.owner !== h.seat && !atWar(w, h.seat, c.owner))
+          .reduce((s, c) => s + c.pop, 0) / 5
+      );
+    if (creed.founder === 'Church Property') h.gold += cities.length * 2;
+    if (creed.founder === 'Pilgrimage') h.faith += cities.length * 2;
+    if (creed.founder === 'Tithe') h.gold += Math.floor(cities.reduce((sum, c) => sum + c.pop, 0) / 4);
+    if (creed.founder === 'World Church')
+      h.culture += Math.floor(cities.reduce((sum, c) => sum + (c.owner !== h.seat ? c.pop : 0), 0) / 5);
+  }
+  if (h.spy && h.spy.due <= w.now) {
+    const dest = w.cities[h.spy.k],
+      other = w.houses[(dest?.owner || 0) - 1];
+    if (other && other !== h) {
+      const n = optionsTech(h).find((n) => other.tech.includes(n));
+      if (n && other.spy?.k !== dest.k) {
+        h.tech.push(n);
+        if (h.target === n) h.target = null;
+        w.revision++;
+        notice(h, 'Разведка добыла знание: ' + R.tech[n].ru);
+      } else notice(h, 'Разведка вернулась без открытия');
+    }
+    h.spy = null;
+  }
+  if (h.deals.length) h.deals = h.deals.filter((d) => d.until > w.now);
+  const freeUnits =
+    3 +
+    (h.policies.includes('Free Speech') ? 8 : 0) +
+    (h.policies.includes('Oligarchy')
+      ? h.units.filter((id) => w.cities[w.units[id].k]?.owner === h.seat).length
+      : 0);
+  h.gold = Math.max(
+    0,
+    h.gold - Math.max(0, h.units.length - freeUnits) * (h.policies.includes('Autocracy') ? 0.67 : 1)
+  );
+  h.happy = happy;
+  if (h.policies.includes('Mandate Of Heaven')) h.culture += Math.max(0, happy) * 0.5;
+  if (w.now >= h.golden) {
+    h.prosperity = Math.max(0, h.prosperity + happy);
+    if (h.prosperity >= 100) {
+      h.golden = w.now + 8 * HOUR;
+      h.prosperity = 0;
+      notice(h, 'Начался золотой век');
+    }
+  }
+  if (h.target && (h.freeTech || h.science >= R.tech[h.target].cost)) {
+    if (h.freeTech) h.freeTech--;
+    else h.science -= R.tech[h.target].cost;
+    if (h.target === 'Future Tech') h.future++;
+    if (!h.tech.includes(h.target)) h.tech.push(h.target);
+    notice(h, 'Открыта технология: ' + R.tech[h.target].ru);
+    h.target = null;
+    w.revision++;
+  }
+  for (const id of h.units) {
+    const u = w.units[id];
+    if (!u.due && u.hp < 100)
+      u.hp = Math.min(
+        100,
+        u.hp +
+          (u.fort ? 20 : 10) +
+          (neighbours(u.k).some((k) =>
+            assets(w, k).some((a) => a.owner === h.seat && a.promotions.includes('Medic'))
+          )
+            ? 5
+            : 0) +
+          (h.religion === 'Faith Healers' && around(u.k).some((k) => w.cities[k]?.owner === h.seat)
+            ? 30
+            : 0)
+      );
+  }
+}
+const atWar = (w, a, b) => w.relations[keyPair(a, b)]?.war === true;
+function stop(u) {
+  u.path = [];
+  u.job = null;
+  u.due = 0;
+}
+function neutral(w, k) {
+  return freeTown(k) && !w.settled[k] && !w.cities[k];
+}
+const townName = (k) =>
+  ['Хольм', 'Бирка', 'Хедебю', 'Рибе', 'Сигтуна', 'Каупанг'][
+    (Math.floor(col(k) / 32) + Math.floor(row(k) / 32) * 3) % 6
+  ];
+function damage(a, b) {
+  return Math.max(8, Math.min(80, Math.round(30 * (Math.max(1, a) / Math.max(1, b)) ** 0.8)));
+}
+function power(w, u, attack, target) {
+  const h = w.houses[u.owner - 1];
+  let base =
+    attack && R.units[u.type].rangedStrength
+      ? R.units[u.type].rangedStrength * (0.6 + 0.004 * u.hp)
+      : strength(u);
+  const rough = ['Forest', 'Hill'].includes(climate(w, target));
+  let bonus = !attack ? (rough ? 0.25 : 0) + (u.fort ? 0.25 : 0) : 0;
+  for (const p of u.promotions) {
+    if (
+      (/^(Drill|Barrage)/.test(p) && rough) ||
+      (/^(Shock|Accuracy)/.test(p) && !rough) ||
+      p === 'Morale' ||
+      (p.startsWith('Boarding Party') && water(climate(w, target)))
+    )
+      bonus += 0.15;
+  }
+  if (
+    u.promotions.includes('Charge') &&
+    assets(w, target).some((enemy) => enemy.owner !== u.owner && enemy.hp < 100)
+  )
+    bonus += 0.33;
+  if (u.promotions.includes('Besiege') && (w.cities[target] || neutral(w, target))) bonus += 0.5;
+  if (!attack && u.promotions.includes('Survivalism I')) bonus += 0.25;
+  if (h.policies.includes('Honor') && isCamp(w, target)) bonus += 0.33;
+  if (h.creed?.enhancer === 'Just War' && ownerAt(w, target) && ownerAt(w, target) !== h.seat)
+    bonus += 0.2;
+  if (h.creed?.enhancer === 'Defender of the Faith' && ownerAt(w, target) === h.seat) bonus += 0.2;
+  if (h.policies.includes('Populism') && u.hp < 100) bonus += 0.25;
+  if (h.policies.includes('Nationalism') && ownerAt(w, target) === h.seat) bonus += 0.15;
+  if (
+    h.policies.includes('Discipline') &&
+    neighbours(u.k).some((k) =>
+      assets(w, k).some((a) => a.id !== u.id && a.owner === u.owner && !citizen(a))
+    )
+  )
+    bonus += 0.15;
+  if (
+    around(u.k, 2).some((k) =>
+      assets(w, k).some((a) => a.owner === h.seat && a.type === 'Great General')
+    )
+  )
+    bonus += 0.15;
+  if (attack && R.units[u.type].unitType === 'Siege' && (w.cities[target] || neutral(w, target)))
+    bonus += 2;
+  return base * (1 + bonus);
+}
+function seize(w, h, c) {
+  const old = w.houses[c.owner - 1];
+  remove(old.cities, c.k);
+  remove(c.buildings, 'Palace');
+  c.owner = h.seat;
+  c.pop = Math.max(1, c.pop - 1);
+  c.hp = 90;
+  c.prod = 0;
+  c.queue = [];
+  h.cities.push(c.k);
+  if (h.cities.length === 1) c.buildings.push('Palace');
+  if (old.cities.length && !old.cities.some((k) => w.cities[k].buildings.includes('Palace')))
+    w.cities[old.cities[0]].buildings.push('Palace');
+  c.land.forEach((k) => watch(h, k, 1));
+  notice(old, 'Утрачен город ' + c.name);
+  notice(h, 'Взят город ' + c.name);
+  w.revision++;
+}
+function fight(w, u, k, ranged) {
+  const h = w.houses[u.owner - 1],
+    enemy = assets(w, k)
+      .filter((v) => v.owner !== u.owner)
+      .sort((a, b) => Number(citizen(a)) - Number(citizen(b)))[0],
+    c = w.cities[k];
+  const camp = isCamp(w, k),
+    band = w.raiders[w.barbs[k]];
+  const opponent = enemy?.owner || (c?.owner !== u.owner ? c?.owner : 0);
+  if (
+    citizen(u) ||
+    (!enemy && !neutral(w, k) && !camp && !band && !opponent) ||
+    (opponent && !atWar(w, u.owner, opponent))
+  )
+    return false;
+  const atk = power(w, u, true, k),
+    def = enemy
+      ? power(w, enemy, false, k)
+      : 8 +
+        (c?.pop || 2) +
+        (c?.buildings.reduce((v, n) => v + (R.buildings[n].cityStrength || 0), 0) || 0);
+  u.xp += h.policies.includes('Military Tradition') ? 6 : 4;
+  const hit = damage(atk, def);
+  if (!ranged && (!enemy || !citizen(enemy))) u.hp -= Math.floor(damage(def, atk) * 0.65);
+  if (enemy) {
+    enemy.hp -= citizen(enemy) ? 100 : hit;
+    enemy.xp += 2;
+    if (enemy.hp <= 0) {
+      const captured =
+        !ranged && citizen(enemy) && !R.units[enemy.type].uniques?.includes('Uncapturable');
+      kill(w, enemy);
+      if (captured && u.hp > 0 && freeSlot(w, h, 'Worker', k)) spawn(w, h, 'Worker', k);
+      notice(h, captured ? 'Захвачен рабочий' : 'Победа в поле');
+    }
+  } else if (band) {
+    band.hp -= hit;
+    if (band.hp <= 0) {
+      disperse(w, band);
+      h.gold += 10;
+      notice(h, 'Налёт отражён');
+    }
+  } else if (c) {
+    c.hp = Math.max(1, c.hp - hit);
+    if (c.hp === 1 && !ranged && u.hp > 0) seize(w, h, c);
+  } else if (camp) {
+    w.raids[k] = Math.max(1, (w.raids[k] ?? 55) - hit);
+    if (w.raids[k] === 1 && !ranged && u.hp > 0) {
+      w.settled[k] = 1;
+      h.gold += 40;
+      u.xp += 8;
+      notice(h, 'Лагерь варваров рассеян · 40 золота');
+      const town = tile((col(k) >> 5) * 32 + 23, (row(k) >> 5) * 32 + 18);
+      if (neutral(w, town)) {
+        h.minor[town] = (h.minor[town] || 0) + 50;
+        notice(h, 'Поручение вольного города выполнено · 50 влияния');
+      }
+    }
+  } else {
+    const hp = Math.max(1, (w.raids[k] ?? 85) - hit);
+    w.raids[k] = hp;
+    if (hp === 1 && !ranged && u.hp > 0) {
+      w.settled[k] = 1;
+      found(w, h, k, townName(k), true);
+      notice(h, 'Присоединён вольный город ' + townName(k));
+    }
+  }
+  if (u.hp <= 0) {
+    notice(h, 'Потерян отряд: ' + R.units[u.type].ru);
+    kill(w, u);
+  }
+  return true;
+}
+function movement(w, u, n) {
+  const h = w.houses[u.owner - 1],
+    enemy = assets(w, n).find((v) => v.owner !== h.seat);
+  if (
+    enemy ||
+    w.barbs[n] !== undefined ||
+    isCamp(w, n) ||
+    neutral(w, n) ||
+    (w.cities[n] && w.cities[n].owner !== h.seat)
+  ) {
+    fight(w, u, n, false);
+    stop(u);
+    if (
+      !w.units[u.id] ||
+      w.barbs[n] !== undefined ||
+      isCamp(w, n) ||
+      neutral(w, n) ||
+      assets(w, n).some((v) => v.owner !== h.seat) ||
+      (w.cities[n] && w.cities[n].owner !== h.seat)
+    )
+      return;
+  }
+  const owner = ownerAt(w, n);
+  if (
+    owner &&
+    owner !== h.seat &&
+    !atWar(w, h.seat, owner) &&
+    !w.relations[keyPair(h.seat, owner)]?.open
+  ) {
+    stop(u);
+    notice(h, 'Марш остановлен у закрытой границы');
+    return;
+  }
+  if (!freeSlot(w, h, u.type, n)) {
+    stop(u);
+    notice(h, 'Марш остановлен: гекс занят или непроходим');
+    return;
+  }
+  leave(w, u);
+  place(w, u, n);
+  if (ruin(n, w.seed) && !w.raids[n]) {
+    w.raids[n] = 1;
+    h.gold += 25;
+    u.xp += 5;
+    notice(h, 'Исследованы руины: 25 золота и 5 опыта');
+  }
+}
+function route(w, h, u, target) {
+  demand(
+    valid(target) && distance(u.k, target) <= 18 && target !== u.k,
+    'Выберите цель в пределах 18 гексов.'
+  );
+  const visible = sight(w, h);
+  const seen = new Map([[u.k, -1]]),
+    queue = [u.k];
+  for (let i = 0; i < queue.length; i++) {
+    const k = queue[i];
+    if (k === target) break;
+    for (const n of neighbours(k).sort((a, b) => distance(a, target) - distance(b, target))) {
+      if (seen.has(n) || distance(u.k, n) > 20) continue;
+      if (h.seen[n] && !openFor(w, h, u.type, n)) continue;
+      if (h.seen[n] && n !== target && (isCamp(w, n) || neutral(w, n))) continue;
+      if (n !== target && visible.has(n)) {
+        const owner = ownerAt(w, n);
+        if (
+          !freeSlot(w, h, u.type, n) ||
+          (owner &&
+            owner !== h.seat &&
+            !atWar(w, h.seat, owner) &&
+            !w.relations[keyPair(owner, h.seat)]?.open)
+        )
+          continue;
+      }
+      seen.set(n, k);
+      queue.push(n);
+    }
+  }
+  demand(seen.has(target), 'Для этого отряда нет пути к цели.');
+  const path = [];
+  for (let k = target; k !== u.k; k = seen.get(k)) path.unshift(k);
+  return path;
+}
+const duration = (w, u, n) =>
+  STEP *
+  (u.promotions.includes('Woodsman') && climate(w, n) === 'Forest' ? 0.5 : 1) *
+  (w.houses[u.owner - 1].nation === 'Denmark' && water(climate(w, n)) && !navy(u.type) ? 0.8 : 1) *
+  (w.works[u.k]?.road && w.works[n]?.road ? 0.5 : 1);
+function scheduleUnit(w, u, delay) {
+  u.due = w.now + delay;
+  later(w, u.due, 'unit', u.id, u.due);
+}
+const basicWorks = [
+  'Farm',
+  'Mine',
+  'Pasture',
+  'Plantation',
+  'Quarry',
+  'Camp',
+  'Lumber mill',
+  'Trading post',
+  'Road',
+  'Railroad',
+  'Oil well',
+  'Offshore Platform',
+  'Fishing Boats'
+];
+function projects(w, h, u) {
+  const k = u.k,
+    t = climate(w, k),
+    res = resourceAt(w, h, k);
+  if (w.cities[k] || !['Worker', 'Work Boats'].includes(u.type)) return [];
+  return basicWorks.filter((n) => {
+    const d = R.improvements[n],
+      road = ['Road', 'Railroad'].includes(n);
+    return (
+      d &&
+      has(h.tech, d.techRequired) &&
+      ['Fishing Boats', 'Offshore Platform'].includes(n) === (u.type === 'Work Boats') &&
+      (ownerAt(w, k) === h.seat || (road && !ownerAt(w, k))) &&
+      (road ? w.works[k]?.road !== n : w.works[k]?.improvement !== n) &&
+      ((res && harvest(res, n)) ||
+        (!d.uniques?.includes('Can only be built to improve a resource') &&
+          (d.terrainsCanBeBuiltOn?.includes(t) ||
+            (!water(t) && d.terrainsCanBeBuiltOn?.includes('Land')))))
+    );
+  });
+}
+function promotions(u) {
+  return Object.keys(R.promotions)
+    .filter(
+      (n) =>
+        /^(Drill|Shock|Accuracy|Barrage|Boarding Party) [IV]+$/.test(n) ||
+        [
+          'Charge',
+          'Besiege',
+          'Heal Instantly',
+          'Survivalism I',
+          'Scouting I',
+          'Scouting II',
+          'Extended Range',
+          'Medic',
+          'Woodsman'
+        ].includes(n)
+    )
+    .filter((n) => {
+      const p = R.promotions[n];
+      return (
+        p?.unitTypes?.includes(R.units[u.type].unitType) &&
+        !u.promotions.includes(n) &&
+        (!p.prerequisites?.length || p.prerequisites.some((t) => u.promotions.includes(t)))
+      );
+    });
+}
+function unitEvent(w, u) {
+  if (u.job) {
+    const j = u.job;
+    if (j === 'rebase') {
+      if (freeSlot(w, w.houses[u.owner - 1], u.type, u.aim)) {
+        leave(w, u);
+        place(w, u, u.aim);
+      }
+    } else if (j === 'shot') {
+      fight(w, u, u.aim, true);
+      if (w.units[u.id] && ['Missile', 'Atomic Bomber'].includes(R.units[u.type].unitType)) kill(w, u);
+    } else if (j !== 'rest' && projects(w, w.houses[u.owner - 1], u).includes(j)) {
+      const work = (w.works[u.k] ??= {});
+      if (j === 'Road' || j === 'Railroad') work.road = j;
+      else work.improvement = j;
+      notice(w.houses[u.owner - 1], 'Завершено улучшение: ' + R.improvements[j].ru);
+      if (u.type === 'Work Boats') kill(w, u);
+    }
+    stop(u);
+    return;
+  }
+  if (u.path.length) movement(w, u, u.path.shift());
+  if (u.path.length) scheduleUnit(w, u, duration(w, u, u.path[0]));
+  else stop(u);
+}
+function startRaid(w, h) {
+  const camp = campHex(h.home),
+    k = h.cities[0];
+  if (
+    k === undefined ||
+    !isCamp(w, camp) ||
+    w.raiders[camp] ||
+    w.barbs[camp] !== undefined ||
+    distance(camp, k) > 12
+  )
+    return;
+  w.raiders[camp] = { camp, k: camp, goal: k, hp: 65, steps: 0 };
+  w.barbs[camp] = camp;
+  notice(h, 'Из лагеря выступили варвары. Защитите город или разбейте лагерь.');
+  later(w, w.now + STEP, 'raid', camp);
+}
+function disperse(w, raider) {
+  delete w.barbs[raider.k];
+  delete w.raiders[raider.camp];
+}
+function raidStep(w, camp) {
+  const band = w.raiders[camp];
+  if (!band) return;
+  const c = w.cities[band.goal];
+  if (!c || !isCamp(w, camp) || band.steps++ > 16) {
+    disperse(w, band);
+    return;
+  }
+  const near = neighbours(band.k),
+    defender = near.flatMap((k) => assets(w, k)).find((u) => !citizen(u));
+  if (defender) {
+    const atk = power(w, defender, false, defender.k);
+    defender.hp -= damage(7, atk);
+    band.hp -= damage(atk, 7);
+    defender.xp += 3;
+    if (defender.hp <= 0) kill(w, defender);
+    if (band.hp <= 0) {
+      disperse(w, band);
+      return;
+    }
+  } else if (distance(c.k, band.k) <= 1) {
+    const h = w.houses[c.owner - 1];
+    h.gold = Math.max(0, h.gold - 15);
+    c.hp = Math.max(1, c.hp - 20);
+    notice(h, 'Налёт на ' + c.name + ' · утрачено до 15 золота');
+    disperse(w, band);
+    return;
+  } else {
+    const n = near
+      .filter(
+        (k) =>
+          !water(climate(w, k)) &&
+          climate(w, k) !== 'Mountain' &&
+          !assets(w, k).length &&
+          !w.cities[k] &&
+          w.barbs[k] === undefined &&
+          distance(k, band.goal) < distance(band.k, band.goal)
+      )
+      .sort((a, b) => distance(a, band.goal) - distance(b, band.goal) || a - b)[0];
+    if (n === undefined) {
+      disperse(w, band);
+      return;
+    }
+    delete w.barbs[band.k];
+    band.k = n;
+    w.barbs[n] = camp;
+  }
+  later(w, w.now + STEP, 'raid', camp);
+}
+
+export function advanceLeague(w, until) {
+  until = Math.max(w.now, Math.min(until, w.end));
+  while (w.events.length && w.events[0].at <= until) {
+    const e = earliest(w);
+    w.now = e.at;
+    if (e.type === 'income') {
+      const h = w.houses[e.id - 1];
+      economy(w, h);
+      if ((e.at - h.joined) % (24 * HOUR) === 0) startRaid(w, h);
+      if (e.at + HOUR <= w.end) later(w, e.at + HOUR, 'income', e.id);
+    } else if (e.type === 'raid') raidStep(w, e.id);
+    else if (e.type === 'agreement') {
+      const rel = w.relations[e.id];
+      if (!rel?.war && rel?.researchDue === e.at) {
+        for (const seat of e.id.split('/').map(Number)) {
+          const h = w.houses[seat - 1];
+          h.science += Math.round(
+            100 *
+              (1 +
+                (h.policies.includes('Scientific Revolution') ? 0.5 : 0) +
+                (hasWonder(w, h, 'Porcelain Tower') ? 0.5 : 0))
+          );
+          notice(h, 'Совместное исследование завершено');
+        }
+        delete rel.researchDue;
+      }
+    } else {
+      const u = w.units[e.id];
+      if (u && u.due === e.extra) unitEvent(w, u);
+    }
+  }
+  w.now = until;
+}
+function sight(w, h) {
+  const visible = new Set();
+  for (const id of h.units) {
+    const u = w.units[id];
+    for (const k of around(u.k, sightRange(u))) visible.add(k);
+  }
+  for (const c of ownCities(w, h)) {
+    for (const k of c.land) for (const n of around(k)) visible.add(n);
+    for (const n of around(c.k, 3)) visible.add(n);
+  }
+  return visible;
+}
+export function command(w, h, order) {
+  demand(w.now < w.end, 'Сезон завершён.');
+  const { action, id, k, name } = order,
+    c = w.cities[id],
+    u = w.units[id];
+  const needCity = () => demand(c?.owner === h.seat, 'Выберите свой город.');
+  const needUnit = () => demand(u?.owner === h.seat, 'Выберите свой отряд.');
+  const idle = () => {
+    needUnit();
+    demand(!u.due, 'Отряд занят.');
+  };
+  switch (action) {
+    case 'found': {
+      idle();
+      demand(
+        u.type === 'Settler' &&
+          !water(climate(w, u.k)) &&
+          !ownerAt(w, u.k) &&
+          !around(u.k, 3).some((n) => w.cities[n] || neutral(w, n)),
+        'Для основания нужен поселенец на свободной суше в четырёх гексах от другого города.'
+      );
+      found(
+        w,
+        h,
+        u.k,
+        String(name || 'Гард ' + (h.cities.length + 1))
+          .trim()
+          .slice(0, 26) || 'Гард'
+      );
+      kill(w, u);
+      break;
+    }
+    case 'research':
+      demand(optionsTech(h).includes(name), 'Сначала изучите предшествующие технологии.');
+      h.target = name;
+      break;
+    case 'queue':
+      needCity();
+      demand(
+        c.queue.length < 6 && allowed(w, h, c, name) && (!R.buildings[name] || !c.queue.includes(name)),
+        'Проект недоступен.'
+      );
+      c.queue.push(name);
+      break;
+    case 'cancelBuild':
+      needCity();
+      demand(
+        Number.isInteger(order.slot) && order.slot >= 0 && order.slot < c.queue.length,
+        'Проект отсутствует.'
+      );
+      c.queue.splice(order.slot, 1);
+      break;
+    case 'focus':
+      needCity();
+      demand(['food', 'production', 'gold'].includes(name), 'Неизвестный приоритет.');
+      c.focus = name;
+      break;
+    case 'citizen':
+      needCity();
+      demand(
+        valid(k) && c.land.includes(k) && k !== c.k && climate(w, k) !== 'Mountain',
+        'Выберите рабочую клетку города.'
+      );
+      if (c.locks.includes(k)) remove(c.locks, k);
+      else {
+        demand(
+          c.locks.length + Object.values(c.specialists).reduce((a, b) => a + b, 0) < c.pop,
+          'Сначала освободите другого жителя.'
+        );
+        c.locks.push(k);
+      }
+      break;
+    case 'specialist': {
+      needCity();
+      const slots = cityIncome(w, h, c).slots;
+      demand(
+        Object.hasOwn(slots, name) &&
+          Number.isInteger(order.count) &&
+          order.count >= 0 &&
+          order.count <= slots[name] &&
+          Object.entries(c.specialists).reduce(
+            (s, [n, v]) => s + (n === name ? 0 : v),
+            order.count + c.locks.length
+          ) <= c.pop,
+        'Нет свободного специалиста.'
+      );
+      c.specialists[name] = order.count;
+      break;
+    }
+    case 'buyLand':
+      needCity();
+      demand(
+        valid(k) && expand(w, c).includes(k) && h.gold >= 35,
+        'Нужна смежная клетка в трёх гексах от города и 35 золота.'
+      );
+      h.gold -= 35;
+      claim(w, c, k);
+      w.revision++;
+      break;
+    case 'hurry': {
+      needCity();
+      const n = c.queue[0],
+        d = R.units[n] || R.buildings[n];
+      demand(d && allowed(w, h, c, n) && !d.isWonder && !d.isNationalWonder, 'Выберите обычный проект.');
+      const cost = Math.ceil(Math.max(0, d.cost - c.prod) * 2);
+      demand(h.gold >= cost, 'Недостаточно золота.');
+      if (R.units[n])
+        demand(
+          [c.k, ...neighbours(c.k)].some((k) => freeSlot(w, h, n, k)),
+          'Нет места для отряда.'
+        );
+      h.gold -= cost;
+      c.prod = Math.max(c.prod, d.cost);
+      complete(w, h, c);
+      break;
+    }
+    case 'move': {
+      idle();
+      if (sky(u.type)) {
+        demand(
+          valid(k) &&
+            k !== u.k &&
+            distance(u.k, k) <= (R.units[u.type].range || 6) * 2 &&
+            freeSlot(w, h, u.type, k),
+          'Перебазирование возможно на свой аэродром в пределах дальности.'
+        );
+        u.job = 'rebase';
+        u.aim = k;
+        scheduleUnit(w, u, STEP);
+        break;
+      }
+      const path = route(w, h, u, k);
+      u.fort = false;
+      u.path = path;
+      scheduleUnit(w, u, duration(w, u, path[0]));
+      break;
+    }
+    case 'stop':
+      needUnit();
+      stop(u);
+      break;
+    case 'fort':
+      idle();
+      u.fort = !u.fort;
+      break;
+    case 'attack': {
+      idle();
+      demand(
+        valid(k) &&
+          R.units[u.type].rangedStrength &&
+          distance(u.k, k) <=
+            (R.units[u.type].range || 2) + (u.promotions.includes('Extended Range') ? 1 : 0) &&
+          sight(w, h).has(k),
+        'Цель вне дальности обстрела.'
+      );
+      const enemy = assets(w, k).find((v) => v.owner !== h.seat)?.owner || w.cities[k]?.owner;
+      demand(
+        w.barbs[k] !== undefined || isCamp(w, k) || neutral(w, k) || (enemy && atWar(w, h.seat, enemy)),
+        'Выберите противника в состоянии войны.'
+      );
+      u.job = 'shot';
+      u.aim = k;
+      scheduleUnit(w, u, STEP);
+      break;
+    }
+    case 'bombard': {
+      needCity();
+      const enemy = valid(k) && assets(w, k).find((v) => atWar(w, h.seat, v.owner));
+      demand(enemy && distance(c.k, k) <= 2 && c.lastShot <= w.now, 'Обстрел недоступен.');
+      enemy.hp -= damage(12 + c.pop, power(w, enemy, false, k));
+      if (enemy.hp <= 0) kill(w, enemy);
+      c.lastShot = w.now + HOUR;
+      break;
+    }
+    case 'work':
+      idle();
+      demand(projects(w, h, u).includes(name), 'Улучшение недоступно на этой клетке.');
+      u.job = name;
+      scheduleUnit(w, u, (R.improvements[name].turnsToBuild || 3) * STEP);
+      break;
+    case 'promote':
+      idle();
+      demand(u.xp >= 10 && promotions(u).includes(name), 'Повышение недоступно.');
+      u.xp -= 10;
+      if (name === 'Heal Instantly') u.hp = Math.min(100, u.hp + 50);
+      else u.promotions.push(name);
+      watch(h, u.k, sightRange(u));
+      break;
+    case 'upgrade': {
+      idle();
+      const next = R.units[u.type].upgradesTo,
+        from = R.units[u.type];
+      demand(
+        next &&
+          ownerAt(w, u.k) === h.seat &&
+          has(h.tech, R.units[next].requiredTech) &&
+          (!R.units[next].requiredResource ||
+            improvedResources(w, h)[R.units[next].requiredResource] > 0),
+        'Для перевооружения нужны своя территория, технология и ресурс.'
+      );
+      const cost = Math.max(10, 2 * (R.units[next].cost - from.cost));
+      demand(h.gold >= cost, 'Недостаточно золота.');
+      h.gold -= cost;
+      u.type = next;
+      break;
+    }
+    case 'great': {
+      idle();
+      const effects = {
+        'Great Scientist': ['science', 160],
+        'Great Merchant': ['gold', 180],
+        'Great Artist': ['culture', 100]
+      };
+      if (u.type === 'Great Engineer') {
+        const city = w.cities[u.k];
+        demand(city?.owner === h.seat && city.queue.length, 'Встаньте в свой город с проектом.');
+        city.prod += 150;
+        complete(w, h, city);
+      } else {
+        const reward = effects[u.type];
+        demand(reward, 'У отряда нет такого действия.');
+        h[reward[0]] += reward[1];
+      }
+      kill(w, u);
+      break;
+    }
+    case 'policy': {
+      demand(
+        optionsPolicy(h).includes(name) && h.culture >= policyPrice(h),
+        'Недостаточно культуры или не выполнены условия.'
+      );
+      const price = policyPrice(h);
+      h.culture -= price;
+      if (h.freePolicies) h.freePolicies--;
+      h.policies.push(name);
+      policyGift(w, h, name);
+      const branch = R.policies[name].branch,
+        full = branch + ' Complete';
+      if (
+        objects(R.policies)
+          .filter((p) => p.branch === branch && p.name !== full)
+          .every((p) => h.policies.includes(p.name))
+      ) {
+        h.policies.push(full);
+        policyGift(w, h, full);
+      }
+      break;
+    }
+    case 'pantheon':
+      demand(!h.religion && pantheons.includes(name) && h.faith >= 10, 'Пантеон недоступен.');
+      h.faith -= 10;
+      h.religion = name;
+      w.beliefs[name] = h.seat;
+      break;
+    case 'greatWork': {
+      idle();
+      const n = {
+        'Great Scientist': 'Academy',
+        'Great Engineer': 'Manufactory',
+        'Great Merchant': 'Customs house',
+        'Great Artist': 'Landmark',
+        'Great General': 'Citadel',
+        'Great Prophet': 'Holy site'
+      }[u.type];
+      demand(
+        n && ownerAt(w, u.k) === h.seat && !w.cities[u.k] && !water(climate(w, u.k)),
+        'Для великого улучшения нужен свой сухопутный гекс вне города.'
+      );
+      (w.works[u.k] ??= {}).improvement = n;
+      kill(w, u);
+      break;
+    }
+    case 'assemble': {
+      idle();
+      demand(
+        R.units[u.type].uniques?.includes('Spaceship part') && u.k === h.cities[0],
+        'Доставьте часть корабля в столицу.'
+      );
+      h.ship ??= {};
+      const limit = u.type === 'SS Booster' ? 3 : 1;
+      demand((h.ship[u.type] || 0) < limit, 'Эта часть уже собрана.');
+      h.ship[u.type] = (h.ship[u.type] || 0) + 1;
+      kill(w, u);
+      if (Object.values(h.ship).reduce((a, b) => a + b, 0) === 6) {
+        h.future++;
+        w.revision++;
+        notice(h, 'Космическая экспедиция · 10 очков будущего');
+      }
+      break;
+    }
+    case 'religion': {
+      needCity();
+      demand(
+        h.religion &&
+          !h.creed &&
+          h.faith >= 100 &&
+          founders.includes(name) &&
+          followers.includes(order.follower),
+        'Нужен пантеон, город и 100 веры.'
+      );
+      h.faith -= 100;
+      h.creed = {
+        name: String(order.label || h.name).slice(0, 32),
+        founder: name,
+        follower: order.follower,
+        holy: c.k,
+        cities: [c.k]
+      };
+      c.faithOf = h.seat;
+      break;
+    }
+    case 'enhance':
+      demand(
+        h.creed && !h.creed.enhancer && enhancers.includes(name) && h.faith >= 150,
+        'Для усиления религии нужно 150 веры.'
+      );
+      h.creed.enhancer = name;
+      h.faith -= 150;
+      break;
+    case 'faithBuy': {
+      needCity();
+      const price = entry(faithShop(w, h, c), name);
+      demand(price && h.faith >= price, 'Покупка за веру недоступна.');
+      if (R.buildings[name]) c.buildings.push(name);
+      else {
+        const before = h.units.length;
+        demand(deploy(w, h, c, name), 'Нет места для отряда.');
+        const u = w.units[h.units[before]],
+          creed = w.houses[c.faithOf - 1].creed;
+        if (['Missionary', 'Inquisitor', 'Great Prophet'].includes(name)) {
+          u.faithOf = c.faithOf;
+          u.charges = name === 'Inquisitor' ? 1 : name === 'Great Prophet' ? 4 : 2;
+          if (creed.enhancer === 'Missionary Zeal' && name === 'Missionary') u.charges++;
+        }
+      }
+      h.faith -= price;
+      break;
+    }
+    case 'spread': {
+      idle();
+      const dest = w.cities[k];
+      demand(
+        dest &&
+          distance(u.k, k) <= 1 &&
+          u.faithOf &&
+          u.charges > 0 &&
+          (['Missionary', 'Great Prophet'].includes(u.type) ||
+            (u.type === 'Inquisitor' && dest.owner === h.seat)),
+        'Подведите проповедника к городу.'
+      );
+      demand(dest.faithOf !== u.faithOf, 'Город уже следует этой вере.');
+      const previous = dest.faithOf;
+      dest.faithOf = u.faithOf;
+      const creed = w.houses[u.faithOf - 1].creed;
+      if (!creed.cities.includes(k)) {
+        creed.cities.push(k);
+        if (creed.founder === 'Initiation Rites') w.houses[u.faithOf - 1].gold += 100;
+      }
+      if (previous && creed.founder === 'Interfaith Dialogue')
+        w.houses[u.faithOf - 1].science += 10 * dest.pop;
+      if (--u.charges === 0) kill(w, u);
+      break;
+    }
+    case 'envoy': {
+      demand(
+        valid(k) && h.seen[k] && neutral(w, k) && h.gold >= 50,
+        'Нужен известный вольный город и 50 золота.'
+      );
+      h.gold -= 50;
+      h.minor[k] = (h.minor[k] || 0) + (h.policies.includes('Philantropy') ? 25 : 20);
+      notice(h, 'Вольный город принял посольство');
+      break;
+    }
+    case 'patron': {
+      idle();
+      demand(
+        u.type.startsWith('Great ') && valid(k) && neutral(w, k) && distance(k, u.k) <= 1,
+        'Подведите великого человека к вольному городу.'
+      );
+      h.minor[k] = (h.minor[k] || 0) + (h.nation === 'Sweden' ? 90 : 45);
+      kill(w, u);
+      break;
+    }
+    case 'spy': {
+      demand(
+        h.tech.includes('Printing Press') && valid(k) && h.seen[k] && w.cities[k] && !h.spy,
+        'Нужна технология «Печатный пресс», известный город и свободный разведчик.'
+      );
+      h.spy = { k, due: w.now + 12 * HOUR };
+      break;
+    }
+    case 'pillage': {
+      idle();
+      const plot = w.works[u.k],
+        owner = ownerAt(w, u.k);
+      demand(
+        !citizen(u) && owner && atWar(w, h.seat, owner) && plot && (plot.improvement || plot.road),
+        'Здесь нет вражеского улучшения.'
+      );
+      delete w.works[u.k];
+      h.gold += 15;
+      u.hp = Math.min(100, u.hp + 15);
+      break;
+    }
+    case 'trade':
+    case 'acceptTrade': {
+      const other = w.houses[order.seat - 1];
+      demand(
+        Number.isInteger(order.seat) && other && other !== h && !atWar(w, h.seat, other.seat),
+        'Выберите дом, с которым заключён мир.'
+      );
+      const key = keyPair(h.seat, other.seat),
+        rel = w.relations[key] || { war: false, open: false };
+      if (action === 'trade') {
+        demand(entry(R.resources, name) && improvedResources(w, h)[name] > 0, 'Нет излишка ресурса.');
+        const price = order.price ?? 30;
+        demand(
+          Number.isInteger(price) && price > 0 && price <= 50000,
+          'Введите цену от 1 до 50 000 золота.'
+        );
+        rel.trade = { seller: h.seat, resource: name, price };
+      } else {
+        const offer = rel.trade;
+        demand(
+          offer?.seller === other.seat &&
+            h.gold >= (offer.price ?? 30) &&
+            improvedResources(w, other)[offer.resource] > 0,
+          'Сделка недоступна.'
+        );
+        h.gold -= offer.price ?? 30;
+        other.gold += offer.price ?? 30;
+        const until = w.now + 24 * HOUR;
+        for (const [a, b, quantity] of [
+          [h, other, 1],
+          [other, h, -1]
+        ])
+          a.deals.push({ resource: offer.resource, quantity, partner: b.seat, until });
+        delete rel.trade;
+        notice(other, 'Заключена сделка с домом ' + h.name);
+      }
+      w.relations[key] = rel;
+      break;
+    }
+    case 'agreement': {
+      const other = w.houses[order.seat - 1];
+      demand(
+        Number.isInteger(order.seat) &&
+          other &&
+          other !== h &&
+          !atWar(w, h.seat, other.seat) &&
+          h.tech.includes('Education') &&
+          other.tech.includes('Education'),
+        'Обоим домам нужны мир и технология «Образование».'
+      );
+      const key = keyPair(h.seat, other.seat),
+        rel = (w.relations[key] ??= { war: false, open: false });
+      demand(!rel.researchDue && h.gold >= 50, 'Для договора нужно 50 золота и свободное соглашение.');
+      if (rel.researchOffer === other.seat) {
+        demand(other.gold >= 50, 'У другого дома недостаточно золота.');
+        h.gold -= 50;
+        other.gold -= 50;
+        delete rel.researchOffer;
+        rel.researchDue = w.now + 24 * HOUR;
+        later(w, rel.researchDue, 'agreement', key);
+      } else {
+        rel.researchOffer = h.seat;
+        notice(other, 'Научное соглашение от дома ' + h.name);
+      }
+      break;
+    }
+    case 'war':
+    case 'peace':
+    case 'borders':
+    case 'gift': {
+      const other = w.houses[order.seat - 1];
+      demand(Number.isInteger(order.seat) && other && other !== h, 'Выберите другой дом.');
+      const key = keyPair(h.seat, other.seat),
+        rel = w.relations[key] || { war: false, open: false };
+      if (action === 'war') {
+        for (const [a, b] of [
+          [h, other],
+          [other, h]
+        ])
+          if (!a.contactsAtWar.includes(b.seat)) a.contactsAtWar.push(b.seat);
+        rel.war = true;
+        rel.open = false;
+        delete rel.offer;
+        delete rel.trade;
+        delete rel.researchOffer;
+        delete rel.researchDue;
+        for (const [a, b] of [
+          [h, other],
+          [other, h]
+        ])
+          a.deals = a.deals.filter((d) => d.partner !== b.seat);
+        notice(other, h.name + ' объявляет войну');
+      } else if (action === 'gift') {
+        demand(h.gold >= 25, 'Нужно 25 золота.');
+        h.gold -= 25;
+        other.gold += 25;
+        notice(other, h.name + ' прислал 25 золота');
+      } else {
+        demand(action === 'peace' ? rel.war : !rel.war, 'Предложение недоступно.');
+        if (rel.offer?.seat === other.seat && rel.offer.type === action) {
+          if (action === 'peace') {
+            rel.war = false;
+            remove(h.contactsAtWar, other.seat);
+            remove(other.contactsAtWar, h.seat);
+          } else rel.open = true;
+          delete rel.offer;
+          notice(other, 'Договор принят: ' + h.name);
+        } else {
+          rel.offer = { seat: h.seat, type: action };
+          notice(other, 'Предложение от ' + h.name);
+        }
+      }
+      w.relations[key] = rel;
+      break;
+    }
+    default:
+      throw Error('Неизвестный приказ.');
+  }
+}
+export function score(w, h) {
+  const cities = ownCities(w, h);
+  const breakdown = {
+    cities: cities.length * 10,
+    population: 0,
+    land: 0,
+    wonders: 0,
+    technology: h.tech.length * 4,
+    future: h.future * 10
+  };
+  for (const c of cities) {
+    breakdown.population += c.pop * 3;
+    breakdown.land += c.dry ?? c.land.filter((k) => !water(climate(w, k))).length;
+    breakdown.wonders += c.buildings.filter((n) => R.buildings[n].isWonder).length * 40;
+  }
+  return { total: objects(breakdown).reduce((a, b) => a + b, 0), breakdown };
+}
+const leaderboardCache = new WeakMap();
+export function ranks(w) {
+  const cached = leaderboardCache.get(w);
+  if (cached?.rev === w.revision) return cached.rows;
+  const rows = w.houses
+    .map((h) => ({ seat: h.seat, name: h.name, ...score(w, h) }))
+    .sort((a, b) => b.total - a.total || a.seat - b.seat);
+  for (let i = 0; i < rows.length; i++)
+    rows[i].rank = i && rows[i - 1].total === rows[i].total ? rows[i - 1].rank : i + 1;
+  leaderboardCache.set(w, { rev: w.revision, rows });
+  return rows;
+}
+export function overview(w) {
+  return {
+    number: w.number,
+    start: w.start,
+    end: w.end,
+    now: w.now,
+    seed: w.seed,
+    count: w.houses.length,
+    limit: CAPACITY,
+    size: SIZE
+  };
+}
+export function snapshotLeague(w, identity, center, radius = 11) {
+  const h = w.houses[w.members[identity] - 1],
+    season = overview(w);
+  if (!h) return { season, me: null };
+  const visible = sight(w, h),
+    hex = valid(center) ? center : (h.cities[0] ?? w.units[h.units[0]]?.k ?? h.home);
+  const units = h.units.map((id) => {
+    const u = w.units[id];
+    return { ...u, projects: projects(w, h, u), promotionsAvailable: u.xp >= 10 ? promotions(u) : [] };
+  });
+  const tiles = [];
+  radius = Number.isInteger(radius) ? Math.min(54, Math.max(3, radius)) : 11;
+  const nearby =
+    h.known < 3 * radius * radius
+      ? Object.keys(h.seen)
+          .map(Number)
+          .filter((k) => distance(k, hex) <= radius)
+      : around(hex, radius);
+  for (const k of nearby) {
+    if (!h.seen[k]) continue;
+    const n = resourceAt(w, h, k),
+      base = {
+        k,
+        g: climate(w, k),
+        n,
+        river: river(k, w.seed),
+        landmark: landmark(k, w.seed),
+        v: visible.has(k)
+      };
+    if (base.v) {
+      const c = w.cities[k];
+      Object.assign(base, {
+        owner: ownerAt(w, k),
+        c: c
+          ? { name: c.name, hp: c.hp, pop: c.pop, owner: c.owner }
+          : neutral(w, k)
+            ? { name: townName(k), hp: w.raids[k] ?? 85, pop: 2, owner: 0 }
+            : null,
+        units: assets(w, k).map((u) => ({ id: u.id, owner: u.owner, type: u.type, hp: u.hp })),
+        work: w.works[k],
+        raider: w.raiders[w.barbs[k]]?.hp,
+        camp: isCamp(w, k) ? (w.raids[k] ?? 55) : null,
+        ruin: ruin(k, w.seed) && !w.raids[k]
+      });
+    }
+    tiles.push(base);
+  }
+  const stock = improvedResources(w, h);
+  const cities = ownCities(w, h).map((c) => ({
+    ...c,
+    ...cityIncome(w, h, c),
+    buy: expand(w, c),
+    faithShop: faithShop(w, h, c),
+    options: [...objects(R.units), ...objects(R.buildings)]
+      .filter((d) => allowed(w, h, c, d.name, stock))
+      .map((d) => d.name)
+  }));
+  const { seen, ...info } = h;
+  return {
+    season,
+    me: {
+      ...info,
+      cities,
+      units,
+      score: score(w, h),
+      stock,
+      rank: ranks(w).find((r) => r.seat === h.seat)?.rank,
+      research: optionsTech(h),
+      policiesAvailable: optionsPolicy(h),
+      policyCost: policyPrice(h),
+      pantheons: pantheons,
+      relations: Object.fromEntries(
+        Object.entries(w.relations).filter(([key]) => key.split('/').includes(String(h.seat)))
+      )
+    },
+    tiles,
+    center: hex
+  };
+}
+
+// Produce the same route as the order handler without reserving a tile or changing the clock.
+export function previewMove(w, identity, id, k, kind) {
+  const h = w.houses[w.members[identity] - 1],
+    u = w.units[id];
+  demand(h && u?.owner === h.seat && !u.due && valid(k), 'Выберите свободный отряд и гекс назначения.');
+  const visible = sight(w, h).has(k),
+    enemy = visible && assets(w, k).find((v) => v.owner !== h.seat),
+    city = visible && w.cities[k],
+    wild = visible && (neutral(w, k) || isCamp(w, k) || w.barbs[k] !== undefined),
+    hostile = enemy?.owner || (city && city.owner !== h.seat ? city.owner : null),
+    combat = !!(wild || hostile);
+  if (hostile) demand(atWar(w, h.seat, hostile), 'Для атаки сначала объявите войну в дипломатии.');
+  if (combat) demand(!citizen(u), 'Мирный отряд не может атаковать.');
+  let path, ms;
+  if (kind === 'shot') {
+    demand(
+      combat &&
+        R.units[u.type].rangedStrength &&
+        distance(u.k, k) <=
+          (R.units[u.type].range || 2) + (u.promotions.includes('Extended Range') ? 1 : 0),
+      'Цель вне дальности обстрела.'
+    );
+    path = [k];
+    ms = STEP;
+  } else if (sky(u.type)) {
+    demand(
+      freeSlot(w, h, u.type, k) && k !== u.k && distance(u.k, k) <= (R.units[u.type].range || 6) * 2,
+      'Выберите свой аэродром в пределах дальности.'
+    );
+    path = [k];
+    ms = STEP;
+  } else {
+    path = route(w, h, u, k);
+    let at = u.k;
+    ms = 0;
+    for (const n of path) {
+      ms += h.seen[n] ? duration(w, { ...u, k: at }, n) : STEP;
+      at = n;
+    }
+  }
+  const note = combat
+    ? ' · ' +
+      (enemy
+        ? R.units[enemy.type].ru + ' · ' + enemy.hp + ' здоровья'
+        : city
+          ? city.name + ' · ' + city.hp + ' защиты'
+          : neutral(w, k)
+            ? 'Вольный город'
+            : 'Варвары')
+    : '';
+  const battle = combat
+    ? {
+        attack: Math.round(power(w, u, true, k)),
+        defend: Math.round(
+          enemy
+            ? power(w, enemy, false, k)
+            : 8 +
+                (city?.pop || 2) +
+                (city?.buildings.reduce((n, b) => n + (R.buildings[b].cityStrength || 0), 0) || 0)
+        )
+      }
+    : null;
+  return {
+    path,
+    ms,
+    combat,
+    battle,
+    message: path.length + ' гекс. · ' + Math.ceil(ms / 60000) + ' мин' + note
+  };
+}
+
+// Authored mid-game position for the local training client. It never takes a seasonal seat.
+export function trainingRealm(now) {
+  const w = league(now, 1, 33),
+    h = enlist(w, 'practice', 'Дом Ясеня', 'Denmark'),
+    rival = enlist(w, 'training-rival', 'Дом Ворона', 'Sweden');
+  const k = h.home,
+    at = (x, y) => tile(col(k) + x, row(k) + y);
+  command(w, h, { action: 'found', id: h.units[0], name: 'Хедебю' });
+  const capital = w.cities[k];
+  capital.pop = 5;
+  capital.food = 19;
+  capital.buildings.push('Monument', 'Granary', 'Library');
+  capital.queue.push('Worker');
+  capital.prod = 28;
+  for (const n of around(k, 2)) claim(w, capital, n);
+  Object.assign(h, {
+    gold: 142,
+    science: 32,
+    culture: 36,
+    faith: 12,
+    happy: 5,
+    target: 'Bronze Working'
+  });
+  h.tech.push('Pottery', 'Mining', 'Archery', 'Animal Husbandry', 'The Wheel', 'Writing');
+  h.policies.push('Tradition');
+  const port = found(w, h, at(-5, 2), 'Рибе');
+  port.pop = 2;
+  port.buildings.push('Monument');
+  port.queue.push('Scout');
+  for (const pos of [
+    [-1, 0],
+    [-2, 1],
+    [-3, 1],
+    [-4, 2]
+  ])
+    w.works[at(...pos)] = { road: 'Road' };
+  w.works[at(-1, 0)].improvement = 'Pasture';
+  w.works[at(0, 1)] = { improvement: 'Farm' };
+  w.works[at(1, 0)] = { improvement: 'Mine' };
+  spawn(w, h, 'Worker', at(0, 1));
+  spawn(w, h, 'Archer', at(2, 1));
+  spawn(
+    w,
+    h,
+    'Scout',
+    around(at(6, -2), 2)
+      .filter((n) => distance(n, at(6, -2)) === 2 && openFor(w, h, 'Scout', n))
+      .sort((a, b) => distance(a, k) - distance(b, k))[0]
+  );
+  for (const id of [...rival.units]) kill(w, w.units[id]);
+  const other = found(w, rival, at(6, -2), 'Воронья застава');
+  other.pop = 3;
+  other.buildings.push('Walls');
+  spawn(w, rival, 'Warrior', other.k);
+  rival.home = other.k;
+  watch(h, k, 10);
+  watch(rival, other.k, 4);
+  w.relations[keyPair(h.seat, rival.seat)] = { war: true, open: false };
+  h.contactsAtWar.push(rival.seat);
+  rival.contactsAtWar.push(h.seat);
+  notice(h, 'Разведчики нанесли на атлас земли вокруг Хедебю');
+  w.revision++;
+  return w;
+}

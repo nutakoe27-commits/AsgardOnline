@@ -1,0 +1,65 @@
+import { rules as R } from './unciv-rules.mjs';
+export const esc = (v) =>
+  String(v ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+  );
+export const titleOf = (k) =>
+  [
+    R.tech,
+    R.buildings,
+    R.units,
+    R.policies,
+    R.improvements,
+    R.resources,
+    R.promotions,
+    R.terrain,
+    R.beliefs,
+    R.specialists,
+    R.nations,
+    R.quests
+  ]
+    .map((t) => (Object.hasOwn(t, k) ? t[k].ru : null))
+    .find(Boolean) || k;
+export const statName = {
+  food: 'Пища',
+  production: 'Молотки',
+  science: 'Наука',
+  gold: 'Золото',
+  culture: 'Культура',
+  faith: 'Вера',
+  happiness: 'Счастье'
+};
+export const row = (key, value) =>
+  '<div class="line"><span>' + esc(key) + '</span><strong>' + esc(value) + '</strong></div>';
+export function button(text, action, args = {}, cls = '') {
+  return (
+    '<button type="button" class="' +
+    esc(cls) +
+    '" data-act="' +
+    esc(action) +
+    '" data-args="' +
+    esc(JSON.stringify(args)) +
+    '">' +
+    esc(text) +
+    '</button>'
+  );
+}
+export const group = (title, html) =>
+  '<section class="group"><h3>' + esc(title) + '</h3>' + html + '</section>';
+export const bar = (n, total) =>
+  '<div class="progress"><i style="width:' +
+  Math.max(0, Math.min(100, (n / total) * 100)) +
+  '%"></i></div>';
+export const fmt = (n) => new Intl.NumberFormat('ru', { maximumFractionDigits: 1 }).format(n);
+export function policyPanel(h) {
+  return group(
+    'Пантеон',
+    h.religion
+      ? row('Верование', titleOf(h.religion))
+      : row('Вера / основание', fmt(h.faith) + ' / 10') +
+          '<div class="gridlist">' +
+          h.pantheons.map((n) => button(titleOf(n), 'order', { action: 'pantheon', name: n })).join('') +
+          '</div>'
+  );
+}

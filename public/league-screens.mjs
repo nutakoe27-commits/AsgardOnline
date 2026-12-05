@@ -1,0 +1,732 @@
+import { rules as R } from './unciv-rules.mjs';
+import { around, col, row as latitude, ground, resource } from './league-map.mjs';
+import { colors } from './league-board.mjs';
+import { button, esc, fmt, group, row, statName, titleOf, bar } from './league-council.mjs';
+import { unitMark } from './league-world.mjs';
+
+const icon = (n) =>
+  R.units[n] ? unitMark(n) : R.buildings[n]?.isWonder ? '✶' : R.buildings[n] ? '▤' : '◇';
+const glyph = {
+  Grassland: '⌁',
+  Plains: '≋',
+  Hill: '⌃',
+  Mountain: '△',
+  Forest: '♠',
+  Coast: '≈',
+  Ocean: '≈',
+  Desert: '∿'
+};
+const pill = (mark, name, val) =>
+  '<span class="yield-pill" title="' + esc(name) + '"><i>' + mark + '</i> ' + fmt(val) + '</span>';
+export function cityScreen(s, c, k, tab = 'land') {
+  const h = s.me,
+    sel = k ?? c.k,
+    lookup = new Map(s.tiles.map((t) => [t.k, t])),
+    plots = around(c.k, 3);
+  const current = c.queue[0],
+    item = R.units[current] || R.buildings[current],
+    hours = (n) => Math.ceil(Math.max(0, n) / Math.max(0.1, c.yields.production));
+  const data = (n) => {
+    const t = lookup.get(n);
+    if (t) return t;
+    const good = resource(n, s.season.seed);
+    return {
+      k: n,
+      g: ground(n, s.season.seed),
+      n:
+        good && (!R.resources[good]?.revealedBy || h.tech.includes(R.resources[good].revealedBy))
+          ? good
+          : null
+    };
+  };
+  const build = (names, heading) =>
+    names.length
+      ? '<details class="build-list" open><summary>' +
+        heading +
+        ' <small>' +
+        names.length +
+        '</small></summary>' +
+        names
+          .map((n) => {
+            const d = R.units[n] || R.buildings[n];
+            return (
+              '<div class="build-row"><span class="build-mark">' +
+              icon(n) +
+              '</span><span><strong>' +
+              esc(titleOf(n)) +
+              '</strong><small>' +
+              d.cost +
+              ' ⚒ · ' +
+              hours(d.cost) +
+              ' ч</small></span>' +
+              button('+', 'order', { action: 'queue', id: c.k, name: n }, 'add-project').replace(
+                '<button ',
+                '<button aria-label="' + esc('В очередь · ' + titleOf(n)) + '" '
+              ) +
+              '</div>'
+            );
+          })
+          .join('') +
+        '</details>'
+      : '';
+  const names = c.options.filter((n) => !c.queue.includes(n) || R.units[n]);
+  const left =
+    '<aside class="city-construction"><h3>Производство</h3><div class="current-build"><small>Текущий проект</small><strong>' +
+    esc(current ? titleOf(current) : 'Очередь свободна') +
+    '</strong>' +
+    (item
+      ? bar(c.prod, item.cost) +
+        row('Готовность', fmt(c.prod) + ' / ' + item.cost) +
+        '<small>' +
+        hours(item.cost - c.prod) +
+        ' ч до завершения</small>'
+      : '<p>Добавьте первый проект ниже.</p>') +
+    '</div>' +
+    (c.queue.length
+      ? '<div class="queue-list">' +
+        c.queue
+          .map(
+            (n, i) =>
+              '<div><span>' +
+              String(i + 1).padStart(2, '0') +
+              ' · ' +
+              esc(titleOf(n)) +
+              '</span>' +
+              button('×', 'order', { action: 'cancelBuild', id: c.k, slot: i }).replace(
+                '<button ',
+                '<button aria-label="Убрать из очереди" '
+              ) +
+              '</div>'
+          )
+          .join('') +
+        '</div>'
+      : '') +
+    (item && !item.isWonder && !item.isNationalWonder
+      ? button(
+          'Купить · ' + Math.ceil(Math.max(0, item.cost - c.prod) * 2) + ' зол.',
+          'order',
+          { action: 'hurry', id: c.k },
+          'wide'
+        )
+      : '') +
+    build(
+      names.filter((n) => R.units[n]),
+      'Отряды'
+    ) +
+    build(
+      names.filter(
+        (n) => R.buildings[n] && !R.buildings[n].isWonder && !R.buildings[n].isNationalWonder
+      ),
+      'Здания'
+    ) +
+    build(
+      names.filter((n) => R.buildings[n]?.isWonder || R.buildings[n]?.isNationalWonder),
+      'Чудеса'
+    ) +
+    '</aside>';
+  const hexes = plots
+    .map((n) => {
+      const t = data(n),
+        own = c.land.includes(n),
+        worked = c.worked.includes(n),
+        locked = c.locks.includes(n),
+        x = col(n) - col(c.k) + ((latitude(n) % 2) - (latitude(c.k) % 2)) * 0.5,
+        y = latitude(n) - latitude(c.k);
+      const a = { k: n, id: c.k };
+      return (
+        '<button class="city-hex ' +
+        (own ? 'owned' : 'outer') +
+        (worked ? ' worked' : '') +
+        (n === sel ? ' chosen' : '') +
+        '" style="--x:' +
+        x +
+        ';--y:' +
+        y +
+        ';--land:' +
+        colors[t.g] +
+        '" data-act="cityPlot" data-args="' +
+        esc(JSON.stringify(a)) +
+        '" aria-label="' +
+        esc(titleOf(t.g) + ' ' + col(n) + ' / ' + latitude(n)) +
+        '"><span>' +
+        (n === c.k ? '♜' : locked ? '◆' : worked ? '●' : glyph[t.g] || '◇') +
+        '</span><small>' +
+        esc(n === c.k ? c.name : t.n ? '◆' : t.work?.improvement ? '▥' : '') +
+        '</small></button>'
+      );
+    })
+    .join('');
+  const map =
+    '<section class="city-map-area"><div class="city-map-title"><small>Владения города</small><strong>' +
+    esc(c.name) +
+    '</strong></div><div class="city-hexes" aria-label="Рабочие гексы города">' +
+    hexes +
+    '</div><div class="land-choice"><span>' +
+    esc(titleOf(data(sel).g)) +
+    '</span> ' +
+    (sel === c.k
+      ? '♜'
+      : c.land.includes(sel)
+        ? button(c.locks.includes(sel) ? 'Освободить' : 'Закрепить жителя', 'order', {
+            action: 'citizen',
+            id: c.k,
+            k: sel
+          })
+        : c.buy.includes(sel)
+          ? button('Купить · 35 зол.', 'order', { action: 'buyLand', id: c.k, k: sel })
+          : '') +
+    '</div><div class="city-legend"><span>● Обрабатывается</span><span>◆ Закреплено</span></div><div class="city-cycle">' +
+    button('‹', 'cycleCity', { d: -1 }, 'city-arrow') +
+    '<strong>' +
+    esc(c.name) +
+    '</strong>' +
+    button('›', 'cycleCity', { d: 1 }, 'city-arrow') +
+    '</div></section>';
+  const t = data(sel),
+    owned = c.land.includes(sel),
+    locked = c.locks.includes(sel);
+  const plotsDetail =
+    '<div class="plot-detail"><small>Выбранный гекс · ' +
+    col(sel) +
+    ' / ' +
+    latitude(sel) +
+    '</small><h3>' +
+    esc(sel === c.k ? c.name : titleOf(t.g)) +
+    '</h3>' +
+    (t.n ? row('Ресурс', titleOf(t.n)) : '') +
+    (t.work?.improvement ? row('Улучшение', titleOf(t.work.improvement)) : '') +
+    (owned && sel !== c.k
+      ? button(
+          locked ? 'Освободить жителя' : 'Закрепить жителя',
+          'order',
+          { action: 'citizen', id: c.k, k: sel },
+          'wide'
+        )
+      : c.buy.includes(sel)
+        ? button('Купить гекс · 35 зол.', 'order', { action: 'buyLand', id: c.k, k: sel }, 'wide')
+        : '') +
+    '</div>';
+  const right =
+    '<aside class="city-stats"><h3>Горожане</h3>' +
+    row('Население', c.pop) +
+    row('Запасы пищи', fmt(c.food) + ' / ' + (12 + 8 * c.pop)) +
+    bar(c.food, 12 + c.pop * 8) +
+    '<div class="yields">' +
+    Object.entries(c.yields)
+      .filter(([, v]) => v)
+      .map(([n, v]) =>
+        pill(
+          {
+            food: '♧',
+            production: '⚒',
+            gold: '◈',
+            science: '✧',
+            culture: '❖',
+            faith: '✦',
+            happiness: '☼'
+          }[n],
+          statName[n],
+          v
+        )
+      )
+      .join('') +
+    '</div><label>Приоритет жителей</label><div class="tabs">' +
+    ['food', 'production', 'gold']
+      .map((n) =>
+        button(
+          statName[n],
+          'order',
+          { action: 'focus', id: c.k, name: n },
+          c.focus === n ? 'active' : ''
+        )
+      )
+      .join('') +
+    '</div>' +
+    Object.entries(c.slots)
+      .map(
+        ([n, max]) =>
+          row(titleOf(n), (c.specialists[n] || 0) + ' / ' + max) +
+          '<div class="tabs">' +
+          Array.from({ length: max + 1 }, (_, count) =>
+            button(String(count), 'order', { action: 'specialist', id: c.k, name: n, count })
+          ).join('') +
+          '</div>'
+      )
+      .join('') +
+    group('Строения', c.buildings.map((n) => esc(titleOf(n))).join(' · ')) +
+    (Object.keys(c.faithShop).length
+      ? group(
+          'Покупка за веру',
+          Object.entries(c.faithShop)
+            .map(([n, price]) =>
+              button(
+                titleOf(n) + ' · ' + price,
+                'order',
+                { action: 'faithBuy', id: c.k, name: n },
+                'wide'
+              )
+            )
+            .join('')
+        )
+      : '') +
+    (h.tech.includes('Printing Press')
+      ? button('Назначить контрразведку', 'order', { action: 'spy', k: c.k }, 'wide')
+      : '') +
+    plotsDetail +
+    '</aside>';
+  return (
+    '<div class="city-mobile-tabs">' +
+    [
+      ['land', 'Земли'],
+      ['queue', 'Производство'],
+      ['stats', 'Горожане']
+    ]
+      .map(([key, n]) => button(n, 'cityTab', { tab: key }, key === tab ? 'active' : ''))
+      .join('') +
+    '</div><div class="city-view" data-tab="' +
+    tab +
+    '">' +
+    left +
+    map +
+    right +
+    '</div>'
+  );
+}
+const researchList = Object.values(R.tech);
+const techPos = (t) => ({ x: 20 + t.column * 198, y: 48 + (t.row - 1) * 41 });
+export function scienceScreen(h, choice) {
+  const selected = R.tech[choice] || R.tech[h.target] || R.tech[h.research[0]] || R.tech.Agriculture;
+  const eras = [];
+  for (const t of researchList) {
+    const last = eras.at(-1);
+    if (last?.name !== t.era) eras.push({ name: t.era, first: t.column, last: t.column });
+    else last.last = t.column;
+  }
+  const bg = eras
+    .map(
+      (e, i) =>
+        '<div class="era-band band-' +
+        (i % 2) +
+        '" style="left:' +
+        e.first * 198 +
+        'px;width:' +
+        (e.last - e.first + 1) * 198 +
+        'px"><strong>' +
+        esc(R.eras[e.name]) +
+        '</strong></div>'
+    )
+    .join('');
+  const nodes = researchList
+    .map((t) => {
+      const p = techPos(t),
+        known = h.tech.includes(t.name),
+        avail = h.research.includes(t.name),
+        active = h.target === t.name;
+      return (
+        '<button data-act="techPick" data-args="' +
+        esc(JSON.stringify({ name: t.name })) +
+        '" class="tree-node ' +
+        (active ? 'current' : known ? 'known' : avail ? 'ready' : 'locked') +
+        (selected === t ? ' selected' : '') +
+        '" style="left:' +
+        p.x +
+        'px;top:' +
+        p.y +
+        'px"><i>' +
+        (known ? '✓' : active ? '◷' : avail ? '✧' : '·') +
+        '</i><span>' +
+        esc(t.ru) +
+        '<small>' +
+        t.cost +
+        ' науки</small></span></button>'
+      );
+    })
+    .join('');
+  const unlock = [...Object.values(R.units), ...Object.values(R.buildings)]
+    .filter((d) => d.requiredTech === selected.name && (!d.uniqueTo || d.uniqueTo === h.nation))
+    .map((d) => d.ru);
+  const bottom =
+    '<div class="research-detail"><div><small>' +
+    esc(R.eras[selected.era]) +
+    '</small><h3>' +
+    esc(selected.ru) +
+    '</h3><p>' +
+    esc(unlock.length ? 'Открывает ' + unlock.join(', ') : 'Стоимость · ' + selected.cost + ' науки') +
+    '</p><small>' +
+    esc((selected.prerequisites || []).map(titleOf).join(' + ')) +
+    '</small></div>' +
+    (h.target === selected.name
+      ? '<span class="research-state">Исследуется · ' +
+        fmt(h.science) +
+        ' / ' +
+        selected.cost +
+        '</span>'
+      : h.research.includes(selected.name)
+        ? button(
+            'Исследовать · ' + selected.cost,
+            'order',
+            { action: 'research', name: selected.name },
+            'primary'
+          )
+        : h.tech.includes(selected.name)
+          ? '<span class="research-state">Изучено</span>'
+          : '<span class="research-state">Требуются предшествующие открытия</span>') +
+    '</div>';
+  return (
+    '<div class="tech-view"><div class="tree-scroll"><div class="tree-field">' +
+    bg +
+    '<canvas id="tech-links" width="3580" height="490"></canvas>' +
+    nodes +
+    '</div></div>' +
+    bottom +
+    '</div>'
+  );
+}
+export function drawTechLinks(canvas, h) {
+  const a = canvas.getContext('2d');
+  a.clearRect(0, 0, canvas.width, canvas.height);
+  a.lineWidth = 1.4;
+  for (const t of researchList) {
+    const to = techPos(t);
+    for (const n of t.prerequisites || []) {
+      const from = techPos(R.tech[n]),
+        x = from.x + 158,
+        y = from.y + 18,
+        mid = to.x - 15;
+      a.strokeStyle = h.tech.includes(n) ? '#92ac8f' : '#506877';
+      a.beginPath();
+      a.moveTo(x, y);
+      a.lineTo(mid - 4, y);
+      a.lineTo(mid, to.y + 18);
+      a.lineTo(to.x, to.y + 18);
+      a.stroke();
+    }
+  }
+}
+export function institutions(h, choice) {
+  const chosen = R.policies[choice] || R.policies[h.policiesAvailable[0]] || R.policies.Tradition;
+  const branches = Object.values(R.policies).filter((p) => p.name === p.branch);
+  return (
+    '<div class="policy-branches">' +
+    branches
+      .map((p) => {
+        const members = Object.values(R.policies).filter((n) => n.branch === p.name && n.row);
+        const node = (t) =>
+          button(
+            titleOf(t.name),
+            'policyPick',
+            { name: t.name },
+            'policy-node ' +
+              (h.policies.includes(t.name)
+                ? 'known'
+                : h.policiesAvailable.includes(t.name)
+                  ? 'ready'
+                  : 'locked') +
+              (chosen === t ? ' active' : '')
+          );
+        return (
+          '<section class="policy-branch"><small>' +
+          esc(R.eras[p.era]) +
+          '</small>' +
+          node(p) +
+          '<div class="policy-net"><canvas class="policy-links" aria-hidden="true"></canvas>' +
+          members
+            .map(
+              (t) =>
+                '<div style="grid-column:' +
+                t.column +
+                ' / span 2;grid-row:' +
+                t.row +
+                '">' +
+                node(t) +
+                '</div>'
+            )
+            .join('') +
+          '</div></section>'
+        );
+      })
+      .join('') +
+    '</div><div class="research-detail policy-detail"><div><small>' +
+    esc(titleOf(chosen.branch)) +
+    '</small><h3>' +
+    esc(chosen.ru) +
+    '</h3><p>' +
+    esc(chosen.notes?.join(' · ') || '') +
+    '</p>' +
+    row('Требуется', (chosen.requires || []).map(titleOf).join(', ') || R.eras[chosen.era]) +
+    '</div>' +
+    (h.policies.includes(chosen.name)
+      ? '<span>Принято</span>'
+      : h.policiesAvailable.includes(chosen.name)
+        ? button(
+            'Принять · ' + h.policyCost + ' культуры',
+            'order',
+            { action: 'policy', name: chosen.name },
+            'primary'
+          )
+        : '<span>Пока недоступно</span>') +
+    '</div>'
+  );
+}
+const catalogTabs = {
+  tech: 'Технологии',
+  units: 'Отряды',
+  buildings: 'Здания и чудеса',
+  improvements: 'Улучшения',
+  resources: 'Ресурсы',
+  terrain: 'Местность',
+  policies: 'Институты',
+  promotions: 'Повышения',
+  beliefs: 'Верования',
+  specialists: 'Специалисты',
+  nations: 'Народы',
+  quests: 'Поручения'
+};
+export function codexLayout(type) {
+  return (
+    '<div class="index-tabs" aria-label="Разделы цивилопедии">' +
+    Object.entries(catalogTabs)
+      .map(([k, n]) => button(n, 'bookTab', { type: k }, k === type ? 'active' : ''))
+      .join('') +
+    '</div><div class="codex"><aside><label for="index-search">Поиск в разделе</label><input id="index-search" type="search" placeholder="Название"><div id="index-results"></div></aside><article id="article"></article></div>'
+  );
+}
+export function codexPage(type, query, selected) {
+  const matches = Object.values(R[type]).filter((d) =>
+      (d.ru + ' ' + d.name).toLocaleLowerCase('ru').includes(query.toLocaleLowerCase('ru'))
+    ),
+    d = matches.find((v) => v.name === selected) || matches[0];
+  const list = matches
+    .map((v) => button(v.ru, 'article', { name: v.name }, v === d ? 'active' : ''))
+    .join('');
+  if (!d) return { list: '<p>Совпадений нет.</p>', article: '' };
+  const cond = [
+    ...(d.prerequisites || d.requires || []),
+    d.requiredTech,
+    d.techRequired,
+    d.requiredBuilding,
+    d.requiredResource
+  ].filter(Boolean);
+  const links = (arr, cat) =>
+    arr
+      .map((n) =>
+        button(titleOf(n), 'bookLink', {
+          type: cat || Object.keys(catalogTabs).find((k) => Object.hasOwn(R[k], n)),
+          name: n
+        })
+      )
+      .join('');
+  const out =
+    type === 'tech'
+      ? [...Object.values(R.units), ...Object.values(R.buildings), ...Object.values(R.improvements)]
+          .filter((b) => b.requiredTech === d.name || b.techRequired === d.name)
+          .map((b) => b.name)
+      : [];
+  const facts = [
+    ['Эпоха', R.eras[d.era]],
+    ['Стоимость', d.cost],
+    ['Сила', d.strength],
+    ['Сила обстрела', d.rangedStrength],
+    ['Дальность', d.range],
+    ['Время улучшения', d.turnsToBuild ? d.turnsToBuild * 5 + ' мин' : null],
+    ...Object.entries(statName).map(([k, n]) => [n, d[k]])
+  ].filter(([, v]) => v);
+  return {
+    list,
+    article:
+      '<small>' +
+      esc(catalogTabs[type]) +
+      '</small><h3>' +
+      esc(d.ru) +
+      '</h3>' +
+      facts.map(([k, v]) => row(k, v)).join('') +
+      (cond.length ? group('Требуется', '<div class="line-buttons">' + links(cond) + '</div>') : '') +
+      (out.length ? group('Открывает', '<div class="line-buttons">' + links(out) + '</div>') : '') +
+      (d.upgradesTo ? group('Перевооружение', links([d.upgradesTo], 'units')) : '') +
+      (d.improvement ? group('Улучшение ресурса', links([d.improvement], 'improvements')) : '') +
+      (d.notes?.length
+        ? group('Свойства в Unciv', d.notes.map((n) => '<p>' + esc(n) + '</p>').join(''))
+        : '') +
+      '<div class="codex-credit">Правила Gods &amp; Kings · <a href="https://github.com/yairm210/Unciv/tree/26e324305685ef7eb742e82354d2bb214c7f151d">Unciv contributors</a> · <a href="/unciv-license.txt">MPL 2.0</a></div>'
+  };
+}
+export function empireScreen(h, tab, practice) {
+  const tabs = { cities: 'Города', army: 'Войска', stock: 'Ресурсы', score: 'Очки' };
+  const table = (cols, items) =>
+    '<table class="table"><thead><tr>' +
+    cols.map((c) => '<th>' + c + '</th>').join('') +
+    '</tr></thead><tbody>' +
+    items.map((r) => '<tr>' + r.map((c) => '<td>' + c + '</td>').join('') + '</tr>').join('') +
+    '</tbody></table>';
+  let body;
+  if (tab === 'cities')
+    body = table(
+      ['Город', 'Жители', 'Производство', 'Наука / ч'],
+      h.cities.map((c) => [
+        button(c.name, 'city', { id: c.k }),
+        c.pop,
+        esc(c.queue.length ? titleOf(c.queue[0]) : 'Свободно'),
+        fmt(c.yields.science)
+      ])
+    );
+  else if (tab === 'army')
+    body = table(
+      ['Отряд', 'Гекс', 'Здоровье', 'Состояние'],
+      h.units.map((u) => [
+        button(titleOf(u.type), 'unit', { id: u.id }),
+        col(u.k) + ' / ' + latitude(u.k),
+        u.hp + '%',
+        esc(u.due ? (u.job ? titleOf(u.job) : 'Марш') : u.fort ? 'Укреплён' : 'Ожидает приказ')
+      ])
+    );
+  else if (tab === 'stock')
+    body = Object.keys(h.stock).length
+      ? table(
+          ['Ресурс', 'В наличии'],
+          Object.entries(h.stock).map(([k, v]) => [esc(titleOf(k)), v])
+        )
+      : '<p>Улучшите клетку с ресурсом в городских владениях.</p>';
+  else
+    body =
+      '<div class="metric">' +
+      fmt(h.score.total) +
+      ' очк.</div>' +
+      Object.entries(h.score.breakdown)
+        .map(([k, v]) =>
+          row(
+            {
+              cities: 'Города',
+              population: 'Жители',
+              land: 'Сухопутные владения',
+              wonders: 'Мировые чудеса',
+              technology: 'Технологии',
+              future: 'Будущее'
+            }[k],
+            v
+          )
+        )
+        .join('');
+  return (
+    '<div class="index-tabs">' +
+    Object.entries(tabs)
+      .map(([k, n]) => button(n, 'empireTab', { tab: k }, tab === k ? 'active' : ''))
+      .join('') +
+    '</div><div class="overview-report">' +
+    body +
+    '</div><div class="line-buttons">' +
+    button('Дипломатия', 'ranking') +
+    (practice ? '' : button('Ключ дома', 'access')) +
+    '</div>'
+  );
+}
+export function diplomacyScreen(h, id, name, view, good) {
+  const rel = h.relations[[h.seat, id].sort((a, b) => a - b).join('/')],
+    goods = Object.keys(h.stock).filter((n) => h.stock[n] > 0);
+  const tabs =
+    '<div class="index-tabs">' +
+    button('Отношения', 'diplomacyTab', { tab: 'talk' }, view === 'talk' ? 'active' : '') +
+    button('Торговля', 'diplomacyTab', { tab: 'trade' }, view === 'trade' ? 'active' : '') +
+    '</div>';
+  if (view === 'trade' && !rel?.war) {
+    const offer = rel?.trade,
+      price = offer?.price ?? 30;
+    return (
+      tabs +
+      '<div class="deal-screen"><section><small>Ваши товары</small><h3>' +
+      esc(h.name) +
+      '</h3>' +
+      (goods.length
+        ? goods
+            .map((n) =>
+              button(
+                titleOf(n) + ' · ' + h.stock[n],
+                'offerGood',
+                { name: n },
+                good === n ? 'active wide' : 'wide'
+              )
+            )
+            .join('')
+        : '<p>Свободных ресурсов пока нет.</p>') +
+      '</section><section><small>Другая сторона</small><h3>' +
+      esc(name) +
+      '</h3>' +
+      row('Срок поставки', '24 часа') +
+      (good
+        ? '<label for="trade-price">Цена в золоте</label><input id="trade-price" type="number" min="1" max="50000" value="30">' +
+          button('Предложить поставку', 'offerSend', { seat: id }, 'primary wide')
+        : '') +
+      '</section></div>' +
+      group(
+        'Предложение на столе',
+        offer
+          ? row(titleOf(offer.resource), price + ' зол.') +
+              (offer.seller !== h.seat
+                ? button('Принять сделку', 'order', { action: 'acceptTrade', seat: id }, 'primary')
+                : 'Ожидается ответ')
+          : '<p>Предложений нет.</p>'
+      )
+    );
+  }
+  return (
+    tabs +
+    '<div class="talk-view"><div class="diplomatic-seal">ᛟ</div><h3>' +
+    esc(name) +
+    '</h3>' +
+    row('Отношения', rel?.war ? 'Война' : rel?.open ? 'Открытые границы' : 'Мир') +
+    (rel?.offer ? row('Договор предложил', 'Дом №' + rel.offer.seat) : '') +
+    button(
+      rel?.war ? 'Предложить или принять мир' : 'Объявить войну',
+      'order',
+      { action: rel?.war ? 'peace' : 'war', seat: id },
+      'wide'
+    ) +
+    (!rel?.war
+      ? button(
+          'Предложить или принять открытые границы',
+          'order',
+          { action: 'borders', seat: id },
+          'wide'
+        )
+      : '') +
+    button('Преподнести 25 золота', 'order', { action: 'gift', seat: id }, 'wide') +
+    (!rel?.war && h.tech.includes('Education')
+      ? button('Научное соглашение · 50 золота', 'order', { action: 'agreement', seat: id }, 'wide')
+      : '') +
+    '</div>'
+  );
+}
+
+export function drawPolicyLinks() {
+  for (const box of document.querySelectorAll('.policy-net')) {
+    const canvas = box.querySelector('canvas'),
+      rect = box.getBoundingClientRect(),
+      scale = Math.min(2, devicePixelRatio || 1);
+    canvas.width = rect.width * scale;
+    canvas.height = rect.height * scale;
+    const a = canvas.getContext('2d');
+    a.scale(scale, scale);
+    a.strokeStyle = '#94a994';
+    a.lineWidth = 1.4;
+    const nodes = new Map(
+      [...box.querySelectorAll('button')].map((b) => [
+        JSON.parse(b.dataset.args).name,
+        b.getBoundingClientRect()
+      ])
+    );
+    for (const [n, to] of nodes)
+      for (const key of R.policies[n].requires || []) {
+        const from = nodes.get(key);
+        if (!from) continue;
+        const x = from.x + from.width / 2 - rect.x,
+          y = from.bottom - rect.y,
+          tx = to.x + to.width / 2 - rect.x,
+          ty = to.top - rect.y;
+        a.beginPath();
+        a.moveTo(x, y);
+        a.lineTo(x, (y + ty) / 2);
+        a.lineTo(tx, (y + ty) / 2);
+        a.lineTo(tx, ty);
+        a.stroke();
+      }
+  }
+}

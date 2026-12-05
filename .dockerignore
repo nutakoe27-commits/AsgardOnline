@@ -6,3 +6,6 @@
 !empire.mjs
 !public/
 !public/**
+!league-store.mjs
+!reference/
+!reference/Unciv-MPL-2.0.txt
