@@ -1,7 +1,17 @@
 import { rules as R } from './season-rules.mjs';
-import { settlementSprite } from './settlement-art.mjs';
+import {
+  WorldPaint,
+  Atmosphere,
+  paintMist,
+  houseInk,
+  collectFrontier,
+  paintFrontier,
+  edgeNeighbour,
+  paintShore,
+  paintRiver
+} from './world-paint.mjs';
 import { unitMark, marchTime } from './league-world.mjs';
-import { SIZE, tile, col, row, ground, freeTown, hash, startHex } from './league-map.mjs';
+import { SIZE, tile, col, row, ground, freeTown, hash, startHex, distance } from './league-map.mjs';
 export const colors = {
   Grassland: '#93a47b',
   Plains: '#b5ab7a',
@@ -49,6 +59,7 @@ export class Chart {
     this.effects = document.getElementById('combat-effects');
     this.routes = document.getElementById('march-routes');
     this.bursts = [];
+    this.trails = [];
     this.lastImpact = 0;
     this.z = innerWidth < 700 ? 37 : 56;
     if (
@@ -69,6 +80,8 @@ export class Chart {
         this.paint();
       });
     };
+    this.art = new WorldPaint(this.draw);
+    this.atmosphere = new Atmosphere(document.getElementById('world-atmosphere'));
     new ResizeObserver(this.draw).observe(canvas);
     const point = (e) => {
       const b = canvas.getBoundingClientRect();
@@ -169,22 +182,47 @@ export class Chart {
     this.shifted();
   }
   update(s, practice) {
+    const sameWorld =
+      this.practice === practice &&
+      this.s?.season.number === s.season.number &&
+      this.s?.me?.seat === s.me?.seat;
     this.practice = practice;
     this.hasMarches = !!s.me?.units.some((u) => u.itinerary?.length);
     this.preview = !s.me;
-    if (this.s?.season.number !== s.season.number) {
+    if (!sameWorld) {
+      this.trails = [];
       this.lastImpact = 0;
       this.bursts = [];
     }
+    const prior = this.data;
+    const newSnapshot = s !== this.s;
     this.s = s;
     this.data = new Map((s.tiles || []).map((t) => [t.k, t]));
+    if (newSnapshot && sameWorld && !document.hidden && !this.atmosphere.motion.matches) {
+      const positions = new Map();
+      for (const t of prior.values())
+        if (t.v) for (const unit of t.units || []) positions.set(unit.id, t.k);
+      for (const t of this.data.values()) {
+        if (!t.v || !prior.get(t.k)?.v) continue;
+        for (const unit of t.units || []) {
+          const from = positions.get(unit.id);
+          if (from != null && this.data.get(from)?.v && distance(from, t.k) === 1)
+            this.trails.push({
+              from,
+              to: t.k,
+              born: performance.now(),
+              water: t.g === 'Coast' || t.g === 'Ocean'
+            });
+        }
+      }
+    }
     const fresh = (s.impacts || []).filter((e) => e.seq > this.lastImpact);
     for (const e of fresh) {
       this.lastImpact = Math.max(this.lastImpact, e.seq);
       if (s.season.now - e.at <= (practice ? 120000 : 20000))
         this.bursts.push({ ...e, born: performance.now() });
     }
-    if (this.bursts.length && !this.fxFrame)
+    if ((this.bursts.length || this.trails.length) && !this.fxFrame)
       this.fxFrame = requestAnimationFrame((now) => this.paintEffects(now));
     this.draw();
   }
@@ -358,6 +396,39 @@ export class Chart {
       const [x, y] = center(k);
       return [w / 2 + (x - this.x) * this.z, h / 2 + (y - this.y) * this.z];
     };
+    this.trails = this.trails.filter(
+      (m) => !reduce && now - m.born < 950 && this.data.get(m.from)?.v && this.data.get(m.to)?.v
+    );
+    for (const move of this.trails) {
+      const t = (now - move.born) / 950,
+        [x, y] = screen(move.from),
+        [tx, ty] = screen(move.to);
+      const dx = tx - x,
+        dy = ty - y;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.atan2(dy, dx));
+      for (let i = 0; i < 4; i++) {
+        const at = t * 1.35 - i * 0.11;
+        if (at <= 0 || at >= 1) continue;
+        const alpha = Math.sin(at * Math.PI) * (1 - t) * 0.65;
+        ctx.fillStyle = move.water
+          ? 'rgba(181,241,232,' + alpha + ')'
+          : 'rgba(242,218,162,' + alpha + ')';
+        ctx.beginPath();
+        ctx.ellipse(
+          Math.hypot(dx, dy) * at,
+          ((i % 2) - 0.5) * this.z * 0.13,
+          this.z * (move.water ? 0.12 : 0.065),
+          this.z * 0.031,
+          move.water ? Math.PI / 2 : -0.2,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
+      ctx.restore();
+    }
     const lossLabel = (x, y, loss, color) => {
       if (!loss) return;
       ctx.font = 'bold 15px system-ui';
@@ -416,6 +487,22 @@ export class Chart {
         ctx.beginPath();
         ctx.arc(tx, ty, this.z * (0.35 + 0.22 * age), 0, Math.PI * 2);
         ctx.stroke();
+        if (!reduce && age < 0.75) {
+          ctx.save();
+          ctx.strokeStyle = '#ffdc8a';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (let i = 0; i < 7; i++) {
+            const angle = i * 2.4 + e.seq,
+              r = this.z * (0.13 + age * 0.54);
+            const dx = Math.cos(angle),
+              dy = Math.sin(angle);
+            ctx.moveTo(tx + r * dx, ty + r * dy);
+            ctx.lineTo(tx + (r + 4) * dx, ty + (r + 4) * dy);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
         if (!reduce && !e.ranged) {
           const r = this.z * 0.22;
           ctx.beginPath();
@@ -439,7 +526,8 @@ export class Chart {
       }
       ctx.restore();
     }
-    if (this.bursts.length) this.fxFrame = requestAnimationFrame((t) => this.paintEffects(t));
+    if (this.bursts.length || this.trails.length)
+      this.fxFrame = requestAnimationFrame((t) => this.paintEffects(t));
   }
   overview() {
     const mini = document.getElementById('mini');
@@ -473,7 +561,7 @@ export class Chart {
         a.fillRect(((n % 64) * w) / 64, ((n >> 6) * h) / 64, w / 64 + 1, h / 64 + 1);
     }
     for (const t of this.data.values()) {
-      a.fillStyle = colors[t.g] || '#789371';
+      a.fillStyle = t.v && t.owner ? houseInk(t.owner, this.s?.me?.seat) : colors[t.g] || '#789371';
       a.fillRect(
         ((col(t.k) - left) * w) / span,
         ((row(t.k) - top) * h) / span,
@@ -510,8 +598,7 @@ export class Chart {
       el.height = Math.round(h * dpr);
     }
     a.setTransform(dpr, 0, 0, dpr, 0, 0);
-    a.fillStyle = '#273b2e';
-    a.fillRect(0, 0, w, h);
+    paintMist(a, w, h, z, this.x, this.y);
     const px = (x, y) => [
       (SQ * (x + (y % 2) * 0.5) - this.x) * z + w / 2,
       (1.5 * y - this.y) * z + h / 2
@@ -521,183 +608,161 @@ export class Chart {
       Math.floor((this.y - h / 2 / z) / 1.5) - 1
     ];
     this.banners = [];
-    const marked = [],
-      labels = [];
+    const labels = [],
+      objects = [],
+      lands = [],
+      borders = new Map(),
+      ambient = [];
+    const self = this.s?.me?.seat;
+    const towns = new Map((this.s?.me?.cities || []).map((c) => [c.k, c]));
+    const particles = (kind, x, y, seed) => {
+      if (x < 0 || y < 0 || x > w || y > h || z < 22) return;
+      ambient.push({ kind, x, y, phase: (seed % 991) / 991, period: 2.4 + (seed % 27) / 10 });
+    };
     for (let y = Math.max(0, minY); y <= Math.min(SIZE - 1, minY + h / (z * 1.5) + 4); y++)
       for (let x = Math.max(0, minX); x <= Math.min(SIZE - 1, minX + w / (z * SQ) + 5); x++) {
         const k = tile(x, y),
           t = this.data.get(k),
-          [sx, sy] = px(x, y),
-          g = this.preview ? ground(k, 337) : t?.g,
-          grain = hash(x, y, 1) % 11;
-        outline(a, sx, sy, z + 0.35);
-        a.fillStyle = g ? colors[g] || colors.Plains : grain < 4 ? '#273a30' : '#2c3e33';
+          g = this.preview ? ground(k, 337) : t?.g;
+        if (!g) continue;
+        const [sx, sy] = px(x, y),
+          grain = hash(x, y, 1);
+        lands.push({ x, y, k, t, g, sx, sy, grain });
+        outline(a, sx, sy, z + 0.4);
+        a.fillStyle = colors[g] || colors.Plains;
         a.fill();
-        a.strokeStyle = g ? '#293f3d46' : '#60736c28';
-        a.lineWidth = 0.8;
-        a.stroke();
-        if (!g) {
-          if (grain < 2) {
-            a.fillStyle = '#76908636';
-            a.fillRect(sx - 2, sy, 4, 0.8);
-          }
-          continue;
-        }
-        a.strokeStyle = '#243f3f80';
-        a.lineWidth = Math.max(1, z * 0.036);
-        a.fillStyle = '#2c574b';
-        if (g === 'Forest') {
-          for (const [dx, dy] of [
-            [-0.25, 0.14],
-            [0.02, -0.12],
-            [0.27, 0.17]
-          ]) {
-            const x = sx + z * dx,
-              y = sy + z * dy;
-            a.fillStyle = '#536749';
-            a.fillRect(x - z * 0.024, y + z * 0.06, z * 0.048, z * 0.14);
-            a.fillStyle = '#304e3b';
-            a.beginPath();
-            for (const [i, j] of [
-              [0, -0.26],
-              [-0.1, -0.04],
-              [-0.055, -0.065],
-              [-0.15, 0.14],
-              [0.15, 0.14],
-              [0.055, -0.065],
-              [0.1, -0.04]
-            ]) {
-              a.lineTo(x + z * i, y + z * j);
-            }
-            a.closePath();
-            a.fill();
-            a.fillStyle = '#557658';
-            a.beginPath();
-            a.moveTo(x, y - z * 0.24);
-            a.lineTo(x - z * 0.1, y - z * 0.035);
-            a.lineTo(x, y - z * 0.09);
-            a.lineTo(x - z * 0.14, y + z * 0.13);
-            a.lineTo(x, y + z * 0.07);
-            a.fill();
-          }
-        }
-        if ((g === 'Grassland' || g === 'Plains') && z >= 20) {
-          a.strokeStyle = g === 'Grassland' ? '#586c4c65' : '#776d495c';
-          a.lineWidth = Math.max(0.65, z * 0.016);
-          const offset = (grain - 5) * z * 0.042;
-          a.beginPath();
-          for (const shift of [-0.21, 0.17]) {
-            const x = sx + shift * z,
-              y = sy + offset + shift * z * 0.45;
-            a.moveTo(x - z * 0.055, y);
-            a.lineTo(x, y + z * 0.045);
-            a.lineTo(x + z * 0.04, y - z * 0.035);
-          }
-          a.stroke();
-        }
-        if (g === 'Mountain' || g === 'Hill') {
-          for (const d of [-0.18, 0.17]) {
-            a.beginPath();
-            a.moveTo(sx + z * (d - 0.21), sy + z * 0.16);
-            a.lineTo(sx + z * d, sy - z * (g === 'Hill' ? 0.1 : 0.35));
-            a.lineTo(sx + z * (d + 0.22), sy + z * 0.16);
-            a.stroke();
-            a.lineTo(sx + z * (d + 0.055), sy + z * 0.1);
-            a.lineTo(sx + z * d, sy - z * (g === 'Hill' ? 0.1 : 0.35));
-            a.fillStyle = '#68705a77';
-            a.fill();
-          }
-        }
-        if (g === 'Ocean' || g === 'Coast') {
-          a.strokeStyle = '#8fb7b657';
-          a.beginPath();
-          a.moveTo(sx - z * 0.28, sy + 0.5);
-          a.quadraticCurveTo(sx - z * 0.1, sy - 3, sx, sy);
-          a.quadraticCurveTo(sx + z * 0.11, sy + 2, sx + z * 0.25, sy - 1);
-          a.stroke();
-        }
-        if (t?.river) {
-          a.strokeStyle = '#87c1bf';
-          a.lineWidth = 2;
-          a.beginPath();
-          a.moveTo(sx - z * 0.8, sy);
-          a.quadraticCurveTo(sx, sy - z * 0.3, sx + z * 0.8, sy + z * 0.15);
-          a.stroke();
-        }
-        if (t?.landmark) {
-          a.fillStyle = '#f7dc9c';
-          a.font = 'bold ' + Math.max(11, z * 0.45) + 'px Georgia';
-          a.textAlign = 'center';
-          a.fillText('✦', sx, sy);
-        }
-        if (t?.owner) {
-          const offset = y & 1,
-            next = [
-              [offset, -1],
-              [1, 0],
-              [offset, 1],
-              [offset - 1, 1],
-              [-1, 0],
-              [offset - 1, -1]
-            ];
-          a.strokeStyle = t.owner === this.s.me.seat ? '#eac176' : '#cb8068';
-          a.lineWidth = Math.max(2, z * 0.064);
-          for (let i = 0; i < 6; i++) {
-            const [dx, dy] = next[i];
-            if (this.data.get(tile(x + dx, y + dy))?.owner === t.owner) continue;
-            const angle = ((i * 60 - 90) * Math.PI) / 180,
-              to = angle + Math.PI / 3;
-            a.beginPath();
-            a.moveTo(sx + Math.cos(angle) * (z - 1), sy + Math.sin(angle) * (z - 1));
-            a.lineTo(sx + Math.cos(to) * (z - 1), sy + Math.sin(to) * (z - 1));
-            a.stroke();
-          }
-        }
-        if (t?.work?.road) {
-          a.strokeStyle = '#d8c59b';
-          a.setLineDash([3, 3]);
-          a.beginPath();
-          a.moveTo(sx - z * 0.65, sy);
-          a.lineTo(sx + z * 0.65, sy);
-          a.stroke();
-          a.setLineDash([]);
-        }
-        if (t?.n || t?.work?.improvement || t?.ruin) {
-          a.font = 'bold ' + Math.max(10, z * 0.34) + 'px Georgia';
-          a.fillStyle = '#ffebbd';
-          a.textAlign = 'center';
-          a.fillText(t?.work?.improvement ? '▥' : t?.ruin ? '⌘' : '◆', sx + z * 0.47, sy + z * 0.48);
-        }
-        if (t && !t.v) {
-          outline(a, sx, sy, z);
-          a.fillStyle = '#1d302788';
-          a.fill();
-        }
-        if (
-          t?.c ||
-          t?.village ||
-          t?.camp ||
-          t?.raider ||
-          t?.units?.length ||
-          (this.preview && freeTown(k))
-        )
-          marked.push({ t: t || { k, c: { owner: 0, name: 'Бирка' } }, sx, sy });
-        if (this.exits?.includes(k)) {
-          outline(a, sx, sy, z - 3);
-          a.fillStyle = '#71d2bd33';
-          a.fill();
-          a.strokeStyle = '#a2efdc';
-          a.lineWidth = 3;
-          a.stroke();
-        }
-        if (this.focus === k && !this.preview) {
-          outline(a, sx, sy, z - 2);
-          a.lineWidth = 2.4;
-          a.strokeStyle = '#ffe4a3';
-          a.stroke();
-        }
       }
+    for (const { g, grain, sx, sy } of lands) this.art.terrain(a, g, grain, sx, sy, z);
+    for (const { x, y, k, t, g, sx, sy, grain } of lands) {
+      outline(a, sx, sy, z);
+      if (t?.v && t.owner) {
+        a.save();
+        a.globalAlpha = 0.105;
+        a.fillStyle = houseInk(t.owner, self);
+        a.fill();
+        a.restore();
+        collectFrontier(borders, this.data, t, x, y, sx, sy, z);
+      }
+      a.strokeStyle = '#122d3b64';
+      a.lineWidth = Math.max(0.55, z * 0.018);
+      a.stroke();
+      const water = g === 'Coast' || g === 'Ocean';
+      if (water || t?.river) {
+        const links = [];
+        for (let i = 0; i < 6; i++) {
+          const key = edgeNeighbour(x, y, i);
+          const other = this.data.get(key);
+          const terrain = this.preview && key >= 0 ? ground(key, 337) : other?.g;
+          if (!terrain) continue;
+          const wet = terrain === 'Coast' || terrain === 'Ocean';
+          if (water && !wet) paintShore(a, sx, sy, z, i, grain);
+          if (t?.river && (wet || other?.river)) links.push(px(col(key), row(key)));
+        }
+        if (t?.river) paintRiver(a, sx, sy, z, links, grain);
+      }
+      if (t?.v && t.work?.road) {
+        const road = new Path2D();
+        let links = 0;
+        for (let i = 0; i < 6; i++) {
+          const key = edgeNeighbour(x, y, i),
+            other = this.data.get(key);
+          if (!other?.v || !(other.work?.road || other.c)) continue;
+          const [dx, dy] = px(col(key), row(key));
+          road.moveTo(sx, sy);
+          road.lineTo((sx + dx) / 2, (sy + dy) / 2);
+          links++;
+        }
+        if (!links) {
+          road.moveTo(sx - z * 0.51, sy + z * 0.14);
+          road.lineTo(sx + z * 0.51, sy - z * 0.14);
+        }
+        a.strokeStyle = '#473e37';
+        a.lineWidth = Math.max(2, z * 0.096);
+        a.stroke(road);
+        a.lineWidth = Math.max(1, z * 0.045);
+        a.strokeStyle = '#debd8b';
+        if (t.work.road === 'Railroad') a.setLineDash([2, 2]);
+        a.stroke(road);
+        a.setLineDash([]);
+      }
+      if (t?.v && (g === 'Coast' || g === 'Ocean') && grain % 3 === 0)
+        particles('water', sx - z * 0.16, sy + z * 0.27, grain);
+      if (t || (this.preview && freeTown(k))) {
+        objects.push({ t: t || { k, v: true, c: { owner: 0, name: 'Бирка' } }, sx, sy, grain });
+      }
+    }
+    paintFrontier(a, borders, self, z);
+    for (const { t, sx, sy, grain } of objects) {
+      const occupied = !!(t.v && (t.c || t.units?.length || t.camp || t.village || t.raider));
+      const improvement = t.v && t.work?.improvement;
+      const site = t.landmark || (t.v && t.ruin ? 'Ancient ruins' : null);
+      if (site || improvement) {
+        const side = occupied || (improvement && site);
+        if (site)
+          this.art.token(
+            a,
+            t.landmark ? 'terrain' : 'improvements',
+            site,
+            sx - (side ? z * 0.45 : 0),
+            sy + (side ? (improvement ? -z * 0.31 : z * 0.27) : 0),
+            z * (side ? 0.29 : 0.62),
+            '#cebfa9',
+            '⌘'
+          );
+        if (improvement)
+          this.art.token(
+            a,
+            'improvements',
+            improvement,
+            sx - (occupied ? z * 0.44 : 0),
+            sy + (occupied ? z * 0.31 : 0),
+            z * (occupied ? 0.3 : 0.63),
+            '#ddb88b',
+            '▥'
+          );
+      }
+      if (t.n) {
+        const side = occupied || improvement || site;
+        const rx = sx + (side ? z * 0.51 : 0),
+          ry = sy + (side ? z * 0.25 : 0);
+        const r = z * (side ? 0.29 : 0.65);
+        const resource = R.resources[t.n];
+        const rim =
+          resource?.resourceType === 'Strategic'
+            ? '#ffab69'
+            : resource?.resourceType === 'Luxury'
+              ? '#ffda65'
+              : '#c3da88';
+        this.art.token(a, 'resources', t.n, rx, ry, r, rim, '◆');
+        if (t.v && resource?.resourceType !== 'Bonus')
+          particles('gleam', rx + r * 0.33, ry - r * 0.45, grain);
+      }
+      if (!t.v) {
+        outline(a, sx, sy, z);
+        a.fillStyle = '#13283591';
+        a.fill();
+      }
+      if (this.exits?.includes(t.k)) {
+        outline(a, sx, sy, z - 3);
+        a.fillStyle = '#71d2bd33';
+        a.fill();
+        a.strokeStyle = '#a2efdc';
+        a.lineWidth = 3;
+        a.stroke();
+      }
+    }
+    if (this.focus >= 0 && !this.preview) {
+      const [x, y] = px(col(this.focus), row(this.focus));
+      outline(a, x, y, z - 3);
+      a.strokeStyle = '#352d24';
+      a.lineWidth = 3.8;
+      a.stroke();
+      a.strokeStyle = '#ffe3a3';
+      a.lineWidth = 2;
+      a.stroke();
+    }
     for (const { from, to, ranged } of this.s?.engagements || []) {
+      if (!this.data.get(from)?.v || !this.data.get(to)?.v) continue;
       const [x, y] = px(col(from), row(from)),
         [tx, ty] = px(col(to), row(to));
       a.save();
@@ -719,37 +784,40 @@ export class Chart {
       a.fillText(mark, (x + tx) / 2, (y + ty) / 2);
       a.restore();
     }
-    for (const { t, sx, sy } of marked) {
+    for (const { t, sx, sy, grain } of objects) {
+      if (!t.v) continue;
       const c = t.c,
-        u =
-          t.units?.find((v) => v.id === this.unit) ||
-          t.units?.find((v) => !R.units[v.type].unitType.includes('Civilian')) ||
-          t.units?.[0],
-        owner = c ? c.owner : u?.owner || t.owner,
-        ink = !owner ? '#cdd3bc' : owner === this.s?.me?.seat ? '#f4cf88' : '#eca28c',
-        r = z * 0.29;
-      const marker = (x, y, r, mark, fill) => {
-        a.beginPath();
-        a.arc(x, y, r, 0, Math.PI * 2);
-        a.fillStyle = '#102431';
-        a.fill();
-        a.strokeStyle = ink;
-        a.lineWidth = 2;
-        a.stroke();
-        a.beginPath();
-        a.arc(x, y, r - 3, 0, Math.PI * 2);
-        a.fillStyle = fill;
-        a.fill();
-        a.fillStyle = ink;
-        a.textAlign = 'center';
-        a.textBaseline = 'middle';
-        a.font = 'bold ' + Math.max(12, r * 1.37) + 'px Georgia';
-        a.fillText(mark, x, y);
-      };
+        town = towns.get(t.k);
+      const u =
+        t.units?.find((v) => v.id === this.unit) ||
+        t.units?.find((v) => !R.units[v.type]?.unitType.includes('Civilian')) ||
+        t.units?.[0];
+      const ink = houseInk(c?.owner ?? u?.owner ?? t.owner, self);
+      const settled = c || t.village || t.camp;
+      const r = z * (settled ? 0.32 : 0.52);
       if (c) {
-        const faction = !owner ? 'free' : owner === this.s.me.seat ? 'self' : 'rival';
-        const hall = settlementSprite(faction, false, !!c.capital);
-        a.drawImage(hall, sx - z * 0.77, sy - z * 0.86, z * 1.54, z * 1.35);
+        const capital = town?.capital || town?.buildings?.includes('Palace');
+        const site = c.siege
+          ? 'Besieged walls'
+          : capital
+            ? 'Viking royal capital'
+            : 'Fortified independent market town';
+        this.art.token(a, 'sites', site, sx, sy - z * 0.12, z * 0.71, ink, '♜');
+        if (town?.buildings?.length && z >= 32) {
+          const building = town.buildings.filter((n) => n !== 'Palace').at(-1);
+          if (building)
+            this.art.token(
+              a,
+              'buildings',
+              building,
+              sx - z * 0.39,
+              sy - z * 0.24,
+              z * 0.245,
+              '#d8b27d',
+              '▥'
+            );
+        }
+        if (c.owner) particles('hearth', sx - z * 0.14, sy - z * 0.53, grain);
         if (c.siege) {
           const fraction = Math.min(
             1,
@@ -758,25 +826,46 @@ export class Chart {
           a.lineWidth = 4;
           a.strokeStyle = '#442c35';
           a.beginPath();
-          a.arc(sx, sy, z * 0.49, 0, 2 * Math.PI);
+          a.arc(sx, sy - z * 0.12, z * 0.75, 0, 2 * Math.PI);
           a.stroke();
           a.strokeStyle = '#ffb478';
           a.beginPath();
-          a.arc(sx, sy, z * 0.49, -Math.PI / 2, -Math.PI / 2 + fraction * 2 * Math.PI);
+          a.arc(sx, sy - z * 0.12, z * 0.75, -Math.PI / 2, -Math.PI / 2 + fraction * 2 * Math.PI);
           a.stroke();
         }
         labels.push([(c.siege ? '⚔ ' : '') + c.name, sx, sy + z * 0.46, t.k, c.pop]);
       }
-      if (u) {
-        const x = c ? sx + z * 0.33 : sx,
-          y = c ? sy - z * 0.3 : sy;
-        marker(
-          x,
-          y,
-          c ? r * 0.82 : r,
-          unitMark(u.type),
-          u.owner === this.s?.me?.seat ? '#315747' : '#804b3c'
+      if (!c && (t.village || t.camp)) {
+        const site = t.village ? 'Hamlet at a silver mine' : 'Raiders camp with a bonfire';
+        this.art.token(
+          a,
+          'sites',
+          site,
+          sx,
+          sy,
+          z * 0.5,
+          t.village ? '#c9b392' : '#eb9375',
+          t.village ? '⚒' : '⚐'
         );
+        particles('hearth', sx + z * 0.12, sy - z * 0.32, grain);
+      }
+      if (t.raider) {
+        this.art.token(
+          a,
+          'sites',
+          'Raider warband',
+          sx - (settled || u ? z * 0.32 : 0),
+          sy - (settled || u ? z * 0.32 : 0),
+          z * (settled || u ? 0.3 : 0.42),
+          '#ee9b87',
+          '⚔',
+          true
+        );
+      }
+      if (u) {
+        const x = settled ? sx + z * 0.36 : sx,
+          y = settled ? sy - z * 0.32 : sy;
+        this.art.token(a, 'units', u.type, x, y, r, houseInk(u.owner, self), unitMark(u.type), true);
         if (u.reloadUntil) {
           const fraction = (this.s.season.now - u.reloadStart) / (u.reloadUntil - u.reloadStart);
           a.beginPath();
@@ -802,17 +891,29 @@ export class Chart {
           companion &&
           (['Settler', 'Worker'].includes(companion.type) || ['Settler', 'Worker'].includes(u.type))
         ) {
-          marker(x + r, y - r * 0.7, Math.max(6, r * 0.68), unitMark(companion.type), '#364752');
+          this.art.token(
+            a,
+            'units',
+            companion.type,
+            x + r * 0.93,
+            y - r * 0.72,
+            Math.max(6, r * 0.67),
+            houseInk(companion.owner, self),
+            unitMark(companion.type),
+            true
+          );
         } else if (t.units.length > 1) {
           a.fillStyle = ink;
           a.beginPath();
           a.arc(x + r * 0.78, y - r * 0.75, 6, 0, 2 * Math.PI);
           a.fill();
           a.fillStyle = '#1e3341';
+          a.textAlign = 'center';
+          a.textBaseline = 'middle';
           a.font = 'bold 9px system-ui';
           a.fillText(String(t.units.length), x + r * 0.78, y - r * 0.75);
         }
-      } else if (!c) marker(sx, sy, r, t.village ? '⚒' : '⚐', t.village ? '#635640' : '#744b42');
+      }
       if (t.village) labels.push(['Рудничный посёлок', sx, sy + z * 0.46, t.k]);
     }
     for (const [name, x, y, k, pop] of labels) {
@@ -822,7 +923,7 @@ export class Chart {
       const label = (pop ? pop + '  ' : '') + name,
         size = a.measureText(label).width + 15;
       this.banners.push({ k, x, y, w: size });
-      a.fillStyle = '#2a382af7';
+      a.fillStyle = '#172d32ed';
       a.fillRect(x - size / 2, y - 9, size, 18);
       a.strokeStyle = '#d4b67e';
       a.lineWidth = 1;
@@ -854,6 +955,7 @@ export class Chart {
         );
       }
     }
+    this.atmosphere.update(ambient, z);
     this.paintRoutes();
     this.overview();
   }

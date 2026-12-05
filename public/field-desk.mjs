@@ -2,36 +2,9 @@ import { rules } from './season-rules.mjs';
 import { button, esc, titleOf } from './league-council.mjs';
 import { unitMark } from './league-world.mjs';
 
-const portraits = {
-  Warrior: 'guard',
-  Swordsman: 'guard',
-  Spearman: 'guard',
-  Archer: 'bow',
-  'Composite Bowman': 'bow',
-  Longbowman: 'bow',
-  Scout: 'scout',
-  Catapult: 'siege',
-  Trebuchet: 'siege',
-  Settler: 'settler',
-  Worker: 'worker'
-};
-const workshops = {
-  Granary: 'grainhouse',
-  Monument: 'monument',
-  Barracks: 'barracks',
-  Library: 'library',
-  Shrine: 'shrine',
-  Temple: 'shrine',
-  'Water Mill': 'watermill',
-  Market: 'market',
-  Walls: 'walls',
-  Castle: 'walls'
-};
+import { artClass } from './map-art.mjs';
 export function portraitClass(type, name) {
-  if (type === 'units') return portraits[name] || '';
-  if (type === 'buildings') return workshops[name] || 'hall';
-  if (type === 'beliefs') return 'stone';
-  return '';
+  return artClass(type, name) || (type === 'beliefs' ? 'stone' : '');
 }
 export function availableProjects(city) {
   return city.options.filter((n) => rules.units[n] || !city.queue.includes(n));

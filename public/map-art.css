@@ -1,0 +1,209 @@
+:root {
+  --art-wonders: url('/art/wonders.webp');
+  --art-land: url('/art/land.webp');
+  --art-folio-00: url('/art/folio-00.webp');
+  --art-folio-01: url('/art/folio-01.webp');
+  --art-folio-02: url('/art/folio-02.webp');
+  --art-folio-03: url('/art/folio-03.webp');
+  --art-folio-04: url('/art/folio-04.webp');
+  --art-folio-05: url('/art/folio-05.webp');
+  --art-folio-06: url('/art/folio-06.webp');
+  --art-folio-07: url('/art/folio-07.webp');
+  --art-folio-08: url('/art/folio-08.webp');
+  --art-folio-09: url('/art/folio-09.webp');
+  --art-folio-10: url('/art/folio-10.webp');
+  --art-folio-11: url('/art/folio-11.webp');
+  --art-folio-12: url('/art/folio-12.webp');
+  --art-folio-13: url('/art/folio-13.webp');
+  --art-folio-14: url('/art/folio-14.webp');
+  --art-folio-15: url('/art/folio-15.webp');
+  --art-folio-16: url('/art/folio-16.webp');
+  --art-folio-17: url('/art/folio-17.webp');
+  --art-folio-18: url('/art/folio-18.webp');
+  --art-folio-19: url('/art/folio-19.webp');
+  --art-folio-20: url('/art/folio-20.webp');
+}
+
+.painted,
+.city-hex.painted-land::before {
+  background-repeat: no-repeat;
+  background-size: 400% var(--sheet-height, 400%);
+  background-position: var(--art-x) var(--art-y);
+}
+.desk-icon.painted {
+  background-image: var(--sheet);
+}
+.city-hex.painted-land::before {
+  background-image: var(--art-land);
+}
+.city-hex.painted-land span {
+  color: #fff3d3;
+  text-shadow:
+    0 1px 3px #142c2e,
+    0 0 4px #102123;
+}
+.city-building {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.15rem 0.4rem 0.15rem 0;
+}
+.city-building i.desk-icon {
+  display: inline-block;
+  flex: none;
+  width: 1.8rem;
+  height: 1.8rem;
+}
+#world-atmosphere {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.folio-00 {
+  --sheet: var(--art-folio-00);
+}
+.folio-01 {
+  --sheet: var(--art-folio-01);
+}
+.folio-02 {
+  --sheet: var(--art-folio-02);
+}
+.folio-03 {
+  --sheet: var(--art-folio-03);
+}
+.folio-04 {
+  --sheet: var(--art-folio-04);
+}
+.folio-05 {
+  --sheet: var(--art-folio-05);
+}
+.folio-06 {
+  --sheet: var(--art-folio-06);
+}
+.folio-07 {
+  --sheet: var(--art-folio-07);
+}
+.folio-08 {
+  --sheet: var(--art-folio-08);
+}
+.folio-09 {
+  --sheet: var(--art-folio-09);
+}
+.folio-10 {
+  --sheet: var(--art-folio-10);
+}
+.folio-11 {
+  --sheet: var(--art-folio-11);
+}
+.folio-12 {
+  --sheet: var(--art-folio-12);
+}
+.folio-13 {
+  --sheet: var(--art-folio-13);
+}
+.folio-14 {
+  --sheet: var(--art-folio-14);
+}
+.folio-15 {
+  --sheet: var(--art-folio-15);
+}
+.folio-16 {
+  --sheet: var(--art-folio-16);
+}
+.folio-17 {
+  --sheet: var(--art-folio-17);
+}
+.folio-18 {
+  --sheet: var(--art-folio-18);
+}
+.folio-19 {
+  --sheet: var(--art-folio-19);
+}
+.folio-20 {
+  --sheet: var(--art-folio-20);
+  --sheet-height: 200%;
+}
+.slot-0 {
+  --art-x: 0%;
+  --art-y: 0%;
+}
+.slot-1 {
+  --art-x: 33.33333%;
+  --art-y: 0%;
+}
+.slot-2 {
+  --art-x: 66.66667%;
+  --art-y: 0%;
+}
+.slot-3 {
+  --art-x: 100%;
+  --art-y: 0%;
+}
+.slot-4 {
+  --art-x: 0%;
+  --art-y: 33.33333%;
+}
+.slot-5 {
+  --art-x: 33.33333%;
+  --art-y: 33.33333%;
+}
+.slot-6 {
+  --art-x: 66.66667%;
+  --art-y: 33.33333%;
+}
+.slot-7 {
+  --art-x: 100%;
+  --art-y: 33.33333%;
+}
+.slot-8 {
+  --art-x: 0%;
+  --art-y: 66.66667%;
+}
+.slot-9 {
+  --art-x: 33.33333%;
+  --art-y: 66.66667%;
+}
+.slot-10 {
+  --art-x: 66.66667%;
+  --art-y: 66.66667%;
+}
+.slot-11 {
+  --art-x: 100%;
+  --art-y: 66.66667%;
+}
+.slot-12 {
+  --art-x: 0%;
+  --art-y: 100%;
+}
+.slot-13 {
+  --art-x: 33.33333%;
+  --art-y: 100%;
+}
+.slot-14 {
+  --art-x: 66.66667%;
+  --art-y: 100%;
+}
+.slot-15 {
+  --art-x: 100%;
+  --art-y: 100%;
+}
+.wonders {
+  --sheet: var(--art-wonders);
+  --sheet-height: 200%;
+}
+:is(.folio-20, .wonders):is(.slot-4, .slot-5, .slot-6, .slot-7) {
+  --art-y: 100%;
+}
+
+.city-hex small:has(.desk-icon) {
+  display: flex;
+  gap: 1px;
+  align-items: center;
+}
+.city-hex small .desk-icon {
+  width: clamp(12px, 1.4vw, 21px);
+  height: clamp(12px, 1.4vw, 21px);
+  border-radius: 25%;
+}

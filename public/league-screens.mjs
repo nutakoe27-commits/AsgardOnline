@@ -1,6 +1,7 @@
 import { availableProjects, portraitClass } from './field-desk.mjs';
 import { rules as R } from './season-rules.mjs';
-import { around, col, row as latitude, ground, resource } from './league-map.mjs';
+import { around, col, row as latitude, ground, resource, hash } from './league-map.mjs';
+import { landSlot } from './map-art.mjs';
 import { colors } from './league-board.mjs';
 import { button, esc, fmt, group, row, statName, titleOf, bar } from './league-council.mjs';
 import { unitMark } from './league-world.mjs';
@@ -149,9 +150,21 @@ export function cityScreen(s, c, k, tab = 'land') {
         x = col(n) - col(c.k) + ((latitude(n) % 2) - (latitude(c.k) % 2)) * 0.5,
         y = latitude(n) - latitude(c.k);
       const a = { k: n, id: c.k };
+      const slot = landSlot(t.g, hash(col(n), latitude(n), 1));
+      const features = [
+        ['resources', t.n],
+        ['improvements', t.work?.improvement]
+      ].filter(([, name]) => name);
+      const featuresArt = features
+        .map(
+          ([group, name]) =>
+            '<i class="desk-icon ' + portraitClass(group, name) + '" aria-hidden="true"></i>'
+        )
+        .join('');
       return (
         '<button class="city-hex ' +
         (own ? 'owned' : 'outer') +
+        (slot >= 0 ? ' painted-land slot-' + slot : '') +
         (worked ? ' worked' : '') +
         (n === sel ? ' chosen' : '') +
         '" style="--x:' +
@@ -163,11 +176,16 @@ export function cityScreen(s, c, k, tab = 'land') {
         '" data-act="cityPlot" data-args="' +
         esc(JSON.stringify(a)) +
         '" aria-label="' +
-        esc(titleOf(t.g) + ' ' + col(n) + ' / ' + latitude(n)) +
+        esc(
+          [
+            titleOf(t.g) + ' ' + col(n) + ' / ' + latitude(n),
+            ...features.map(([, name]) => titleOf(name))
+          ].join(' · ')
+        ) +
         '"><span>' +
         (n === c.k ? '♜' : locked ? '◆' : worked ? '●' : glyph[t.g] || '◇') +
         '</span><small>' +
-        esc(n === c.k ? c.name : t.n ? '◆' : t.work?.improvement ? '▥' : '') +
+        (n === c.k ? esc(c.name) : featuresArt) +
         '</small></button>'
       );
     })
@@ -272,8 +290,17 @@ export function cityScreen(s, c, k, tab = 'land') {
     group(
       'Строения',
       c.buildings
-        .map((n) => '<span' + ruleAttrs('buildings', n) + '>' + esc(titleOf(n)) + '</span>')
-        .join(' · ')
+        .map(
+          (n) =>
+            '<span class="city-building"' +
+            ruleAttrs('buildings', n) +
+            '><i aria-hidden="true" class="desk-icon ' +
+            portraitClass('buildings', n) +
+            '"></i>' +
+            esc(titleOf(n)) +
+            '</span>'
+        )
+        .join('')
     ) +
     (Object.keys(c.faithShop).length
       ? group(

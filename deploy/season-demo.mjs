@@ -1,4 +1,5 @@
 // Package the same training client and rules into a self-contained file for a browser.
+import { sheetNames } from '../public/map-art.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 const destination = process.argv[2];
 if (!destination) throw Error('Укажите путь к HTML-файлу.');
@@ -18,6 +19,8 @@ for (const name of [
   'settlement-art',
   'league-engine',
   'league-board',
+  'map-art',
+  'world-paint',
   'league-world',
   'league-screens',
   'league-council',
@@ -35,8 +38,10 @@ let css =
   '\n' +
   (await read('public/hover-help.css')) +
   '\n' +
-  (await read('public/hall.css'));
-for (const art of ['fjord', 'company', 'workshops']) {
+  (await read('public/hall.css')) +
+  '\n' +
+  (await read('public/map-art.css'));
+for (const art of ['fjord', 'company', 'workshops', ...['land', ...sheetNames].map((n) => 'art/' + n)]) {
   const webp = await readFile(new URL('../public/' + art + '.webp', import.meta.url));
   css = css.replaceAll('/' + art + '.webp', 'data:image/webp;base64,' + webp.toString('base64'));
 }
@@ -46,6 +51,7 @@ const html = (await read('public/league.html'))
   .replace(/<link rel="stylesheet"[^>]+>/, () => '<style>' + css + '</style>')
   .replace(/<link rel="stylesheet" href="\/hall.css"\s*\/?>/, '')
   .replace(/<link rel="stylesheet" href="\/hover-help.css"\s*\/?>/, '')
+  .replace(/<link rel="stylesheet" href="\/map-art.css"\s*\/?>/, '')
   .replace('/favicon.svg', 'data:image/svg+xml;base64,' + Buffer.from(icon).toString('base64'))
   .replace('href="/"', 'href="https://attackdefence.online/"')
   .replace('href="/chronicles"', 'href="https://attackdefence.online/chronicles"')

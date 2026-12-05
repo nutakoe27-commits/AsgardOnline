@@ -498,8 +498,20 @@ function render(updateDialog = false) {
       '<h3>' + esc(info.name) + '</h3><p>' + esc(info.text) + '</p>' + button('Осмотреть гекс', 'tile')
     );
   }
-  $('unit-icon').className = 'token desk-icon ' + (u ? portraitClass('units', u.type) : 'hall');
-  if (city || (u && portraitClass('units', u.type))) $('unit-icon').textContent = '';
+  const portrait = u
+    ? portraitClass('units', u.type)
+    : city
+      ? portraitClass(
+          'sites',
+          city.siege
+            ? 'Besieged walls'
+            : city.capital
+              ? 'Viking royal capital'
+              : 'Fortified independent market town'
+        )
+      : '';
+  $('unit-icon').className = 'token desk-icon ' + portrait;
+  if (portrait) $('unit-icon').textContent = '';
 
   const options = u
     ? unitOrders(h, u, t, world.now)

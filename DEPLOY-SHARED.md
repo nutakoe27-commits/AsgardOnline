@@ -132,6 +132,12 @@ curl -fsS https://attackdefence.online/ | grep -F 'name="asgard-edition" content
 curl -fsS https://attackdefence.online/api/season/ranking | python3 -m json.tool
 ```
 
+Чтобы проверить графику карты, сравните опубликованный атлас рельефа с файлом из текущего `main`. При совпадении команда выведет «Атлас карты обновлён».
+
+```bash
+curl -fsS https://attackdefence.online/art/land.webp | cmp - public/art/land.webp && echo 'Атлас карты обновлён'
+```
+
 Если после обновления видна прежняя игра, откройте [учебную державу с двумя городами](https://attackdefence.online/?training=realm). Старые закладки `/?mode=shared` и `/?mode=practice` теперь перенаправляют в сетевой сезон и в учебную высадку. Прежняя кампания доступна по `/chronicles`, первая версия — по `/saga`.
 
 Чтобы найти расхождение, выполните в каталоге репозитория на VPS следующие команды. Они покажут версию в Git, заголовок страницы у игрового сервиса и результат запроса через публичный домен.

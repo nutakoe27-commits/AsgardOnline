@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { rules } from '../public/season-rules.mjs';
+import { artCell, sheetNames, sheetRows } from '../public/map-art.mjs';
+import { collectFrontier, edgeNeighbour, houseInk } from '../public/world-paint.mjs';
+import { neighbours, tile, col, row } from '../public/league-map.mjs';
+
+test('each unit, building, improvement and resource has a distinct atlas cell', async () => {
+  const occupied = new Set();
+  for (const group of ['units', 'buildings', 'improvements', 'resources']) {
+    for (const name of Object.keys(rules[group])) {
+      const cell = artCell(group, name);
+      assert.ok(cell, group + ': ' + name);
+      assert.ok(cell.slot >= 0 && cell.slot < sheetRows(cell.sheet) * 4);
+      const key = cell.sheet + '/' + cell.slot;
+      assert.ok(!occupied.has(key), key);
+      occupied.add(key);
+    }
+  }
+  for (const name of ['land', ...sheetNames]) {
+    const bytes = await readFile(new URL('../public/art/' + name + '.webp', import.meta.url));
+    assert.equal(bytes.toString('ascii', 8, 12), 'WEBP', name);
+  }
+});
+
+test('border edges meet the opposite edge on both offsets and at the world limits', () => {
+  for (const k of [tile(14, 15), tile(10, 8), tile(0, 0), tile(1023, 1023)]) {
+    const near = [];
+    for (let i = 0; i < 6; i++) {
+      const next = edgeNeighbour(col(k), row(k), i);
+      if (next < 0) continue;
+      near.push(next);
+      assert.equal(edgeNeighbour(col(next), row(next), (i + 3) % 6), k);
+    }
+    assert.deepEqual(
+      near.sort((a, b) => a - b),
+      neighbours(k).sort((a, b) => a - b)
+    );
+  }
+  assert.notEqual(houseInk(1, 1), houseInk(2, 1));
+  assert.notEqual(houseInk(2, 1), houseInk(3, 1));
+});
+
+test('the frontier follows visible holdings and omits shared internal edges', () => {
+  const centre = tile(41, 32);
+  const own = { v: true, owner: 3 };
+  const ring = neighbours(centre);
+  const land = new Map(ring.map((k) => [k, own]));
+  let edges = 0;
+  const paths = new Map([
+    [
+      3,
+      {
+        moveTo() {},
+        lineTo() {
+          edges++;
+        }
+      }
+    ]
+  ]);
+  const draw = (t) => collectFrontier(paths, land, t, col(centre), row(centre), 60, 60, 30);
+  draw(own);
+  assert.equal(edges, 0);
+  land.set(ring[0], { v: true, owner: 1 });
+  draw(own);
+  assert.equal(edges, 1);
+  draw({ v: false, owner: 3 });
+  assert.equal(edges, 1);
+});
