@@ -282,7 +282,6 @@ function render(updateDialog = false) {
     $('eyebrow').textContent = practice
       ? 'Учебный мир'
       : 'Сезон ' + String(world.number).padStart(2, '0');
-    $('lobby-title').textContent = 'Северные земли';
     if (!document.getElementById('house-name') || updateDialog) {
       const full = world.count >= world.limit;
       $('lobby-panel').innerHTML =
@@ -478,7 +477,7 @@ async function open(kind, id = null) {
     sheet(
       'menu',
       'Асгард',
-      'Северные земли',
+      'Северный атлас',
       '<div class="menu-list">' +
         (h ? button('Обзор державы', 'empire') : '') +
         button('Рейтинг сезона', 'ranking') +
@@ -486,7 +485,7 @@ async function open(kind, id = null) {
         button('Учебная держава', 'training', { scenario: 'realm' }) +
         button('Новая высадка', 'training', { scenario: '1' }) +
         button(practice ? 'В сетевой сезон' : 'Тренировка', 'mode') +
-        '<a href="/chronicles">Летописи</a></div>'
+        '<a href="/chronicles">Летописи (архив)</a></div>'
     );
     return;
   }
