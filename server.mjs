@@ -50,8 +50,16 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'});res.end(readFileSync(new URL('./reference/Unciv-MPL-2.0.txt',import.meta.url)));return;
     }
     if(req.method==='GET' && pages.has(u.pathname)){
-      const [file,type]=pages.get(u.pathname==='/' && u.searchParams.has('mode')?'/chronicles':u.pathname);
-      res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});
+      if(u.pathname==='/' && u.searchParams.has('mode')){
+        const oldMode=u.searchParams.get('mode');
+        u.searchParams.delete('mode');
+        if(oldMode==='practice' && !u.searchParams.has('training')) u.searchParams.set('training','1');
+        res.writeHead(302,{'Location':'/'+u.search,'Cache-Control':'no-store'});
+        res.end();
+        return;
+      }
+      const [file,type]=pages.get(u.pathname);
+      res.writeHead(200,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-cache'});
       res.end(readFileSync(new URL('./public/'+file,import.meta.url)));return;
     }
     const campaignAPI=['/api/campaign/session','/api/campaign/state','/api/campaign/order'].includes(u.pathname);

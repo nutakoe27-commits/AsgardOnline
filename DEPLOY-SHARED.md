@@ -132,6 +132,22 @@ curl -fsS https://attackdefence.online/ | grep -F 'name="asgard-edition" content
 curl -fsS https://attackdefence.online/api/season/ranking | python3 -m json.tool
 ```
 
+Если после обновления видна прежняя игра, откройте [учебную державу с двумя городами](https://attackdefence.online/?training=realm). Старые закладки `/?mode=shared` и `/?mode=practice` теперь перенаправляют в сетевой сезон и в учебную высадку. Прежняя кампания доступна по `/chronicles`, первая версия — по `/saga`.
+
+Чтобы найти расхождение, выполните в каталоге репозитория на VPS следующие команды. Они покажут версию в Git, заголовок страницы у игрового сервиса и результат запроса через публичный домен.
+
+```bash
+git log -1 --format='%h %s'
+docker exec praktika-caddy-1 wget -Y off -qO- http://asgard-online-game:3000/ | grep -o '<title>[^<]*'
+curl -fsSL 'https://attackdefence.online/?mode=practice' | grep -o '<title>[^<]*'
+```
+
+В обеих последних строках должен появиться «Северный атлас». Если старый заголовок виден уже внутри Docker, проверьте результат пересборки игрового сервиса. Если внутри Docker версия новая, а домен отдаёт другую, сравните публичный ответ с ответом локального Caddy для того же адреса.
+
+```bash
+curl --resolve attackdefence.online:443:127.0.0.1 -fsSL 'https://attackdefence.online/?mode=practice' | grep -o '<title>[^<]*'
+```
+
 Если нужно снять игру с домена, команда `remove` удалит только точный блок, который добавила утилита. После успешного применения можно остановить игру. Том с миром сохранится.
 
 ```bash

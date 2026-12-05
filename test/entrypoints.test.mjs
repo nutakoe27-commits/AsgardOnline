@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+test('season bookmarks reach the current client and archived campaigns keep their own URLs', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'asgard-entry-'));
+  const server = spawn(process.execPath, [fileURLToPath(new URL('../server.mjs', import.meta.url))], {
+    env: { ...process.env, ASGARD_DATA: dir, ASGARD_SEASON_START: '', HOST: '127.0.0.1', PORT: '0' },
+    stdio: ['ignore', 'pipe', 'inherit']
+  });
+  const closed = once(server, 'close');
+  t.after(async () => {
+    server.kill();
+    await closed;
+    await rm(dir, { recursive: true, force: true });
+  });
+  const lines = createInterface({ input: server.stdout });
+  const [line] = await Promise.race([
+    once(lines, 'line'),
+    closed.then(() => { throw Error('Server exited before listening'); })
+  ]);
+  const port = line.match(/^Asgard Online on port (\d+)$/)?.[1];
+  assert.ok(port);
+  const origin = 'http://127.0.0.1:' + port;
+  for (const [bookmark, target] of [
+    ['/?mode=practice', '/?training=1'],
+    ['/?mode=shared', '/'],
+    ['/?mode=practice&training=realm', '/?training=realm'],
+    ['/?mode=shared&lang=ru', '/?lang=ru']
+  ]) {
+    const redirect = await fetch(origin + bookmark, { redirect: 'manual' });
+    assert.equal(redirect.status, 302);
+    assert.equal(redirect.headers.get('location'), target);
+    assert.equal(redirect.headers.get('cache-control'), 'no-store');
+    const page = await fetch(origin + target);
+    assert.equal(page.status, 200);
+    assert.equal(page.headers.get('cache-control'), 'no-cache');
+    assert.match(await page.text(), /name="asgard-edition" content="season"/);
+  }
+  for (const mode of ['practice', 'shared']) {
+    const page = await fetch(origin + '/chronicles?mode=' + mode);
+    assert.match(await page.text(), /name="asgard-edition" content="chronicles"/);
+  }
+  const saga = await fetch(origin + '/saga');
+  assert.match(await saga.text(), /<title>Asgard Online/);
+  for (const asset of ['/league.css', '/league.mjs']) {
+    const response = await fetch(origin + asset);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-cache');
+    await response.arrayBuffer();
+  }
+});
