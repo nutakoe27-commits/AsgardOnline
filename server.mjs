@@ -4,7 +4,7 @@ import {randomUUID, randomBytes,createHash} from 'node:crypto';
 import {mkdirSync,readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
-import {world,loadWorld,settle,send,upgrade,foundVillage,improveVillage,advance,view} from './simulation.mjs';
+import {world,loadWorld,settle,send,regroup,scoutCity,train,upgrade,foundVillage,improveVillage,advance,view} from './simulation.mjs';
 import {settlements} from './public/terrain.mjs';
 
 const dir=process.env.ASGARD_DATA || fileURLToPath(new URL('./data/',import.meta.url));
@@ -16,7 +16,7 @@ const w=saved?loadWorld(JSON.parse(saved.state)):world();
 const write=db.prepare('INSERT OR REPLACE INTO world VALUES(1,?)');
 const save=()=>write.run(JSON.stringify(w));
 const digest=s=>createHash('sha256').update(s).digest('hex');
-const pages=new Map([['/',['index.html','text/html']],['/app.mjs',['app.mjs','text/javascript']],['/terrain.mjs',['terrain.mjs','text/javascript']],['/style.css',['style.css','text/css']],['/favicon.svg',['favicon.svg','image/svg+xml']]]);
+const pages=new Map([['/',['index.html','text/html']],['/app.mjs',['app.mjs','text/javascript']],['/settlement-art.mjs',['settlement-art.mjs','text/javascript']],['/atlas.mjs',['atlas.mjs','text/javascript']],['/terrain.mjs',['terrain.mjs','text/javascript']],['/style.css',['style.css','text/css']],['/favicon.svg',['favicon.svg','image/svg+xml']]]);
 function json(res,status,data) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
   res.end(JSON.stringify(data));
@@ -59,6 +59,10 @@ const server=http.createServer(async(req,res)=>{
     if(!me){json(res,401,{error:'Требуется вход в мир.'});return;}
     let rx=Number(u.searchParams.get('x')||0),ry=Number(u.searchParams.get('y')||0);
     if(!point(rx)||!point(ry))throw Error('Координаты за пределами карты.');
+    const radius=u.searchParams.get('near')==='1'?1:0;
+    const focusText=u.searchParams.get('focus');
+    const focus=focusText===null?null:focusText.split(',').map(Number);
+    if(focus && (focus.length!==2 || !focus.every(point) || focus.join(',')!==focusText)) throw Error('Некорректные координаты владения.');
     if(req.method==='POST' && u.pathname==='/api/order'){
       const order=await body(req);
       advance(w,Date.now());
@@ -70,16 +74,19 @@ const server=http.createServer(async(req,res)=>{
         const key=parts[0]+','+parts[1];
         const sites=w.regions[key]??settlements(parts[0],parts[1],w.seed);
         if (!sites.some(site=>site.id===order.to)) throw Error('На этом участке нет владения.');
+        send(w,me,order.from,order.to,order.percent,sites);
         w.regions[key]=sites;
-        send(w,me,order.from,order.to,order.percent);
-      }else if(order.action==='upgrade') upgrade(w,me,order.city);
+      }else if(order.action==='scout') scoutCity(w,me,order.city);
+      else if(order.action==='regroup') regroup(w,me,order.city,order.percent);
+      else if(order.action==='train') train(w,me,order.skill);
+      else if(order.action==='upgrade') upgrade(w,me,order.city);
       else if(order.action==='found') foundVillage(w,me,order.city,order.slot);
       else if(order.action==='improve') improveVillage(w,me,order.city,order.building);
       else if(order.action==='resettle') {const c=settle(w,me,w.players[me].name);rx=c.rx;ry=c.ry;}
       else throw Error('Неизвестный приказ.');
       save();
     } else if(req.method!=='GET'||u.pathname!=='/api/world'){json(res,405,{});return;}
-    json(res,200,view(w,me,rx,ry));
+    json(res,200,view(w,me,rx,ry,radius,focus));
   }catch(e){json(res,400,{error:e instanceof SyntaxError?'Некорректные данные.':e.message});}
 });
 const timer=setInterval(()=>{advance(w,Date.now());save();},5000);

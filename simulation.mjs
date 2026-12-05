@@ -1,4 +1,4 @@
-import {settlements,travel,price,recruit,income,district,plotCount,BUILDINGS,FOUND_COST,IMPROVE_COST} from './public/terrain.mjs';
+import {WIDTH,HEIGHT,hexDistance,SCOUT_COST,RALLY_RANGE,SCOUT_RANGE,settlements,travel,price,recruit,income,district,plotCount,BUILDINGS,FOUND_COST,IMPROVE_COST} from './public/terrain.mjs';
 export const BOT='wolves';
 export function region(w,x,y) {
   const key=x+','+y;
@@ -65,12 +65,37 @@ function bonuses(sites) {
   }
   return totals;
 }
-function rates(site,bonus) {
+
+export function scoutCity(w,owner,id) {
+  const sites=allCities(w),city=sites.find(c=>c.id===id),house=w.players[owner];
+  if(!city?.owner || city.owner===owner) throw Error('Выберите владение соперника.');
+  if(!sites.some(c=>c.owner===owner && hexDistance(c,city)<=SCOUT_RANGE)) throw Error('Ворон летает на 128 гексов от ваших владений.');
+  if(house.silver<SCOUT_COST)throw Error('Для разведки нужно 4 серебра.');
+  house.silver-=SCOUT_COST;
+  house.intel??={};
+  house.intel[id]={time:w.time,owner:city.owner,reign:city.reign??0,troops:Math.floor(city.troops),level:city.level};
+}
+export function regroup(w,owner,id,percent){
+  if(!Number.isInteger(percent)||percent<1||percent>100)throw Error('Укажите долю гарнизонов.');
+  const sites=allCities(w), city=sites.find(c=>c.id===id);
+  if(city?.owner!==owner)throw Error('Собирать дружины можно в своём владении.');
+  const sources=sites.filter(c=>c.owner===owner && c.id!==id && hexDistance(c,city)<=RALLY_RANGE && Math.floor(Math.floor(c.troops)*percent/100)>0);
+  if(!sources.length)throw Error('Поблизости нет дружин для сбора.');
+  for(const c of sources)send(w,owner,c.id,id,percent);
+}
+export function train(w,owner,skill){
+  const p=w.players[owner];
+  if(!['trade','levy'].includes(skill) || !(p.points>0))throw Error('Для изучения нужен знак славы.');
+  p.skills??={};
+  p.skills[skill]=(p.skills[skill]??0)+1;
+  p.points--;
+}
+function rates(site,bonus,house) {
   if (!site.owner) return {incomeRate:0,recruitRate:0};
   const village = site.kind==='village';
   return {
-    incomeRate:(village?2:income(site.level))*(100+bonus.market)/100,
-    recruitRate:(village?1:recruit(site.level))*(100+bonus.camp)/100
+    incomeRate:(village?2:income(site.level))*(100+bonus.market+5*(house?.skills?.trade??0))/100,
+    recruitRate:(village?1:recruit(site.level))*(100+bonus.camp+5*(house?.skills?.levy??0))/100
   };
 }
 export function settle(w,id,name) {
@@ -82,13 +107,13 @@ export function settle(w,id,name) {
     while(w.regions[x+',0']) x++;
     site=region(w,x,0)[0];
   }
-  w.players[id]={name,silver:80};
+  w.players[id]={...w.players[id],name,silver:80};
   Object.assign(site,{owner:id,troops:120,level:1});
   record(w,name+' поднимает знамя над городом '+site.name+'.');
   return site;
 }
-export function send(w,owner,from,to,percent) {
-  const towns=allCities(w), a=towns.find(c=>c.id===from), b=towns.find(c=>c.id===to);
+export function send(w,owner,from,to,percent,discovered=[]) {
+  const towns=allCities(w), a=towns.find(c=>c.id===from), b=towns.find(c=>c.id===to)??discovered.find(c=>c.id===to);
   if(!a||!b||a===b||a.owner!==owner) throw Error('Выберите своё поселение и другую цель.');
   if(!Number.isInteger(percent)||percent<1||percent>100) throw Error('Выберите долю гарнизона от 1 до 100%.');
   const count=Math.floor(Math.floor(a.troops)*percent/100);
@@ -111,7 +136,7 @@ function grow(w,until) {
   const minutes=(until-w.time)/60000;
   const sites=allCities(w), totals=bonuses(sites);
   for(const c of sites) if(c.owner) {
-    const {incomeRate,recruitRate}=rates(c,totals.get(c.owner));
+    const {incomeRate,recruitRate}=rates(c,totals.get(c.owner),w.players[c.owner]);
     c.troops+=minutes*recruitRate;
     w.players[c.owner].silver+=minutes*incomeRate;
   }
@@ -121,12 +146,24 @@ function resolve(w,m) {
   const c=allCities(w).find(c=>c.id===m.to);
   if(c.owner===m.owner){c.troops+=m.count;record(w,'Подкрепление прибыло в '+c.name+'.','march');return;}
   const defense=Math.floor(c.troops);
-  if(m.count>defense){
-    c.owner=m.owner; c.troops=m.count-defense;
-    record(w,w.players[m.owner].name+' занимает '+c.name+'.','flag');
+  const defender=c.owner,won=m.count>defense;
+  if(won){
+    c.owner=m.owner;c.reign=(c.reign??0)+1;c.troops=m.count-defense;
+    const house=w.players[m.owner];
+    house.conquered??={};
+    if(!house.conquered[c.id]){
+      house.conquered[c.id]=true;house.points=(house.points??0)+1;
+    }
+    record(w,house.name+' занимает '+c.name+'.','flag');
   }else{
-    c.troops=Math.max(0,c.troops-m.count);
-    record(w,'Гарнизон '+c.name+' отразил атаку.','shield');
+    c.troops=Math.max(0,c.troops-m.count);record(w,'Гарнизон '+c.name+' отразил атаку.','shield');
+  }
+  const report={id:m.id,time:w.time,city:c.name,site:c.id,attacker:m.owner,defender,won,
+    attack:m.count,defense,loss:Math.min(m.count,defense),survivors:Math.floor(c.troops)};
+  for(const player of [m.owner,defender]){
+    if(!player)continue;
+    const house=w.players[player];house.reports??=[];house.reports.unshift(report);
+    if(house.reports.length>40)house.reports.pop();
   }
 }
 function rival(w) {
@@ -155,12 +192,43 @@ export function advance(w,now) {
     w.nextBot=now+55000;
   }
 }
-export function view(w,me,rx,ry) {
+// Scouting never claims a region or adds its neutral sites to the saved world.
+const scoutingCache = new Map();
+function scout(w,x,y) {
+  const key=x+','+y;
+  if (w.regions[key]) return w.regions[key];
+  const cacheKey=w.seed+':'+key;
+  if (!scoutingCache.has(cacheKey)) {
+    if (scoutingCache.size>=96) scoutingCache.delete(scoutingCache.keys().next().value);
+    scoutingCache.set(cacheKey,settlements(x,y,w.seed));
+  }
+  return scoutingCache.get(cacheKey);
+}
+export function view(w,me,rx,ry,radius=0,focus=null) {
   const sites=allCities(w), owned=sites.filter(c=>c.owner===me), totals=bonuses(sites);
-  const cities=(w.regions[rx+','+ry]||settlements(rx,ry,w.seed)).map(c=>({...c,...rates(c,totals.get(c.owner))}));
-  return {me,name:w.players[me].name,seed:w.seed,time:w.time,rx,ry,cities,bonus:totals.get(me)??{market:0,camp:0},
+  const regions=new Map();
+  for(let x=rx-radius;x<=rx+radius;x++) for(let y=ry-radius;y<=ry+radius;y++) {
+    if (Math.abs(x)<=1000000 && Math.abs(y)<=1000000) regions.set(x+','+y,[x,y]);
+  }
+  if (focus) regions.set(focus.join(','),focus);
+  const house=w.players[me];
+  const cities=Array.from(regions.values()).flatMap(([x,y])=>scout(w,x,y).map(c=>{
+    const result={...c,...rates(c,totals.get(c.owner),w.players[c.owner])};
+    if(c.owner && c.owner!==me){
+      const report=house.intel?.[c.id];
+      result.scouted=report?.owner===c.owner && report.reign===(c.reign??0)?report.time:null;
+      result.troops=result.scouted!==null?report.troops:null;
+    }
+    return result;
+  }));
+  const visibleMarch=m=>m.owner===me || owned.some(c=>c.id===m.to) ||
+    Math.max(m.ax,m.bx)>=(rx-radius)*WIDTH && Math.min(m.ax,m.bx)<(rx+radius+1)*WIDTH &&
+    Math.max(m.ay,m.by)>=(ry-radius)*HEIGHT && Math.min(m.ay,m.by)<(ry+radius+1)*HEIGHT;
+  const holdings=sites.filter(c=>c.owner && !c.parent && Math.abs(c.rx-rx)<=10 && Math.abs(c.ry-ry)<=10)
+    .map(c=>({id:c.id,x:c.x,y:c.y,owner:c.owner,name:c.name}));
+  return {me,name:house.name,holdings,reports:house.reports??[],points:house.points??0,skills:house.skills??{},renown:Object.keys(house.conquered??{}).length,seed:w.seed,time:w.time,rx,ry,cities,bonus:totals.get(me)??{market:0,camp:0},
     owned:owned.map(c=>({id:c.id,rx:c.rx,ry:c.ry,name:c.name,x:c.x,y:c.y,troops:Math.floor(c.troops)})),
     population:Math.floor(owned.reduce((n,c)=>n+c.troops,0))+w.marches.filter(m=>m.owner===me).reduce((n,m)=>n+m.count,0),
-    silver:Math.floor(w.players[me].silver),marches:w.marches.filter(m=>m.owner===me||owned.some(c=>c.id===m.to)||Math.floor(m.bx/128)===rx && Math.floor(m.by/96)===ry),
+    silver:Math.floor(w.players[me].silver),marches:w.marches.filter(visibleMarch),
     owners:Object.fromEntries(Object.entries(w.players).map(([id,p])=>[id,p.name])),log:w.log};
 }

@@ -1,3 +1,4 @@
+export const SCOUT_COST=4, SCOUT_RANGE=128, RALLY_RANGE=65;
 export const WIDTH = 128, HEIGHT = 96, SEA = 7;
 function hash(x, y, seed) {
   let n = Math.imul(x ^ seed, 374761393) + Math.imul(y, 668265263);
@@ -12,10 +13,11 @@ function noise(x, y, scale, seed) {
   const a=hash(i,j,seed), b=hash(i+1,j,seed), c=hash(i,j+1,seed), d=hash(i+1,j+1,seed);
   return (a+(b-a)*u)*(1-v)+(c+(d-c)*u)*v;
 }
-export function elevation(x,y,seed) {
+export function relief(x,y,seed) {
   const n=noise(x+24,y-35,65,seed)*0.59+noise(x,y,23,seed+1)*0.30+noise(x,y,8,seed+2)*0.11;
-  return Math.floor(n*29);
+  return n*29;
 }
+export function elevation(x,y,seed){return Math.floor(relief(x,y,seed));}
 // Odd rows shift half a cell east. Stored x/y remain integer column and row.
 export function hexCenter(x, y) {
   return {x: x + 0.5 + (y & 1) / 2, y: y + 0.5};
