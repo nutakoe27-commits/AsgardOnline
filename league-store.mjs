@@ -1,6 +1,7 @@
 import {
   league,
   advanceLeague,
+  upgradeCombat,
   enlist,
   command,
   ranks,
@@ -48,12 +49,20 @@ export function seasonService(db, clock = Date.now, scheduled = process.env.ASGA
   function restore(number) {
     const row = checkpoint.get(number);
     w = row ? JSON.parse(row.state) : league(epoch + (number - 1) * PERIOD, number);
+    // Finish replaying already accepted orders under their original combat rules.
+    const needsCheckpoint = !row || !w.combatRules;
+    if (!row && db.prepare('SELECT 1 FROM league_orders WHERE season=? LIMIT 1').get(number))
+      w.combatRules = 0;
     sequence = row?.seq ?? 0;
     lastSave = w.now;
     for (const e of journal.iterate(number, sequence)) {
       advanceLeague(w, e.at);
       apply(e.actor, JSON.parse(e.payload));
       sequence = e.seq;
+    }
+    if (needsCheckpoint) {
+      upgradeCombat(w);
+      persist();
     }
   }
   restore(last + 1);

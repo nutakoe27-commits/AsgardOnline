@@ -148,6 +148,8 @@ curl -fsSL 'https://attackdefence.online/?mode=practice' | grep -o '<title>[^<]*
 curl --resolve attackdefence.online:443:127.0.0.1 -fsSL 'https://attackdefence.online/?mode=practice' | grep -o '<title>[^<]*'
 ```
 
+Для проверки обновления осад после пересборки откройте [учебную осаду](https://attackdefence.online/?training=siege) и нажмите «Осада · Воронья застава». В [учебной обороне](https://attackdefence.online/?training=defense) та же позиция показана со стороны гарнизона. Обе тренировки используют локальное сохранение браузера.
+
 Если нужно снять игру с домена, команда `remove` удалит только точный блок, который добавила утилита. После успешного применения можно остановить игру. Том с миром сохранится.
 
 ```bash

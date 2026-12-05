@@ -8,6 +8,8 @@ import {
   advanceLeague,
   score,
   snapshotLeague,
+  trainingRealm,
+  previewMove,
   ranks
 } from '../public/league-engine.mjs';
 import {
@@ -264,6 +266,16 @@ test('PvP siege requires war and a surviving melee unit to hold the city and its
   advanceLeague(w, w.now + STEP);
   assert.equal(enemyCity.hp, 180);
   command(w, h, { action: 'war', seat: r.seat });
+  command(w, h, { action: 'move', id: u.id, k: dest });
+  advanceLeague(w, w.now + STEP);
+  const siege = enemyCity.siege;
+  assert.equal(siege.ready - siege.start, 8 * HOUR);
+  assert.equal(snapshotLeague(w, 'enemy').me.fronts[0].siege.attacker, h.seat);
+  advanceLeague(w, siege.ready - STEP - 1);
+  command(w, h, { action: 'move', id: u.id, k: dest });
+  advanceLeague(w, siege.ready - 1);
+  assert.equal(enemyCity.hp, 180);
+  const previous = score(w, r).total;
   for (let i = 0; i < 4 && enemyCity.owner !== h.seat; i++) {
     command(w, h, { action: 'move', id: u.id, k: dest });
     advanceLeague(w, w.now + STEP);
@@ -271,6 +283,19 @@ test('PvP siege requires war and a surviving melee unit to hold the city and its
   assert.equal(enemyCity.owner, h.seat);
   assert.equal(u.k, dest);
   assert.equal(r.cities.length, 0);
+  assert.equal(r.defeated, true);
+  assert.ok(score(w, r).total >= previous);
+  assert.throws(() => command(w, r, { action: 'research', name: 'Mining' }), /разгромлен/);
+  command(w, r, { action: 'reland' });
+  const fresh = enlist(w, 'enemy');
+  assert.equal(fresh.seat, r.seat);
+  assert.equal(w.houses.length, 2);
+  assert.equal(score(w, fresh).total, 0);
+  assert.equal(fresh.relanded, true);
+  assert.notEqual(fresh.home, dest);
+  command(w, fresh, { action: 'found', id: fresh.units[0] });
+  assert.ok(score(w, fresh).total > 0);
+  assert.throws(() => command(w, fresh, { action: 'reland' }), /недоступна/);
   assert.equal(w.cities[w.land[dest]].owner, h.seat);
   assert.equal(score(w, h).breakdown.cities, 20);
 });
@@ -308,4 +333,257 @@ test('route preview estimates the actual first step without moving the unit or c
   svc.order('a', { season: 1, request: 'march-preview', action: 'move', id: u.id, k });
   time = STEP;
   assert.equal(svc.view('a').me.units[1].k, k);
+});
+
+test('shots use separate aim and reload timers; peace and withdrawal break an ongoing siege', () => {
+  const w = trainingRealm(0, 'siege'),
+    h = w.houses[0],
+    rival = w.houses[1],
+    c = w.cities[rival.cities[0]];
+  const archers = h.units
+    .map((id) => w.units[id])
+    .filter((u) => u.type === 'Archer' && distance(u.k, c.k) <= 2);
+  const cat = h.units.map((id) => w.units[id]).find((u) => u.type === 'Catapult');
+  const guard = w.units[rival.units[0]];
+  const first = archers[0];
+  assert.equal(previewMove(w, 'practice', cat.id, c.k, 'shot').battle.defend > 0, true);
+  for (const u of [first, cat]) command(w, h, { action: 'attack', id: u.id, k: c.k });
+  advanceLeague(w, STEP - 1);
+  assert.equal(guard.hp, 100);
+  advanceLeague(w, STEP);
+  assert.equal(first.reloadUntil, 2 * STEP);
+  assert.equal(cat.reloadUntil, 4 * STEP);
+  assert.ok(guard.hp < 100);
+  command(w, h, { action: 'stop', id: cat.id });
+  assert.throws(() => command(w, h, { action: 'attack', id: cat.id, k: c.k }), /перезарядка/);
+  assert.throws(() => previewMove(w, 'practice', cat.id, c.k, 'shot'), /перезарядка/);
+  assert.throws(() => previewMove(w, 'practice', cat.id, c.k, 'move'), /Обстрелять/);
+  const foot = h.units.map((id) => w.units[id]).find((u) => u.type === 'Swordsman');
+  const away = neighbours(foot.k).find(
+    (k) =>
+      distance(k, c.k) > 1 &&
+      !w.stack[k] &&
+      !w.cities[k] &&
+      !['Ocean', 'Coast', 'Mountain'].includes(ground(k, w.seed))
+  );
+  command(w, h, { action: 'move', id: foot.id, k: away });
+  advanceLeague(w, 2 * STEP);
+  assert.equal(c.siege, undefined);
+  assert.doesNotThrow(() => previewMove(w, 'practice', first.id, c.k, 'shot'));
+  advanceLeague(w, 4 * STEP);
+  assert.doesNotThrow(() => previewMove(w, 'practice', cat.id, c.k, 'shot'));
+  command(w, h, { action: 'move', id: foot.id, k: c.k });
+  advanceLeague(w, 7 * STEP);
+  assert.ok(c.siege);
+  command(w, h, { action: 'peace', seat: rival.seat });
+  command(w, rival, { action: 'peace', seat: h.seat });
+  assert.equal(c.siege, undefined);
+});
+
+test('surviving settler preserves the house, second landing survives replay, second defeat is final', () => {
+  let now = 0;
+  const db = new DatabaseSync(':memory:');
+  let svc = seasonService(db, () => now),
+    w = svc.tick();
+  const attacker = enlist(w, 'attacker'),
+    defender = enlist(w, 'defender');
+  command(w, attacker, { action: 'found', id: attacker.units[0] });
+  const city = w.cities[attacker.cities[0]];
+  const relocate = (world, u, k) => {
+    world.stack[u.k] = world.stack[u.k].filter((id) => id !== u.id);
+    u.k = k;
+    (world.stack[k] ??= []).push(u.id);
+  };
+  function lastSettler(h) {
+    const settler = w.units[h.units[0]];
+    relocate(w, settler, neighbours(city.k)[0]);
+    settler.hp = 1;
+    command(w, w.houses[0], { action: 'war', seat: h.seat });
+    const preview = previewMove(w, 'attacker', city.k, settler.k, 'bombard');
+    assert.equal(preview.battle.hit, 1);
+    command(w, w.houses[0], { action: 'bombard', id: city.k, k: settler.k });
+  }
+  assert.equal(defender.cities.length, 0);
+  assert.throws(() => command(w, defender, { action: 'reland' }));
+  lastSettler(defender);
+  svc.checkpoint();
+  const request = { action: 'reland', season: 1, request: 'second-landing' };
+  const result = svc.order('defender', request);
+  assert.equal(result.me.score.total, 0);
+  const ids = result.me.units.map((u) => u.id);
+  svc = seasonService(db, () => now);
+  assert.deepEqual(
+    svc.order('defender', request).me.units.map((u) => u.id),
+    ids
+  );
+  assert.equal(svc.ranking(1, 1).rows.find((r) => r.seat === 2).total, 0);
+  assert.throws(() => svc.order('defender', { ...request, request: 'another-landing' }));
+  now += HOUR;
+  w = svc.tick();
+  lastSettler(w.houses[1]);
+  assert.equal(svc.view('defender').me.defeated, true);
+  assert.equal(svc.view('defender').me.units.length, 0);
+  assert.throws(() => svc.order('defender', { ...request, request: 'third-landing' }));
+  assert.equal(
+    svc.order('defender', { action: 'join', season: 1, request: 'attempt-rejoin' }).me.defeated,
+    true
+  );
+});
+
+test('existing season migrates only after replay of previously accepted instant conquests', () => {
+  let now = 0;
+  const db = new DatabaseSync(':memory:');
+  const svc = seasonService(db, () => now);
+  let w = trainingRealm(0);
+  delete w.combatRules;
+  const rival = w.houses[1],
+    attacker = w.houses[0],
+    c = w.cities[rival.cities[0]];
+  const foot = w.units[attacker.units[0]],
+    guard = w.units[rival.units[0]];
+  w.stack[foot.k] = w.stack[foot.k].filter((id) => id !== foot.id);
+  foot.k = neighbours(c.k)[0];
+  foot.type = 'Mechanized Infantry';
+  w.stack[foot.k] = [foot.id];
+  delete w.units[guard.id];
+  rival.units = [];
+  delete w.stack[c.k];
+  c.hp = 1;
+  db.prepare('UPDATE league_checkpoint SET state=? WHERE season=1').run(JSON.stringify(w));
+  const add = db.prepare('INSERT INTO league_orders(season,actor,request,at,payload) VALUES(1,?,?,?,?)');
+  add.run('practice', 'legacy-march', 0, JSON.stringify({ action: 'move', id: foot.id, k: c.k }));
+  add.run(
+    'practice',
+    'legacy-queue',
+    STEP,
+    JSON.stringify({ action: 'queue', id: c.k, name: 'Worker' })
+  );
+  now = STEP;
+  w = seasonService(db, () => now).tick();
+  assert.equal(w.cities[c.k].owner, attacker.seat);
+  assert.equal(w.houses[1].defeated, true);
+  assert.equal(w.combatRules, 1);
+  assert.deepEqual(w.cities[c.k].queue, ['Worker']);
+});
+
+test('defense drill can be relieved by city fire or lost offline, followed by a new landing', () => {
+  const w = trainingRealm(0, 'defense'),
+    defender = w.houses[1],
+    c = w.cities[defender.home];
+  const besieger = w.houses[0].units.map((id) => w.units[id]).find((u) => u.type === 'Swordsman');
+  assert.equal(snapshotLeague(w, 'practice').me.seat, defender.seat);
+  for (let hour = 0; hour < 8 && c.siege; hour++) {
+    advanceLeague(w, hour * HOUR);
+    command(w, defender, { action: 'bombard', id: c.k, k: besieger.k });
+    assert.throws(() => command(w, defender, { action: 'bombard', id: c.k, k: besieger.k }));
+  }
+  assert.equal(c.siege, undefined);
+  advanceLeague(w, 9 * HOUR);
+  assert.equal(c.owner, defender.seat);
+  const lost = trainingRealm(0, 'defense');
+  advanceLeague(lost, 9 * HOUR);
+  const defeated = snapshotLeague(lost, 'practice').me;
+  assert.equal(defeated.defeated, true);
+  assert.ok(defeated.score.total > 0);
+  command(lost, lost.houses[1], { action: 'reland' });
+  assert.equal(snapshotLeague(lost, 'practice').me.score.total, 0);
+});
+
+test('secondary city has a two-hour siege; losing a capital promotes the surviving city', () => {
+  const w = trainingRealm(0),
+    h = w.houses[0],
+    rival = w.houses[1];
+  const capital = w.cities[h.cities[0]],
+    port = w.cities[h.cities[1]];
+  const u = w.units[rival.units[0]];
+  function stage(c) {
+    w.stack[u.k] = w.stack[u.k].filter((id) => id !== u.id);
+    const k = neighbours(c.k).find(
+      (n) => !w.stack[n]?.length && !['Ocean', 'Coast', 'Mountain'].includes(ground(n, w.seed))
+    );
+    u.k = k;
+    u.type = 'Mechanized Infantry';
+    (w.stack[k] ??= []).push(u.id);
+    command(w, rival, { action: 'move', id: u.id, k: c.k });
+    advanceLeague(w, w.now + STEP);
+  }
+  stage(port);
+  assert.equal(port.siege.ready - port.siege.start, 2 * HOUR);
+  command(w, rival, { action: 'peace', seat: h.seat });
+  command(w, h, { action: 'peace', seat: rival.seat });
+  assert.equal(port.siege, undefined);
+  command(w, rival, { action: 'war', seat: h.seat });
+  stage(capital);
+  advanceLeague(w, capital.siege.ready);
+  for (let i = 0; i < 8 && capital.owner === h.seat; i++) {
+    command(w, rival, { action: 'move', id: u.id, k: capital.k });
+    advanceLeague(w, w.now + STEP);
+  }
+  assert.equal(capital.owner, rival.seat);
+  assert.equal(port.buildings.includes('Palace'), true);
+  assert.equal(h.home, port.k);
+  assert.equal(h.defeated, undefined);
+  assert.throws(() => command(w, h, { action: 'reland' }));
+});
+
+test('mine villages change hands on arrival and pay each completed uninterrupted hour once', () => {
+  const { w, h, c } = setup(),
+    other = enlist(w, 'other');
+  const mine = tile(col(c.k) + 5, row(c.k) + 1),
+    scout = w.units[h.units[0]],
+    foe = w.units[other.units[1]];
+  command(w, h, { action: 'move', id: scout.id, k: mine });
+  advanceLeague(w, 6 * STEP);
+  assert.equal(w.villages[mine].owner, h.seat);
+  const first = w.villages[mine].since;
+  assert.equal(snapshotLeague(w, 'me').me.stock.Iron, 1);
+  const away = neighbours(mine).find((k) => k !== foe.k && ground(k, w.seed) === 'Plains');
+  command(w, h, { action: 'move', id: scout.id, k: away });
+  advanceLeague(w, first + HOUR);
+  assert.equal(score(w, h).breakdown.villages, 1);
+  const adjacent = neighbours(mine).find(
+    (k) =>
+      k !== away && !w.stack[k]?.length && !['Mountain', 'Ocean', 'Coast'].includes(ground(k, w.seed))
+  );
+  w.stack[foe.k] = w.stack[foe.k].filter((id) => id !== foe.id);
+  foe.k = adjacent;
+  w.stack[adjacent] = [foe.id];
+  command(w, other, { action: 'move', id: foe.id, k: mine });
+  advanceLeague(w, w.now + STEP);
+  assert.equal(w.villages[mine].owner, h.seat);
+  command(w, other, { action: 'war', seat: h.seat });
+  command(w, other, { action: 'move', id: foe.id, k: mine });
+  advanceLeague(w, w.now + STEP);
+  const second = w.villages[mine].since;
+  assert.equal(w.villages[mine].owner, other.seat);
+  assert.equal(snapshotLeague(w, 'me').me.stock.Iron || 0, 0);
+  const restored = JSON.parse(JSON.stringify(w));
+  advanceLeague(restored, second + HOUR - 1);
+  assert.equal(restored.houses[0].villagePoints, 1);
+  assert.equal(restored.houses[1].villagePoints || 0, 0);
+  advanceLeague(restored, second + HOUR);
+  assert.equal(restored.houses[1].villagePoints, 1);
+});
+
+test('a settler outside the lost capital can rebuild without spending the second landing', () => {
+  const w = trainingRealm(0, 'defense'),
+    h = w.houses[1],
+    c = w.cities[h.cities[0]];
+  const escape = w.units[h.units[0]];
+  const safe = startHex(8);
+  w.stack[c.k] = w.stack[c.k].filter((id) => id !== escape.id);
+  escape.type = 'Settler';
+  escape.k = safe;
+  w.stack[safe] = [escape.id];
+  const observer = enlist(w, 'distant');
+  assert.deepEqual(snapshotLeague(w, 'distant', c.k).tiles, []);
+  assert.deepEqual(snapshotLeague(w, 'distant').me.fronts, []);
+  advanceLeague(w, 9 * HOUR);
+  assert.equal(h.cities.length, 0);
+  assert.notEqual(h.defeated, true);
+  assert.throws(() => command(w, h, { action: 'reland' }));
+  command(w, h, { action: 'found', id: escape.id, name: 'Новый берег' });
+  assert.equal(h.home, safe);
+  assert.deepEqual(w.cities[safe].buildings, ['Palace']);
+  assert.equal(h.relanded, undefined);
 });

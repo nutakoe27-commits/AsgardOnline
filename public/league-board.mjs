@@ -362,7 +362,14 @@ export class Chart {
           a.fillStyle = '#172f3990';
           a.fill();
         }
-        if (t?.c || t?.camp || t?.raider || t?.units?.length || (this.preview && freeTown(k)))
+        if (
+          t?.c ||
+          t?.village ||
+          t?.camp ||
+          t?.raider ||
+          t?.units?.length ||
+          (this.preview && freeTown(k))
+        )
           marked.push({ t: t || { k, c: { owner: 0, name: 'Бирка' } }, sx, sy });
         if (this.focus === k && !this.preview) {
           outline(a, sx, sy, z - 2);
@@ -374,7 +381,7 @@ export class Chart {
     for (const { t, sx, sy } of marked) {
       const c = t.c,
         u = t.units?.find((v) => v.id === this.unit) || t.units?.[0],
-        owner = c ? c.owner : u?.owner,
+        owner = c ? c.owner : u?.owner || t.owner,
         ink = !owner ? '#cdd3bc' : owner === this.s?.me?.seat ? '#f4cf88' : '#eca28c',
         r = z * 0.29;
       const marker = (x, y, r, mark, fill) => {
@@ -407,7 +414,22 @@ export class Chart {
         a.textAlign = 'center';
         a.textBaseline = 'middle';
         a.fillText('♜', sx, sy);
-        labels.push([c.name, sx, sy + z * 0.46, t.k, c.pop]);
+        if (c.siege) {
+          const fraction = Math.min(
+            1,
+            Math.max(0, (this.s.season.now - c.siege.start) / (c.siege.ready - c.siege.start))
+          );
+          a.lineWidth = 4;
+          a.strokeStyle = '#442c35';
+          a.beginPath();
+          a.arc(sx, sy, z * 0.49, 0, 2 * Math.PI);
+          a.stroke();
+          a.strokeStyle = '#ffb478';
+          a.beginPath();
+          a.arc(sx, sy, z * 0.49, -Math.PI / 2, -Math.PI / 2 + fraction * 2 * Math.PI);
+          a.stroke();
+        }
+        labels.push([(c.siege ? '⚔ ' : '') + c.name, sx, sy + z * 0.46, t.k, c.pop]);
       }
       if (u) {
         const x = c ? sx + z * 0.33 : sx,
@@ -419,6 +441,26 @@ export class Chart {
           unitMark(u.type),
           u.owner === this.s?.me?.seat ? '#355668' : '#785247'
         );
+        if (u.reloadUntil) {
+          const fraction = (this.s.season.now - u.reloadStart) / (u.reloadUntil - u.reloadStart);
+          a.beginPath();
+          a.strokeStyle = '#ffb478';
+          a.lineWidth = 3;
+          a.arc(
+            x,
+            y,
+            r + 3,
+            -Math.PI / 2,
+            -Math.PI / 2 + Math.max(0, Math.min(1, fraction)) * 2 * Math.PI
+          );
+          a.stroke();
+        }
+        if (u.hp < 100) {
+          a.fillStyle = '#532e33';
+          a.fillRect(x - r, y + r + 2, 2 * r, 3);
+          a.fillStyle = '#b1d6bb';
+          a.fillRect(x - r, y + r + 2, (2 * r * u.hp) / 100, 3);
+        }
         if (t.units.length > 1) {
           a.fillStyle = ink;
           a.beginPath();
@@ -428,7 +470,8 @@ export class Chart {
           a.font = 'bold 9px system-ui';
           a.fillText(String(t.units.length), x + r * 0.78, y - r * 0.75);
         }
-      } else if (!c) marker(sx, sy, r, '⚐', '#744b42');
+      } else if (!c) marker(sx, sy, r, t.village ? '⚒' : '⚐', t.village ? '#635640' : '#744b42');
+      if (t.village) labels.push(['Рудничный посёлок', sx, sy + z * 0.46, t.k]);
     }
     for (const [name, x, y, k, pop] of labels) {
       a.font = '600 ' + Math.max(11, z * 0.28) + 'px system-ui';

@@ -1514,3 +1514,75 @@ dialog[open].game-screen {
   height: 100%;
   pointer-events: none;
 }
+
+#fronts {
+  color: #ffe1bf;
+  border-color: #bb7f61;
+  background: #51392f;
+  max-width: min(52vw, 260px);
+  padding: 5px 9px;
+  font-size: 0.77rem;
+}
+.combat-meter {
+  margin-top: 0.45rem;
+  font:
+    0.76rem system-ui,
+    sans-serif;
+}
+.combat-meter > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+.combat-meter output,
+.combat-meter span {
+  font-variant-numeric: tabular-nums;
+}
+.combat-meter progress {
+  width: 100%;
+  height: 7px;
+  display: block;
+  margin-top: 4px;
+  accent-color: #e6ab72;
+}
+.combat-meter.walls progress {
+  accent-color: #8fc5ba;
+}
+.weapon-ready {
+  color: #b7d5bb;
+  font-size: 0.72rem;
+}
+.front-report {
+  display: grid;
+  gap: 0.55rem;
+}
+.front-report p {
+  margin: 0.45rem 0;
+}
+.front-actions {
+  display: grid;
+  gap: 0.35rem;
+}
+.combat-meter progress {
+  appearance: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 2px;
+  background: #43535d;
+}
+.combat-meter progress::-webkit-progress-bar {
+  background: #43535d;
+}
+.combat-meter progress::-webkit-progress-value {
+  background: #e6ab72;
+}
+.combat-meter progress::-moz-progress-bar {
+  background: #e6ab72;
+}
+.combat-meter.walls progress::-webkit-progress-value {
+  background: #8fc5ba;
+}
+.combat-meter.walls progress::-moz-progress-bar {
+  background: #8fc5ba;
+}

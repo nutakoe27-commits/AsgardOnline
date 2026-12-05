@@ -2,8 +2,15 @@ import { rules as R } from './unciv-rules.mjs';
 import { esc, button, fmt, group, row, titleOf } from './league-council.mjs';
 import { col, row as latitude } from './league-map.mjs';
 export const unitMark = (t) =>
-  ({ Settler: '⚑', Worker: '⚒', Scout: '⌖', Archer: '➶', Missionary: '✦', Inquisitor: '✧' })[t] ||
-  (R.units[t]?.unitType.includes('Water') ? '⚓' : '⚔');
+  ({
+    Settler: '⚑',
+    Worker: '⚒',
+    Scout: '⌖',
+    Archer: '➶',
+    Catapult: '◩',
+    Missionary: '✦',
+    Inquisitor: '✧'
+  })[t] || (R.units[t]?.unitType.includes('Water') ? '⚓' : '⚔');
 export function nextDecision(h, last) {
   const settler = h.units.find((u) => u.type === 'Settler' && !u.due && !u.fort);
   if (settler) return { text: 'Основать город', kind: 'settler', id: settler.id };
@@ -22,7 +29,7 @@ export function nextDecision(h, last) {
     };
   return { text: 'Приказы назначены', kind: 'events' };
 }
-export function unitOrders(h, u, t) {
+export function unitOrders(h, u, t, now) {
   const orders = [],
     add = (label, act, args, primary = false) =>
       orders.push(button(label, act, args, primary ? 'primary' : ''));
@@ -32,7 +39,8 @@ export function unitOrders(h, u, t) {
   }
   if (u.type === 'Settler') add('Основать город', 'found', { id: u.id }, true);
   add('Проложить маршрут', 'target', { kind: 'move', id: u.id }, u.type !== 'Settler');
-  if (R.units[u.type].rangedStrength) add('Обстрелять гекс', 'target', { kind: 'shot', id: u.id });
+  if (R.units[u.type].rangedStrength && !(u.reloadUntil > now))
+    add('Обстрелять гекс', 'target', { kind: 'shot', id: u.id });
   for (const n of u.projects)
     add(titleOf(n) + ' · ' + R.improvements[n].turnsToBuild * 5 + ' мин', 'order', {
       action: 'work',
@@ -68,6 +76,20 @@ export function tilePanel(h, t) {
   if (t.owner) body += row('Владение', 'Дом №' + t.owner);
   if (t.ruin) body += row('Разведка', 'Древние руины');
   if (t.c) body += row(t.c.owner ? 'Город' : 'Вольный город', t.c.name + ' · ' + t.c.hp + ' защиты');
+  if (t.c?.siege)
+    body += group(
+      'Осада города',
+      row('Осаждает', 'Дом №' + t.c.siege.attacker) +
+        wallMeter(t.c) +
+        combatTimer('До штурма', t.c.siege.start, t.c.siege.ready, 'Штурм открыт')
+    );
+  if (t.village)
+    body += group(
+      'Рудничный посёлок',
+      row('Владелец', t.owner ? 'Дом №' + t.owner : 'Нейтральный') +
+        row('Доход', '1 железо · 1 очко за полный час') +
+        '<p>Введите отряд ближнего боя, чтобы занять посёлок. Для захвата у другого дома нужна война.</p>'
+    );
   if (t.raider) body += row('Отряд варваров', t.raider + ' здоровья');
   if (t.camp) body += row('Лагерь варваров', t.camp + ' защиты');
   for (const v of t.units || []) body += row(titleOf(v.type), 'Дом №' + v.owner + ' · ' + v.hp + '%');
@@ -112,4 +134,29 @@ export function stockBar(h) {
       );
     })
     .join('');
+}
+
+export function combatTimer(label, start, end, done) {
+  return (
+    '<div class="combat-meter" data-start="' +
+    start +
+    '" data-end="' +
+    end +
+    '" data-done="' +
+    esc(done) +
+    '"><div><b>' +
+    esc(label) +
+    '</b><output aria-live="off"></output></div><progress max="1" value="0" aria-label="' +
+    esc(label) +
+    '"></progress></div>'
+  );
+}
+export function wallMeter(c) {
+  return (
+    '<div class="combat-meter walls"><div><b>Прочность стен</b><span>' +
+    c.hp +
+    ' / 180</span></div><progress max="180" value="' +
+    c.hp +
+    '" aria-label="Прочность стен"></progress></div>'
+  );
 }

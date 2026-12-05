@@ -77,6 +77,7 @@ export function league(start, number = 1, seed = number * 571) {
     end: start + PERIOD,
     serial: 0,
     sequence: 0,
+    combatRules: 1,
     events: [],
     members: {},
     houses: [],
@@ -127,7 +128,25 @@ function earliest(w) {
   return e;
 }
 const assets = (w, k) => (w.stack[k] || []).map((id) => w.units[id]);
-const ownerAt = (w, k) => w.cities[w.land[k]]?.owner;
+const ownerAt = (w, k) => w.cities[w.land[k]]?.owner || w.villages?.[k]?.owner;
+const mineVillage = (w, k) =>
+  w.combatRules && col(k) % 32 === 21 && row(k) % 32 === 17 && w.land[k] === undefined && !w.cities[k];
+function occupyVillage(w, h, k) {
+  const prior = w.villages?.[k];
+  if (prior?.owner === h.seat || (prior && !atWar(w, h.seat, prior.owner))) return;
+  if (prior) {
+    const former = w.houses[prior.owner - 1];
+    remove(former.villages, k);
+    notice(former, 'Утрачен рудничный посёлок');
+  }
+  const site = { owner: h.seat, since: w.now, generation: ++w.sequence };
+  (w.villages ??= {})[k] = site;
+  (h.villages ??= []).push(k);
+  watch(h, k, 1);
+  later(w, w.now + HOUR, 'village', k, site.generation);
+  notice(h, 'Занят рудничный посёлок · +1 железо');
+  w.revision++;
+}
 function leave(w, u) {
   const arr = w.stack[u.k];
   remove(arr, u.id);
@@ -143,8 +162,13 @@ function place(w, u, k) {
 }
 function kill(w, u) {
   leave(w, u);
-  remove(w.houses[u.owner - 1].units, u.id);
+  const h = w.houses[u.owner - 1];
+  remove(h.units, u.id);
   delete w.units[u.id];
+  if (w.combatRules) {
+    checkSiegesNear(w, u.k);
+    if (u.type === 'Settler') checkDefeat(w, h);
+  }
 }
 function spawn(w, h, type, k, xp = 0) {
   const u = {
@@ -169,13 +193,8 @@ function spawn(w, h, type, k, xp = 0) {
   place(w, u, k);
   return u;
 }
-export function enlist(w, identity, name, nation = 'Denmark') {
-  if (Object.hasOwn(w.members, identity)) return w.houses[w.members[identity] - 1];
-  demand(w.now < w.end, 'Сезон завершён.');
-  demand(w.houses.length < CAPACITY, 'Все 1000 мест заняты.');
-  const seat = w.houses.length + 1,
-    k = startHex(seat);
-  const h = {
+function newHouse(w, seat, k, name, nation) {
+  return {
     seat,
     nation: nations.includes(nation) ? nation : 'Denmark',
     minor: {},
@@ -207,6 +226,98 @@ export function enlist(w, identity, name, nation = 'Denmark') {
     cities: [],
     log: []
   };
+}
+function landing(w, seat) {
+  // Each sector has a reserved first landing at its centre. Use the outer land for survivors.
+  for (let i = 0; i < 1024; i++) {
+    const center = startHex(((seat * 37 + i) % 1024) + 1);
+    for (const [dx, dy] of [
+      [-8, 6],
+      [8, -7],
+      [-10, -6],
+      [6, 10]
+    ]) {
+      const k = tile(col(center) + dx, row(center) + dy);
+      if (mineVillage(w, k) || water(climate(w, k)) || climate(w, k) === 'Mountain') continue;
+      if (
+        around(k, 4).some(
+          (n) =>
+            w.land[n] !== undefined ||
+            w.villages?.[n] ||
+            w.stack[n] ||
+            w.cities[n] ||
+            neutral(w, n) ||
+            isCamp(w, n) ||
+            w.barbs[n] !== undefined
+        )
+      )
+        continue;
+      return k;
+    }
+  }
+  throw Error('Сейчас нет свободного берега для высадки.');
+}
+function checkDefeat(w, h) {
+  if (h.defeated || h.cities.length || h.units.some((id) => w.units[id].type === 'Settler')) return;
+  h.defeated = true;
+  h.finalScore = score(w, h);
+  for (const k of h.villages || []) delete w.villages[k];
+  h.villages = [];
+  for (const id of [...h.units]) kill(w, w.units[id]);
+  notice(h, h.relanded ? 'Дом выбыл из сезона' : 'Дом разгромлен. Доступна вторая высадка.');
+  w.revision++;
+}
+export function upgradeCombat(w) {
+  if (w.combatRules) return;
+  w.combatRules = 1;
+  for (const h of w.houses) checkDefeat(w, h);
+}
+function reland(w, h) {
+  demand(w.houses[h.seat - 1] === h && h.defeated && !h.relanded, 'Повторная высадка недоступна.');
+  const k = landing(w, h.seat);
+  const fresh = newHouse(w, h.seat, k, h.name, h.nation);
+  fresh.relanded = true;
+  // Retain the seat and identity, but sever benefits and obligations of the previous life.
+  for (const pair of Object.keys(w.relations)) {
+    if (pair.split('/').includes(String(h.seat))) delete w.relations[pair];
+  }
+  for (const other of w.houses) {
+    remove(other.contactsAtWar, h.seat);
+    other.deals = other.deals.filter((d) => d.partner !== h.seat);
+  }
+  for (const c of objects(w.cities))
+    if (c.faithOf === h.seat) {
+      c.faithOf = 0;
+      c.pressure = 0;
+    }
+  for (const unit of objects(w.units))
+    if (unit.faithOf === h.seat) {
+      delete unit.faithOf;
+      delete unit.charges;
+    }
+  for (const belief of Object.keys(w.beliefs))
+    if (w.beliefs[belief] === h.seat) delete w.beliefs[belief];
+  w.houses[h.seat - 1] = fresh;
+  spawn(w, fresh, 'Settler', k);
+  spawn(w, fresh, 'Warrior', k);
+  later(w, w.now + HOUR, 'income', fresh.seat, 2);
+  notice(fresh, 'Вторая высадка. Счёт обнулён.');
+  w.revision++;
+}
+export function enlist(w, identity, name, nation = 'Denmark') {
+  if (Object.hasOwn(w.members, identity)) return w.houses[w.members[identity] - 1];
+  demand(w.now < w.end, 'Сезон завершён.');
+  demand(w.houses.length < CAPACITY, 'Все 1000 мест заняты.');
+  const seat = w.houses.length + 1,
+    preferred = startHex(seat),
+    k =
+      w.combatRules &&
+      (w.land[preferred] !== undefined ||
+        w.stack[preferred] ||
+        around(preferred, 3).some((n) => w.cities[n]))
+        ? landing(w, seat)
+        : preferred;
+  const h = newHouse(w, seat, k, name, nation);
   w.houses.push(h);
   w.members[identity] = seat;
   spawn(w, h, 'Settler', k);
@@ -216,7 +327,8 @@ export function enlist(w, identity, name, nation = 'Denmark') {
   return h;
 }
 function claim(w, c, k) {
-  if (w.land[k] !== undefined || (freeTown(k) && !w.cities[k]) || isCamp(w, k)) return;
+  if (mineVillage(w, k) || w.land[k] !== undefined || (freeTown(k) && !w.cities[k]) || isCamp(w, k))
+    return;
   w.land[k] = c.k;
   if (!water(climate(w, k))) c.dry = (c.dry || 0) + 1;
   c.land.push(k);
@@ -244,6 +356,7 @@ function found(w, h, k, name, free = false) {
     lastShot: 0
   };
   w.cities[k] = c;
+  if (w.combatRules && !h.cities.length) h.home = k;
   h.cities.push(k);
   claim(w, c, k);
   for (const n of neighbours(k)) claim(w, c, n);
@@ -259,6 +372,7 @@ const resourceAt = (w, h, k) => {
 };
 function improvedResources(w, h) {
   const stock = {};
+  if (h.villages?.length) stock.Iron = h.villages.length;
   for (const c of ownCities(w, h))
     for (const k of c.land) {
       const n = resourceAt(w, h, k);
@@ -610,7 +724,14 @@ function expand(w, c) {
   const places = new Set(
     c.land
       .flatMap(neighbours)
-      .filter((k) => !neutral(w, k) && !isCamp(w, k) && w.land[k] === undefined && distance(c.k, k) <= 3)
+      .filter(
+        (k) =>
+          !mineVillage(w, k) &&
+          !neutral(w, k) &&
+          !isCamp(w, k) &&
+          w.land[k] === undefined &&
+          distance(c.k, k) <= 3
+      )
   );
   return [...places].sort(
     (a, b) =>
@@ -727,7 +848,7 @@ function economy(w, h) {
       c.prod += v.production + (c.queue[0] === 'Settler' ? Math.max(0, net) : 0);
       complete(w, h, c);
     }
-    c.hp = Math.min(180, c.hp + 12);
+    if (!c.siege) c.hp = Math.min(180, c.hp + 12);
     c.border +=
       v.culture /
       (1 -
@@ -903,8 +1024,38 @@ function power(w, u, attack, target) {
     bonus += 2;
   return base * (1 + bonus);
 }
+const melee = (u) => !citizen(u) && !R.units[u.type].rangedStrength;
+const reloadTime = (u) => (R.units[u.type].unitType === 'Siege' ? 3 * STEP : STEP);
+const cityDefense = (c) =>
+  8 +
+  (c?.pop || 2) +
+  (c?.buildings.reduce((sum, n) => sum + (R.buildings[n].cityStrength || 0), 0) || 0);
+function checkSiege(w, c) {
+  const siege = c?.siege;
+  if (!siege) return;
+  if (
+    atWar(w, siege.attacker, c.owner) &&
+    neighbours(c.k).some((k) => assets(w, k).some((u) => u.owner === siege.attacker && melee(u)))
+  )
+    return;
+  delete c.siege;
+  notice(w.houses[c.owner - 1], 'Осада снята · ' + c.name);
+  notice(w.houses[siege.attacker - 1], 'Осада прервана · ' + c.name);
+}
+function checkSiegesNear(w, k) {
+  for (const n of neighbours(k)) if (w.cities[n]?.siege) checkSiege(w, w.cities[n]);
+}
+function beginSiege(w, u, c) {
+  if (c.siege) return;
+  const defender = w.houses[c.owner - 1];
+  c.siege = { attacker: u.owner, start: w.now, ready: w.now + (isCapital(defender, c) ? 8 : 2) * HOUR };
+  notice(defender, w.houses[u.owner - 1].name + ' осаждает ' + c.name);
+  notice(w.houses[u.owner - 1], 'Началась осада · ' + c.name);
+}
 function seize(w, h, c) {
   const old = w.houses[c.owner - 1];
+  if (w.combatRules) old.scoreFloor = score(w, old);
+  delete c.siege;
   remove(old.cities, c.k);
   remove(c.buildings, 'Palace');
   c.owner = h.seat;
@@ -913,19 +1064,26 @@ function seize(w, h, c) {
   c.prod = 0;
   c.queue = [];
   h.cities.push(c.k);
-  if (h.cities.length === 1) c.buildings.push('Palace');
+  if (h.cities.length === 1) {
+    c.buildings.push('Palace');
+    if (w.combatRules) h.home = c.k;
+  }
+  if (w.combatRules && old.cities.length) old.home = old.cities[0];
   if (old.cities.length && !old.cities.some((k) => w.cities[k].buildings.includes('Palace')))
     w.cities[old.cities[0]].buildings.push('Palace');
   c.land.forEach((k) => watch(h, k, 1));
   notice(old, 'Утрачен город ' + c.name);
   notice(h, 'Взят город ' + c.name);
+  if (w.combatRules) checkDefeat(w, old);
   w.revision++;
+}
+function defendingUnit(w, attacker, k) {
+  const enemies = assets(w, k).filter((v) => v.owner !== attacker);
+  return enemies.find((v) => !citizen(v)) || enemies[0];
 }
 function fight(w, u, k, ranged) {
   const h = w.houses[u.owner - 1],
-    enemy = assets(w, k)
-      .filter((v) => v.owner !== u.owner)
-      .sort((a, b) => Number(citizen(a)) - Number(citizen(b)))[0],
+    enemy = defendingUnit(w, u.owner, k),
     c = w.cities[k];
   const camp = isCamp(w, k),
     band = w.raiders[w.barbs[k]];
@@ -936,16 +1094,27 @@ function fight(w, u, k, ranged) {
     (opponent && !atWar(w, u.owner, opponent))
   )
     return false;
+  if (w.combatRules && !ranged) {
+    if (!melee(u)) {
+      notice(h, 'Для дальнего боя выберите обстрел');
+      return false;
+    }
+    if (c && c.owner !== u.owner && atWar(w, u.owner, c.owner)) {
+      beginSiege(w, u, c);
+      if (!enemy && (c.siege.attacker !== u.owner || w.now < c.siege.ready)) return true;
+    }
+  }
   const atk = power(w, u, true, k),
-    def = enemy
-      ? power(w, enemy, false, k)
-      : 8 +
-        (c?.pop || 2) +
-        (c?.buildings.reduce((v, n) => v + (R.buildings[n].cityStrength || 0), 0) || 0);
+    def = enemy ? power(w, enemy, false, k) : cityDefense(c);
   u.xp += h.policies.includes('Military Tradition') ? 6 : 4;
   const hit = damage(atk, def);
   if (!ranged && (!enemy || !citizen(enemy))) u.hp -= Math.floor(damage(def, atk) * 0.65);
   if (enemy) {
+    if (w.combatRules) {
+      const lost = Math.min(enemy.hp, citizen(enemy) ? 100 : hit);
+      notice(w.houses[enemy.owner - 1], R.units[enemy.type].ru + ' под атакой · −' + lost + ' ОЗ');
+      notice(h, R.units[u.type].ru + ' атакует · урон ' + lost + ' ОЗ');
+    }
     enemy.hp -= citizen(enemy) ? 100 : hit;
     enemy.xp += 2;
     if (enemy.hp <= 0) {
@@ -963,8 +1132,14 @@ function fight(w, u, k, ranged) {
       notice(h, 'Налёт отражён');
     }
   } else if (c) {
+    const prior = c.hp;
     c.hp = Math.max(1, c.hp - hit);
-    if (c.hp === 1 && !ranged && u.hp > 0) seize(w, h, c);
+    if (w.combatRules && c.hp < prior) {
+      const report = c.name + ' · стены ' + c.hp + '/180 (−' + (prior - c.hp) + ')';
+      notice(h, report);
+      notice(w.houses[c.owner - 1], report);
+    }
+    if (c.hp === 1 && !ranged && u.hp > 0 && atWar(w, u.owner, c.owner)) seize(w, h, c);
   } else if (camp) {
     w.raids[k] = Math.max(1, (w.raids[k] ?? 55) - hit);
     if (w.raids[k] === 1 && !ranged && u.hp > 0) {
@@ -1031,8 +1206,11 @@ function movement(w, u, n) {
     notice(h, 'Марш остановлен: гекс занят или непроходим');
     return;
   }
+  const previous = u.k;
   leave(w, u);
   place(w, u, n);
+  if (mineVillage(w, n) && melee(u)) occupyVillage(w, h, n);
+  if (w.combatRules) checkSiegesNear(w, previous);
   if (ruin(n, w.seed) && !w.raids[n]) {
     w.raids[n] = 1;
     h.gold += 25;
@@ -1155,7 +1333,10 @@ function unitEvent(w, u) {
         place(w, u, u.aim);
       }
     } else if (j === 'shot') {
-      fight(w, u, u.aim, true);
+      if (fight(w, u, u.aim, true) && w.combatRules) {
+        u.reloadStart = w.now;
+        u.reloadUntil = w.now + reloadTime(u);
+      }
       if (w.units[u.id] && ['Missile', 'Atomic Bomber'].includes(R.units[u.type].unitType)) kill(w, u);
     } else if (j !== 'rest' && projects(w, w.houses[u.owner - 1], u).includes(j)) {
       const work = (w.works[u.k] ??= {});
@@ -1248,9 +1429,40 @@ export function advanceLeague(w, until) {
     w.now = e.at;
     if (e.type === 'income') {
       const h = w.houses[e.id - 1];
+      if (h.defeated || !!h.relanded !== (e.extra === 2)) continue;
       economy(w, h);
       if ((e.at - h.joined) % (24 * HOUR) === 0) startRaid(w, h);
-      if (e.at + HOUR <= w.end) later(w, e.at + HOUR, 'income', e.id);
+      if (e.at + HOUR <= w.end) later(w, e.at + HOUR, 'income', e.id, e.extra);
+    } else if (e.type === 'village') {
+      const site = w.villages?.[e.id];
+      if (site?.generation === e.extra) {
+        const h = w.houses[site.owner - 1];
+        h.villagePoints = (h.villagePoints || 0) + 1;
+        w.revision++;
+        later(w, e.at + HOUR, 'village', e.id, e.extra);
+      }
+    } else if (e.type === 'trainingAssault') {
+      // Only the defensive exercise schedules this scripted opponent.
+      const foot = w.units[e.id],
+        c = w.cities[e.extra];
+      if (w.now < w.end && foot && c?.siege?.attacker === foot.owner && distance(foot.k, c.k) === 1) {
+        const house = w.houses[foot.owner - 1];
+        for (const id of house.units) {
+          const shooter = w.units[id],
+            weapon = R.units[shooter.type];
+          if (
+            weapon.rangedStrength &&
+            !shooter.due &&
+            !(shooter.reloadUntil > w.now) &&
+            distance(shooter.k, c.k) <= (weapon.range || 2) &&
+            (assets(w, c.k).length || c.hp > 1)
+          )
+            command(w, house, { action: 'attack', id, k: c.k });
+        }
+        if (w.now >= c.siege.ready && !foot.due)
+          command(w, house, { action: 'move', id: foot.id, k: c.k });
+        later(w, w.now + STEP, 'trainingAssault', e.id, e.extra);
+      }
     } else if (e.type === 'raid') raidStep(w, e.id);
     else if (e.type === 'agreement') {
       const rel = w.relations[e.id];
@@ -1276,6 +1488,7 @@ export function advanceLeague(w, until) {
 }
 function sight(w, h) {
   const visible = new Set();
+  for (const k of h.villages || []) for (const n of around(k)) visible.add(n);
   for (const id of h.units) {
     const u = w.units[id];
     for (const k of around(u.k, sightRange(u))) visible.add(k);
@@ -1291,6 +1504,8 @@ export function command(w, h, order) {
   const { action, id, k, name } = order,
     c = w.cities[id],
     u = w.units[id];
+  if (action === 'reland') return reland(w, h);
+  demand(!h.defeated, 'Дом разгромлен.');
   const needCity = () => demand(c?.owner === h.seat, 'Выберите свой город.');
   const needUnit = () => demand(u?.owner === h.seat, 'Выберите свой отряд.');
   const idle = () => {
@@ -1304,6 +1519,7 @@ export function command(w, h, order) {
         u.type === 'Settler' &&
           !water(climate(w, u.k)) &&
           !ownerAt(w, u.k) &&
+          !mineVillage(w, u.k) &&
           !around(u.k, 3).some((n) => w.cities[n] || neutral(w, n)),
         'Для основания нужен поселенец на свободной суше в четырёх гексах от другого города.'
       );
@@ -1417,6 +1633,13 @@ export function command(w, h, order) {
         scheduleUnit(w, u, STEP);
         break;
       }
+      if (w.combatRules && !melee(u) && valid(k) && sight(w, h).has(k)) {
+        const hostile = defendingUnit(w, h.seat, k) || (w.cities[k] && w.cities[k].owner !== h.seat);
+        demand(
+          !hostile && !neutral(w, k) && !isCamp(w, k) && w.barbs[k] === undefined,
+          citizen(u) ? 'Мирный отряд не может атаковать.' : 'Для атаки выберите «Обстрелять гекс».'
+        );
+      }
       const path = route(w, h, u, k);
       u.fort = false;
       u.path = path;
@@ -1433,6 +1656,7 @@ export function command(w, h, order) {
       break;
     case 'attack': {
       idle();
+      demand(!u.reloadUntil || w.now >= u.reloadUntil, 'Идёт перезарядка.');
       demand(
         valid(k) &&
           R.units[u.type].rangedStrength &&
@@ -1455,7 +1679,13 @@ export function command(w, h, order) {
       needCity();
       const enemy = valid(k) && assets(w, k).find((v) => atWar(w, h.seat, v.owner));
       demand(enemy && distance(c.k, k) <= 2 && c.lastShot <= w.now, 'Обстрел недоступен.');
-      enemy.hp -= damage(12 + c.pop, power(w, enemy, false, k));
+      const hit = Math.min(enemy.hp, damage(12 + c.pop, power(w, enemy, false, k)));
+      enemy.hp -= hit;
+      if (w.combatRules) {
+        const report = c.name + ' обстреливает ' + R.units[enemy.type].ru + ' · урон ' + hit + ' ОЗ';
+        notice(h, report);
+        notice(w.houses[enemy.owner - 1], report);
+      }
       if (enemy.hp <= 0) kill(w, enemy);
       c.lastShot = w.now + HOUR;
       break;
@@ -1490,6 +1720,7 @@ export function command(w, h, order) {
       demand(h.gold >= cost, 'Недостаточно золота.');
       h.gold -= cost;
       u.type = next;
+      if (w.combatRules) checkSiegesNear(w, u.k);
       break;
     }
     case 'great': {
@@ -1694,7 +1925,11 @@ export function command(w, h, order) {
     case 'acceptTrade': {
       const other = w.houses[order.seat - 1];
       demand(
-        Number.isInteger(order.seat) && other && other !== h && !atWar(w, h.seat, other.seat),
+        Number.isInteger(order.seat) &&
+          other &&
+          !other.defeated &&
+          other !== h &&
+          !atWar(w, h.seat, other.seat),
         'Выберите дом, с которым заключён мир.'
       );
       const key = keyPair(h.seat, other.seat),
@@ -1734,6 +1969,7 @@ export function command(w, h, order) {
       demand(
         Number.isInteger(order.seat) &&
           other &&
+          !other.defeated &&
           other !== h &&
           !atWar(w, h.seat, other.seat) &&
           h.tech.includes('Education') &&
@@ -1761,7 +1997,10 @@ export function command(w, h, order) {
     case 'borders':
     case 'gift': {
       const other = w.houses[order.seat - 1];
-      demand(Number.isInteger(order.seat) && other && other !== h, 'Выберите другой дом.');
+      demand(
+        Number.isInteger(order.seat) && other && !other.defeated && other !== h,
+        'Выберите действующий дом.'
+      );
       const key = keyPair(h.seat, other.seat),
         rel = w.relations[key] || { war: false, open: false };
       if (action === 'war') {
@@ -1792,6 +2031,7 @@ export function command(w, h, order) {
         if (rel.offer?.seat === other.seat && rel.offer.type === action) {
           if (action === 'peace') {
             rel.war = false;
+            for (const k of [...h.cities, ...other.cities]) checkSiege(w, w.cities[k]);
             remove(h.contactsAtWar, other.seat);
             remove(other.contactsAtWar, h.seat);
           } else rel.open = true;
@@ -1810,13 +2050,14 @@ export function command(w, h, order) {
   }
 }
 export function score(w, h) {
+  if (h.finalScore) return h.finalScore;
   const cities = ownCities(w, h);
   const breakdown = {
     cities: cities.length * 10,
     population: 0,
     land: 0,
     wonders: 0,
-    technology: h.tech.length * 4,
+    technology: (h.tech.length - (h.relanded ? 1 : 0)) * 4,
     future: h.future * 10
   };
   for (const c of cities) {
@@ -1824,7 +2065,11 @@ export function score(w, h) {
     breakdown.land += c.dry ?? c.land.filter((k) => !water(climate(w, k))).length;
     breakdown.wonders += c.buildings.filter((n) => R.buildings[n].isWonder).length * 40;
   }
-  return { total: objects(breakdown).reduce((a, b) => a + b, 0), breakdown };
+  const holdings = objects(breakdown).reduce((a, b) => a + b, 0);
+  const floor = h.scoreFloor ? h.scoreFloor.total - (h.scoreFloor.breakdown.villages || 0) : 0;
+  if (floor > holdings) breakdown.retained = floor - holdings;
+  if (h.villagePoints) breakdown.villages = h.villagePoints;
+  return { total: Math.max(holdings, floor) + (h.villagePoints || 0), breakdown };
 }
 const leaderboardCache = new WeakMap();
 export function ranks(w) {
@@ -1858,7 +2103,13 @@ export function snapshotLeague(w, identity, center, radius = 11) {
     hex = valid(center) ? center : (h.cities[0] ?? w.units[h.units[0]]?.k ?? h.home);
   const units = h.units.map((id) => {
     const u = w.units[id];
-    return { ...u, projects: projects(w, h, u), promotionsAvailable: u.xp >= 10 ? promotions(u) : [] };
+    return {
+      ...u,
+      attack: Math.round(power(w, u, true, u.k)),
+      defense: Math.round(power(w, u, false, u.k)),
+      projects: projects(w, h, u),
+      promotionsAvailable: u.xp >= 10 ? promotions(u) : []
+    };
   });
   const tiles = [];
   radius = Number.isInteger(radius) ? Math.min(54, Math.max(3, radius)) : 11;
@@ -1883,12 +2134,28 @@ export function snapshotLeague(w, identity, center, radius = 11) {
       const c = w.cities[k];
       Object.assign(base, {
         owner: ownerAt(w, k),
+        ...(mineVillage(w, k) ? { village: true } : {}),
         c: c
-          ? { name: c.name, hp: c.hp, pop: c.pop, owner: c.owner }
+          ? {
+              name: c.name,
+              hp: c.hp,
+              pop: c.pop,
+              owner: c.owner,
+              defense: cityDefense(c),
+              siege: c.siege
+            }
           : neutral(w, k)
             ? { name: townName(k), hp: w.raids[k] ?? 85, pop: 2, owner: 0 }
             : null,
-        units: assets(w, k).map((u) => ({ id: u.id, owner: u.owner, type: u.type, hp: u.hp })),
+        units: assets(w, k).map((u) => ({
+          id: u.id,
+          owner: u.owner,
+          type: u.type,
+          hp: u.hp,
+          ...(u.owner === h.seat && u.reloadUntil > w.now
+            ? { reloadStart: u.reloadStart, reloadUntil: u.reloadUntil }
+            : {})
+        })),
         work: w.works[k],
         raider: w.raiders[w.barbs[k]]?.hp,
         camp: isCamp(w, k) ? (w.raids[k] ?? 55) : null,
@@ -1900,6 +2167,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
   const stock = improvedResources(w, h);
   const cities = ownCities(w, h).map((c) => ({
     ...c,
+    defense: cityDefense(c),
     ...cityIncome(w, h, c),
     buy: expand(w, c),
     faithShop: faithShop(w, h, c),
@@ -1907,6 +2175,10 @@ export function snapshotLeague(w, identity, center, radius = 11) {
       .filter((d) => allowed(w, h, c, d.name, stock))
       .map((d) => d.name)
   }));
+  const fronts = new Set(h.cities.filter((k) => w.cities[k].siege));
+  for (const u of units)
+    if (melee(u))
+      for (const k of neighbours(u.k)) if (w.cities[k]?.siege?.attacker === h.seat) fronts.add(k);
   const { seen, ...info } = h;
   return {
     season,
@@ -1914,6 +2186,10 @@ export function snapshotLeague(w, identity, center, radius = 11) {
       ...info,
       cities,
       units,
+      fronts: [...fronts].map((k) => {
+        const c = w.cities[k];
+        return { k, name: c.name, owner: c.owner, hp: c.hp, defense: cityDefense(c), siege: c.siege };
+      }),
       score: score(w, h),
       stock,
       rank: ranks(w).find((r) => r.seat === h.seat)?.rank,
@@ -1934,9 +2210,41 @@ export function snapshotLeague(w, identity, center, radius = 11) {
 export function previewMove(w, identity, id, k, kind) {
   const h = w.houses[w.members[identity] - 1],
     u = w.units[id];
-  demand(h && u?.owner === h.seat && !u.due && valid(k), 'Выберите свободный отряд и гекс назначения.');
+  if (kind === 'bombard') {
+    const c = w.cities[id];
+    demand(
+      h &&
+        !h.defeated &&
+        c?.owner === h.seat &&
+        valid(k) &&
+        distance(c.k, k) <= 2 &&
+        c.lastShot <= w.now &&
+        sight(w, h).has(k),
+      'Городской обстрел недоступен.'
+    );
+    const enemy = assets(w, k).find((v) => atWar(w, h.seat, v.owner));
+    demand(enemy, 'Выберите вражеский отряд.');
+    const attack = 12 + c.pop,
+      defend = power(w, enemy, false, k);
+    return {
+      path: [k],
+      ms: 0,
+      combat: true,
+      message: R.units[enemy.type].ru,
+      battle: {
+        attack,
+        defend: Math.round(defend),
+        hit: Math.min(enemy.hp, damage(attack, defend)),
+        loss: 0
+      }
+    };
+  }
+  demand(
+    h && !h.defeated && u?.owner === h.seat && !u.due && valid(k),
+    'Выберите свободный отряд и гекс назначения.'
+  );
   const visible = sight(w, h).has(k),
-    enemy = visible && assets(w, k).find((v) => v.owner !== h.seat),
+    enemy = visible && defendingUnit(w, h.seat, k),
     city = visible && w.cities[k],
     wild = visible && (neutral(w, k) || isCamp(w, k) || w.barbs[k] !== undefined),
     hostile = enemy?.owner || (city && city.owner !== h.seat ? city.owner : null),
@@ -1945,6 +2253,7 @@ export function previewMove(w, identity, id, k, kind) {
   if (combat) demand(!citizen(u), 'Мирный отряд не может атаковать.');
   let path, ms;
   if (kind === 'shot') {
+    demand(!u.reloadUntil || w.now >= u.reloadUntil, 'Идёт перезарядка.');
     demand(
       combat &&
         R.units[u.type].rangedStrength &&
@@ -1962,6 +2271,7 @@ export function previewMove(w, identity, id, k, kind) {
     path = [k];
     ms = STEP;
   } else {
+    if (w.combatRules && combat) demand(melee(u), 'Для атаки выберите «Обстрелять гекс».');
     path = route(w, h, u, k);
     let at = u.k;
     ms = 0;
@@ -1970,6 +2280,12 @@ export function previewMove(w, identity, id, k, kind) {
       at = n;
     }
   }
+  const occupying =
+    kind === 'move' &&
+    melee(u) &&
+    visible &&
+    mineVillage(w, k) &&
+    (!ownerAt(w, k) || atWar(w, h.seat, ownerAt(w, k)));
   const note = combat
     ? ' · ' +
       (enemy
@@ -1980,29 +2296,65 @@ export function previewMove(w, identity, id, k, kind) {
             ? 'Вольный город'
             : 'Варвары')
     : '';
-  const battle = combat
-    ? {
-        attack: Math.round(power(w, u, true, k)),
-        defend: Math.round(
-          enemy
-            ? power(w, enemy, false, k)
-            : 8 +
-                (city?.pop || 2) +
-                (city?.buildings.reduce((n, b) => n + (R.buildings[b].cityStrength || 0), 0) || 0)
-        )
-      }
-    : null;
+  let battle = null;
+  if (combat) {
+    const attack = power(w, u, true, k),
+      defend = enemy ? power(w, enemy, false, k) : cityDefense(city);
+    const waiting =
+      city &&
+      !enemy &&
+      kind !== 'shot' &&
+      (!city.siege || city.siege.attacker !== h.seat || w.now + ms < city.siege.ready);
+    const targetHp =
+      enemy?.hp ?? city?.hp ?? w.raiders[w.barbs[k]]?.hp ?? w.raids[k] ?? (isCamp(w, k) ? 55 : 85);
+    battle = {
+      attack: Math.round(attack),
+      defend: Math.round(defend),
+      hit: waiting
+        ? 0
+        : Math.min(
+            enemy || w.barbs[k] !== undefined ? targetHp : targetHp - 1,
+            enemy && citizen(enemy) ? 100 : damage(attack, defend)
+          ),
+      loss:
+        waiting || kind === 'shot' || (enemy && citizen(enemy))
+          ? 0
+          : Math.min(u.hp, Math.floor(damage(defend, attack) * 0.65))
+    };
+  }
   return {
     path,
     ms,
     combat,
     battle,
-    message: path.length + ' гекс. · ' + Math.ceil(ms / 60000) + ' мин' + note
+    orderLabel:
+      occupying && !enemy
+        ? 'Занять поселение'
+        : kind === 'move' && city && !enemy && hostile
+          ? !city.siege
+            ? 'Начать осаду'
+            : city.siege.attacker === h.seat && w.now + ms >= city.siege.ready
+              ? 'Штурмовать'
+              : 'Подойти к стенам'
+          : null,
+    message:
+      path.length +
+      ' гекс. · ' +
+      Math.ceil(ms / 60000) +
+      ' мин' +
+      note +
+      (occupying ? ' · рудничный посёлок' : '') +
+      (city && hostile && kind !== 'shot' && (!city.siege || w.now + ms < city.siege.ready)
+        ? ' · ' +
+          (city.siege
+            ? 'осада продолжается'
+            : 'начнётся осада на ' + (isCapital(w.houses[city.owner - 1], city) ? 8 : 2) + ' ч')
+        : '')
   };
 }
 
 // Authored mid-game position for the local training client. It never takes a seasonal seat.
-export function trainingRealm(now) {
+export function trainingRealm(now, scenario = 'realm') {
   const w = league(now, 1, 33),
     h = enlist(w, 'practice', 'Дом Ясеня', 'Denmark'),
     rival = enlist(w, 'training-rival', 'Дом Ворона', 'Sweden');
@@ -2050,8 +2402,8 @@ export function trainingRealm(now) {
       .filter((n) => distance(n, at(6, -2)) === 2 && openFor(w, h, 'Scout', n))
       .sort((a, b) => distance(a, k) - distance(b, k))[0]
   );
-  for (const id of [...rival.units]) kill(w, w.units[id]);
   const other = found(w, rival, at(6, -2), 'Воронья застава');
+  for (const id of [...rival.units]) kill(w, w.units[id]);
   other.pop = 3;
   other.buildings.push('Walls');
   spawn(w, rival, 'Warrior', other.k);
@@ -2061,6 +2413,22 @@ export function trainingRealm(now) {
   w.relations[keyPair(h.seat, rival.seat)] = { war: true, open: false };
   h.contactsAtWar.push(rival.seat);
   rival.contactsAtWar.push(h.seat);
+  if (['siege', 'defense'].includes(scenario)) {
+    const staging = (type, radius) =>
+      around(other.k, radius).find(
+        (n) =>
+          distance(n, other.k) === radius && !w.cities[n] && !isCamp(w, n) && freeSlot(w, h, type, n)
+      );
+    const infantry = spawn(w, h, 'Swordsman', staging('Swordsman', 1));
+    spawn(w, h, 'Catapult', staging('Catapult', 2));
+    spawn(w, h, 'Archer', staging('Archer', 2));
+    beginSiege(w, infantry, other);
+    if (scenario === 'defense') {
+      w.members.practice = rival.seat;
+      w.members['training-rival'] = h.seat;
+      later(w, w.now + STEP, 'trainingAssault', infantry.id, other.k);
+    }
+  }
   notice(h, 'Разведчики нанесли на атлас земли вокруг Хедебю');
   w.revision++;
   return w;

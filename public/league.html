@@ -43,7 +43,8 @@
       </div>
       <div class="top-right hud">
         <button id="next-action" class="next-action"><span>Следующий приказ</span><b>➜</b></button
-        ><button id="events" aria-label="Уведомления">
+        ><button id="fronts" class="plate" hidden></button>
+        <button id="events" aria-label="Уведомления">
           <span>◌</span> <span id="last-event">События</span>
         </button>
       </div>
@@ -64,6 +65,7 @@
             ><button id="next-unit" title="Следующий отряд" aria-label="Следующий отряд">›</button>
           </div>
           <div id="unit-status"></div>
+          <div id="weapon-status"></div>
           <div class="stack-switch" id="stack-switch"></div>
         </div>
       </section>

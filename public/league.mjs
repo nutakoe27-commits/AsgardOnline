@@ -6,13 +6,14 @@ import {
   snapshotLeague,
   previewMove,
   trainingRealm,
+  upgradeCombat,
   ranks,
   enhancers,
   founders,
   followers,
   nations
 } from './league-engine.mjs';
-import { HOUR, distance, col, row as latitude, valid } from './league-map.mjs';
+import { STEP, HOUR, distance, col, row as latitude, valid } from './league-map.mjs';
 import { rules as R } from './unciv-rules.mjs';
 import {
   cityScreen,
@@ -25,7 +26,15 @@ import {
   codexPage,
   diplomacyScreen
 } from './league-screens.mjs';
-import { nextDecision, unitOrders, unitMark, tilePanel, stockBar } from './league-world.mjs';
+import {
+  nextDecision,
+  unitOrders,
+  unitMark,
+  tilePanel,
+  stockBar,
+  combatTimer,
+  wallMeter
+} from './league-world.mjs';
 import { Chart } from './league-board.mjs';
 import { esc, titleOf, row, button, group, bar, fmt, policyPanel } from './league-council.mjs';
 const $ = (id) => document.getElementById(id),
@@ -37,7 +46,9 @@ const $ = (id) => document.getElementById(id),
   scenario =
     new URLSearchParams(location.search).get('training') ||
     (document.documentElement.dataset.training ? 'realm' : 'landing'),
-  trainingKey = 'asgard.training.league.1.' + (scenario === 'realm' ? 'realm' : 'landing');
+  trainingKey =
+    'asgard.training.league.1.' +
+    (['realm', 'siege', 'defense'].includes(scenario) ? scenario : 'landing');
 let bookType = 'tech',
   bookEntry = null,
   bookQuery = '',
@@ -52,6 +63,8 @@ let moreOrders = false,
   techChoice = null,
   policyChoice = null,
   cityTab = 'land';
+let receivedAt = performance.now(),
+  lastTimerSync = -Infinity;
 let saved = null,
   s = null,
   selected = null,
@@ -146,6 +159,7 @@ async function refresh(session = false) {
     if (generation !== pollToken) return;
     const old = s;
     s = state;
+    receivedAt = performance.now();
     if (old && old.season.number !== s.season.number) {
       selected = null;
       unit = null;
@@ -154,11 +168,17 @@ async function refresh(session = false) {
       dlg.close();
       toast('Открыт новый сезон');
     }
-    if (!old?.me && s.me) {
+    if (s.me && (!old?.me || !!s.me.relanded !== !!old.me.relanded)) {
+      target = preview = null;
       const k = s.me.cities[0]?.k ?? s.me.units[0]?.k ?? s.me.home;
       selected = k;
       unit = s.me.cities.length ? null : s.me.units[0]?.id;
       chart.go(k);
+      if (practice && ['siege', 'defense'].includes(scenario) && s.me.fronts.length) {
+        selected = s.me.fronts[0].k;
+        unit = null;
+        chart.go(selected);
+      }
     }
     $('connection').textContent = practice ? 'Локальная тренировка' : 'Мир на связи';
     const modalChanged =
@@ -188,7 +208,7 @@ async function destination(k) {
   const token = ++previewToken,
     { kind, id } = target;
   preview = null;
-  if (kind === 'move' || kind === 'shot') {
+  if (['move', 'shot', 'bombard'].includes(kind)) {
     try {
       const plan = practice
         ? previewMove(saved.w, 'practice', id, k, kind)
@@ -274,7 +294,27 @@ function render(updateDialog = false) {
       ? 'До старта · ' + left(world.start - world.now)
       : 'До конца · ' + left(world.end - world.now);
   $('counter').textContent = practice ? '×60' : world.count + ' / ' + world.limit;
-  document.body.classList.toggle('in-lobby', !h);
+  document.body.classList.toggle('in-lobby', !h || !!h.defeated);
+  $('fronts').hidden = !h?.fronts?.length;
+  if (h?.fronts?.length) {
+    const f = h.fronts.find((c) => c.k === selected) || h.fronts[0];
+    $('fronts').textContent = '⚔ ' + (f.owner === h.seat ? 'Оборона' : 'Осада') + ' · ' + f.name;
+  }
+  if (h?.defeated) {
+    target = preview = null;
+    $('target-panel').hidden = true;
+    if (dlg.open && !['ranking', 'reland'].includes(modal)) dlg.close();
+    $('eyebrow').textContent = h.relanded ? 'Выбывание из сезона' : 'Дом разгромлен';
+    $('lobby-panel').innerHTML =
+      '<p>Городов и поселенцев не осталось. Ваш счёт — ' +
+      h.score.total +
+      '.</p>' +
+      (h.relanded
+        ? '<p>Обе высадки использованы.</p>'
+        : button('Вторая высадка', 'reland', {}, 'primary wide')) +
+      button('Рейтинг сезона', 'ranking', {}, 'wide');
+    return;
+  }
   $('training-clock').hidden = !practice || !h;
   $('realm-title').textContent = h?.name || 'Асгард';
   $('currency').innerHTML = h ? stockBar(h) : '<span>Северный атлас</span>';
@@ -304,6 +344,7 @@ function render(updateDialog = false) {
                 primary('Войти в сезон', 'join')
         ) +
         button('Открыть учебную державу', 'training', { scenario: 'realm' }, 'wide') +
+        button('Учебная осада', 'training', { scenario: 'siege' }, 'wide') +
         button('Вернуться в свой дом по ключу', 'access', {}, 'wide');
     }
     return;
@@ -325,11 +366,13 @@ function render(updateDialog = false) {
   $('unit-icon').textContent = u ? unitMark(u.type) : city ? '♜' : '⌖';
   $('selection').hidden = !u && !city;
   const options = u
-    ? unitOrders(h, u, t)
+    ? unitOrders(h, u, t, world.now)
     : city
       ? [
           primary('Управлять городом', 'city', { id: city.k }),
-          button('Обстрелять гекс', 'target', { kind: 'bombard', id: city.k })
+          ...(city.lastShot <= world.now
+            ? [button('Обстрелять гекс', 'target', { kind: 'bombard', id: city.k })]
+            : [])
         ]
       : [];
   $('panel').innerHTML = target
@@ -339,8 +382,10 @@ function render(updateDialog = false) {
   $('unit-status').innerHTML = u
     ? '<span>♥ ' +
       u.hp +
-      '</span><span>⚔ ' +
-      (R.units[u.type].strength || '—') +
+      '</span><span title="Сила атаки">⚔ ' +
+      u.attack +
+      '</span><span title="Сила обороны">⛨ ' +
+      u.defense +
       '</span><span>✶ ' +
       u.xp +
       ' ОП</span>' +
@@ -350,8 +395,25 @@ function render(updateDialog = false) {
         city.pop +
         '</span><span>' +
         esc(city.queue.length ? titleOf(city.queue[0]) : 'Свободное производство') +
+        '</span><span title="Сила обороны">⛨ ' +
+        city.defense +
         '</span>'
       : '';
+  const weapon = $('weapon-status');
+  let status = '';
+  if (u?.job === 'shot') status = combatTimer('Подготовка залпа', u.due - STEP, u.due, 'Залп');
+  else if (u && R.units[u.type].rangedStrength)
+    status =
+      u.reloadUntil > world.now
+        ? combatTimer('Перезарядка', u.reloadStart, u.reloadUntil, 'Готов к залпу')
+        : '<span class="weapon-ready">● Готов к залпу</span>';
+  else if (city)
+    status =
+      wallMeter(city) +
+      (city.lastShot > world.now
+        ? combatTimer('Обстрел города', city.lastShot - HOUR, city.lastShot, 'Готов к залпу')
+        : '');
+  weapon.innerHTML = status;
   $('stack-switch').innerHTML =
     (city && stack.length ? button('Город', 'pickCity', { k: city.k }, u ? '' : 'active') : '') +
     (city || stack.length > 1
@@ -360,9 +422,9 @@ function render(updateDialog = false) {
           .join('')
       : '');
   $('tile-name').textContent = t
-    ? (t.c?.name || titleOf(t.g)) + (t.n ? ' · ' + titleOf(t.n) : '')
+    ? (t.c?.name || (t.village ? 'Рудничный посёлок' : titleOf(t.g))) + (t.n ? ' · ' + titleOf(t.n) : '')
     : 'Неизведанная земля';
-  $('tile-symbol').textContent = t?.c ? '♜' : t?.g === 'Forest' ? '♠' : '⬡';
+  $('tile-symbol').textContent = t?.c ? '♜' : t?.village ? '⚒' : t?.g === 'Forest' ? '♠' : '⬡';
   $('target-panel').hidden = !target;
   chart.planned = preview?.path;
   if (target) {
@@ -390,12 +452,21 @@ function render(updateDialog = false) {
           (preview.battle
             ? '<div class="combat-odds"><span>⚔ ' +
               preview.battle.attack +
-              '</span><b>против</b><span>⛨ ' +
+              ' атака</span><span>⛨ ' +
               preview.battle.defend +
-              '</span></div>'
+              ' оборона</span></div><small>Урон цели ≈ ' +
+              preview.battle.hit +
+              ' ОЗ · потери отряда ≈ ' +
+              preview.battle.loss +
+              ' ОЗ</small>'
             : '') +
           button(
-            preview.combat ? 'Атаковать' : target.kind === 'move' ? 'Отправить отряд' : 'Подтвердить',
+            preview.orderLabel ||
+              (preview.combat
+                ? 'Атаковать'
+                : target.kind === 'move'
+                  ? 'Отправить отряд'
+                  : 'Подтвердить'),
             'confirmTarget',
             {},
             'primary'
@@ -410,6 +481,9 @@ function render(updateDialog = false) {
     ['city', 'science', 'policy', 'faith', 'empire', 'diplo'].includes(modal)
   )
     open(modal, modalId);
+  if (dlg.open && modal === 'fronts') drawFronts(modalId);
+  if (dlg.open && modal === 'tile' && t?.c) open('tile');
+  updateCombatTimers();
 }
 async function send(body) {
   if (pending || !s) return;
@@ -419,7 +493,7 @@ async function send(body) {
   try {
     if (practice) {
       advanceLeague(saved.w, simNow());
-      command(saved.w, saved.w.houses[0], body);
+      command(saved.w, saved.w.houses[saved.w.members.practice - 1], body);
       savePractice();
       s = practiceView();
     } else {
@@ -430,7 +504,12 @@ async function send(body) {
         s = await api('order', 'POST', input);
       }
     }
-    if (body.action === 'join') {
+    receivedAt = performance.now();
+    if (body.action === 'join' || body.action === 'reland') {
+      if (body.action === 'reland') {
+        dlg.close();
+        target = preview = null;
+      }
       const u = s.me.units[0];
       selected = u.k;
       unit = u.id;
@@ -470,6 +549,111 @@ function sheet(kind, title, kicker, html) {
   $('sheet-feedback').hidden = true;
   if (!dlg.open) dlg.showModal();
 }
+function updateCombatTimers() {
+  if (!s || document.hidden) return;
+  const now = practice ? simNow() : s.season.now + performance.now() - receivedAt;
+  let needsState = false;
+  for (const el of document.querySelectorAll('.combat-meter[data-end]')) {
+    const start = Number(el.dataset.start),
+      end = Number(el.dataset.end);
+    const seconds = Math.max(0, Math.ceil((end - now) / (practice ? 60000 : 1000)));
+    el.querySelector('progress').value = Math.max(0, Math.min(1, (now - start) / (end - start)));
+    const clock =
+      seconds >= 3600
+        ? Math.floor(seconds / 3600) + ' ч ' + Math.floor((seconds % 3600) / 60) + ' мин'
+        : Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+    const label = seconds ? clock : el.dataset.done;
+    const output = el.querySelector('output');
+    if (output.textContent !== label) output.textContent = label;
+    if (end <= now && end > s.season.now) needsState = true;
+  }
+  if (needsState && !pending && performance.now() - lastTimerSync > 2000) {
+    lastTimerSync = performance.now();
+    refresh();
+  }
+}
+function drawFronts(id) {
+  const h = s.me,
+    c = h.fronts.find((f) => f.k === id) || h.fronts[0];
+  if (!c) {
+    sheet('fronts', 'Осада завершена', 'Военный совет', '<p>Активных осад нет.</p>');
+    return;
+  }
+  modalId = c.k;
+  const g = c.siege,
+    defending = c.owner === h.seat;
+  const actions = h.units
+    .filter(
+      (u) =>
+        !u.due &&
+        distance(u.k, c.k) <=
+          (R.units[u.type].range || 2) + (u.promotions.includes('Extended Range') ? 1 : 0)
+    )
+    .map((u) => {
+      if (defending) return button(titleOf(u.type), 'unit', { id: u.id });
+      const ranged = R.units[u.type].rangedStrength;
+      if (ranged && u.reloadUntil > s.season.now)
+        return combatTimer(
+          titleOf(u.type) + ' · перезарядка',
+          u.reloadStart,
+          u.reloadUntil,
+          'Готов к залпу'
+        );
+      if (!ranged && (!R.units[u.type].strength || distance(u.k, c.k) !== 1 || s.season.now < g.ready))
+        return '';
+      return button((ranged ? 'Залп' : 'Штурм') + ' · ' + titleOf(u.type), 'frontOrder', {
+        kind: ranged ? 'shot' : 'move',
+        id: u.id,
+        k: c.k
+      });
+    })
+    .join('');
+  const ownCity = h.cities.find((city) => city.k === c.k);
+  const bombard =
+    defending && ownCity?.lastShot <= s.season.now
+      ? s.tiles
+          .filter((t) => t.v && distance(t.k, c.k) <= 2 && t.units?.some((u) => u.owner === g.attacker))
+          .map((t) =>
+            button('Обстрел гарнизона · ' + col(t.k) + ' / ' + latitude(t.k), 'frontBombard', {
+              id: c.k,
+              k: t.k
+            })
+          )
+          .join('')
+      : '';
+  const links =
+    h.fronts.length < 2 ? '' : h.fronts.map((f) => button(f.name, 'front', { k: f.k })).join('');
+  sheet(
+    'fronts',
+    c.name,
+    defending ? 'Оборона города' : 'Осада города',
+    '<div class="front-report">' +
+      links +
+      row('Осаждает', 'Дом №' + g.attacker) +
+      row('Сила обороны города', fmt(c.defense)) +
+      wallMeter(c) +
+      (ownCity?.lastShot > s.season.now
+        ? combatTimer('Обстрел гарнизона', ownCity.lastShot - HOUR, ownCity.lastShot, 'Готов к залпу')
+        : '') +
+      combatTimer('До штурма', g.start, g.ready, 'Штурм открыт') +
+      '<p>' +
+      (defending
+        ? 'Отбейте все отряды ближнего боя осаждающего дома на соседних гексах, чтобы снять осаду.'
+        : 'Удерживайте ближний отряд у стен. После подготовки он сможет занять город с проломленными стенами.') +
+      '</p><div class="front-actions">' +
+      bombard +
+      actions +
+      (defending ? button('К гарнизону', 'frontCity', { k: c.k }) : '') +
+      '</div>' +
+      (practice && ['siege', 'defense'].includes(scenario)
+        ? button(defending ? 'Учебная осада' : 'Учебная оборона', 'training', {
+            scenario: defending ? 'siege' : 'defense'
+          })
+        : '') +
+      '</div>'
+  );
+  updateCombatTimers();
+}
 async function open(kind, id = null) {
   modalId = id;
   const h = s?.me;
@@ -483,6 +667,8 @@ async function open(kind, id = null) {
         button('Рейтинг сезона', 'ranking') +
         button('Цивилопедия', 'book') +
         button('Учебная держава', 'training', { scenario: 'realm' }) +
+        button('Учебная осада', 'training', { scenario: 'siege' }) +
+        button('Оборона заставы', 'training', { scenario: 'defense' }) +
         button('Новая высадка', 'training', { scenario: '1' }) +
         button(practice ? 'В сетевой сезон' : 'Тренировка', 'mode') +
         '<a href="/chronicles">Летописи (архив)</a></div>'
@@ -698,6 +884,36 @@ document.addEventListener('click', (e) => {
   if (!el) return;
   const a = JSON.parse(el.dataset.args),
     kind = el.dataset.act;
+  if (kind === 'front') return drawFronts(a.k);
+  if (kind === 'frontCity') {
+    dlg.close();
+    fly(a.k);
+    return;
+  }
+  if (kind === 'frontBombard') {
+    dlg.close();
+    fly(a.id);
+    target = { kind: 'bombard', id: a.id };
+    return destination(a.k);
+  }
+  if (kind === 'frontOrder') {
+    dlg.close();
+    const u = s.me.units.find((v) => v.id === a.id);
+    if (!u) return;
+    fly(u.k, u.id);
+    target = { kind: a.kind, id: u.id };
+    return destination(a.k);
+  }
+  if (kind === 'reland') {
+    sheet(
+      'reland',
+      'Вторая высадка',
+      'Один раз за сезон',
+      '<p>Счёт будет сброшен до нуля. Поселенец и воин высадятся на другом берегу. Следующий разгром завершит сезон для вашего дома.</p>' +
+        button('Высадиться с нулём очков', 'order', { action: 'reland' }, 'primary wide')
+    );
+    return;
+  }
   if (kind === 'issueKey') {
     api('recovery', 'POST', {})
       .then((v) => {
@@ -950,7 +1166,9 @@ $('layers').onclick = () => {
   $('layers').setAttribute('aria-pressed', String(chart.yields));
   chart.draw();
 };
+$('fronts').onclick = () => drawFronts(selected);
 $('home').onclick = home;
+setInterval(updateCombatTimers, 500);
 $('in').onclick = () => chart.zoom(1.2);
 $('out').onclick = () => chart.zoom(1 / 1.2);
 if (practice) {
@@ -959,10 +1177,17 @@ if (practice) {
   } catch {}
   if (!saved?.w || simNow() >= saved.w.end) {
     const now = Date.now();
-    saved = { w: scenario === 'realm' ? trainingRealm(now) : league(now, 1, 481), at: now, wall: now };
+    saved = {
+      w: ['realm', 'siege', 'defense'].includes(scenario)
+        ? trainingRealm(now, scenario)
+        : league(now, 1, 481),
+      at: now,
+      wall: now
+    };
     if (!saved.w.houses.length) enlist(saved.w, 'practice', 'Дом Ясеня');
     savePractice();
   }
+  upgradeCombat(saved.w);
 }
 await refresh(true);
 setInterval(

@@ -600,6 +600,8 @@ export function empireScreen(h, tab, practice) {
               land: 'Сухопутные владения',
               wonders: 'Мировые чудеса',
               technology: 'Технологии',
+              retained: 'Сохранено при утрате города',
+              villages: 'Удержание поселений',
               future: 'Будущее'
             }[k],
             v
