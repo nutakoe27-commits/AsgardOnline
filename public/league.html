@@ -26,6 +26,7 @@
         tabindex="0"
         aria-label="Гексовая карта. Стрелки выбирают гекс, плюс и минус меняют масштаб."
       ></canvas>
+      <canvas id="combat-effects" aria-hidden="true"></canvas>
       <div class="top-left hud">
         <button class="research-chip plate" id="research-open">
           <span class="medal science-icon">✧</span
@@ -43,7 +44,8 @@
       </div>
       <div class="top-right hud">
         <button id="next-action" class="next-action"><span>Следующий приказ</span><b>➜</b></button
-        ><button id="fronts" class="plate" hidden></button>
+        ><button id="start-skirmish" class="plate" hidden>Начать учебный бой</button>
+        <button id="fronts" class="plate" hidden></button>
         <button id="events" aria-label="Уведомления">
           <span>◌</span> <span id="last-event">События</span>
         </button>

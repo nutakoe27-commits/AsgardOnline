@@ -78,6 +78,7 @@ export function league(start, number = 1, seed = number * 571) {
     serial: 0,
     sequence: 0,
     combatRules: 1,
+    fieldCombat: true,
     events: [],
     members: {},
     houses: [],
@@ -161,6 +162,7 @@ function place(w, u, k) {
   watch(w.houses[u.owner - 1], k, sightRange(u));
 }
 function kill(w, u) {
+  disengage(w, u);
   leave(w, u);
   const h = w.houses[u.owner - 1];
   remove(h.units, u.id);
@@ -268,6 +270,7 @@ function checkDefeat(w, h) {
   w.revision++;
 }
 export function upgradeCombat(w) {
+  w.fieldCombat = true;
   if (w.combatRules) return;
   w.combatRules = 1;
   for (const h of w.houses) checkDefeat(w, h);
@@ -945,7 +948,7 @@ function economy(w, h) {
   }
   for (const id of h.units) {
     const u = w.units[id];
-    if (!u.due && u.hp < 100)
+    if (!u.due && !engaged(u) && u.hp < 100)
       u.hp = Math.min(
         100,
         u.hp +
@@ -966,6 +969,7 @@ function stop(u) {
   u.path = [];
   u.job = null;
   u.due = 0;
+  delete u.aimUnit;
 }
 function neutral(w, k) {
   return freeTown(k) && !w.settled[k] && !w.cities[k];
@@ -1077,9 +1081,182 @@ function seize(w, h, c) {
   if (w.combatRules) checkDefeat(w, old);
   w.revision++;
 }
+function bombardTarget(w, h, k) {
+  if (!w.fieldCombat) return assets(w, k).find((v) => atWar(w, h.seat, v.owner));
+  const enemy = defendingUnit(w, h.seat, k);
+  return enemy && atWar(w, h.seat, enemy.owner) ? enemy : null;
+}
 function defendingUnit(w, attacker, k) {
   const enemies = assets(w, k).filter((v) => v.owner !== attacker);
-  return enemies.find((v) => !citizen(v)) || enemies[0];
+  const guard = enemies.find((v) => !citizen(v));
+  if (guard) return guard;
+  if (w.fieldCombat && w.cities[k] && w.cities[k].owner !== attacker)
+    return enemies.find((v) => !prisoner(v));
+  return enemies[0];
+}
+function raiderAt(w, k) {
+  return w.raiders[w.barbs[k]];
+}
+function aimedUnit(w, owner, k) {
+  const guard = defendingUnit(w, owner, k);
+  if (guard) return guard.id;
+  const band = raiderAt(w, k);
+  return band && -band.camp - 1;
+}
+function combatant(w, id) {
+  return id < 0 ? w.raiders[-id - 1] : w.units[id];
+}
+function identifyRaider(band) {
+  // Negative ids refer to a camp and never collide with a house unit's serial.
+  band.id = -band.camp - 1;
+  band.owner = 0;
+  band.type = 'Warrior';
+  return band;
+}
+const prisoner = (u) => u.type === 'Settler' || u.type === 'Worker';
+function canTakePrisoner(w, u, v) {
+  return (
+    w.fieldCombat &&
+    v &&
+    prisoner(v) &&
+    !citizen(u) &&
+    !sky(u.type) &&
+    atWar(w, u.owner, v.owner) &&
+    (!w.cities[v.k] || w.cities[v.k].owner === u.owner) &&
+    !neutral(w, v.k) &&
+    !isCamp(w, v.k) &&
+    w.barbs[v.k] === undefined
+  );
+}
+const engaged = (u) => !!(u.battle || u.pursuers?.length);
+const retreatLoss = (u) => Math.ceil(u.hp * 0.2);
+function cancelAttack(w, u) {
+  if (!u.battle) return;
+  const defender = combatant(w, u.battle.target);
+  if (defender?.pursuers) {
+    remove(defender.pursuers, u.id);
+    if (!defender.pursuers.length) delete defender.pursuers;
+  }
+  delete u.battle;
+}
+function disengage(w, u) {
+  cancelAttack(w, u);
+  for (const id of [...(u.pursuers || [])]) cancelAttack(w, combatant(w, id));
+}
+function takePrisoner(w, h, v) {
+  const former = w.houses[v.owner - 1];
+  disengage(w, v);
+  stop(v);
+  delete v.impact;
+  delete v.aim;
+  v.fort = false;
+  remove(former.units, v.id);
+  v.owner = h.seat;
+  h.units.push(v.id);
+  watch(h, v.k, sightRange(v));
+  notice(h, 'Захват · ' + R.units[v.type].ru);
+  notice(former, R.units[v.type].ru + ' попал в плен');
+  if (v.type === 'Settler') checkDefeat(w, former);
+  w.revision++;
+}
+function recordImpact(w, source, target, from, to, ranged, hit, loss) {
+  const impact = { seq: ++w.sequence, at: w.now, from, to, ranged, hit, loss };
+  source.impact = impact;
+  if (target) target.impact = impact;
+}
+function fieldRound(w, u) {
+  const b = u.battle,
+    v = combatant(w, b.target),
+    h = w.houses[u.owner - 1];
+  if (
+    !v ||
+    (u.owner && v.owner && !atWar(w, u.owner, v.owner)) ||
+    v.k !== b.k ||
+    (prisoner(v) && defendingUnit(w, u.owner, v.k)?.id !== v.id) ||
+    (b.ranged && !sight(w, h).has(v.k))
+  ) {
+    cancelAttack(w, u);
+    return;
+  }
+  const attack = u.owner ? power(w, u, true, v.k) : 7,
+    defense = v.owner ? power(w, v, false, v.k) : 7;
+  const hit = Math.min(v.hp, damage(attack, defense));
+  v.hp -= hit;
+  const loss =
+    b.ranged || !v.hp || citizen(v) ? 0 : Math.min(u.hp, Math.floor(damage(defense, attack) * 0.65));
+  u.hp -= loss;
+  if (v.owner) v.xp += 2;
+  if (h) u.xp += h.policies.includes('Military Tradition') ? 6 : 4;
+  if (b.ranged) {
+    u.reloadStart = w.now;
+    u.reloadUntil = w.now + reloadTime(u);
+  }
+  recordImpact(w, u, v, u.k, v.k, b.ranged, hit, loss);
+  b.round++;
+  if (!v.hp) {
+    removeFallen(w, v, u);
+    if (h && !b.ranged && !engaged(u)) occupyHex(w, u, b.k);
+  } else if (!u.hp) {
+    removeFallen(w, u, v);
+  } else {
+    b.last = w.now;
+    b.next = (b.ranged ? u.reloadUntil : w.now) + STEP;
+    later(w, b.next, 'fieldRound', u.id, b.token);
+  }
+}
+function removeFallen(w, fallen, winner) {
+  if (fallen.owner) {
+    notice(w.houses[fallen.owner - 1], 'Потерян отряд · ' + R.units[fallen.type].ru);
+    if (winner.owner) notice(w.houses[winner.owner - 1], 'Победа в поле · ' + R.units[fallen.type].ru);
+    kill(w, fallen);
+  } else {
+    disperse(w, fallen);
+    w.houses[winner.owner - 1].gold += 10;
+    notice(w.houses[winner.owner - 1], 'Налёт отражён');
+  }
+}
+function startBattle(w, u, v, ranged) {
+  stop(u);
+  // A unit under attack defends its hex. Other attackers may join the same fight.
+  stop(v);
+  u.battle = { target: v.id, k: v.k, ranged, token: ++w.sequence, round: 0 };
+  (v.pursuers ??= []).push(u.id);
+  if (v.owner) notice(w.houses[v.owner - 1], R.units[v.type].ru + ' под атакой');
+  fieldRound(w, u);
+}
+function canRetreat(w, u, k) {
+  if (
+    !valid(k) ||
+    distance(u.k, k) !== 1 ||
+    !freeSlot(w, w.houses[u.owner - 1], u.type, k) ||
+    neutral(w, k) ||
+    isCamp(w, k) ||
+    w.barbs[k] !== undefined ||
+    (w.cities[k] && w.cities[k].owner !== u.owner)
+  )
+    return false;
+  const owner = ownerAt(w, k);
+  return (
+    !owner || owner === u.owner || atWar(w, u.owner, owner) || w.relations[keyPair(u.owner, owner)]?.open
+  );
+}
+function retreat(w, u, k) {
+  demand(
+    u.pursuers?.length && u.hp > 1 && canRetreat(w, u, k),
+    'Выберите доступный соседний гекс для отхода.'
+  );
+  const origin = u.k,
+    attackers = [...u.pursuers].map((id) => combatant(w, id)).filter((a) => a.owner && !a.battle.ranged);
+  const loss = retreatLoss(u);
+  disengage(w, u);
+  stop(u);
+  u.fort = false;
+  u.hp -= loss;
+  leave(w, u);
+  place(w, u, k);
+  checkSiegesNear(w, origin);
+  for (const a of attackers) if (!engaged(a)) occupyHex(w, a, origin);
+  notice(w.houses[u.owner - 1], 'Отход · −' + loss + ' ОЗ');
 }
 function fight(w, u, k, ranged) {
   const h = w.houses[u.owner - 1],
@@ -1095,6 +1272,7 @@ function fight(w, u, k, ranged) {
   )
     return false;
   if (w.combatRules && !ranged) {
+    if (canTakePrisoner(w, u, enemy)) return true;
     if (!melee(u)) {
       notice(h, 'Для дальнего боя выберите обстрел');
       return false;
@@ -1104,10 +1282,29 @@ function fight(w, u, k, ranged) {
       if (!enemy && (c.siege.attacker !== u.owner || w.now < c.siege.ready)) return true;
     }
   }
+  if (w.fieldCombat && band && !enemy) {
+    startBattle(w, u, identifyRaider(band), ranged);
+    return true;
+  }
+  if (w.fieldCombat && enemy && (!citizen(enemy) || prisoner(enemy))) {
+    startBattle(w, u, enemy, ranged);
+    return true;
+  }
   const atk = power(w, u, true, k),
     def = enemy ? power(w, enemy, false, k) : cityDefense(c);
   u.xp += h.policies.includes('Military Tradition') ? 6 : 4;
   const hit = damage(atk, def);
+  if (w.fieldCombat)
+    recordImpact(
+      w,
+      u,
+      enemy || c,
+      u.k,
+      k,
+      ranged,
+      Math.max(0, Math.min(hit, enemy?.hp ?? band?.hp ?? (c?.hp ?? w.raids[k] ?? (camp ? 55 : 85)) - 1)),
+      ranged ? 0 : Math.min(u.hp, Math.floor(damage(def, atk) * 0.65))
+    );
   if (!ranged && (!enemy || !citizen(enemy))) u.hp -= Math.floor(damage(def, atk) * 0.65);
   if (enemy) {
     if (w.combatRules) {
@@ -1180,16 +1377,27 @@ function movement(w, u, n) {
   ) {
     fight(w, u, n, false);
     stop(u);
-    if (
-      !w.units[u.id] ||
-      w.barbs[n] !== undefined ||
-      isCamp(w, n) ||
-      neutral(w, n) ||
-      assets(w, n).some((v) => v.owner !== h.seat) ||
-      (w.cities[n] && w.cities[n].owner !== h.seat)
-    )
-      return;
+    if (!w.units[u.id] || engaged(u) || u.k === n) return;
   }
+  occupyHex(w, u, n);
+}
+function occupyHex(w, u, n) {
+  const h = w.houses[u.owner - 1];
+  if (
+    w.barbs[n] !== undefined ||
+    isCamp(w, n) ||
+    neutral(w, n) ||
+    (w.cities[n] && w.cities[n].owner !== h.seat)
+  )
+    return;
+  const foreign = assets(w, n).filter((v) => v.owner !== u.owner);
+  if (
+    foreign.length &&
+    (!openFor(w, h, u.type, n) ||
+      !foreign.every((v) => canTakePrisoner(w, u, v)) ||
+      assets(w, n).some((v) => v.owner === u.owner))
+  )
+    return;
   const owner = ownerAt(w, n);
   if (
     owner &&
@@ -1200,6 +1408,12 @@ function movement(w, u, n) {
     stop(u);
     notice(h, 'Марш остановлен у закрытой границы');
     return;
+  }
+  for (const v of foreign) {
+    takePrisoner(w, h, v);
+    if (u.impact?.at !== w.now || u.impact.to !== n) recordImpact(w, u, v, u.k, n, false, 0, 0);
+    u.impact.captured = v.type;
+    v.impact = u.impact;
   }
   if (!freeSlot(w, h, u.type, n)) {
     stop(u);
@@ -1333,7 +1547,8 @@ function unitEvent(w, u) {
         place(w, u, u.aim);
       }
     } else if (j === 'shot') {
-      if (fight(w, u, u.aim, true) && w.combatRules) {
+      const stillThere = !u.aimUnit || aimedUnit(w, u.owner, u.aim) === u.aimUnit;
+      if (stillThere && fight(w, u, u.aim, true) && w.combatRules) {
         u.reloadStart = w.now;
         u.reloadUntil = w.now + reloadTime(u);
       }
@@ -1369,6 +1584,7 @@ function startRaid(w, h) {
   later(w, w.now + STEP, 'raid', camp);
 }
 function disperse(w, raider) {
+  disengage(w, raider);
   delete w.barbs[raider.k];
   delete w.raiders[raider.camp];
 }
@@ -1376,12 +1592,22 @@ function raidStep(w, camp) {
   const band = w.raiders[camp];
   if (!band) return;
   const c = w.cities[band.goal];
-  if (!c || !isCamp(w, camp) || band.steps++ > 16) {
+  if (!c || !isCamp(w, camp) || band.steps > 16) {
     disperse(w, band);
     return;
   }
   const near = neighbours(band.k),
     defender = near.flatMap((k) => assets(w, k)).find((u) => !citizen(u));
+  if (w.fieldCombat && engaged(band)) {
+    later(w, w.now + STEP, 'raid', camp);
+    return;
+  }
+  band.steps++;
+  if (w.fieldCombat && defender) {
+    startBattle(w, identifyRaider(band), defender, false);
+    if (w.raiders[camp]) later(w, w.now + STEP, 'raid', camp);
+    return;
+  }
   if (defender) {
     const atk = power(w, defender, false, defender.k);
     defender.hp -= damage(7, atk);
@@ -1433,6 +1659,9 @@ export function advanceLeague(w, until) {
       economy(w, h);
       if ((e.at - h.joined) % (24 * HOUR) === 0) startRaid(w, h);
       if (e.at + HOUR <= w.end) later(w, e.at + HOUR, 'income', e.id, e.extra);
+    } else if (e.type === 'fieldRound') {
+      const u = combatant(w, e.id);
+      if (u?.battle?.token === e.extra && u.battle.next === e.at) fieldRound(w, u);
     } else if (e.type === 'village') {
       const site = w.villages?.[e.id];
       if (site?.generation === e.extra) {
@@ -1453,13 +1682,14 @@ export function advanceLeague(w, until) {
           if (
             weapon.rangedStrength &&
             !shooter.due &&
+            !engaged(shooter) &&
             !(shooter.reloadUntil > w.now) &&
             distance(shooter.k, c.k) <= (weapon.range || 2) &&
             (assets(w, c.k).length || c.hp > 1)
           )
             command(w, house, { action: 'attack', id, k: c.k });
         }
-        if (w.now >= c.siege.ready && !foot.due)
+        if (w.now >= c.siege.ready && !foot.due && !engaged(foot))
           command(w, house, { action: 'move', id: foot.id, k: c.k });
         later(w, w.now + STEP, 'trainingAssault', e.id, e.extra);
       }
@@ -1510,7 +1740,7 @@ export function command(w, h, order) {
   const needUnit = () => demand(u?.owner === h.seat, 'Выберите свой отряд.');
   const idle = () => {
     needUnit();
-    demand(!u.due, 'Отряд занят.');
+    demand(!u.due && !engaged(u), 'Отряд занят.');
   };
   switch (action) {
     case 'found': {
@@ -1634,7 +1864,9 @@ export function command(w, h, order) {
         break;
       }
       if (w.combatRules && !melee(u) && valid(k) && sight(w, h).has(k)) {
-        const hostile = defendingUnit(w, h.seat, k) || (w.cities[k] && w.cities[k].owner !== h.seat);
+        const enemy = defendingUnit(w, h.seat, k);
+        const hostile =
+          (enemy && !canTakePrisoner(w, u, enemy)) || (w.cities[k] && w.cities[k].owner !== h.seat);
         demand(
           !hostile && !neutral(w, k) && !isCamp(w, k) && w.barbs[k] === undefined,
           citizen(u) ? 'Мирный отряд не может атаковать.' : 'Для атаки выберите «Обстрелять гекс».'
@@ -1646,8 +1878,18 @@ export function command(w, h, order) {
       scheduleUnit(w, u, duration(w, u, path[0]));
       break;
     }
+    case 'retreat':
+      needUnit();
+      retreat(w, u, k);
+      break;
     case 'stop':
       needUnit();
+      demand(u.battle || !u.pursuers?.length, 'Для выхода из боя используйте отход.');
+      if (u.battle) {
+        const target = combatant(w, u.battle.target);
+        if (target.owner) notice(w.houses[target.owner - 1], 'Противник прекратил атаку');
+        cancelAttack(w, u);
+      }
       stop(u);
       break;
     case 'fort':
@@ -1672,14 +1914,16 @@ export function command(w, h, order) {
       );
       u.job = 'shot';
       u.aim = k;
+      if (w.fieldCombat) u.aimUnit = aimedUnit(w, u.owner, k);
       scheduleUnit(w, u, STEP);
       break;
     }
     case 'bombard': {
       needCity();
-      const enemy = valid(k) && assets(w, k).find((v) => atWar(w, h.seat, v.owner));
+      const enemy = valid(k) && bombardTarget(w, h, k);
       demand(enemy && distance(c.k, k) <= 2 && c.lastShot <= w.now, 'Обстрел недоступен.');
       const hit = Math.min(enemy.hp, damage(12 + c.pop, power(w, enemy, false, k)));
+      if (w.fieldCombat) recordImpact(w, c, enemy, c.k, k, true, hit, 0);
       enemy.hp -= hit;
       if (w.combatRules) {
         const report = c.name + ' обстреливает ' + R.units[enemy.type].ru + ' · урон ' + hit + ' ОЗ';
@@ -2031,6 +2275,11 @@ export function command(w, h, order) {
         if (rel.offer?.seat === other.seat && rel.offer.type === action) {
           if (action === 'peace') {
             rel.war = false;
+            for (const id of [...h.units, ...other.units]) {
+              const unit = w.units[id];
+              if (unit.battle && [h.seat, other.seat].includes(combatant(w, unit.battle.target).owner))
+                cancelAttack(w, unit);
+            }
             for (const k of [...h.cities, ...other.cities]) checkSiege(w, w.cities[k]);
             remove(h.contactsAtWar, other.seat);
             remove(other.contactsAtWar, h.seat);
@@ -2103,15 +2352,41 @@ export function snapshotLeague(w, identity, center, radius = 11) {
     hex = valid(center) ? center : (h.cities[0] ?? w.units[h.units[0]]?.k ?? h.home);
   const units = h.units.map((id) => {
     const u = w.units[id];
+    const { impact, pursuers, battle, ...data } = u;
+    const incoming = pursuers
+      ?.map((id) => combatant(w, id))
+      .sort((a, b) => a.battle.next - b.battle.next);
+    const active = battle || incoming?.[0]?.battle;
+    const foe = battle ? combatant(w, battle.target) : incoming?.[0];
     return {
-      ...u,
+      ...data,
+      ...(active
+        ? {
+            combat: {
+              attacking: !!battle,
+              ranged: active.ranged,
+              round: active.round,
+              last: active.last,
+              next: active.next,
+              foe: visible.has(foe.k) ? { type: foe.type, hp: foe.hp, raider: !foe.owner } : null,
+              ...(incoming
+                ? {
+                    retreatLoss: retreatLoss(u),
+                    exits: u.hp > 1 ? neighbours(u.k).filter((k) => canRetreat(w, u, k)) : []
+                  }
+                : {})
+            }
+          }
+        : {}),
       attack: Math.round(power(w, u, true, u.k)),
       defense: Math.round(power(w, u, false, u.k)),
       projects: projects(w, h, u),
       promotionsAvailable: u.xp >= 10 ? promotions(u) : []
     };
   });
-  const tiles = [];
+  const tiles = [],
+    engagements = [],
+    impacts = new Map();
   radius = Number.isInteger(radius) ? Math.min(54, Math.max(3, radius)) : 11;
   const nearby =
     h.known < 3 * radius * radius
@@ -2132,6 +2407,13 @@ export function snapshotLeague(w, identity, center, radius = 11) {
       };
     if (base.v) {
       const c = w.cities[k];
+      for (const v of [...assets(w, k), c, raiderAt(w, k)]) {
+        if (v?.battle && visible.has(v.battle.k))
+          engagements.push({ from: k, to: v.battle.k, ranged: v.battle.ranged });
+        const impact = v?.impact;
+        if (impact && w.now - impact.at <= STEP && visible.has(impact.from) && visible.has(impact.to))
+          impacts.set(impact.seq, impact);
+      }
       Object.assign(base, {
         owner: ownerAt(w, k),
         ...(mineVillage(w, k) ? { village: true } : {}),
@@ -2165,7 +2447,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
     tiles.push(base);
   }
   const stock = improvedResources(w, h);
-  const cities = ownCities(w, h).map((c) => ({
+  const cities = ownCities(w, h).map(({ impact, ...c }) => ({
     ...c,
     defense: cityDefense(c),
     ...cityIncome(w, h, c),
@@ -2202,6 +2484,8 @@ export function snapshotLeague(w, identity, center, radius = 11) {
       )
     },
     tiles,
+    impacts: [...impacts.values()],
+    engagements,
     center: hex
   };
 }
@@ -2210,6 +2494,19 @@ export function snapshotLeague(w, identity, center, radius = 11) {
 export function previewMove(w, identity, id, k, kind) {
   const h = w.houses[w.members[identity] - 1],
     u = w.units[id];
+  if (kind === 'retreat') {
+    demand(
+      u && h && u.owner === h.seat && u.pursuers?.length && u.hp > 1 && canRetreat(w, u, k),
+      'Отход на этот гекс невозможен.'
+    );
+    return {
+      path: [k],
+      ms: 0,
+      combat: false,
+      orderLabel: 'Отступить',
+      message: 'Потери при отходе · ' + retreatLoss(u) + ' ОЗ'
+    };
+  }
   if (kind === 'bombard') {
     const c = w.cities[id];
     demand(
@@ -2222,7 +2519,7 @@ export function previewMove(w, identity, id, k, kind) {
         sight(w, h).has(k),
       'Городской обстрел недоступен.'
     );
-    const enemy = assets(w, k).find((v) => atWar(w, h.seat, v.owner));
+    const enemy = bombardTarget(w, h, k);
     demand(enemy, 'Выберите вражеский отряд.');
     const attack = 12 + c.pop,
       defend = power(w, enemy, false, k);
@@ -2240,7 +2537,7 @@ export function previewMove(w, identity, id, k, kind) {
     };
   }
   demand(
-    h && !h.defeated && u?.owner === h.seat && !u.due && valid(k),
+    h && !h.defeated && u?.owner === h.seat && !u.due && !engaged(u) && valid(k),
     'Выберите свободный отряд и гекс назначения.'
   );
   const visible = sight(w, h).has(k),
@@ -2271,7 +2568,8 @@ export function previewMove(w, identity, id, k, kind) {
     path = [k];
     ms = STEP;
   } else {
-    if (w.combatRules && combat) demand(melee(u), 'Для атаки выберите «Обстрелять гекс».');
+    if (w.combatRules && combat)
+      demand(melee(u) || canTakePrisoner(w, u, enemy), 'Для атаки выберите «Обстрелять гекс».');
     path = route(w, h, u, k);
     let at = u.k;
     ms = 0;
@@ -2296,10 +2594,15 @@ export function previewMove(w, identity, id, k, kind) {
             ? 'Вольный город'
             : 'Варвары')
     : '';
+  const capture = kind === 'move' && canTakePrisoner(w, u, enemy);
   let battle = null;
-  if (combat) {
+  if (combat && !capture) {
     const attack = power(w, u, true, k),
-      defend = enemy ? power(w, enemy, false, k) : cityDefense(city);
+      defend = enemy
+        ? power(w, enemy, false, k)
+        : w.fieldCombat && raiderAt(w, k)
+          ? 7
+          : cityDefense(city);
     const waiting =
       city &&
       !enemy &&
@@ -2314,10 +2617,12 @@ export function previewMove(w, identity, id, k, kind) {
         ? 0
         : Math.min(
             enemy || w.barbs[k] !== undefined ? targetHp : targetHp - 1,
-            enemy && citizen(enemy) ? 100 : damage(attack, defend)
+            enemy && citizen(enemy) && !(w.fieldCombat && prisoner(enemy)) ? 100 : damage(attack, defend)
           ),
       loss:
-        waiting || kind === 'shot' || (enemy && citizen(enemy))
+        waiting ||
+        kind === 'shot' ||
+        (enemy && (citizen(enemy) || (w.fieldCombat && damage(attack, defend) >= enemy.hp)))
           ? 0
           : Math.min(u.hp, Math.floor(damage(defend, attack) * 0.65))
     };
@@ -2327,8 +2632,9 @@ export function previewMove(w, identity, id, k, kind) {
     ms,
     combat,
     battle,
-    orderLabel:
-      occupying && !enemy
+    orderLabel: capture
+      ? 'Взять в плен'
+      : occupying && !enemy
         ? 'Занять поселение'
         : kind === 'move' && city && !enemy && hostile
           ? !city.siege
@@ -2343,6 +2649,7 @@ export function previewMove(w, identity, id, k, kind) {
       Math.ceil(ms / 60000) +
       ' мин' +
       note +
+      (w.fieldCombat && enemy && !citizen(enemy) ? ' · бой по раундам' : '') +
       (occupying ? ' · рудничный посёлок' : '') +
       (city && hostile && kind !== 'shot' && (!city.siege || w.now + ms < city.siege.ready)
         ? ' · ' +
@@ -2427,6 +2734,17 @@ export function trainingRealm(now, scenario = 'realm') {
       w.members.practice = rival.seat;
       w.members['training-rival'] = h.seat;
       later(w, w.now + STEP, 'trainingAssault', infantry.id, other.k);
+    }
+  }
+  if (scenario === 'skirmish' || scenario === 'withdrawal') {
+    const fighter = spawn(w, h, 'Warrior', at(1, 0));
+    const escort = spawn(w, rival, 'Warrior', at(2, 0));
+    spawn(w, rival, 'Settler', escort.k);
+    spawn(w, rival, 'Worker', at(3, 0));
+    w.drill = { attacker: fighter.id, defender: escort.id };
+    if (scenario === 'withdrawal') {
+      w.members.practice = rival.seat;
+      w.members['training-rival'] = h.seat;
     }
   }
   notice(h, 'Разведчики нанесли на атлас земли вокруг Хедебю');

@@ -1586,3 +1586,29 @@ dialog[open].game-screen {
 .combat-meter.walls progress::-moz-progress-bar {
   background: #8fc5ba;
 }
+
+#combat-effects {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#start-skirmish {
+  background: #623b32;
+  color: #ffdebd;
+  padding: 5px 9px;
+  border-color: #ce946c;
+  font-size: 0.78rem;
+}
+.field-status {
+  margin-top: 0.35rem;
+  color: #ffe1bd;
+  font-size: 0.75rem;
+}
+.retreat-exits {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+  margin: 0.3rem 0;
+}

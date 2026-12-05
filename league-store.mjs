@@ -50,9 +50,11 @@ export function seasonService(db, clock = Date.now, scheduled = process.env.ASGA
     const row = checkpoint.get(number);
     w = row ? JSON.parse(row.state) : league(epoch + (number - 1) * PERIOD, number);
     // Finish replaying already accepted orders under their original combat rules.
-    const needsCheckpoint = !row || !w.combatRules;
-    if (!row && db.prepare('SELECT 1 FROM league_orders WHERE season=? LIMIT 1').get(number))
+    const needsCheckpoint = !row || !w.fieldCombat || !w.combatRules;
+    if (!row && db.prepare('SELECT 1 FROM league_orders WHERE season=? LIMIT 1').get(number)) {
       w.combatRules = 0;
+      w.fieldCombat = false;
+    }
     sequence = row?.seq ?? 0;
     lastSave = w.now;
     for (const e of journal.iterate(number, sequence)) {

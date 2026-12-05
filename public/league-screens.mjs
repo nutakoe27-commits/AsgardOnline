@@ -576,7 +576,17 @@ export function empireScreen(h, tab, practice) {
         button(titleOf(u.type), 'unit', { id: u.id }),
         col(u.k) + ' / ' + latitude(u.k),
         u.hp + '%',
-        esc(u.due ? (u.job ? titleOf(u.job) : 'Марш') : u.fort ? 'Укреплён' : 'Ожидает приказ')
+        esc(
+          u.combat
+            ? (u.combat.attacking ? 'Атакует' : 'Обороняется') + ' · раунд ' + u.combat.round
+            : u.due
+              ? u.job
+                ? titleOf(u.job)
+                : 'Марш'
+              : u.fort
+                ? 'Укреплён'
+                : 'Ожидает приказ'
+        )
       ])
     );
   else if (tab === 'stock')

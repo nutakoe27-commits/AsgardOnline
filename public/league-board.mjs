@@ -45,6 +45,9 @@ export class Chart {
   constructor(canvas, onPick, onPan) {
     this.el = canvas;
     this.a = canvas.getContext('2d');
+    this.effects = document.getElementById('combat-effects');
+    this.bursts = [];
+    this.lastImpact = 0;
     this.z = innerWidth < 700 ? 37 : 56;
     if (
       location.search.includes('training=realm') ||
@@ -163,11 +166,127 @@ export class Chart {
     this.draw();
     this.shifted();
   }
-  update(s) {
+  update(s, practice) {
     this.preview = !s.me;
+    if (this.s?.season.number !== s.season.number) {
+      this.lastImpact = 0;
+      this.bursts = [];
+    }
     this.s = s;
     this.data = new Map((s.tiles || []).map((t) => [t.k, t]));
+    const fresh = (s.impacts || []).filter((e) => e.seq > this.lastImpact);
+    for (const e of fresh) {
+      this.lastImpact = Math.max(this.lastImpact, e.seq);
+      if (s.season.now - e.at <= (practice ? 120000 : 20000))
+        this.bursts.push({ ...e, born: performance.now() });
+    }
+    if (this.bursts.length && !this.fxFrame)
+      this.fxFrame = requestAnimationFrame((now) => this.paintEffects(now));
     this.draw();
+  }
+  paintEffects(now) {
+    this.fxFrame = 0;
+    const canvas = this.effects,
+      ctx = canvas.getContext('2d');
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight,
+      dpr = Math.min(2, devicePixelRatio || 1);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    this.bursts = this.bursts.filter(
+      (e) => now - e.born < 1450 && this.data.get(e.from)?.v && this.data.get(e.to)?.v
+    );
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const screen = (k) => {
+      const [x, y] = center(k);
+      return [w / 2 + (x - this.x) * this.z, h / 2 + (y - this.y) * this.z];
+    };
+    const lossLabel = (x, y, loss, color) => {
+      if (!loss) return;
+      ctx.font = 'bold 15px system-ui';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = '#192630';
+      ctx.lineWidth = 4;
+      ctx.strokeText('−' + loss, x, y);
+      ctx.fillStyle = color;
+      ctx.fillText('−' + loss, x, y);
+    };
+    for (const e of this.bursts) {
+      const t = (now - e.born) / 1450,
+        [x, y] = screen(e.from),
+        [tx, ty] = screen(e.to);
+      const travel = Math.min(1, t / 0.38),
+        dx = tx - x,
+        dy = ty - y;
+      ctx.save();
+      ctx.globalAlpha = reduce ? 1 : Math.min(1, (1 - t) * 5);
+      if (!reduce && travel < 1) {
+        ctx.translate(x + dx * travel * (e.ranged ? 1 : 0.77), y + dy * travel * (e.ranged ? 1 : 0.77));
+        if (e.ranged) {
+          ctx.rotate(Math.atan2(dy, dx));
+          ctx.strokeStyle = '#fff2c4';
+          ctx.fillStyle = '#f4d58c';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-17, 0);
+          ctx.lineTo(4, 0);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(8, 0);
+          ctx.lineTo(-3, -4);
+          ctx.lineTo(-1, 0);
+          ctx.lineTo(-3, 4);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#50362c';
+          ctx.strokeStyle = '#ffd7a1';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, this.z * 0.24, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.font = 'bold ' + Math.max(11, this.z * 0.29) + 'px Georgia';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#fff0cf';
+          ctx.fillText('⚔', 0, 0);
+        }
+      } else {
+        const age = reduce ? 0.3 : Math.max(0, (t - 0.38) / 0.62);
+        ctx.strokeStyle = e.ranged ? '#f4d58c' : '#f2a47d';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(tx, ty, this.z * (0.35 + 0.22 * age), 0, Math.PI * 2);
+        ctx.stroke();
+        if (!reduce && !e.ranged) {
+          const r = this.z * 0.22;
+          ctx.beginPath();
+          ctx.moveTo(tx - r, ty - r);
+          ctx.lineTo(tx + r, ty + r);
+          ctx.moveTo(tx + r, ty - r);
+          ctx.lineTo(tx - r, ty + r);
+          ctx.stroke();
+        }
+        lossLabel(tx, ty - this.z * 0.45 - age * 12, e.hit, '#ffd4b5');
+        if (e.captured) {
+          ctx.font = 'bold 13px system-ui';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#172c32';
+          ctx.strokeText('Плен', tx, ty + this.z * 0.55);
+          ctx.fillStyle = '#ffe5a8';
+          ctx.fillText('Плен', tx, ty + this.z * 0.55);
+        }
+        lossLabel(x, y - this.z * 0.45 - age * 12, e.loss, '#f1d7bf');
+      }
+      ctx.restore();
+    }
+    if (this.bursts.length) this.fxFrame = requestAnimationFrame((t) => this.paintEffects(t));
   }
   overview() {
     const mini = document.getElementById('mini');
@@ -371,6 +490,14 @@ export class Chart {
           (this.preview && freeTown(k))
         )
           marked.push({ t: t || { k, c: { owner: 0, name: 'Бирка' } }, sx, sy });
+        if (this.exits?.includes(k)) {
+          outline(a, sx, sy, z - 3);
+          a.fillStyle = '#71d2bd33';
+          a.fill();
+          a.strokeStyle = '#a2efdc';
+          a.lineWidth = 3;
+          a.stroke();
+        }
         if (this.focus === k && !this.preview) {
           outline(a, sx, sy, z - 2);
           a.lineWidth = 2.4;
@@ -378,9 +505,34 @@ export class Chart {
           a.stroke();
         }
       }
+    for (const { from, to, ranged } of this.s?.engagements || []) {
+      const [x, y] = px(col(from), row(from)),
+        [tx, ty] = px(col(to), row(to));
+      a.save();
+      a.beginPath();
+      a.moveTo(x, y);
+      a.lineTo(tx, ty);
+      a.setLineDash([4, 4]);
+      a.strokeStyle = '#694638';
+      a.lineWidth = 2;
+      a.stroke();
+      a.textAlign = 'center';
+      a.textBaseline = 'middle';
+      a.font = 'bold ' + Math.max(11, z * 0.27) + 'px Georgia';
+      a.lineWidth = 3;
+      a.strokeStyle = '#51372c';
+      a.fillStyle = '#fff2d0';
+      const mark = ranged ? '➶' : '⚔';
+      a.strokeText(mark, (x + tx) / 2, (y + ty) / 2);
+      a.fillText(mark, (x + tx) / 2, (y + ty) / 2);
+      a.restore();
+    }
     for (const { t, sx, sy } of marked) {
       const c = t.c,
-        u = t.units?.find((v) => v.id === this.unit) || t.units?.[0],
+        u =
+          t.units?.find((v) => v.id === this.unit) ||
+          t.units?.find((v) => !R.units[v.type].unitType.includes('Civilian')) ||
+          t.units?.[0],
         owner = c ? c.owner : u?.owner || t.owner,
         ink = !owner ? '#cdd3bc' : owner === this.s?.me?.seat ? '#f4cf88' : '#eca28c',
         r = z * 0.29;
@@ -461,7 +613,13 @@ export class Chart {
           a.fillStyle = '#b1d6bb';
           a.fillRect(x - r, y + r + 2, (2 * r * u.hp) / 100, 3);
         }
-        if (t.units.length > 1) {
+        const companion = t.units.length === 2 && t.units.find((v) => v.id !== u.id);
+        if (
+          companion &&
+          (['Settler', 'Worker'].includes(companion.type) || ['Settler', 'Worker'].includes(u.type))
+        ) {
+          marker(x + r, y - r * 0.7, Math.max(6, r * 0.68), unitMark(companion.type), '#364752');
+        } else if (t.units.length > 1) {
           a.fillStyle = ink;
           a.beginPath();
           a.arc(x + r * 0.78, y - r * 0.75, 6, 0, 2 * Math.PI);

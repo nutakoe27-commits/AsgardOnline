@@ -48,7 +48,7 @@ const $ = (id) => document.getElementById(id),
     (document.documentElement.dataset.training ? 'realm' : 'landing'),
   trainingKey =
     'asgard.training.league.1.' +
-    (['realm', 'siege', 'defense'].includes(scenario) ? scenario : 'landing');
+    (['realm', 'siege', 'defense', 'skirmish', 'withdrawal'].includes(scenario) ? scenario : 'landing');
 let bookType = 'tech',
   bookEntry = null,
   bookQuery = '',
@@ -174,12 +174,29 @@ async function refresh(session = false) {
       selected = k;
       unit = s.me.cities.length ? null : s.me.units[0]?.id;
       chart.go(k);
+      const fighter =
+        s.me.units.find((u) => u.combat) ||
+        (practice &&
+          saved.w.drill &&
+          s.me.units.find((u) => [saved.w.drill.attacker, saved.w.drill.defender].includes(u.id)));
+      if (fighter && practice && ['skirmish', 'withdrawal'].includes(scenario)) {
+        selected = fighter.k;
+        unit = fighter.id;
+        chart.go(selected);
+      }
       if (practice && ['siege', 'defense'].includes(scenario) && s.me.fronts.length) {
         selected = s.me.fronts[0].k;
         unit = null;
         chart.go(selected);
       }
     }
+    const tracked = s.me?.units.find((v) => v.id === unit);
+    if (
+      !target &&
+      tracked &&
+      old?.me?.units.some((v) => v.id === unit && v.k === selected && v.k !== tracked.k)
+    )
+      selected = tracked.k;
     $('connection').textContent = practice ? 'Локальная тренировка' : 'Мир на связи';
     const modalChanged =
       dlg.open &&
@@ -208,7 +225,7 @@ async function destination(k) {
   const token = ++previewToken,
     { kind, id } = target;
   preview = null;
-  if (['move', 'shot', 'bombard'].includes(kind)) {
+  if (['move', 'shot', 'bombard', 'retreat'].includes(kind)) {
     try {
       const plan = practice
         ? previewMove(saved.w, 'practice', id, k, kind)
@@ -247,7 +264,7 @@ function select(k, banner = false) {
     return;
   }
   const u = s.me.units.find((v) => v.id === unit);
-  if (u && !u.due && !stack.length && !c && distance(u.k, k) <= 18) {
+  if (u && !u.due && !u.combat && !stack.length && !c && distance(u.k, k) <= 18) {
     target = { kind: 'move', id: u.id };
     destination(k);
     return;
@@ -281,7 +298,17 @@ function render(updateDialog = false) {
     world = s.season;
   chart.unit = unit;
   chart.focus = preview?.k ?? selected ?? chart.focus;
-  chart.update(s);
+  const actor = h?.units.find((u) => u.id === unit);
+  if (target && ['move', 'shot'].includes(target.kind) && (!actor || actor.combat || actor.due)) {
+    target = preview = null;
+    ++previewToken;
+  }
+  if (target?.kind === 'retreat' && !actor?.combat?.exits?.length) {
+    target = preview = null;
+    ++previewToken;
+  }
+  chart.exits = target?.kind === 'retreat' ? actor?.combat?.exits : null;
+  chart.update(s, practice);
   $('chart').textContent = practice
     ? 'Учебный атлас'
     : 'Атлас · сезон ' + String(world.number).padStart(2, '0');
@@ -344,6 +371,7 @@ function render(updateDialog = false) {
                 primary('Войти в сезон', 'join')
         ) +
         button('Открыть учебную державу', 'training', { scenario: 'realm' }, 'wide') +
+        button('Бой за поселенца', 'training', { scenario: 'skirmish' }, 'wide') +
         button('Учебная осада', 'training', { scenario: 'siege' }, 'wide') +
         button('Вернуться в свой дом по ключу', 'access', {}, 'wide');
     }
@@ -361,6 +389,7 @@ function render(updateDialog = false) {
     '--fill',
     Math.min(100, h.target ? (h.science / R.tech[h.target].cost) * 100 : 0) + '%'
   );
+  $('start-skirmish').hidden = !(practice && saved.w.drill && !saved.w.drill.started);
   $('last-event').textContent = h.log[0] || 'События';
   $('title').textContent = u ? titleOf(u.type) : city?.name || 'Выберите отряд';
   $('unit-icon').textContent = u ? unitMark(u.type) : city ? '♜' : '⌖';
@@ -413,6 +442,21 @@ function render(updateDialog = false) {
       (city.lastShot > world.now
         ? combatTimer('Обстрел города', city.lastShot - HOUR, city.lastShot, 'Готов к залпу')
         : '');
+  if (u?.combat) {
+    const b = u.combat;
+    if (!(b.attacking && b.ranged && u.reloadUntil > world.now))
+      status = combatTimer(b.ranged ? 'Следующий залп' : 'Следующий удар', b.last, b.next, 'Удар');
+    status =
+      '<div class="field-status"><strong>Раунд ' +
+      b.round +
+      '</strong> · ' +
+      (b.foe
+        ? (b.foe.raider ? 'Варвары' : esc(titleOf(b.foe.type))) + ' · ' + b.foe.hp + ' ОЗ'
+        : 'Противник вне обзора') +
+      '</div>' +
+      status +
+      (b.exits && !b.exits.length ? '<small>Отход недоступен</small>' : '');
+  }
   weapon.innerHTML = status;
   $('stack-switch').innerHTML =
     (city && stack.length ? button('Город', 'pickCity', { k: city.k }, u ? '' : 'active') : '') +
@@ -431,6 +475,7 @@ function render(updateDialog = false) {
     const captions = {
       move: 'Маршрут отряда',
       shot: 'Дальний бой',
+      retreat: 'Отход отряда',
       bombard: 'Обстрел города',
       land: 'Расширить границу',
       citizen: 'Назначить горожанина',
@@ -456,7 +501,7 @@ function render(updateDialog = false) {
               preview.battle.defend +
               ' оборона</span></div><small>Урон цели ≈ ' +
               preview.battle.hit +
-              ' ОЗ · потери отряда ≈ ' +
+              ' ОЗ · ответный урон ≈ ' +
               preview.battle.loss +
               ' ОЗ</small>'
             : '') +
@@ -471,7 +516,13 @@ function render(updateDialog = false) {
             {},
             'primary'
           )
-        : '<p>Выберите гекс на карте</p>') +
+        : target.kind === 'retreat'
+          ? '<p>Выберите подсвеченный соседний гекс</p><div class="retreat-exits">' +
+            (u?.combat?.exits || [])
+              .map((k) => button(col(k) + ' / ' + latitude(k), 'exitHex', { k }))
+              .join('') +
+            '</div>'
+          : '<p>Выберите гекс на карте</p>') +
       ' ' +
       button('Отмена', 'cancelTarget');
   }
@@ -514,6 +565,10 @@ async function send(body) {
       selected = u.k;
       unit = u.id;
       chart.go(u.k);
+    }
+    if (body.action === 'retreat') {
+      selected = s.me.units.find((v) => v.id === body.id).k;
+      chart.go(selected);
     }
     if (body.action === 'found') {
       unit = null;
@@ -586,6 +641,7 @@ function drawFronts(id) {
     .filter(
       (u) =>
         !u.due &&
+        !u.combat &&
         distance(u.k, c.k) <=
           (R.units[u.type].range || 2) + (u.promotions.includes('Extended Range') ? 1 : 0)
     )
@@ -668,6 +724,11 @@ async function open(kind, id = null) {
         button('Цивилопедия', 'book') +
         button('Учебная держава', 'training', { scenario: 'realm' }) +
         button('Учебная осада', 'training', { scenario: 'siege' }) +
+        button('Бой за поселенца', 'training', { scenario: 'skirmish' }) +
+        button('Отход охраны', 'training', { scenario: 'withdrawal' }) +
+        (practice && ['withdrawal', 'skirmish'].includes(scenario)
+          ? button('Повторить учебный бой', 'replayField')
+          : '') +
         button('Оборона заставы', 'training', { scenario: 'defense' }) +
         button('Новая высадка', 'training', { scenario: '1' }) +
         button(practice ? 'В сетевой сезон' : 'Тренировка', 'mode') +
@@ -884,6 +945,7 @@ document.addEventListener('click', (e) => {
   if (!el) return;
   const a = JSON.parse(el.dataset.args),
     kind = el.dataset.act;
+  if (kind === 'exitHex' && target?.kind === 'retreat') return destination(a.k);
   if (kind === 'front') return drawFronts(a.k);
   if (kind === 'frontCity') {
     dlg.close();
@@ -954,6 +1016,7 @@ document.addEventListener('click', (e) => {
     const actions = {
       move: 'move',
       shot: 'attack',
+      retreat: 'retreat',
       land: 'buyLand',
       citizen: 'citizen',
       bombard: 'bombard',
@@ -1044,6 +1107,16 @@ document.addEventListener('click', (e) => {
     const name = $('city-name').value;
     dlg.close();
     return send({ action: 'found', id: a.id, name });
+  }
+  if (kind === 'replayField' && practice && ['withdrawal', 'skirmish'].includes(scenario)) {
+    const now = Date.now();
+    saved = { w: trainingRealm(now, scenario), at: now, wall: now };
+    savePractice();
+    dlg.close();
+    s = target = preview = center = null;
+    chart.lastImpact = 0;
+    chart.bursts = [];
+    return refresh(true);
   }
   if (kind === 'training') {
     if (document.documentElement.dataset.training || location.protocol === 'file:') {
@@ -1166,6 +1239,24 @@ $('layers').onclick = () => {
   $('layers').setAttribute('aria-pressed', String(chart.yields));
   chart.draw();
 };
+$('start-skirmish').onclick = () => {
+  const drill = practice && saved.w.drill;
+  if (drill && !drill.started) {
+    const w = saved.w,
+      a = w.units[drill.attacker],
+      d = w.units[drill.defender];
+    if (!a || !d) return toast('Повторите учебный бой через меню.');
+    try {
+      advanceLeague(w, simNow());
+      command(w, w.houses[a.owner - 1], { action: 'move', id: a.id, k: d.k });
+      drill.started = true;
+      savePractice();
+      return refresh();
+    } catch (e) {
+      return toast(e.message);
+    }
+  }
+};
 $('fronts').onclick = () => drawFronts(selected);
 $('home').onclick = home;
 setInterval(updateCombatTimers, 500);
@@ -1178,7 +1269,7 @@ if (practice) {
   if (!saved?.w || simNow() >= saved.w.end) {
     const now = Date.now();
     saved = {
-      w: ['realm', 'siege', 'defense'].includes(scenario)
+      w: ['realm', 'siege', 'defense', 'skirmish', 'withdrawal'].includes(scenario)
         ? trainingRealm(now, scenario)
         : league(now, 1, 481),
       at: now,

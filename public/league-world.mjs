@@ -12,7 +12,15 @@ export const unitMark = (t) =>
     Inquisitor: '✧'
   })[t] || (R.units[t]?.unitType.includes('Water') ? '⚓' : '⚔');
 export function nextDecision(h, last) {
-  const settler = h.units.find((u) => u.type === 'Settler' && !u.due && !u.fort);
+  const defender = h.units.find((u) => u.combat && !u.combat.attacking);
+  const fighter = defender || h.units.find((u) => u.combat);
+  if (fighter)
+    return {
+      text: (defender ? 'Под атакой · ' : 'В бою · ') + titleOf(fighter.type),
+      kind: 'unit',
+      id: fighter.id
+    };
+  const settler = h.units.find((u) => u.type === 'Settler' && !u.due && !u.fort && !u.combat);
   if (settler) return { text: 'Основать город', kind: 'settler', id: settler.id };
   const city = h.cities.find((c) => !c.queue.length);
   if (city) return { text: 'Выбрать производство', kind: 'city', id: city.k };
@@ -20,7 +28,7 @@ export function nextDecision(h, last) {
   if (h.policiesAvailable.length && h.culture >= h.policyCost)
     return { text: 'Принять институт', kind: 'policy' };
   if (!h.religion && h.faith >= 10) return { text: 'Основать пантеон', kind: 'faith' };
-  const idle = h.units.filter((u) => !u.due && !u.fort);
+  const idle = h.units.filter((u) => !u.due && !u.fort && !u.combat);
   if (idle.length)
     return {
       text: 'Приказы отряду',
@@ -33,6 +41,12 @@ export function unitOrders(h, u, t, now) {
   const orders = [],
     add = (label, act, args, primary = false) =>
       orders.push(button(label, act, args, primary ? 'primary' : ''));
+  if (u.combat) {
+    if (u.combat.attacking) add('Прекратить атаку', 'order', { action: 'stop', id: u.id }, true);
+    if (u.combat.exits?.length)
+      add('Отступить · −' + u.combat.retreatLoss + ' ОЗ', 'target', { kind: 'retreat', id: u.id }, true);
+    return orders;
+  }
   if (u.due) {
     add('Отменить приказ', 'order', { action: 'stop', id: u.id });
     return orders;
