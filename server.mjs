@@ -91,4 +91,15 @@ const server=http.createServer(async(req,res)=>{
 });
 const timer=setInterval(()=>{advance(w,Date.now());save();},5000);
 server.listen(Number(process.env.PORT||3000),process.env.HOST||'0.0.0.0',()=>console.log('Asgard Online on port '+server.address().port));
-for(const sig of ['SIGINT','SIGTERM']) process.on(sig,()=>{clearInterval(timer);advance(w,Date.now());save();server.close();});
+let closing=false;
+function shutdown() {
+  if(closing)return;
+  closing=true;
+  clearInterval(timer);
+  advance(w,Date.now());
+  save();
+  server.close();
+  // Browsers can keep an unused preconnected socket open during a deployment.
+  setTimeout(()=>server.closeAllConnections(),1800).unref();
+}
+for(const sig of ['SIGINT','SIGTERM']) process.on(sig,shutdown);
