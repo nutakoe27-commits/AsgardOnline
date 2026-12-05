@@ -506,3 +506,149 @@ button[hidden],
     padding: 7px 3px;
   }
 }
+
+.era-line,
+.realm-actions,
+#council-tabs,
+.seat,
+.ledger {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.era-line {
+  justify-content: space-between;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+.realm-actions button,
+#council-tabs button {
+  font-size: 12px;
+  padding: 7px 9px;
+}
+.realm-actions button:last-child {
+  background: #254f4a;
+  color: #f5f0dd;
+}
+.project small {
+  white-space: normal;
+  max-width: 47%;
+  text-align: right;
+}
+#council {
+  width: min(720px, 96vw);
+  max-height: 89dvh;
+  padding: 0;
+  overflow: hidden;
+}
+#council[open] {
+  display: flex;
+  flex-direction: column;
+}
+#council .dialog-title {
+  padding: 15px 20px;
+  background: #203537;
+  color: #f3ecd6;
+  border-bottom: 2px solid #baa06d;
+}
+#council .dialog-title button,
+#chapter {
+  color: #e7d8af;
+}
+#chapter {
+  font: 12px system-ui;
+}
+#council-tabs {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  gap: 4px;
+}
+#council-content {
+  overflow: auto;
+  padding: 10px 20px 20px;
+}
+#council-feedback:not(:empty) {
+  padding: 6px 16px;
+  color: #903c1b;
+}
+.council-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  padding: 9px 0;
+}
+.council-row > div:first-child {
+  flex: 1;
+}
+.council-row p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.council-row button,
+.seat button {
+  font-size: 12px;
+}
+.council-row small {
+  font-size: 11px;
+}
+.count {
+  white-space: nowrap;
+}
+.council-row progress {
+  height: 6px;
+  width: 100%;
+  display: block;
+  margin: 6px 0;
+  accent-color: var(--teal);
+}
+.ledger {
+  align-items: stretch;
+  gap: 0;
+  border-block: 1px solid var(--line);
+  margin: 6px 0 12px;
+}
+.ledger div {
+  flex: 1;
+  padding: 7px;
+}
+.ledger strong,
+.ledger span,
+.ledger small {
+  display: block;
+}
+.ledger strong {
+  font: 24px Georgia;
+}
+.ledger span,
+.seat {
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (max-width: 540px) {
+  #council-tabs {
+    padding: 6px;
+    gap: 2px;
+  }
+  #council-tabs button {
+    padding: 7px 5px;
+  }
+  #council-content {
+    padding: 7px 12px 15px;
+  }
+  .era-line {
+    margin-bottom: 4px;
+  }
+  .realm-actions button {
+    padding: 4px 7px;
+  }
+  .council-row {
+    gap: 6px;
+  }
+  .council-row button {
+    max-width: 116px;
+  }
+}

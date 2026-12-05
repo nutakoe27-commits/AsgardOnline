@@ -1,3 +1,6 @@
+import { realmBar, councilBody, specialOrders } from './council.mjs';
+import { ERAS, eraOf, SUPPLIES, UPGRADES, LANDMARKS } from './chronicles.mjs';
+import { resourceAt, landmarkAt, annexReason, parkCells, coastal } from './rules.mjs';
 import { requestData, offline } from './transport.mjs';
 import { Board } from './board.mjs';
 import { hexDistance } from './terrain.mjs';
@@ -28,6 +31,11 @@ const ui = {
   roster: $('#roster-list'),
   legend: $('#legend-list')
 };
+let futureProjects = false;
+let councilTab = 'science',
+  seat = null,
+  wholeTree = false,
+  confirmNext = false;
 const board = new Board($('#board'), pick);
 const params = new URLSearchParams(location.search);
 let mode =
@@ -91,6 +99,7 @@ function setHtml(el, value) {
 }
 function feedback(message = '') {
   ui.notice.textContent = message;
+  $('#council-feedback').textContent = message;
 }
 function choose(p, t, look = false) {
   intent = null;
@@ -151,6 +160,7 @@ async function enter() {
   ui.roster.hidden = true;
   ui.legend.hidden = true;
   setHtml(ui.panel, '');
+  ui.realm._markup = null;
   ui.realm.textContent = 'Соединяемся с миром…';
   $('#reports ol').textContent = '';
   feedback();
@@ -220,12 +230,14 @@ async function order(o, done) {
 }
 function sitesFor(c, type) {
   const sites = new Map();
-  for (const p of disc(c, 3))
+  for (const p of [...disc(c, 3), ...(c.claims ?? [])])
     if (!siteReason(c, type, p, world.seed, world.cities, world.villages))
       sites.set(idOf(p), districtBonus(type, p, world.seed, c.districts));
   return sites;
 }
 function projectReason(c, type) {
+  const locked = world.council.blocked[c.id]?.[type];
+  if (locked) return locked;
   if (c.queue.length >= 4) return 'Очередь заполнена';
   const item = ITEMS[type],
     planned = c.queue.filter((j) => ITEMS[j.type].group === 'district');
@@ -287,6 +299,7 @@ function cityPanel(c) {
           ? 'Здесь отмечен город. Разведка уточнит гарнизон и владельца.'
           : 'Занять город может хирд. Направьте его на этот гекс.'
       ) +
+      (c.structures?.includes('walls') ? info('Городские стены · ' + (c.wall ?? 12) + ' / 12') : '') +
       (unitAt(c)
         ? tabs(c) +
           '<p class="hint">Гарнизон · ' +
@@ -361,6 +374,29 @@ function cityPanel(c) {
             '</p>'
         )
         .join('') || '<p class="hint">Первый район можно заложить в пределах трёх гексов.</p>');
+    h +=
+      '<h3>Земли города</h3><div class="group">' +
+      btn('land', 'Присоединить гекс', 'annex', '', !world.council.e.known.includes('moot')) +
+      btn(
+        'land',
+        'Заложить природный парк',
+        'park',
+        '',
+        !!c.park?.length || !world.council.e.known.includes('charter')
+      ) +
+      '</div>';
+    if (c.park?.length) h += info('Природный парк · +1 благо, +2 культуры, +3 туризма за шаг.');
+    if (c.structures?.includes('walls')) h += info('Прочность стен · ' + (c.wall ?? 12) + ' / 12');
+    if (c.structures?.includes('museum')) h += info('Реликвии музея · ' + (c.relics ?? 0) + ' / 3');
+    if (c.charter)
+      h +=
+        '<p><button data-strategy="liberateConfirm" data-key="' +
+        c.id +
+        '">Обсудить независимость борга</button></p>';
+    h +=
+      '<h3>Городские постройки</h3><p class="hint">' +
+      ((c.structures ?? []).map((k) => ITEMS[k].name).join(' · ') || 'Пока нет') +
+      '</p>';
     return h;
   }
   h +=
@@ -368,19 +404,33 @@ function cityPanel(c) {
     c.queue.length +
     ' / 4</small></h3>' +
     queueHTML(c) +
+    (c.queue[0] && c.queue[0].done < ITEMS[c.queue[0].type].cost
+      ? '<button data-strategy="rush" data-key="' +
+        c.id +
+        '">Ускорить до 10 труда · до 30 серебра</button>'
+      : '') +
     '<h3>Новый проект</h3><div class="group">' +
-    Object.entries({ district: 'Районы', unit: 'Отряды', building: 'Здания' })
+    Object.entries({ district: 'Районы', unit: 'Отряды', building: 'Здания', project: 'Проекты' })
       .map(([v, n]) => btn('category', n, v, category === v ? 'active' : ''))
       .join('') +
     '</div><p class="hint">' +
     {
       district: 'Районы занимают гекс. Мест по населению: ' + districtLimit(c.pop) + '.',
       unit: 'Отряды появляются в центре города.',
+      project: 'Постройки города, чудеса света и проекты победы.',
       building: 'Для здания нужен готовый район соответствующего типа.'
     }[category] +
     '</p><div class="menu">';
-  for (const [type, it] of Object.entries(ITEMS).filter(([, i]) => i.group === category)) {
+  let hiddenProjects = 0;
+  const list = Object.entries(ITEMS)
+    .filter(([, it]) => it.group === category)
+    .sort(([a], [b]) => Number(!!projectReason(c, a)) - Number(!!projectReason(c, b)));
+  for (const [type, it] of list) {
     const reason = projectReason(c, type);
+    if (reason) {
+      hiddenProjects++;
+      if (!futureProjects) continue;
+    }
     const detail = reason === 'Требуется район' ? ITEMS[it.requires].name : reason || it.cost + ' труда';
     h += btn(
       'project',
@@ -390,7 +440,18 @@ function cityPanel(c) {
       !!reason
     );
   }
-  return h + '</div>';
+  return (
+    h +
+    '</div>' +
+    (hiddenProjects
+      ? '<p>' +
+        btn(
+          'future',
+          futureProjects ? 'Скрыть недоступные' : 'Недоступные проекты · ' + hiddenProjects
+        ) +
+        '</p>'
+      : '')
+  );
 }
 function tabs(p) {
   const c = townAt(p),
@@ -441,7 +502,15 @@ function unitPanel(u) {
       '',
       !!u.due || world.cities.some((c) => hexDistance(c, u) < 7)
     );
-  return h + '</div>';
+  return (
+    h +
+    specialOrders(
+      world,
+      u,
+      world.cities.find((c) => mine(c) && (hexDistance(c, u) <= 2 || c.claims?.some((p) => same(p, u))))
+    ) +
+    '</div>'
+  );
 }
 function villagePanel(v) {
   const owner = v.owner === FREE ? 'Вольное селение' : affiliation(v);
@@ -459,6 +528,8 @@ function tilePanel(p) {
   const known = seen.has(idOf(p)),
     it = known ? BIOMES[biome(p, world.seed)] : null;
   const district = world.cities.flatMap((c) => c.districts).find((d) => same(d, p));
+  const res = known ? resourceAt(p, world.seed) : null,
+    plot = world.cities.flatMap((c) => c.plots ?? []).find((t) => same(t, p));
   return (
     heading(
       'Участок · ' + coords(p),
@@ -471,6 +542,11 @@ function tilePanel(p) {
         stat(visible.has(idOf(p)) ? 'Да' : 'Нет', 'в поле зрения') +
         '</div>'
       : info('Направьте сюда следопытов, чтобы открыть местность.')) +
+    (known && landmarkAt(p, world.seed)
+      ? info('Чудо природы · ' + LANDMARKS[landmarkAt(p, world.seed)])
+      : '') +
+    (res ? info('Ресурс · ' + SUPPLIES[res]) : '') +
+    (plot ? info('Улучшение · ' + UPGRADES[plot.type].name) : '') +
     (district?.building ? info(ITEMS[district.building].name) : '') +
     btn('home', 'К своему городу')
   );
@@ -494,6 +570,55 @@ function intentPanel(pre) {
   const it = ITEMS[intent.type],
     at = intent.at;
   let h, allowed;
+  if (['park', 'annex'].includes(intent.kind)) {
+    const c = cityBy(intent.city),
+      claim = intent.kind === 'annex',
+      price = claim ? 15 + 7 * (c.claims?.length ?? 0) : 40,
+      at = intent.at;
+    const why = !at
+      ? 'Выберите клетку на карте.'
+      : claim
+        ? annexReason(c, at, world)
+        : parkCells(c, at, world.seed).length === 3
+          ? ''
+          : 'Нужны три смежных свободных природных гекса.';
+    return (
+      heading('Земли города', claim ? 'Присоединение земель' : 'Природный парк', c.name) +
+      info(
+        claim
+          ? 'Житель сможет обрабатывать купленную клетку, а город — строить на ней район. Цена ' +
+              price +
+              ' серебра.'
+          : 'Заповедник занимает три природных гекса и даёт жильцам благо, культуре +2 и туризму +3 за шаг. Цена 40 веры.'
+      ) +
+      (why
+        ? info(why)
+        : info(
+            'Выбран гекс ' +
+              coords(at) +
+              (claim ? '' : '. Граница парка: ' + parkCells(c, at, world.seed).map(coords).join(' · '))
+          )) +
+      '<div class="stack">' +
+      btn(
+        'landConfirm',
+        claim ? 'Купить землю' : 'Основать парк',
+        '',
+        'primary',
+        !!why || world.council.e[claim ? 'gold' : 'faith'] < price
+      ) +
+      btn('back', 'Отмена') +
+      '</div>'
+    );
+  }
+  if (intent.kind === 'liberate')
+    return (
+      heading('Городские вольности', 'Дать независимость боргу?') +
+      info('Борг перейдёт под местное управление. Вы получите трёх послов.') +
+      '<button data-strategy="liberate" data-key="' +
+      intent.city +
+      '">Дать независимость</button> ' +
+      btn('back', 'Вернуться')
+    );
   if (intent.kind === 'staff') {
     const c = cityBy(intent.city),
       pins = c.pins ?? [],
@@ -579,8 +704,23 @@ function intentPanel(pre) {
       const defender = unitAt(at),
         city = townAt(at);
       if (!visible.has(idOf(at))) h += info('Цель вне поля зрения. Состав гарнизона неизвестен.');
+      else if (city && !mine(city) && city.structures?.includes('walls') && (city.wall ?? 12) > 0)
+        h += info(
+          'Сначала штурм стен. Прочность ' +
+            (city.wall ?? 12) +
+            ' → ' +
+            Math.max(0, (city.wall ?? 12) - ITEMS[u.type].hit) +
+            '. Отряд потеряет 2 здоровья и остановится перед городом.',
+          u.hp <= 2
+        );
       else if (defender && !mine(defender)) {
-        const f = clash(u, defender, biome(at, world.seed));
+        const f = clash(
+          u,
+          defender,
+          biome(at, world.seed),
+          false,
+          coastal(at, world.seed) || biome(u, world.seed) === 'water'
+        );
         h += info(
           'Прогноз боя при текущих силах. Ваш отряд: ' +
             u.hp +
@@ -632,7 +772,15 @@ function intentPanel(pre) {
   } else {
     allowed = true;
     h =
-      heading(it.group === 'unit' ? 'Подготовка отряда' : 'Здание в районе', it.name, it.desc) +
+      heading(
+        it.group === 'unit'
+          ? 'Подготовка отряда'
+          : it.group === 'project'
+            ? 'Городской проект'
+            : 'Здание в районе',
+        it.name,
+        it.desc
+      ) +
       info(
         'Стоимость ' +
           it.cost +
@@ -651,6 +799,11 @@ function intentPanel(pre) {
       'primary',
       !allowed
     ) +
+    (it?.group === 'unit' && intent.kind === 'project'
+      ? '<button data-strategy="purchase">Нанять сразу · ' +
+        (intent.type === 'speaker' ? '24 веры' : it.cost * 4 + ' серебра') +
+        '</button>'
+      : '') +
     btn('back', 'Отмена') +
     '</div>'
   );
@@ -663,7 +816,8 @@ function render() {
     pre = preview();
   const own = world.cities.filter(mine),
     army = world.units.filter(mine);
-  ui.realm.textContent = world.name + '   ·   Города ' + own.length + '   ·   Отряды ' + army.length;
+  setHtml(ui.realm, realmBar(world));
+  if ($('#council').open) renderCouncil();
   $('#position').textContent = coords(intent?.at ?? selection);
   board.show({
     world,
@@ -717,6 +871,21 @@ function action(name, v) {
     u = unitAt(selection);
   if (name === 'tab') {
     choose(selection, v);
+    return;
+  }
+  if (name === 'future') {
+    futureProjects = !futureProjects;
+    render();
+    return;
+  }
+  if (name === 'land') {
+    intent = { kind: v, city: c.id };
+    board.look(c);
+    render();
+    return;
+  }
+  if (name === 'landConfirm') {
+    order({ action: intent.kind, city: intent.city, at: intent.at });
     return;
   }
   if (name === 'cityView') {
@@ -810,7 +979,88 @@ function action(name, v) {
   }
   if (name === 'resettle') order({ action: name }, home);
 }
+function renderCouncil() {
+  if (confirmNext) {
+    setHtml(
+      $('#council-content'),
+      '<h3>Перейти к следующей летописи?</h3><p>Итог этой партии останется в истории. Вы начнёте с новым городом на другой карте.</p><button data-strategy="nextChronicle">Начать новую партию</button> <button data-strategy="view" data-key="victory">Вернуться</button>'
+    );
+    return;
+  }
+  const box = councilBody(world, councilTab, seat, wholeTree);
+  seat = box.city;
+  $('#chapter').textContent = 'Летопись ' + world.council.number + ' · ' + ERAS[eraOf(world.council.e)];
+  setHtml($('#council-tabs'), box.nav);
+  setHtml($('#council-content'), box.content);
+}
+function strategy(a, k) {
+  if (!world || posting) return;
+  if (a === 'view') {
+    confirmNext = false;
+    councilTab = k;
+    wholeTree = false;
+    renderCouncil();
+    if (!$('#council').open) $('#council').showModal();
+    $('#council-content').scrollTop = 0;
+    feedback();
+    return;
+  }
+  if (a === 'filter') {
+    wholeTree = !wholeTree;
+    renderCouncil();
+    return;
+  }
+  if (a === 'seat') {
+    seat = k;
+    renderCouncil();
+    return;
+  }
+  if (a === 'newConfirm') {
+    confirmNext = true;
+    renderCouncil();
+    return;
+  }
+  if (a === 'nextChronicle') {
+    order({ action: a }, () => {
+      $('#council').close();
+      confirmNext = false;
+      seat = null;
+      home();
+    });
+    return;
+  }
+  let o = { action: a, key: k, city: seat };
+  if (a === 'study' || a === 'plan') o.track = councilTab;
+  if (a === 'sell') [o.to, o.key] = k.split('|');
+  if (a === 'purchase') {
+    o.city = intent.city;
+    o.type = intent.type;
+  }
+  if (a === 'rush') o.city = k;
+  if (a === 'liberateConfirm') {
+    intent = { kind: 'liberate', city: k };
+    render();
+    return;
+  }
+  if (a === 'liberate') o.city = k;
+  if (['steal', 'sabotage'].includes(a)) o = { action: 'spy', key: a, to: k };
+  if (['trade', 'envoy'].includes(a)) o.to = k;
+  if (['improve', 'promote', 'refit', 'excavate'].includes(a)) o.unit = k;
+  if (['shoot', 'shootCity', 'spread'].includes(a)) [o.unit, o.to] = k.split('|');
+  if (a === 'recall') [o.city, o.to] = k.split('|');
+  if (['war', 'offer', 'accept'].includes(a)) o = { action: 'relation', key: a, to: k };
+  order(o, () => {
+    if (a === 'plan' || a === 'study') $('#council-content').scrollTop = 0;
+  });
+}
+$('#leave-council').onclick = () => $('#council').close();
 document.addEventListener('click', (e) => {
+  const s = e.target.closest('[data-strategy]');
+  if (s) {
+    strategy(s.dataset.strategy, s.dataset.key);
+    return;
+  }
+
   const b = e.target.closest('[data-action]');
   if (b) action(b.dataset.action, b.dataset.value);
 });

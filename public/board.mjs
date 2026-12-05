@@ -1,3 +1,4 @@
+import { resourceAt, landmarkAt } from './rules.mjs';
 import { idOf, disc, biome, ITEMS, LIMIT, valid, neighbours } from './rules.mjs';
 
 const ROOT3 = Math.sqrt(3);
@@ -249,6 +250,10 @@ export class Board {
     const { world, seen, visible, selected, route, cursor, sites, source, radius } = this.view;
     const towns = new Map(world.cities.map((c) => [idOf(c), c])),
       units = new Map(world.units.map((u) => [idOf(u), u]));
+    const parks = new Set(world.cities.flatMap((c) => (c.park ?? []).map(idOf))),
+      claims = new Set((source?.claims ?? []).map(idOf)),
+      ruins = new Set(world.sites.filter((p) => !p.excavated).map(idOf));
+    const plots = new Map(world.cities.flatMap((c) => (c.plots ?? []).map((p) => [idOf(p), p])));
     const districts = new Map(world.cities.flatMap((c) => c.districts.map((d) => [idOf(d), d])));
     const planned = new Map(
       world.cities.flatMap((c) => c.queue.filter((j) => j.at).map((j) => [idOf(j.at), j]))
@@ -282,6 +287,32 @@ export class Board {
           hex(g, a, b, r);
           g.fillStyle = '#22323d82';
           g.fill();
+        }
+        if (parks.has(key) || claims.has(key)) {
+          hex(g, a, b, r * 0.89);
+          g.strokeStyle = parks.has(key) ? '#2b7151' : '#a07c3d';
+          g.lineWidth = 2;
+          g.stroke();
+        }
+        if (ruins.has(key) && r > 22)
+          label(g, '⚑', a + r * 0.39, b + r * 0.28, '#76472d', r * 0.43, true);
+        if (r >= 20 && landmarkAt(p, world.seed))
+          label(g, '✧', a + r * 0.42, b - r * 0.18, '#584225', r * 0.48, true);
+        const res = resourceAt(p, world.seed),
+          plot = plots.get(key);
+        if (r >= 23 && !sites.size && (res || plot)) {
+          const mark = plot
+            ? { field: 'П', mine: 'Р', mill: 'Л' }[plot.type]
+            : { grain: '•', fur: '◌', iron: '◆', amber: '◇' }[res];
+          label(
+            g,
+            mark,
+            a - r * 0.46,
+            b + r * 0.29,
+            plot ? '#7c3f18' : '#455e51',
+            Math.max(9, r * 0.28),
+            true
+          );
         }
         if (used.has(key)) {
           g.fillStyle = '#31523b';

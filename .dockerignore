@@ -3,5 +3,6 @@
 !server.mjs
 !simulation.mjs
 !campaign.mjs
+!empire.mjs
 !public/
 !public/**

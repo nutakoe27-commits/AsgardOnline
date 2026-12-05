@@ -1,3 +1,4 @@
+import { NEW_ITEMS, UPGRADES } from './chronicles.mjs';
 import { hexDistance, relief } from './terrain.mjs';
 
 export const STEP = 300_000;
@@ -13,6 +14,7 @@ export const BIOMES = {
   water: { name: 'Фьорд', food: 0, work: 0 }
 };
 export const ITEMS = {
+  ...NEW_ITEMS,
   scout: {
     name: 'Следопыты',
     group: 'unit',
@@ -25,6 +27,7 @@ export const ITEMS = {
   },
   guard: {
     name: 'Хирд',
+    capture: true,
     group: 'unit',
     cost: 14,
     hp: 10,
@@ -144,12 +147,21 @@ export function biome(p, seed) {
 }
 export const passable = (kind) => kind !== 'water' && kind !== 'peak';
 // A wooded or elevated defensive tile strengthens the defender's counterattack.
-export function clash(attacker, defender, terrain) {
+export function clash(attacker, defender, terrain, walls = false, coast = false) {
   const cover = ['woods', 'hill'].includes(terrain) && ITEMS[defender.type].hit > 0 ? 2 : 0;
   return {
     cover,
-    attackerHP: Math.max(0, attacker.hp - ITEMS[defender.type].hit - cover),
-    defenderHP: Math.max(0, defender.hp - ITEMS[attacker.type].hit)
+    attackerHP: Math.max(
+      0,
+      attacker.hp - ITEMS[defender.type].hit - cover - (walls ? 3 : 0) - (defender.veteran ? 2 : 0)
+    ),
+    defenderHP: Math.max(
+      0,
+      defender.hp -
+        ITEMS[attacker.type].hit -
+        (attacker.veteran ? 2 : 0) -
+        (attacker.type === 'longship' && coast ? 3 : 0)
+    )
   };
 }
 export const districtLimit = (population) => 1 + Math.floor((population - 1) / 3);
@@ -163,10 +175,22 @@ export function districtBonus(type, at, seed, districts) {
   );
 }
 export function siteReason(city, type, at, seed, cities, villages = []) {
-  if (!valid(at) || same(city, at) || hexDistance(city, at) > 3)
+  if (
+    !valid(at) ||
+    same(city, at) ||
+    (hexDistance(city, at) > 3 && !city.claims?.some((p) => same(p, at)))
+  )
     return 'Выберите клетку в пределах трёх гексов от города.';
+  if (
+    cities.some(
+      (c) => c.park?.some((p) => same(p, at)) || (c.id !== city.id && c.claims?.some((p) => same(p, at)))
+    )
+  )
+    return 'Клетка заповедная или принадлежит другому городу.';
   const kind = biome(at, seed);
   if (!passable(kind)) return 'Строить можно только на суше.';
+  if (type === 'harbor' && !neighbours(at).some((p) => biome(p, seed) === 'water'))
+    return 'Для гавани нужен берег фьорда.';
   if (type === 'farm' && kind === 'hill') return 'Для полей нужен луг или лес.';
   if (villages.some((v) => same(v, at))) return 'Здесь уже стоит селение.';
   if (
@@ -185,15 +209,41 @@ export function canWork(c, p, seed) {
   return (
     valid(p) &&
     !same(c, p) &&
-    hexDistance(c, p) <= 2 &&
+    (hexDistance(c, p) <= 2 || c.claims?.some((t) => same(t, p))) &&
+    !c.park?.some((t) => same(t, p)) &&
     passable(biome(p, seed)) &&
     !c.districts.some((d) => same(d, p))
   );
 }
-export function economy(c, seed, supply = 0) {
-  const land = disc(c, 2)
-    .filter((p) => !same(c, p) && !c.districts.some((d) => same(d, p)))
-    .map((p) => ({ ...p, ...BIOMES[biome(p, seed)] }))
+export function landmarkAt(p, seed) {
+  const hash = (Math.imul(p.x + seed, 1597334677) ^ Math.imul(p.y - 271, 3812015801)) >>> 0;
+  if (hash % 167 !== 0) return null;
+  return { hill: 'spring', woods: 'wood', peak: 'summit' }[biome(p, seed)] ?? null;
+}
+export function resourceAt(p, seed) {
+  const terrain = biome(p, seed);
+  const n = (Math.imul(p.x + seed, 73856093) ^ Math.imul(p.y, 19349663)) >>> 0;
+  if (n % 4 > 1) return null;
+  return { hill: 'iron', plain: n % 3 ? 'grain' : 'amber', woods: 'fur' }[terrain] ?? null;
+}
+export const improvementFor = (p, seed) =>
+  ({ hill: 'mine', woods: 'mill', plain: 'field' })[biome(p, seed)];
+export const canTraverse = (unit, terrain) => passable(terrain) || (unit.embark && terrain === 'water');
+export function economy(c, seed, supply = 0, mods = c.rates?.mods ?? {}) {
+  const land = [...disc(c, 2), ...(c.claims ?? []).filter((p) => hexDistance(c, p) > 2)]
+    .filter(
+      (p) => !same(c, p) && !c.park?.some((t) => same(t, p)) && !c.districts.some((d) => same(d, p))
+    )
+    .map((p) => {
+      const terrain = BIOMES[biome(p, seed)],
+        used = c.plots?.find((t) => same(t, p)),
+        upgrade = UPGRADES[used?.type];
+      return {
+        ...p,
+        food: terrain.food + (upgrade?.food ?? 0) + (used?.resource === 'grain' ? 1 : 0),
+        work: terrain.work + (upgrade?.work ?? 0) + (used?.resource === 'iron' ? 1 : 0)
+      };
+    })
     .filter((p) => p.food + p.work > 0);
   const weight = (p) => (c.focus === 'work' ? p.work * 3 + p.food : p.food * 3 + p.work);
   const pinned = new Set((c.pins ?? []).map(idOf));
@@ -217,15 +267,22 @@ export function economy(c, seed, supply = 0) {
     const district = ITEMS[d.type];
     housing += district.housing ?? 0;
     if (district.stat === 'work') work += extra;
-    else food += extra;
+    if (district.stat === 'food') food += extra;
     if (d.building) {
       const b = ITEMS[d.building];
       housing += b.housing ?? 0;
       if (b.stat === 'work') work += b.amount;
-      else food += b.amount;
+      if (b.stat === 'food') food += b.amount;
     }
   }
-  return { work, supply, food: Math.max(0, food), worked, housing };
+  return {
+    work: work + (mods.work ?? 0),
+    supply,
+    food: Math.max(0, food + (mods.food ?? 0)),
+    worked,
+    housing,
+    mods
+  };
 }
 // Only discovered terrain and visible occupants may influence a proposed route.
 export function pathTo(from, to, canEnter) {
@@ -263,8 +320,56 @@ export function routeFor(unit, to, world, seen, visible) {
     const k = idOf(p),
       other = occupied.get(k),
       town = towns.get(k);
-    if (seen.has(k) && !passable(biome(p, world.seed))) return false;
-    if (other && (other.owner === unit.owner || !last || !ITEMS[unit.type].hit)) return false;
-    return !town || town.owner === unit.owner || (last && unit.type === 'guard');
+    if (seen.has(k) && !canTraverse(unit, biome(p, world.seed))) return false;
+    if (
+      other &&
+      (other.owner === unit.owner ||
+        world.friends?.includes(other.owner) ||
+        !last ||
+        !ITEMS[unit.type].hit)
+    )
+      return false;
+    return (
+      !town ||
+      town.owner === unit.owner ||
+      (last && ITEMS[unit.type].capture && !world.friends?.includes(town.owner))
+    );
   });
 }
+
+export function annexReason(city, p, w) {
+  if (!valid(p) || !w.seen.includes(idOf(p))) return 'Сначала разведайте клетку.';
+  const d = hexDistance(city, p);
+  if (d < 3 || d > 5 || !passable(biome(p, w.seed))) return 'Нужна суша в трёх–пяти гексах от города.';
+  if (
+    d > 3 &&
+    !neighbours(p).some((n) => hexDistance(n, city) <= 3 || city.claims?.some((t) => same(t, n)))
+  )
+    return 'Земля должна граничить с владением.';
+  if (
+    w.cities.some(
+      (c) =>
+        c.claims?.some((t) => same(t, p)) ||
+        (c.id !== city.id && hexDistance(c, p) <= 3) ||
+        c.districts.some((t) => same(t, p)) ||
+        c.queue?.some((j) => same(j.at, p))
+    ) ||
+    w.villages.some((v) => same(v, p))
+  )
+    return 'На землю уже есть права.';
+  return '';
+}
+export function parkCells(c, at, seed) {
+  if (!valid(at) || c.park?.length) return [];
+  const natural = (p) =>
+    (hexDistance(c, p) <= 3 || c.claims?.some((t) => same(t, p))) &&
+    !same(c, p) &&
+    ['woods', 'hill', 'peak'].includes(biome(p, seed)) &&
+    ![...c.districts, ...(c.plots ?? []), ...c.queue.map((j) => j.at)].some((t) => same(t, p));
+  if (!natural(at)) return [];
+  const cells = [at, ...neighbours(at).filter((n) => natural(n))];
+  return cells.length >= 3 ? cells.slice(0, 3) : [];
+}
+
+export const coastal = (p, seed) =>
+  biome(p, seed) === 'water' || neighbours(p).some((t) => biome(t, seed) === 'water');

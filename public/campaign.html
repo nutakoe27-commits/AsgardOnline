@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="asgard-edition" content="chronicles" />
     <meta name="theme-color" content="#202e32" />
     <title>Асгард Онлайн — Северные земли</title>
     <link rel="icon" href="/favicon.svg" />
@@ -54,6 +55,18 @@
         </details>
       </aside>
     </main>
+    <dialog id="council" aria-labelledby="council-title">
+      <div class="dialog-title">
+        <div>
+          <small id="chapter"></small>
+          <h2 id="council-title">Совет державы</h2>
+        </div>
+        <button id="leave-council" aria-label="Закрыть совет">×</button>
+      </div>
+      <nav id="council-tabs" aria-label="Разделы совета"></nav>
+      <div id="council-feedback" role="status"></div>
+      <section id="council-content"></section>
+    </dialog>
     <dialog id="guide">
       <div class="dialog-title">
         <h2>Первые приказы</h2>
@@ -77,6 +90,11 @@
         <li>
           <b>Расширьте державу.</b> Отправьте поселенцев в семи гексах от ближайшего города и отдайте
           приказ основать новый город.
+        </li>
+        <li>
+          <b>Созовите совет.</b> Наука и общественные институты развиваются одновременно. Выберите
+          следующий предмет изучения, курс державы и путь к победе. В личной летописи Союз Лося
+          исследует, торгует и захватывает города на тех же условиях.
         </li>
       </ol>
       <p>

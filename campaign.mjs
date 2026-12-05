@@ -1,3 +1,27 @@
+import {
+  RIVAL,
+  prepare,
+  cityMods,
+  relation,
+  friends,
+  battleDiplomacy,
+  boost,
+  yields,
+  deadline as empireDeadline,
+  accrue,
+  learn,
+  winners,
+  restriction,
+  finishProject,
+  empireOrder,
+  council,
+  score,
+  carbonRate,
+  climateDeadline,
+  updateClimate,
+  resolveMissions
+} from './empire.mjs';
+import { TREES, canStudy } from './public/chronicles.mjs';
 import { hexDistance } from './public/terrain.mjs';
 import {
   ITEMS,
@@ -6,6 +30,9 @@ import {
   FREE,
   biome,
   passable,
+  canTraverse,
+  landmarkAt,
+  coastal,
   valid,
   same,
   idOf,
@@ -14,6 +41,8 @@ import {
   economy,
   clash,
   canWork,
+  neighbours,
+  districtBonus,
   districtLimit,
   foodThreshold,
   siteReason
@@ -38,6 +67,7 @@ export function campaign(now = Date.now(), practice = false) {
     time: now,
     step: practice ? FAST_STEP : STEP,
     next: 1,
+    chronicle: { start: now, results: [], earlier: [], number: 1 },
     players: {},
     cities: [],
     units: [],
@@ -54,6 +84,7 @@ function addCity(w, owner, p, name) {
   const c = {
     id: 'c' + w.next++,
     name,
+    charter: owner === FREE,
     owner,
     x: p.x,
     y: p.y,
@@ -80,6 +111,12 @@ function addUnit(w, owner, p, type) {
     due: null,
     rest: false
   };
+  if (ITEMS[type].charges) u.charges = ITEMS[type].charges;
+  if (
+    w.players[owner]?.empire?.known.includes('sail') ||
+    (w.players[owner]?.empire?.origin === 'coast' && ['scout', 'settler'].includes(type))
+  )
+    u.embark = true;
   w.units.push(u);
   return u;
 }
@@ -88,7 +125,8 @@ function owned(w, owner) {
 }
 function vision(w, owner) {
   const visible = new Set();
-  for (const c of owned(w, owner)) for (const p of disc(c, 3)) visible.add(idOf(p));
+  for (const c of owned(w, owner))
+    for (const p of [...disc(c, 3), ...(c.claims ?? [])]) visible.add(idOf(p));
   for (const u of w.units)
     if (u.owner === owner) for (const p of disc(u, ITEMS[u.type].sight)) visible.add(idOf(p));
   for (const v of w.villages) if (v.owner === owner) for (const p of disc(v, 1)) visible.add(idOf(p));
@@ -98,7 +136,19 @@ function reveal(w, owner) {
   const house = w.players[owner];
   if (!house) return;
   const sight = vision(w, owner);
-  for (const key of sight) house.seen[key] = 1;
+  for (const key of sight) {
+    const fresh = !house.seen[key];
+    house.seen[key] = 1;
+    if (fresh && house.empire) {
+      const [x, y] = key.split(',').map(Number),
+        feature = landmarkAt({ x, y }, w.seed);
+      if (feature) {
+        (house.empire.landmarks ??= []).push({ x, y, feature });
+        house.empire.patronage = Math.min(500, house.empire.patronage + 6);
+        log(w, owner, 'Открыто чудо природы на ' + key + '. Покровительство +6.');
+      }
+    }
+  }
   for (const v of w.villages) if (sight.has(idOf(v))) house.villages[v.id] = { ...v };
   for (const c of w.cities)
     if (sight.has(idOf(c)))
@@ -179,7 +229,7 @@ function settleHouse(w, owner) {
   log(w, owner, 'Основан ' + c.name + '. Следопыты ждут приказа в центре города.');
   return c;
 }
-export function join(w, me) {
+function addHouse(w, me) {
   if (w.players[me]) return;
   w.players[me] = {
     name: 'Дом ' + (Object.keys(w.players).length + 1),
@@ -189,6 +239,49 @@ export function join(w, me) {
     log: []
   };
   settleHouse(w, me);
+  prepare(w);
+}
+export function join(w, me) {
+  prepare(w);
+  addHouse(w, me);
+  if (w.step === FAST_STEP && !w.players[RIVAL]) {
+    addHouse(w, RIVAL);
+    w.players[RIVAL].name = 'Союз Лося';
+    w.players[RIVAL].empire.origin = 'anvil';
+    w.chronicle.botAt = w.time + 6 * w.step;
+    // Traders introduce both capitals and the independent delegations.
+    for (const observer of [me, RIVAL])
+      for (const c of w.cities) {
+        w.players[observer].atlas[c.id] = { id: c.id, name: c.name, owner: c.owner, x: c.x, y: c.y };
+        w.players[observer].seen[idOf(c)] = 1;
+      }
+  }
+  if (!w.chronicle.assemblies) {
+    const center = owned(w, me)[0];
+    if (center) {
+      for (const [dx, name] of [
+        [-8, 'Тинг Соснового мыса'],
+        [8, 'Тинг Белой реки']
+      ]) {
+        const anchor = { x: center.x + dx, y: center.y + 13 };
+        const point = disc(anchor, 10)
+          .sort((a, b) => hexDistance(a, anchor) - hexDistance(b, anchor))
+          .find((p) => vacantSite(w, p) && !w.units.some((u) => same(u, p)));
+        if (!point) continue;
+        const state = addCity(w, FREE, point, name);
+        state.assembly = true;
+        addUnit(w, FREE, state, 'guard');
+      }
+      w.chronicle.assemblies = true;
+    }
+  }
+  const envoys = w.step === FAST_STEP ? [w.players[me], w.players[RIVAL]] : [w.players[me]];
+  for (const h of envoys)
+    for (const c of w.cities.filter((c) => c.assembly))
+      if (!h.atlas[c.id]) {
+        h.atlas[c.id] = { id: c.id, name: c.name, owner: c.owner, x: c.x, y: c.y };
+        h.seen[idOf(c)] = 1;
+      }
 }
 function halt(u) {
   u.route = [];
@@ -207,17 +300,40 @@ function encounter(w, u) {
     other = w.units.find((t) => same(t, dest));
   if (
     !dest ||
-    !passable(biome(dest, w.seed)) ||
+    !canTraverse(u, biome(dest, w.seed)) ||
     other?.owner === u.owner ||
-    (city && city.owner !== u.owner && u.type !== 'guard')
+    (other && relation(w, u.owner, other.owner) === 'peace') ||
+    (city &&
+      city.owner !== u.owner &&
+      (!ITEMS[u.type].capture || relation(w, u.owner, city.owner) === 'peace'))
   ) {
     halt(u);
     log(w, u.owner, 'Отряд остановился: дорога преграждена. Выберите другой маршрут.');
     return;
   }
+  if (other || (city && city.owner !== u.owner)) battleDiplomacy(w, u.owner, other?.owner ?? city.owner);
+  if (city && city.owner !== u.owner && city.structures?.includes('walls') && (city.wall ?? 12) > 0) {
+    city.wall = Math.max(0, (city.wall ?? 12) - ITEMS[u.type].hit);
+    city.lastSiege = w.time;
+    u.hp -= 2;
+    if (u.hp <= 0) w.units = w.units.filter((t) => t !== u);
+    halt(u);
+    for (const id of [u.owner, city.owner])
+      log(w, id, 'Штурм города ' + city.name + '. Прочность стен ' + city.wall + ' / 12.');
+    return;
+  }
   if (other) {
+    w.sites[idOf(dest)] ??= { x: dest.x, y: dest.y, excavated: false };
+    u.xp = (u.xp ?? 0) + 1;
+    other.xp = (other.xp ?? 0) + 1;
     const defenders = other.owner,
-      result = clash(u, other, biome(dest, w.seed));
+      result = clash(
+        u,
+        other,
+        biome(dest, w.seed),
+        city?.structures?.includes('walls') && (city.wall ?? 12) > 0,
+        coastal(dest, w.seed) || biome(u, w.seed) === 'water'
+      );
     other.hp = result.defenderHP;
     u.hp = result.attackerHP;
     for (const who of new Set([u.owner, defenders]))
@@ -245,6 +361,8 @@ function encounter(w, u) {
   if (city && city.owner !== u.owner) {
     const old = city.owner;
     city.owner = u.owner;
+    city.loyalty = 55;
+    city.occupied = true;
     city.queue = [];
     city.food = 0;
     log(w, old, city.name + ' захвачен соперником.');
@@ -259,9 +377,15 @@ function encounter(w, u) {
       };
   }
   const village = w.villages.find((v) => same(v, dest));
-  if (village && village.owner !== u.owner && u.type !== 'settler') {
+  if (
+    village &&
+    village.owner !== u.owner &&
+    ITEMS[u.type].hit &&
+    relation(w, u.owner, village.owner) !== 'peace'
+  ) {
     const old = village.owner;
     village.owner = u.owner;
+    boost(w, u.owner, 'village');
     log(w, u.owner, 'Взято селение у ' + idOf(village) + '.');
     log(w, old, 'Утрачено селение у ' + idOf(village) + '.');
     if (w.players[old]) w.players[old].villages[village.id] = { ...village };
@@ -285,7 +409,7 @@ function cityRates(w, c) {
     );
     return closest === c;
   }).length;
-  return economy(c, w.seed, supply);
+  return economy(c, w.seed, supply, cityMods(w, c));
 }
 function complete(w, c) {
   const job = c.queue[0],
@@ -294,10 +418,13 @@ function complete(w, c) {
     if (w.units.some((u) => same(u, c))) return;
     addUnit(w, c.owner, c, job.type);
     reveal(w, c.owner);
-  } else if (item.group === 'district') {
+  } else if (item.group === 'project') finishProject(w, c, job.type, log);
+  else if (item.group === 'district') {
     c.districts.push({ type: job.type, ...job.at, building: null });
+    c.plots = (c.plots ?? []).filter((p) => !same(p, job.at));
     c.pins = (c.pins ?? []).filter((p) => !same(p, job.at));
   } else c.districts.find((d) => d.type === item.requires).building = job.type;
+  boost(w, c.owner, job.type);
   c.queue.shift();
   log(w, c.owner, c.name + ' · готово: ' + item.name + '.');
 }
@@ -309,15 +436,32 @@ function finishReady(w) {
 // Integrate only until the next actual event. Offline catch-up is bounded by
 // scheduled steps, finite queues and the city's housing limit.
 export function elapse(w, now) {
+  const legacy = !w.chronicle;
+  prepare(w);
+  if (legacy) w.chronicle.start = now;
   while (w.time < now) {
     let next = now;
     const cities = w.cities.filter((c) => c.owner !== FREE);
+    const emission = carbonRate(w);
+    next = Math.min(next, climateDeadline(w, emission));
+    const economies = legacy ? [] : Object.keys(w.players).map((me) => [me, yields(w, me)]);
+    for (const [me, r] of economies) next = Math.min(next, empireDeadline(w, me, r));
+    const solo = w.step === FAST_STEP && w.players[RIVAL] && !w.chronicle.results.length;
+    const end = w.chronicle.start + 240 * w.step;
+    if (solo)
+      next = Math.min(
+        next,
+        Math.max(w.time + 1, end),
+        Math.max(w.time + 1, w.chronicle.botAt ?? Infinity)
+      );
     const rates = cities.map((c) => cityRates(w, c));
     for (const u of w.units) if (u.due !== null) next = Math.min(next, u.due);
     const deadline = (left, rate) => w.time + Math.max(1, Math.ceil((left * w.step) / rate));
     cities.forEach((c, i) => {
       const r = rates[i],
         job = c.queue[0];
+      const life = r.mods.life;
+      if (life?.pressure < 0) next = Math.min(next, deadline(life.loyalty, -life.pressure));
       if (c.pop < r.housing && r.food)
         next = Math.min(next, deadline(foodThreshold(c.pop) - c.food, r.food));
       if (job && job.done < ITEMS[job.type].cost)
@@ -327,10 +471,27 @@ export function elapse(w, now) {
     cities.forEach((c, i) => {
       const r = rates[i],
         job = c.queue[0];
+      if (r.mods.life?.pressure)
+        c.loyalty = Math.max(0, Math.min(100, r.mods.life.loyalty + r.mods.life.pressure * ticks));
       if (c.pop < r.housing) c.food = Math.min(foodThreshold(c.pop), c.food + r.food * ticks);
       if (job) job.done = Math.min(ITEMS[job.type].cost, job.done + r.work * ticks);
     });
+    for (const [me, r] of economies) accrue(w, me, r, ticks);
     w.time = next;
+    updateClimate(w, emission, ticks, log);
+    resolveMissions(w, log);
+    for (const c of cities)
+      if (c.occupied && c.loyalty <= 0) {
+        const old = c.owner;
+        c.owner = FREE;
+        c.queue = [];
+        c.occupied = false;
+        c.loyalty = 100;
+        c.food = 0;
+        log(w, old, c.name + ' провозгласил независимость.');
+        w.players[old].atlas[c.id].owner = FREE;
+        revealCityToObservers(w, c);
+      }
     for (const u of [...w.units])
       if (u.due !== null && u.due <= next && w.units.includes(u)) encounter(w, u);
     for (const c of cities)
@@ -340,11 +501,22 @@ export function elapse(w, now) {
         log(w, c.owner, c.name + ' вырос до ' + c.pop + ' жителей.');
       }
     finishReady(w);
+    for (const [me] of economies) learn(w, me, log);
+    winners(w, log);
+    if (solo && !w.chronicle.results.length) {
+      if (w.time >= end) score(w, log);
+      else if (w.time >= w.chronicle.botAt) {
+        w.chronicle.botAt = w.time + 10 * w.step;
+        rivalTurn(w);
+      }
+    }
   }
 }
 function queueJob(w, c, type, at) {
   check(Object.hasOwn(ITEMS, type), 'Неизвестный проект.');
   const def = ITEMS[type];
+  const why = restriction(w, c, type);
+  check(!why, why);
   check(c.queue.length < 4, 'Очередь заполнена.');
   if (def.group === 'district') {
     const planned = c.queue.filter((j) => ITEMS[j.type].group === 'district');
@@ -373,6 +545,67 @@ function queueJob(w, c, type, at) {
 }
 export function act(w, me, o) {
   check(w.players[me] && o && typeof o === 'object', 'Неизвестный приказ.');
+  prepare(w);
+  if (o.action === 'scoring') {
+    check(
+      w.step === FAST_STEP &&
+        w.time - w.chronicle.start < 6 * w.step &&
+        !w.chronicle.results.length &&
+        ['all', 'points'].includes(o.key),
+      'Регламент выбирают в первые шесть шагов личной партии.'
+    );
+    w.chronicle.rules = o.key;
+    return;
+  }
+  if (o.action === 'nextChronicle') {
+    check(
+      w.step === FAST_STEP && me !== RIVAL && w.chronicle.results.length,
+      'Новая летопись доступна после завершения личной партии.'
+    );
+    const past = [
+      ...w.chronicle.earlier,
+      { number: w.chronicle.number, ...w.chronicle.results[0] }
+    ].slice(-20);
+    const number = w.chronicle.number + 1,
+      seed = w.seed + 193;
+    Object.assign(w, campaign(w.time, true));
+    w.seed = seed;
+    w.chronicle.number = number;
+    w.chronicle.earlier = past;
+    join(w, me);
+    return;
+  }
+  if (empireOrder(w, me, o, log, () => vision(w, me))) {
+    if (o.action === 'annex') reveal(w, me);
+    if (o.action === 'liberate')
+      revealCityToObservers(
+        w,
+        w.cities.find((c) => c.id === o.city)
+      );
+    finishReady(w);
+    learn(w, me, log);
+    winners(w, log);
+    return;
+  }
+  if (o.action === 'purchase') {
+    const c = owned(w, me).find((t) => t.id === o.city),
+      e = w.players[me].empire;
+    check(
+      c && Object.hasOwn(ITEMS, o.type) && ITEMS[o.type].group === 'unit',
+      'Выберите город и отряд.'
+    );
+    const why = restriction(w, c, o.type);
+    check(!why, why);
+    check(!w.units.some((u) => same(u, c)), 'Освободите центр города для покупки отряда.');
+    const currency = o.type === 'speaker' ? 'faith' : 'gold',
+      cost = o.type === 'speaker' ? 24 : ITEMS[o.type].cost * 4;
+    check(e[currency] >= cost, currency === 'gold' ? 'Недостаточно серебра.' : 'Недостаточно веры.');
+    e[currency] -= cost;
+    addUnit(w, me, c, o.type);
+    reveal(w, me);
+    log(w, me, c.name + ' · наняты ' + ITEMS[o.type].name + '.');
+    return;
+  }
   if (o.action === 'resettle') {
     check(
       !owned(w, me).length && !w.units.some((u) => u.owner === me),
@@ -417,12 +650,12 @@ export function act(w, me, o) {
     const route = routeFor(
       u,
       o.at,
-      { seed: w.seed, cities: [...towns.values()], units: w.units },
+      { seed: w.seed, cities: [...towns.values()], units: w.units, friends: friends(w, me) },
       new Set(Object.keys(house.seen)),
       visible
     );
     check(route, 'Нет доступного маршрута в пределах 32 шагов.');
-    u.due = (!u.rest && u.due) || w.time + w.step;
+    u.due = (!u.rest && u.due) || Math.max(w.time, u.ready ?? 0) + w.step;
     u.route = route;
     u.rest = false;
   } else if (o.action === 'stop') {
@@ -444,6 +677,7 @@ export function act(w, me, o) {
   } else throw Error('Неизвестный приказ.');
 }
 export function snapshot(w, me) {
+  prepare(w);
   const house = w.players[me],
     visible = vision(w, me);
   const cities = w.cities
@@ -458,6 +692,12 @@ export function snapshot(w, me) {
         y: c.y,
         pop: c.pop,
         districts: c.districts,
+        wall: c.wall,
+        claims: c.claims ?? [],
+        park: c.park ?? [],
+        structures: c.structures ?? [],
+        creed: c.creed ?? null,
+        plots: c.plots ?? [],
         queue: []
       };
     });
@@ -466,7 +706,10 @@ export function snapshot(w, me) {
       cities.push({ ...c, memory: true, districts: [], queue: [] });
   return {
     me,
+    sites: Object.values(w.sites).filter((p) => visible.has(idOf(p))),
     name: house.name,
+    council: council(w, me),
+    friends: friends(w, me),
     seed: w.seed,
     time: w.time,
     step: w.step,
@@ -474,11 +717,167 @@ export function snapshot(w, me) {
     units: w.units
       .filter((u) => u.owner === me || visible.has(idOf(u)))
       .map((u) =>
-        u.owner === me ? u : { id: u.id, owner: u.owner, type: u.type, hp: u.hp, x: u.x, y: u.y }
+        u.owner === me
+          ? u
+          : { id: u.id, owner: u.owner, type: u.type, hp: u.hp, x: u.x, y: u.y, veteran: !!u.veteran }
       ),
     villages: Object.values(house.villages).map((v) => ({ ...v, memory: !visible.has(idOf(v)) })),
     seen: Object.keys(house.seen),
     visible: [...visible],
     log: house.log
   };
+}
+
+// The solo rival spends the same yields and issues the same orders as a human.
+function rivalTurn(w) {
+  const me = RIVAL,
+    h = w.players[me],
+    e = h.empire,
+    cities = owned(w, me);
+  if (!cities.length) return;
+  const attempt = (o) => {
+    try {
+      act(w, me, o);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const doctrine = ['science', 'culture', 'diplomacy', 'faith'][(w.chronicle.number - 1) % 4];
+  const preferred = { culture: 'broadcast', diplomacy: 'congress', faith: 'rites' }[doctrine];
+  if (
+    preferred &&
+    !e.known.includes(preferred) &&
+    e.active.culture !== preferred &&
+    !e.plans.culture.includes(preferred)
+  )
+    attempt({ action: 'plan', track: 'culture', key: preferred });
+  for (const [track, tree] of Object.entries(TREES))
+    if (!e.active[track]) {
+      const key = Object.keys(tree).find((k) => canStudy(e, k));
+      if (key) attempt({ action: 'study', track, key });
+    }
+  if (e.known.includes('moot') && !e.policies.length) attempt({ action: 'policy', key: 'craft' });
+  if (doctrine === 'culture' && e.works < 3 && e.patronage >= 15 + 5 * e.people)
+    attempt({ action: 'patron', key: 'poet' });
+  if (doctrine === 'diplomacy' && e.known.includes('law')) {
+    const assemblies = Object.values(h.atlas).filter(
+      (t) => t.owner === FREE && w.cities.find((c) => c.id === t.id)?.assembly
+    );
+    const next = assemblies.sort((a, b) => (e.envoys[a.id] ?? 0) - (e.envoys[b.id] ?? 0))[0];
+    if (next && (e.envoys[next.id] ?? 0) < 4) attempt({ action: 'envoy', to: next.id });
+  }
+  for (const c of cities) {
+    if (doctrine === 'faith' && c.districts.some((d) => d.type === 'shrine') && !e.religion)
+      attempt({ action: 'foundFaith', city: c.id });
+    if (!e.routes.length) {
+      const target = Object.values(h.atlas).find((t) => t.owner === FREE && hexDistance(c, t) <= 32);
+      if (target) attempt({ action: 'trade', city: c.id, to: target.id });
+    }
+    if (c.queue.length) continue;
+    const opening = {
+      science: ['academy', 'library'],
+      culture: ['theater', 'stage', 'exhibit'],
+      faith: ['shrine', 'altar', 'speaker'],
+      diplomacy: ['market', 'congress']
+    }[doctrine];
+    const order = [
+      ...opening,
+      'academy',
+      'library',
+      'guard',
+      'settler',
+      'market',
+      'inn',
+      'observatory',
+      'factory',
+      'spaceport',
+      'satellite',
+      'expedition'
+    ];
+    for (const type of order) {
+      if (
+        type === 'speaker' &&
+        (!e.religion || w.units.some((t) => t.owner === me && t.type === 'speaker'))
+      )
+        continue;
+      if (
+        type === 'settler' &&
+        (cities.length > 1 || w.units.some((u) => u.type === 'settler' && u.owner === me))
+      )
+        continue;
+      if (type === 'guard' && w.units.some((u) => u.type === 'guard' && u.owner === me)) continue;
+      const it = ITEMS[type];
+      let at;
+      if (it.group === 'district') {
+        if (c.districts.some((d) => d.type === type)) continue;
+        at = disc(c, 3)
+          .filter((p) => !siteReason(c, type, p, w.seed, w.cities, w.villages))
+          .sort(
+            (a, b) =>
+              districtBonus(type, b, w.seed, c.districts) - districtBonus(type, a, w.seed, c.districts)
+          )[0];
+      }
+      if (attempt({ action: 'queue', city: c.id, type, at })) break;
+    }
+  }
+  for (const u of w.units.filter((t) => t.owner === me && !t.due)) {
+    if (u.type === 'scout') {
+      const village = Object.values(h.villages).find((v) => v.owner !== me);
+      if (village) attempt({ action: 'move', unit: u.id, at: village });
+      else {
+        const frontier = disc(u, 4).filter(
+          (p) =>
+            h.seen[idOf(p)] &&
+            canTraverse(u, biome(p, w.seed)) &&
+            neighbours(p).some((n) => !h.seen[idOf(n)])
+        );
+        if (frontier.length) attempt({ action: 'move', unit: u.id, at: frontier[0] });
+      }
+    }
+    if (u.type === 'speaker') {
+      const towns = Object.values(h.atlas)
+        .filter(
+          (c) =>
+            c.owner !== FREE &&
+            (vision(w, me).has(idOf(c))
+              ? w.cities.find((t) => t.id === c.id)?.creed !== me
+              : !h.preached?.includes(c.id))
+        )
+        .sort((a, b) => hexDistance(a, u) - hexDistance(b, u));
+      const target = towns[0];
+      if (target && hexDistance(u, target) <= 2) {
+        if (attempt({ action: 'spread', unit: u.id, to: target.id }))
+          (h.preached ??= []).push(target.id);
+      } else if (target) {
+        const p = neighbours(target).find((t) => !h.seen[idOf(t)] || canTraverse(u, biome(t, w.seed)));
+        if (p) attempt({ action: 'move', unit: u.id, at: p });
+      }
+    }
+    if (u.type === 'settler') {
+      if (vacantSite(w, u)) {
+        attempt({ action: 'found', unit: u.id });
+        continue;
+      }
+      const site = disc(u, 11).find(
+        (t) =>
+          h.seen[idOf(t)] &&
+          passable(biome(t, w.seed)) &&
+          Object.values(h.atlas).every((c) => hexDistance(c, t) >= 7) &&
+          !Object.values(h.villages).some((v) => same(v, t))
+      );
+      if (site) attempt({ action: 'move', unit: u.id, at: site });
+    }
+    if (u.type === 'guard') {
+      const targets = Object.values(h.atlas)
+        .filter(
+          (c) =>
+            (c.owner === FREE && !w.cities.find((t) => t.id === c.id)?.assembly) ||
+            relation(w, me, c.owner) === 'war'
+        )
+        .sort((a, b) => hexDistance(a, u) - hexDistance(b, u));
+      if (u.hp < ITEMS.guard.hp) attempt({ action: 'rest', unit: u.id });
+      else if (targets.length) attempt({ action: 'move', unit: u.id, at: targets[0] });
+    }
+  }
 }

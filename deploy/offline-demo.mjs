@@ -6,6 +6,9 @@ const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 const files = {
   terrain: 'public/terrain.mjs',
+  chronicles: 'public/chronicles.mjs',
+  council: 'public/council.mjs',
+  empire: 'empire.mjs',
   rules: 'public/rules.mjs',
   board: 'public/board.mjs',
   simulation: 'campaign.mjs',
