@@ -1,3 +1,6 @@
+const HOVER_DELAY_MS = 1500;
+const TOUCH_HOLD_MS = 800;
+
 // One tooltip for the page, including controls added by a later game update.
 export function installHelp(describe, extra = '') {
   const selector = [
@@ -28,7 +31,7 @@ export function installHelp(describe, extra = '') {
     hideTimer,
     press,
     swallow,
-    keyboard = true,
+    keyboard = false,
     previousTitle,
     signature;
   const touches = new Set();
@@ -88,46 +91,65 @@ export function installHelp(describe, extra = '') {
       : el.getAttribute('aria-label') || (el.matches('.line') ? el.firstElementChild?.textContent : '');
     return JSON.stringify([scope, el.id, el.tagName, el.dataset, label]);
   }
-  function enter(el, p, how, delay = 0) {
+  function bind(el) {
+    anchor = el;
+    previousTitle = el.getAttribute('title');
+    if (previousTitle != null) el.removeAttribute('title');
+  }
+  function openAfterPause() {
+    clearTimeout(timer);
+    timer = setTimeout(
+      () => {
+        if (point && targetAt(document.elementFromPoint(point.x, point.y)) !== anchor) return dismiss();
+        show();
+        if (source === 'touch' && press && !tip.hidden) swallow = { id: press.id, el: anchor };
+      },
+      source === 'touch' ? TOUCH_HOLD_MS : HOVER_DELAY_MS
+    );
+  }
+  function enter(el, p, how) {
     if (!el) return close();
     clearTimeout(hideTimer);
     hideTimer = null;
     if (anchor === el && source === how) {
-      const moved = point && p && (point.x !== p.x || point.y !== p.y);
+      if (!p || (point?.x === p.x && point?.y === p.y)) return;
       point = p;
-      if (moved && el.matches('canvas,#board') && !tip.hidden) show();
-      return;
+      if (tip.hidden) return openAfterPause();
+      if (!el.matches('canvas,#board') || describe(el, p)?.name === heading.textContent) return;
     }
     close();
-    anchor = el;
+    bind(el);
     point = p;
     source = how;
     signature = key(el);
-    previousTitle = el.getAttribute('title');
-    if (previousTitle != null) el.removeAttribute('title');
-    if (delay) timer = setTimeout(show, delay);
-    else show();
+    openAfterPause();
   }
-  function cancelPress() {
-    if (press) clearTimeout(press.timer);
-    press = null;
+  function leaveHover() {
+    if (tip.hidden) close();
+    else if (!hideTimer) hideTimer = setTimeout(close, 180);
   }
   function hover(e) {
-    if (e.pointerType === 'touch' || e.buttons) return;
-    if (source === 'focus' && e.type === 'pointerover') return;
+    if (e.pointerType === 'touch' || e.buttons || touches.size) return;
     if (tip.contains(e.target)) {
       clearTimeout(hideTimer);
+      hideTimer = null;
       return;
     }
     const el = targetAt(e.target);
-    if (el) enter(el, { x: e.clientX, y: e.clientY }, 'hover', 300);
-    else if (source === 'hover' && !hideTimer) hideTimer = setTimeout(close, 180);
+    if (el) enter(el, { x: e.clientX, y: e.clientY }, 'hover');
+    else if (source === 'hover') leaveHover();
   }
-  document.addEventListener('pointerover', hover, true);
   document.addEventListener(
     'pointermove',
     (e) => {
-      if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) cancelPress();
+      if (press?.id === e.pointerId) {
+        const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y) > press.slop;
+        if (
+          moved ||
+          (tip.hidden && targetAt(document.elementFromPoint(e.clientX, e.clientY)) !== anchor)
+        )
+          dismiss();
+      }
       hover(e);
     },
     true
@@ -141,8 +163,7 @@ export function installHelp(describe, extra = '') {
         !tip.contains(e.relatedTarget) &&
         !anchor?.contains(e.relatedTarget)
       ) {
-        clearTimeout(hideTimer);
-        hideTimer = setTimeout(close, 180);
+        leaveHover();
       }
     },
     true
@@ -152,23 +173,16 @@ export function installHelp(describe, extra = '') {
     (e) => {
       keyboard = false;
       swallow = null;
-      if (tip.contains(e.target)) return;
-      close();
-      cancelPress();
-      if (e.pointerType !== 'touch') return;
-      touches.add(e.pointerId);
+      if (e.pointerType === 'touch') touches.add(e.pointerId);
+      if (tip.contains(e.target) && touches.size < 2) return;
+      dismiss();
+      if (e.pointerType !== 'touch' || touches.size !== 1 || !e.isPrimary) return;
       const el = targetAt(e.target);
-      if (!el || touches.size !== 1) return;
+      if (!el) return;
       const x = e.clientX,
         y = e.clientY;
-      press = {
-        x,
-        y,
-        timer: setTimeout(() => {
-          enter(el, { x, y }, 'touch');
-          if (!tip.hidden) swallow = { id: e.pointerId, el };
-        }, 520)
-      };
+      press = { id: e.pointerId, x, y, slop: el.matches('canvas,#board,#board *') ? 4 : 8 };
+      enter(el, { x, y }, 'touch');
     },
     true
   );
@@ -177,7 +191,10 @@ export function installHelp(describe, extra = '') {
       type,
       (e) => {
         touches.delete(e.pointerId);
-        cancelPress();
+        if (press?.id === e.pointerId) {
+          press = null;
+          if (tip.hidden || type === 'pointercancel') close();
+        }
         if (type === 'pointerup' && swallow?.id === e.pointerId) {
           e.preventDefault();
           // Map controls use pointerup itself to select a tile. Release their drag state instead.
@@ -238,10 +255,12 @@ export function installHelp(describe, extra = '') {
     (e) => {
       keyboard = true;
       swallow = null;
-      if (e.key === 'Escape' && !tip.hidden) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        close();
+      if (e.key === 'Escape' && anchor) {
+        if (!tip.hidden) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        }
+        dismiss();
       }
     },
     true
@@ -257,7 +276,7 @@ export function installHelp(describe, extra = '') {
     true
   );
   function dismiss() {
-    cancelPress();
+    press = null;
     close();
   }
   document.addEventListener(
@@ -270,8 +289,18 @@ export function installHelp(describe, extra = '') {
     },
     true
   );
+  document.addEventListener(
+    'wheel',
+    (e) => {
+      if (!tip.contains(e.target)) dismiss();
+    },
+    { capture: true, passive: true }
+  );
   window.addEventListener('resize', dismiss);
-  window.addEventListener('blur', dismiss);
+  window.addEventListener('blur', () => {
+    touches.clear();
+    dismiss();
+  });
   document.addEventListener(
     'close',
     (e) => {
@@ -282,20 +311,20 @@ export function installHelp(describe, extra = '') {
   // The HUD refreshes during a march. Reattach to the same control if its DOM node was replaced.
   new MutationObserver(() => {
     if (!anchor || anchor.isConnected) return;
-    const p = point,
-      how = source,
-      sig = signature;
     const host = document.querySelector('dialog[open]') || document;
     const replacement =
-      how === 'focus'
-        ? [...host.querySelectorAll(selector)].find((el) => key(el) === sig)
-        : p && targetAt(document.elementFromPoint(p.x, p.y));
-    close();
-    if (replacement && key(replacement) === sig) {
-      if (how === 'focus' && document.activeElement === document.body)
-        replacement.focus({ preventScroll: true });
-      if (how !== 'focus' || document.activeElement === replacement) enter(replacement, p, how);
+      source === 'focus'
+        ? [...host.querySelectorAll(selector)].find((el) => key(el) === signature)
+        : targetAt(document.elementFromPoint(point.x, point.y));
+    if (!replacement || key(replacement) !== signature) return dismiss();
+    // Keep the original timer running while the same control is redrawn.
+    clearAnchor();
+    bind(replacement);
+    if (source === 'focus') {
+      if (document.activeElement === document.body) replacement.focus({ preventScroll: true });
+      if (document.activeElement !== replacement) return dismiss();
     }
+    refresh();
   }).observe(document.body, { childList: true, subtree: true });
   return refresh;
 }
