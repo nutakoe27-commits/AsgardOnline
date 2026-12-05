@@ -78,7 +78,10 @@ const server=http.createServer(async(req,res)=>{
       }
       if(!me&&kind==='session')me=newSession(res);
       if(!me){json(res,401,{error:'Откройте сезон заново.'});return;}
-      if(kind==='preview'){json(res,200,seasons.preview(me,Number(u.searchParams.get('id')),Number(u.searchParams.get('k')),u.searchParams.get('kind')));return;}
+      if(kind==='preview'){
+        const via=u.searchParams.getAll('via').map(k=>/^\d+$/.test(k)?Number(k):NaN);
+        json(res,200,seasons.preview(me,Number(u.searchParams.get('id')),Number(u.searchParams.get('k')),u.searchParams.get('kind'),via));return;
+      }
       if(kind==='recovery'){
         const state=seasons.view(me);if(!state.me)throw Error('Сначала вступите в сезон.');
         const key=randomBytes(24).toString('base64url');

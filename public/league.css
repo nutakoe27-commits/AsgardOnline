@@ -1587,6 +1587,57 @@ dialog[open].game-screen {
   background: #8fc5ba;
 }
 
+#march-queue {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(15vh, 116px);
+  overflow: auto;
+  border-top: 1px solid #607078;
+  font: 0.76rem system-ui;
+  font-variant-numeric: tabular-nums;
+}
+#march-queue li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  color: #a9dcd9;
+}
+#march-queue li:first-child {
+  color: #f2d599;
+}
+#march-queue b {
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  text-align: center;
+  min-width: 1.35em;
+  line-height: 1.35;
+  font-size: 0.9em;
+}
+#march-queue time {
+  margin-left: auto;
+  white-space: nowrap;
+}
+#march-queue button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-bottom: 1px dotted currentColor;
+  border-radius: 0;
+  padding: 1px 2px;
+}
+@media (max-width: 700px) {
+  #march-queue {
+    max-height: 62px;
+    font-size: 0.68rem;
+  }
+  .atlas:has(.target-panel:not([hidden])) #march-queue {
+    display: none;
+  }
+}
+#march-routes,
 #combat-effects {
   position: absolute;
   inset: 0;

@@ -1,6 +1,7 @@
 // Odd-row offset coordinates. A tile number is also its compact persistence key.
 export const SIZE = 1024,
   CAPACITY = 1000,
+  MAX_WAYPOINTS = 12,
   STEP = 300000,
   HOUR = 3600000,
   PERIOD = 720 * HOUR;

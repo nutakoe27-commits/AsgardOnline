@@ -13,7 +13,7 @@ import {
   followers,
   nations
 } from './league-engine.mjs';
-import { STEP, HOUR, distance, col, row as latitude, valid } from './league-map.mjs';
+import { STEP, HOUR, MAX_WAYPOINTS, distance, col, row as latitude, valid } from './league-map.mjs';
 import { rules as R } from './unciv-rules.mjs';
 import {
   cityScreen,
@@ -33,7 +33,8 @@ import {
   tilePanel,
   stockBar,
   combatTimer,
-  wallMeter
+  wallMeter,
+  marchTime
 } from './league-world.mjs';
 import { Chart } from './league-board.mjs';
 import { esc, titleOf, row, button, group, bar, fmt, policyPanel } from './league-council.mjs';
@@ -191,11 +192,7 @@ async function refresh(session = false) {
       }
     }
     const tracked = s.me?.units.find((v) => v.id === unit);
-    if (
-      !target &&
-      tracked &&
-      old?.me?.units.some((v) => v.id === unit && v.k === selected && v.k !== tracked.k)
-    )
+    if (tracked && old?.me?.units.some((v) => v.id === unit && v.k === selected && v.k !== tracked.k))
       selected = tracked.k;
     $('connection').textContent = practice ? 'Локальная тренировка' : 'Мир на связи';
     const modalChanged =
@@ -225,17 +222,21 @@ async function destination(k) {
   const token = ++previewToken,
     { kind, id } = target;
   preview = null;
-  if (['move', 'shot', 'bombard', 'retreat'].includes(kind)) {
+  if (['move', 'queueMove', 'shot', 'bombard', 'retreat'].includes(kind)) {
     try {
+      if (practice) advanceLeague(saved.w, simNow());
+      const via = (target.legs || []).map((leg) => leg.k);
       const plan = practice
-        ? previewMove(saved.w, 'practice', id, k, kind)
-        : await api('preview?id=' + id + '&k=' + k + '&kind=' + kind);
+        ? previewMove(saved.w, 'practice', id, k, kind, via)
+        : await api(
+            'preview?id=' + id + '&k=' + k + '&kind=' + kind + via.map((v) => '&via=' + v).join('')
+          );
       if (token !== previewToken || !target) return;
       preview = { ...plan, k };
     } catch (e) {
       if (token === previewToken) {
         toast(e.message);
-        if (kind === 'move') {
+        if (kind === 'move' && !target?.legs?.length) {
           selected = k;
           target = null;
         }
@@ -264,8 +265,16 @@ function select(k, banner = false) {
     return;
   }
   const u = s.me.units.find((v) => v.id === unit);
-  if (u && !u.due && !u.combat && !stack.length && !c && distance(u.k, k) <= 18) {
-    target = { kind: 'move', id: u.id };
+  const lastStop = u?.itinerary?.at(-1)?.path.at(-1);
+  if (
+    u &&
+    (!u.due || valid(lastStop)) &&
+    !u.combat &&
+    !stack.length &&
+    !c &&
+    distance(lastStop ?? u.k, k) <= 18
+  ) {
+    target = { kind: u.due ? 'queueMove' : 'move', id: u.id };
     destination(k);
     return;
   }
@@ -297,17 +306,29 @@ function render(updateDialog = false) {
   const h = s.me,
     world = s.season;
   chart.unit = unit;
-  chart.focus = preview?.k ?? selected ?? chart.focus;
+  chart.focus = preview?.k ?? target?.legs?.at(-1)?.k ?? selected ?? chart.focus;
   const actor = h?.units.find((u) => u.id === unit);
   if (target && ['move', 'shot'].includes(target.kind) && (!actor || actor.combat || actor.due)) {
     target = preview = null;
     ++previewToken;
+  }
+  if (target?.kind === 'queueMove') {
+    const tail = actor?.itinerary?.at(-1)?.path.at(-1);
+    if (!valid(tail) || (preview && preview.from !== tail)) {
+      target = preview = null;
+      ++previewToken;
+    } else chart.focus = preview?.k ?? tail;
   }
   if (target?.kind === 'retreat' && !actor?.combat?.exits?.length) {
     target = preview = null;
     ++previewToken;
   }
   chart.exits = target?.kind === 'retreat' ? actor?.combat?.exits : null;
+  chart.plan =
+    target && preview
+      ? { ...preview, from: preview.from ?? actor?.k ?? selected, kind: target.kind }
+      : null;
+  chart.draftLegs = target?.legs || [];
   chart.update(s, practice);
   $('chart').textContent = practice
     ? 'Учебный атлас'
@@ -418,7 +439,7 @@ function render(updateDialog = false) {
       '</span><span>✶ ' +
       u.xp +
       ' ОП</span>' +
-      (u.due ? '<span>◷ ' + left(u.due - world.now) + '</span>' : '')
+      (u.due && !u.itinerary ? '<span>◷ ' + left(u.due - world.now) + '</span>' : '')
     : city
       ? '<span>♟ ' +
         city.pop +
@@ -428,6 +449,26 @@ function render(updateDialog = false) {
         city.defense +
         '</span>'
       : '';
+  const queue = $('march-queue');
+  queue.hidden = !u?.itinerary?.length;
+  const queueHTML = (u?.itinerary || [])
+    .map(({ path, arrival }, i) => {
+      const k = path.at(-1);
+      return (
+        '<li><b>' +
+        (i + 1) +
+        '</b>' +
+        button(col(k) + ' / ' + latitude(k), 'showWaypoint', { k }) +
+        '<time data-arrival="' +
+        arrival +
+        '"></time></li>'
+      );
+    })
+    .join('');
+  if (queue.dataset.route !== queueHTML) {
+    queue.dataset.route = queueHTML;
+    queue.innerHTML = queueHTML;
+  }
   const weapon = $('weapon-status');
   let status = '';
   if (u?.job === 'shot') status = combatTimer('Подготовка залпа', u.due - STEP, u.due, 'Залп');
@@ -470,10 +511,10 @@ function render(updateDialog = false) {
     : 'Неизведанная земля';
   $('tile-symbol').textContent = t?.c ? '♜' : t?.village ? '⚒' : t?.g === 'Forest' ? '♠' : '⬡';
   $('target-panel').hidden = !target;
-  chart.planned = preview?.path;
   if (target) {
     const captions = {
       move: 'Маршрут отряда',
+      queueMove: 'Следующая точка маршрута',
       shot: 'Дальний бой',
       retreat: 'Отход отряда',
       bombard: 'Обстрел города',
@@ -485,6 +526,7 @@ function render(updateDialog = false) {
     $('target-panel').innerHTML =
       '<strong>' +
       esc(captions[target.kind]) +
+      (target.legs?.length ? ' · точка ' + (target.legs.length + 1) : '') +
       '</strong>' +
       (preview
         ? '<p>' +
@@ -494,6 +536,12 @@ function render(updateDialog = false) {
               : preview.message
           ) +
           '</p>' +
+          (target.kind === 'queueMove'
+            ? '<p>Прибытие через <time data-arrival="' + preview.arrival + '"></time></p>'
+            : '') +
+          (target.legs?.length
+            ? '<p>Весь маршрут · ' + marchTime(preview.totalMs, practice) + '</p>'
+            : '') +
           (preview.battle
             ? '<div class="combat-odds"><span>⚔ ' +
               preview.battle.attack +
@@ -506,23 +554,31 @@ function render(updateDialog = false) {
               ' ОЗ</small>'
             : '') +
           button(
-            preview.orderLabel ||
-              (preview.combat
-                ? 'Атаковать'
-                : target.kind === 'move'
-                  ? 'Отправить отряд'
-                  : 'Подтвердить'),
+            target.kind === 'queueMove'
+              ? 'Добавить в очередь'
+              : target.legs?.length
+                ? 'Отправить маршрут'
+                : preview.orderLabel ||
+                  (preview.combat
+                    ? 'Атаковать'
+                    : target.kind === 'move'
+                      ? 'Отправить отряд'
+                      : 'Подтвердить'),
             'confirmTarget',
             {},
             'primary'
-          )
+          ) +
+          (target.kind === 'move' && !preview.combat && (target.legs?.length || 0) + 1 < MAX_WAYPOINTS
+            ? ' ' + button('Ещё точка', 'stageWaypoint')
+            : '')
         : target.kind === 'retreat'
           ? '<p>Выберите подсвеченный соседний гекс</p><div class="retreat-exits">' +
             (u?.combat?.exits || [])
               .map((k) => button(col(k) + ' / ' + latitude(k), 'exitHex', { k }))
               .join('') +
             '</div>'
-          : '<p>Выберите гекс на карте</p>') +
+          : '<p>Выберите гекс на карте</p>' +
+            (target.legs?.length ? button('Отправить маршрут', 'confirmTarget', {}, 'primary') : '')) +
       ' ' +
       button('Отмена', 'cancelTarget');
   }
@@ -608,6 +664,12 @@ function updateCombatTimers() {
   if (!s || document.hidden) return;
   const now = practice ? simNow() : s.season.now + performance.now() - receivedAt;
   let needsState = false;
+  for (const el of document.querySelectorAll('time[data-arrival]')) {
+    const label = marchTime(Number(el.dataset.arrival) - now, practice);
+    if (el.textContent !== label) el.textContent = label;
+  }
+  chart.tickMarches(now);
+  if (s.me?.units.some((u) => u.itinerary && u.due > s.season.now && u.due <= now)) needsState = true;
   for (const el of document.querySelectorAll('.combat-meter[data-end]')) {
     const start = Number(el.dataset.start),
       end = Number(el.dataset.end);
@@ -946,6 +1008,7 @@ document.addEventListener('click', (e) => {
   const a = JSON.parse(el.dataset.args),
     kind = el.dataset.act;
   if (kind === 'exitHex' && target?.kind === 'retreat') return destination(a.k);
+  if (kind === 'showWaypoint') return chart.go(a.k);
   if (kind === 'front') return drawFronts(a.k);
   if (kind === 'frontCity') {
     dlg.close();
@@ -1012,9 +1075,18 @@ document.addEventListener('click', (e) => {
     render();
     return;
   }
-  if (kind === 'confirmTarget' && preview && target) {
+  if (kind === 'stageWaypoint' && preview && target?.kind === 'move') {
+    (target.legs ??= []).push(preview);
+    preview = null;
+    ++previewToken;
+    render();
+    $('map').focus({ preventScroll: true });
+    return;
+  }
+  if (kind === 'confirmTarget' && target && (preview || target.legs?.length)) {
     const actions = {
       move: 'move',
+      queueMove: 'queueMove',
       shot: 'attack',
       retreat: 'retreat',
       land: 'buyLand',
@@ -1023,7 +1095,14 @@ document.addEventListener('click', (e) => {
       spread: 'spread',
       patron: 'patron'
     };
-    const body = { action: actions[target.kind], id: target.id, k: preview.k };
+    const body = target.legs?.length
+      ? {
+          action: 'marchRoute',
+          id: target.id,
+          stops: [...target.legs.map((leg) => leg.k), ...(preview ? [preview.k] : [])]
+        }
+      : { action: actions[target.kind], id: target.id, k: preview.k };
+    if (target.kind === 'queueMove') body.from = preview.from;
     preview = null;
     target = null;
     ++previewToken;
@@ -1137,6 +1216,13 @@ document.addEventListener('click', (e) => {
   if (kind === 'target') {
     dlg.close();
     target = a;
+    if (a.kind === 'queueMove') {
+      const tail = s.me.units
+        .find((v) => v.id === a.id)
+        ?.itinerary?.at(-1)
+        ?.path.at(-1);
+      if (valid(tail)) chart.go(tail);
+    }
     preview = null;
     ++previewToken;
     render();

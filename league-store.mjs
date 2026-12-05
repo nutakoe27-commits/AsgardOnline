@@ -143,9 +143,9 @@ export function seasonService(db, clock = Date.now, scheduled = process.env.ASGA
       tick();
       if (w.houses.length && w.now - lastSave >= HOUR) persist();
     },
-    preview(actor, id, k, kind) {
+    preview(actor, id, k, kind, via) {
       tick();
-      return previewMove(w, actor, id, k, kind);
+      return previewMove(w, actor, id, k, kind, via);
     },
     view,
     order,

@@ -1,5 +1,5 @@
 import { rules as R } from './unciv-rules.mjs';
-import { unitMark } from './league-world.mjs';
+import { unitMark, marchTime } from './league-world.mjs';
 import { SIZE, tile, col, row, ground, freeTown, hash, startHex } from './league-map.mjs';
 export const colors = {
   Grassland: '#86aa76',
@@ -46,6 +46,7 @@ export class Chart {
     this.el = canvas;
     this.a = canvas.getContext('2d');
     this.effects = document.getElementById('combat-effects');
+    this.routes = document.getElementById('march-routes');
     this.bursts = [];
     this.lastImpact = 0;
     this.z = innerWidth < 700 ? 37 : 56;
@@ -167,6 +168,8 @@ export class Chart {
     this.shifted();
   }
   update(s, practice) {
+    this.practice = practice;
+    this.hasMarches = !!s.me?.units.some((u) => u.itinerary?.length);
     this.preview = !s.me;
     if (this.s?.season.number !== s.season.number) {
       this.lastImpact = 0;
@@ -183,6 +186,155 @@ export class Chart {
     if (this.bursts.length && !this.fxFrame)
       this.fxFrame = requestAnimationFrame((now) => this.paintEffects(now));
     this.draw();
+  }
+  tickMarches(now) {
+    this.routeNow = now;
+    if (this.hasMarches) {
+      const second = Math.floor(now / (this.practice ? 60000 : 1000));
+      if (second !== this.routeSecond) this.paintRoutes();
+      this.routeSecond = second;
+    }
+  }
+  paintRoutes() {
+    const canvas = this.routes;
+    const show = this.hasMarches || this.plan?.path?.length || this.draftLegs?.length;
+    if (!show && !this.routesDrawn) return;
+    this.routesDrawn = !!show;
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight;
+    if (!w || !h) return;
+    const ratio = Math.min(2, devicePixelRatio || 1);
+    if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
+      canvas.width = Math.round(w * ratio);
+      canvas.height = Math.round(h * ratio);
+    }
+    const g = canvas.getContext('2d');
+    g.setTransform(ratio, 0, 0, ratio, 0, 0);
+    g.clearRect(0, 0, w, h);
+    if (!show) return;
+    const now = this.routeNow ?? this.s.season.now;
+    const point = (k) => {
+      const [x, y] = center(k);
+      return [(x - this.x) * this.z + w / 2, (y - this.y) * this.z + h / 2];
+    };
+    const labels = [];
+    const army = this.s?.me?.units || [];
+    const selected = army.find((u) => u.id === this.unit);
+    const overview = !selected?.itinerary?.length && !this.plan && !this.draftLegs?.length;
+    const drawLeg = (from, leg, index, selected, draft, actor) => {
+      const color = draft ? '#fff7dc' : index ? '#93e0d9' : '#ffd87e';
+      const pts = [from, ...leg.path].map(point);
+      if (
+        pts.every(([x]) => x < -90) ||
+        pts.every(([x]) => x > w + 90) ||
+        pts.every(([, y]) => y < -65) ||
+        pts.every(([, y]) => y > h + 65)
+      )
+        return;
+      g.save();
+      g.globalAlpha = selected ? 1 : 0.7;
+      g.lineCap = g.lineJoin = 'round';
+      g.beginPath();
+      pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.strokeStyle = '#1b343d';
+      g.lineWidth = selected ? 5 : 3;
+      g.stroke();
+      g.setLineDash(draft ? [2, 6] : index ? [7, 5] : []);
+      g.strokeStyle = color;
+      g.lineWidth = selected ? 2.6 : 1.4;
+      g.stroke();
+      g.setLineDash([]);
+      for (let i = 1; i < pts.length; i++) {
+        const [x, y] = pts[i - 1],
+          [tx, ty] = pts[i];
+        const angle = Math.atan2(ty - y, tx - x);
+        const progress =
+          selected && !draft && !index && i === 1 && actor?.due > actor?.stepStarted
+            ? Math.max(0.18, Math.min(0.84, (now - actor.stepStarted) / (actor.due - actor.stepStarted)))
+            : 0.67;
+        g.save();
+        g.translate(x + (tx - x) * progress, y + (ty - y) * progress);
+        g.rotate(angle);
+        g.beginPath();
+        g.moveTo(6, 0);
+        g.lineTo(-4, -4);
+        g.lineTo(-2, 0);
+        g.lineTo(-4, 4);
+        g.closePath();
+        g.fillStyle = color;
+        g.strokeStyle = '#23404a';
+        g.lineWidth = 2;
+        g.stroke();
+        g.fill();
+        g.restore();
+      }
+      const [x, y] = pts.at(-1);
+      if (
+        (selected || overview) &&
+        leg.arrival != null &&
+        x > -60 &&
+        x < w + 60 &&
+        y > -30 &&
+        y < h + 45
+      ) {
+        const time = draft && leg.kind === 'move' ? leg.totalMs : leg.arrival - now;
+        labels.push({
+          x,
+          y,
+          color,
+          label: (selected ? index + 1 + ' · ' : '') + marchTime(time, this.practice)
+        });
+      }
+      g.restore();
+    };
+    for (const u of army) {
+      if (u.id !== this.unit && u.itinerary?.length) drawLeg(u.k, u.itinerary[0], 0, false, false, u);
+    }
+    let from = selected?.k;
+    for (const [i, leg] of (selected?.itinerary || []).entries()) {
+      drawLeg(from, leg, i, true, false, selected);
+      from = leg.path.at(-1);
+    }
+    for (const [i, leg] of (this.draftLegs || []).entries()) {
+      drawLeg(leg.from, { ...leg, kind: 'move' }, i, true, true, selected);
+    }
+    if (this.plan?.path.length && Number.isInteger(this.plan.from)) {
+      const isMarch = ['move', 'queueMove'].includes(this.plan.kind);
+      drawLeg(
+        this.plan.from,
+        isMarch ? this.plan : { ...this.plan, arrival: null },
+        this.draftLegs?.length || selected?.itinerary?.length || 0,
+        true,
+        true,
+        selected
+      );
+    }
+    g.font = '600 11px system-ui';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const occupied = [];
+    for (const { x, y, color, label } of labels) {
+      const width = Math.ceil(g.measureText(label).width) + 14;
+      const cx = Math.max(width / 2 + 2, Math.min(w - width / 2 - 2, x));
+      let cy = Math.max(12, Math.min(h - 12, y - this.z * 0.48 - 11));
+      while (occupied.some((r) => Math.abs(r.x - cx) < (r.w + width) / 2 + 2 && Math.abs(r.y - cy) < 21))
+        cy += 22;
+      if (cy > h - 10) continue;
+      occupied.push({ x: cx, y: cy, w: width });
+      g.strokeStyle = color;
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(cx, cy);
+      g.stroke();
+      g.fillStyle = '#172d37f5';
+      g.beginPath();
+      g.roundRect(cx - width / 2, cy - 9, width, 18, 5);
+      g.fill();
+      g.stroke();
+      g.fillStyle = color;
+      g.fillText(label, cx, cy);
+    }
   }
   paintEffects(now) {
     this.fxFrame = 0;
@@ -646,20 +798,6 @@ export class Chart {
       a.fillStyle = '#fff1d1';
       a.fillText(label, x, y);
     }
-    const own = this.s?.me?.units.find((u) => u.id === this.unit);
-    const trace = this.planned?.length ? this.planned : own?.path;
-    if (own && trace?.length) {
-      a.beginPath();
-      for (const [i, k] of [own.k, ...trace].entries()) {
-        const [x, y] = px(col(k), row(k));
-        i ? a.lineTo(x, y) : a.moveTo(x, y);
-      }
-      a.strokeStyle = '#ffe09b';
-      a.lineWidth = 3;
-      a.setLineDash([5, 5]);
-      a.stroke();
-      a.setLineDash([]);
-    }
     a.textBaseline = 'alphabetic';
     if (this.yields && !this.preview) {
       a.font = 'bold ' + Math.max(9, z * 0.26) + 'px system-ui';
@@ -684,6 +822,7 @@ export class Chart {
         );
       }
     }
+    this.paintRoutes();
     this.overview();
   }
 }

@@ -1,6 +1,13 @@
 import { rules as R } from './unciv-rules.mjs';
 import { esc, button, fmt, group, row, titleOf } from './league-council.mjs';
-import { col, row as latitude } from './league-map.mjs';
+import { col, row as latitude, MAX_WAYPOINTS } from './league-map.mjs';
+export function marchTime(ms, practice) {
+  const seconds = Math.max(0, Math.ceil(ms / (practice ? 60000 : 1000)));
+  if (seconds >= 3600)
+    return Math.floor(seconds / 3600) + ' ч ' + Math.floor((seconds % 3600) / 60) + ' мин';
+  if (seconds >= 60) return Math.floor(seconds / 60) + ' мин ' + (seconds % 60) + ' с';
+  return seconds + ' с';
+}
 export const unitMark = (t) =>
   ({
     Settler: '⚑',
@@ -48,7 +55,17 @@ export function unitOrders(h, u, t, now) {
     return orders;
   }
   if (u.due) {
-    add('Отменить приказ', 'order', { action: 'stop', id: u.id });
+    if (u.itinerary?.length) {
+      if (u.itinerary.length < MAX_WAYPOINTS)
+        add('Добавить точку', 'target', { kind: 'queueMove', id: u.id }, true);
+      if (u.itinerary.length > 1)
+        add('Убрать последнюю точку', 'order', {
+          action: 'dropWaypoint',
+          id: u.id,
+          k: u.itinerary.at(-1).path.at(-1)
+        });
+      add('Остановить марш', 'order', { action: 'stop', id: u.id });
+    } else add('Отменить приказ', 'order', { action: 'stop', id: u.id });
     return orders;
   }
   if (u.type === 'Settler') add('Основать город', 'found', { id: u.id }, true);

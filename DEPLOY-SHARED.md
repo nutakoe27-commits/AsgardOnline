@@ -148,6 +148,8 @@ curl -fsSL 'https://attackdefence.online/?mode=practice' | grep -o '<title>[^<]*
 curl --resolve attackdefence.online:443:127.0.0.1 -fsSL 'https://attackdefence.online/?mode=practice' | grep -o '<title>[^<]*'
 ```
 
+Проверить обновление маршрутов можно в [учебной высадке](https://attackdefence.online/?training=1). Выберите отряд, проложите маршрут через «Ещё точка» и отправьте его. На карте появятся пронумерованные стрелки с временем до прибытия.
+
 Чтобы проверить бой по раундам после обновления, откройте [бой за поселенца](https://attackdefence.online/?training=skirmish) и нажмите «Начать учебный бой». Для проверки отступления доступна [позиция охраны](https://attackdefence.online/?training=withdrawal).
 
 Для проверки обновления осад после пересборки откройте [учебную осаду](https://attackdefence.online/?training=siege) и нажмите «Осада · Воронья застава». В [учебной обороне](https://attackdefence.online/?training=defense) та же позиция показана со стороны гарнизона. Обе тренировки используют локальное сохранение браузера.

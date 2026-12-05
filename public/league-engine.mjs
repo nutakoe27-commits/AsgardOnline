@@ -3,6 +3,7 @@ import { rules as R } from './unciv-rules.mjs';
 import {
   SIZE,
   CAPACITY,
+  MAX_WAYPOINTS,
   HOUR,
   STEP,
   PERIOD,
@@ -661,15 +662,17 @@ function openFor(w, h, type, k) {
   if (g === 'Ocean' && !navy(type) && !sky(type) && !h.tech.includes('Astronomy')) return false;
   return true;
 }
-function freeSlot(w, h, type, k) {
+function freeSlot(w, h, type, k, ignoreId) {
   return (
     openFor(w, h, type, k) &&
     (sky(type)
-      ? w.cities[k]?.owner === h.seat && assets(w, k).filter((u) => sky(u.type)).length < 6
+      ? w.cities[k]?.owner === h.seat &&
+        assets(w, k).filter((u) => sky(u.type) && u.id !== ignoreId).length < 6
       : !assets(w, k).some(
           (u) =>
-            u.owner !== h.seat ||
-            (!sky(u.type) && citizen(u) === R.units[type].unitType.includes('Civilian'))
+            u.id !== ignoreId &&
+            (u.owner !== h.seat ||
+              (!sky(u.type) && citizen(u) === R.units[type].unitType.includes('Civilian')))
         ))
   );
 }
@@ -967,6 +970,8 @@ function economy(w, h) {
 const atWar = (w, a, b) => w.relations[keyPair(a, b)]?.war === true;
 function stop(u) {
   u.path = [];
+  delete u.marches;
+  delete u.stepStarted;
   u.job = null;
   u.due = 0;
   delete u.aimUnit;
@@ -1467,12 +1472,51 @@ function route(w, h, u, target) {
   for (let k = target; k !== u.k; k = seen.get(k)) path.unshift(k);
   return path;
 }
-const duration = (w, u, n) =>
+const duration = (w, u, n, from = u.k) =>
   STEP *
   (u.promotions.includes('Woodsman') && climate(w, n) === 'Forest' ? 0.5 : 1) *
   (w.houses[u.owner - 1].nation === 'Denmark' && water(climate(w, n)) && !navy(u.type) ? 0.8 : 1) *
-  (w.works[u.k]?.road && w.works[n]?.road ? 0.5 : 1);
+  (w.works[from]?.road && w.works[n]?.road ? 0.5 : 1);
+function activeMarch(u) {
+  if (u.job === 'rebase') return [u.aim];
+  return u.path;
+}
+function marchLegs(u) {
+  const path = activeMarch(u);
+  return path.length ? [path, ...(u.marches || [])] : [];
+}
+function estimatedStep(w, h, u, from, to) {
+  if (sky(u.type) || !h.seen[to] || !h.seen[from]) return STEP;
+  return duration(w, u, to, from);
+}
+function marchTimeline(w, h, u) {
+  let from = u.k,
+    arrival = w.now;
+  return marchLegs(u).map((path, leg) => {
+    for (const [i, to] of path.entries()) {
+      arrival = leg === 0 && i === 0 ? u.due : arrival + estimatedStep(w, h, u, from, to);
+      from = to;
+    }
+    return { path, arrival };
+  });
+}
+function startMarch(w, u, path) {
+  if (sky(u.type)) {
+    u.job = 'rebase';
+    u.aim = path[0];
+    scheduleUnit(w, u, STEP);
+  } else {
+    u.fort = false;
+    u.path = path;
+    scheduleUnit(w, u, duration(w, u, path[0]));
+  }
+}
+function nextMarch(w, u) {
+  if (u.marches?.length) startMarch(w, u, u.marches.shift());
+  else stop(u);
+}
 function scheduleUnit(w, u, delay) {
+  if (u.path.length || u.job === 'rebase') u.stepStarted = w.now;
   u.due = w.now + delay;
   later(w, u.due, 'unit', u.id, u.due);
 }
@@ -1545,7 +1589,13 @@ function unitEvent(w, u) {
       if (freeSlot(w, w.houses[u.owner - 1], u.type, u.aim)) {
         leave(w, u);
         place(w, u, u.aim);
+        u.job = null;
+        nextMarch(w, u);
+      } else {
+        if (u.marches?.length) notice(w.houses[u.owner - 1], 'Марш остановлен · аэродром недоступен');
+        stop(u);
       }
+      return;
     } else if (j === 'shot') {
       const stillThere = !u.aimUnit || aimedUnit(w, u.owner, u.aim) === u.aimUnit;
       if (stillThere && fight(w, u, u.aim, true) && w.combatRules) {
@@ -1565,7 +1615,7 @@ function unitEvent(w, u) {
   }
   if (u.path.length) movement(w, u, u.path.shift());
   if (u.path.length) scheduleUnit(w, u, duration(w, u, u.path[0]));
-  else stop(u);
+  else nextMarch(w, u);
 }
 function startRaid(w, h) {
   const camp = campHex(h.home),
@@ -1858,9 +1908,7 @@ export function command(w, h, order) {
             freeSlot(w, h, u.type, k),
           'Перебазирование возможно на свой аэродром в пределах дальности.'
         );
-        u.job = 'rebase';
-        u.aim = k;
-        scheduleUnit(w, u, STEP);
+        startMarch(w, u, [k]);
         break;
       }
       if (w.combatRules && !melee(u) && valid(k) && sight(w, h).has(k)) {
@@ -1872,10 +1920,30 @@ export function command(w, h, order) {
           citizen(u) ? 'Мирный отряд не может атаковать.' : 'Для атаки выберите «Обстрелять гекс».'
         );
       }
-      const path = route(w, h, u, k);
-      u.fort = false;
-      u.path = path;
-      scheduleUnit(w, u, duration(w, u, path[0]));
+      startMarch(w, u, route(w, h, u, k));
+      break;
+    }
+    case 'marchRoute': {
+      idle();
+      const legs = planWaypoints(w, h, id, order.stops);
+      startMarch(w, u, legs[0].path);
+      u.marches = legs.slice(1).map((leg) => leg.path);
+      break;
+    }
+    case 'queueMove': {
+      needUnit();
+      const plan = previewOrder(w, h, id, k, 'queueMove');
+      demand(plan.from === order.from, 'Маршрут изменился. Выберите точку ещё раз.');
+      (u.marches ??= []).push(plan.path);
+      break;
+    }
+    case 'dropWaypoint': {
+      needUnit();
+      demand(
+        u.marches?.length && u.marches.at(-1).at(-1) === k,
+        'Эта точка уже отсутствует в конце очереди.'
+      );
+      u.marches.pop();
       break;
     }
     case 'retreat':
@@ -2352,7 +2420,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
     hex = valid(center) ? center : (h.cities[0] ?? w.units[h.units[0]]?.k ?? h.home);
   const units = h.units.map((id) => {
     const u = w.units[id];
-    const { impact, pursuers, battle, ...data } = u;
+    const { impact, pursuers, battle, marches, ...data } = u;
     const incoming = pursuers
       ?.map((id) => combatant(w, id))
       .sort((a, b) => a.battle.next - b.battle.next);
@@ -2360,6 +2428,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
     const foe = battle ? combatant(w, battle.target) : incoming?.[0];
     return {
       ...data,
+      ...(u.due && activeMarch(u).length ? { itinerary: marchTimeline(w, h, u) } : {}),
       ...(active
         ? {
             combat: {
@@ -2491,9 +2560,28 @@ export function snapshotLeague(w, identity, center, radius = 11) {
 }
 
 // Produce the same route as the order handler without reserving a tile or changing the clock.
-export function previewMove(w, identity, id, k, kind) {
-  const h = w.houses[w.members[identity] - 1],
-    u = w.units[id];
+export function previewMove(w, identity, id, k, kind, via = []) {
+  const h = w.houses[w.members[identity] - 1];
+  if (via.length) {
+    demand(kind === 'move', 'Промежуточные точки доступны для марша.');
+    return planWaypoints(w, h, id, [...via, k]).at(-1);
+  }
+  return previewOrder(w, h, id, k, kind);
+}
+function planWaypoints(w, h, id, stops) {
+  demand(
+    Array.isArray(stops) && stops.length > 0 && stops.length <= MAX_WAYPOINTS && stops.every(valid),
+    'Выберите от 1 до ' + MAX_WAYPOINTS + ' точек маршрута.'
+  );
+  const plans = [];
+  for (const k of stops) {
+    const plan = previewOrder(w, h, id, k, 'move', plans.at(-1));
+    plans.push(plan);
+  }
+  return plans;
+}
+function previewOrder(w, h, id, k, kind, previousLeg) {
+  let u = w.units[id];
   if (kind === 'retreat') {
     demand(
       u && h && u.owner === h.seat && u.pursuers?.length && u.hp > 1 && canRetreat(w, u, k),
@@ -2537,9 +2625,26 @@ export function previewMove(w, identity, id, k, kind) {
     };
   }
   demand(
-    h && !h.defeated && u?.owner === h.seat && !u.due && !engaged(u) && valid(k),
+    h &&
+      !h.defeated &&
+      u?.owner === h.seat &&
+      !engaged(u) &&
+      valid(k) &&
+      (kind === 'queueMove' || !u.due),
     'Выберите свободный отряд и гекс назначения.'
   );
+  let departure = previousLeg?.arrival ?? w.now;
+  if (previousLeg) u = { ...u, k: previousLeg.path.at(-1) };
+  const append = kind === 'queueMove';
+  if (append) {
+    const legs = marchTimeline(w, h, u);
+    demand(legs.length, 'Отряд уже завершил марш. Задайте новый маршрут.');
+    demand(legs.length < MAX_WAYPOINTS, 'В очереди уже ' + MAX_WAYPOINTS + ' точек.');
+    const last = legs.at(-1);
+    departure = last.arrival;
+    u = { ...u, k: last.path.at(-1) };
+    kind = 'move';
+  }
   const visible = sight(w, h).has(k),
     enemy = visible && defendingUnit(w, h.seat, k),
     city = visible && w.cities[k],
@@ -2562,7 +2667,9 @@ export function previewMove(w, identity, id, k, kind) {
     ms = STEP;
   } else if (sky(u.type)) {
     demand(
-      freeSlot(w, h, u.type, k) && k !== u.k && distance(u.k, k) <= (R.units[u.type].range || 6) * 2,
+      freeSlot(w, h, u.type, k, u.id) &&
+        k !== u.k &&
+        distance(u.k, k) <= (R.units[u.type].range || 6) * 2,
       'Выберите свой аэродром в пределах дальности.'
     );
     path = [k];
@@ -2570,11 +2677,13 @@ export function previewMove(w, identity, id, k, kind) {
   } else {
     if (w.combatRules && combat)
       demand(melee(u) || canTakePrisoner(w, u, enemy), 'Для атаки выберите «Обстрелять гекс».');
+    if (visible && !combat)
+      demand(freeSlot(w, h, u.type, k, u.id), 'На этом гексе нет места для отряда.');
     path = route(w, h, u, k);
     let at = u.k;
     ms = 0;
     for (const n of path) {
-      ms += h.seen[n] ? duration(w, { ...u, k: at }, n) : STEP;
+      ms += estimatedStep(w, h, u, at, n);
       at = n;
     }
   }
@@ -2607,7 +2716,7 @@ export function previewMove(w, identity, id, k, kind) {
       city &&
       !enemy &&
       kind !== 'shot' &&
-      (!city.siege || city.siege.attacker !== h.seat || w.now + ms < city.siege.ready);
+      (!city.siege || city.siege.attacker !== h.seat || departure + ms < city.siege.ready);
     const targetHp =
       enemy?.hp ?? city?.hp ?? w.raiders[w.barbs[k]]?.hp ?? w.raids[k] ?? (isCamp(w, k) ? 55 : 85);
     battle = {
@@ -2630,6 +2739,9 @@ export function previewMove(w, identity, id, k, kind) {
   return {
     path,
     ms,
+    from: u.k,
+    arrival: departure + ms,
+    totalMs: departure + ms - w.now,
     combat,
     battle,
     orderLabel: capture
@@ -2639,7 +2751,7 @@ export function previewMove(w, identity, id, k, kind) {
         : kind === 'move' && city && !enemy && hostile
           ? !city.siege
             ? 'Начать осаду'
-            : city.siege.attacker === h.seat && w.now + ms >= city.siege.ready
+            : city.siege.attacker === h.seat && departure + ms >= city.siege.ready
               ? 'Штурмовать'
               : 'Подойти к стенам'
           : null,
@@ -2651,7 +2763,7 @@ export function previewMove(w, identity, id, k, kind) {
       note +
       (w.fieldCombat && enemy && !citizen(enemy) ? ' · бой по раундам' : '') +
       (occupying ? ' · рудничный посёлок' : '') +
-      (city && hostile && kind !== 'shot' && (!city.siege || w.now + ms < city.siege.ready)
+      (city && hostile && kind !== 'shot' && (!city.siege || departure + ms < city.siege.ready)
         ? ' · ' +
           (city.siege
             ? 'осада продолжается'
