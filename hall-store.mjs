@@ -1,6 +1,8 @@
 import { randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { seasonService } from './league-store.mjs';
+import { supplies } from './supplies.mjs';
+import { ranks } from './public/league-engine.mjs';
 import { HOUR } from './public/league-map.mjs';
 
 const derive = promisify(scrypt);
@@ -14,6 +16,7 @@ export function hallStore(db, classic, clock = Date.now) {
     CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, invite TEXT NOT NULL UNIQUE, host TEXT NOT NULL, title TEXT NOT NULL, hours INTEGER NOT NULL, created INTEGER NOT NULL, started INTEGER, seed INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS match_members (match TEXT NOT NULL, player TEXT NOT NULL, PRIMARY KEY(match,player));
     CREATE INDEX IF NOT EXISTS player_matches ON match_members(player,match);`);
+  const rewards = supplies(db, clock);
   const limiters = new Map();
   let hashes = 0;
   function account(player) {
@@ -72,6 +75,7 @@ export function hallStore(db, classic, clock = Date.now) {
   function service(id, title, speed, start, seed, roster) {
     return seasonService(db, () => start + (clock() - start) * speed, new Date(start).toISOString(), {
       scope: id,
+      realClock: clock,
       title,
       speed,
       seed,
@@ -150,6 +154,7 @@ export function hallStore(db, classic, clock = Date.now) {
       };
     });
     return {
+      now: clock(),
       account: account(player) || null,
       worlds,
       rooms: rooms.map((r) => describeRoom(r, player))
@@ -201,6 +206,60 @@ export function hallStore(db, classic, clock = Date.now) {
     return describeRoom(lookup.get(room.id), player);
   }
   return {
+    leaders(id) {
+      if (!['classic', 'swift'].includes(id)) throw problem(400, 'Неизвестная лига.');
+      const w = (id === 'classic' ? classic : swift).tick();
+      const names = new Map(Object.entries(w.members).map(([player, seat]) => [seat, player]));
+      return {
+        season: w.number,
+        count: w.houses.length,
+        rows: ranks(w)
+          .slice(0, 10)
+          .map((row) => ({
+            rank: row.rank,
+            house: row.name,
+            total: row.total,
+            name: account(names.get(row.seat))?.name || row.name
+          }))
+      };
+    },
+    visit: rewards.visit,
+    profile(player) {
+      const matches = db
+        .prepare(
+          `SELECT count(*) total,
+        count(CASE WHEN r.started IS NOT NULL AND r.started+r.hours*3600000<=? THEN 1 END) finished
+        FROM matches r JOIN match_members m ON m.match=r.id WHERE m.player=?`
+        )
+        .get(clock(), player);
+      // Private seats follow the stable lobby membership order, independent of display names.
+      const recent = db
+        .prepare(
+          `SELECT r.id,r.title,r.hours,r.started,m.rowid AS joined FROM matches r
+        JOIN match_members m ON m.match=r.id WHERE m.player=? AND r.started+r.hours*3600000<=?
+        ORDER BY r.started+r.hours*3600000 DESC LIMIT 10`
+        )
+        .all(player, clock());
+      matches.results = recent.map((room) => {
+        const archived = db
+          .prepare('SELECT standings FROM realm_results WHERE scope=? AND season=1')
+          .get(room.id);
+        const standings = archived
+          ? JSON.parse(archived.standings)
+          : realm(room.id, player).ranking(1, 1).rows;
+        const seat = db
+          .prepare('SELECT count(*) n FROM match_members WHERE match=? AND rowid<=?')
+          .get(room.id, room.joined).n;
+        const row = standings.find((r) => r.seat === seat);
+        return { title: room.title, hours: room.hours, rank: row?.rank, total: row?.total };
+      });
+      return {
+        worlds: { classic: classic.profile(player), swift: swift.profile(player) },
+        history: { classic: classic.historyFor(player), swift: swift.historyFor(player) },
+        matches,
+        supplies: rewards.status(player)
+      };
+    },
     credentials,
     account,
     register,

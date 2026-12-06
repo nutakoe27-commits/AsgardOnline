@@ -1,5 +1,7 @@
 import {
   league,
+  deliverSupply,
+  supplyRestriction,
   advanceLeague,
   upgradeCombat,
   enlist,
@@ -9,6 +11,8 @@ import {
   snapshotLeague,
   previewMove
 } from './public/league-engine.mjs';
+import { supplies } from './supplies.mjs';
+import { boosters } from './public/booster-rules.mjs';
 import { PERIOD, HOUR, valid } from './public/league-map.mjs';
 
 // Single simulation writer. SQLite commits each accepted order before the HTTP acknowledgement.
@@ -21,6 +25,7 @@ export function seasonService(
 ) {
   // The original season keeps its existing tables. Other worlds share indexed, scoped tables.
   const scope = options.scope;
+  const rewards = supplies(db, options.realClock || clock);
   const prefix = scope ? 'realm_' : 'league_';
   const column = scope ? 'scope TEXT NOT NULL, ' : '';
   const key = scope ? 'scope,' : '';
@@ -49,6 +54,9 @@ export function seasonService(
       throw Error('ASGARD_SEASON_START должен содержать дату ISO с часовым поясом.');
     write('clock', 'id,epoch').run(...args(1, epoch));
   }
+  db.exec(
+    `CREATE INDEX IF NOT EXISTS ${prefix}player_orders ON ${prefix}orders(${key}actor,season,seq)`
+  );
   const last = read('results', 'max(season) AS n', '1').get(...args()).n || 0;
   let finished = !!(options.roster && last);
   const checkpoint = read('checkpoint', '*', 'season=?');
@@ -65,7 +73,8 @@ export function seasonService(
     else {
       const h = w.houses[w.members[actor] - 1];
       if (!h) throw Error('Сначала займите место в сезоне.');
-      command(w, h, body);
+      if (body.action === 'supply') deliverSupply(w, h, w.cities[body.id], body.kind);
+      else command(w, h, body);
     }
   }
   function restore(number) {
@@ -95,8 +104,13 @@ export function seasonService(
       else if (e.actor === '!adjust') {
         const house = w.houses[w.members[body.player] - 1];
         const target = body.asset === 'xp' ? w.units[body.unit] : house;
-        if (!target || !house || !['xp', 'gold', 'culture', 'faith', 'science'].includes(body.asset) ||
-            (body.asset === 'xp' && target.owner !== house.seat) || !Number.isSafeInteger(body.delta))
+        if (
+          !target ||
+          !house ||
+          !['xp', 'gold', 'culture', 'faith', 'science'].includes(body.asset) ||
+          (body.asset === 'xp' && target.owner !== house.seat) ||
+          !Number.isSafeInteger(body.delta)
+        )
           throw Error('Некорректная запись в сохранённом журнале мира.');
         target[body.asset] += body.delta;
         w.revision++;
@@ -168,11 +182,20 @@ export function seasonService(
     if (prior) {
       if (prior.payload !== payload) throw Error('Этот номер приказа уже использован.');
     } else {
-      apply(actor, body);
+      const redemption = body.action === 'supply';
+      if (redemption && scope && scope !== 'swift')
+        throw Error('Бустеры доступны только в публичных лигах.');
+      if (redemption) db.exec('SAVEPOINT redeem_supply');
+      let applied = false;
       try {
+        if (redemption) rewards.spend(actor, scope || 'classic', season, body.kind, body.id);
+        apply(actor, body);
+        applied = true;
         sequence = Number(insert.run(...args(w.number, actor, request, w.now, payload)).lastInsertRowid);
+        if (redemption) db.exec('RELEASE redeem_supply');
       } catch (error) {
-        restore(season);
+        if (redemption) db.exec('ROLLBACK TO redeem_supply; RELEASE redeem_supply');
+        if (applied) restore(season);
         throw error;
       }
       if (sequence % 256 === 0) persist();
@@ -208,6 +231,76 @@ export function seasonService(
     lastSave = w.now;
   }
   return {
+    historyFor(actor) {
+      tick();
+      const seasons = read(
+        'orders',
+        'season,min(seq) AS first',
+        "actor=? AND season<? AND json_extract(payload,'$.action')='join' GROUP BY season ORDER BY season DESC LIMIT 10"
+      ).all(...args(actor, w.number));
+      return seasons.flatMap(({ season, first }) => {
+        const archive = history.get(...args(season));
+        if (!archive) return [];
+        // Seats are allocated by first successful enlistment. Repeated joins keep the same seat.
+        const seat = read(
+          'orders',
+          'count(DISTINCT actor) AS seat',
+          "season=? AND seq<=? AND json_extract(payload,'$.action')='join'"
+        ).get(...args(season, first)).seat;
+        const row = JSON.parse(archive.standings).find((entry) => entry.seat === seat);
+        return row ? [{ season, name: row.name, rank: row.rank, total: row.total }] : [];
+      });
+    },
+    profile(actor) {
+      tick();
+      const h = w.houses[w.members[actor] - 1];
+      if (!h) return null;
+      const result = ranks(w).find((row) => row.seat === h.seat);
+      const cities = h.cities.map((k) => {
+        const c = w.cities[k];
+        return {
+          k,
+          name: c.name,
+          pop: c.pop,
+          hp: c.hp,
+          buildings: c.buildings.length,
+          restrictions: Object.fromEntries(
+            Object.keys(boosters).map((kind) => [kind, supplyRestriction(w, h, c, kind)])
+          )
+        };
+      });
+      const army = {};
+      for (const id of h.units) {
+        const unit = w.units[id];
+        army[unit.type] = (army[unit.type] || 0) + 1;
+      }
+      return {
+        ...result,
+        season: w.number,
+        nation: h.nation,
+        defeated: !!h.defeated,
+        relanded: !!h.relanded,
+        cities,
+        units: h.units.length,
+        army,
+        happiness: h.happy,
+        religion: h.religion,
+        research: h.target,
+        partners: (h.deals || []).length,
+        wars: (h.contactsAtWar || []).length,
+        future: h.future,
+        explored: h.known,
+        tech: h.tech.length,
+        policies: h.policies.length,
+        gold: h.gold,
+        faith: h.faith,
+        culture: h.culture,
+        science: h.science,
+        villages: h.villages?.length || 0,
+        population: cities.reduce((n, c) => n + c.pop, 0),
+        territory: h.cities.reduce((n, k) => n + w.cities[k].land.length, 0)
+      };
+    },
     summary(actor) {
       tick();
       return describe({ season: overview(w), house: w.houses[w.members[actor] - 1]?.name });

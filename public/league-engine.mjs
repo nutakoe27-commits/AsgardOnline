@@ -747,6 +747,35 @@ function deploy(w, h, c, type) {
   if (c.buildings.includes('Heroic Epic') && !sky(type)) u.promotions.push('Morale');
   return true;
 }
+export function supplyRestriction(w, h, c, kind) {
+  if (!c || c.owner !== h.seat || h.defeated) return 'Выберите действующий город своего дома.';
+  if (c.siege) return 'Во время осады снабжение закрыто.';
+  if (kind === 'settler' && c.pop < 3) return 'Поселенцу нужен город с тремя жителями.';
+  if (kind === 'settler' && !freeSlot(w, h, 'Settler', c.k)) return 'Освободите гражданское место на городском гексе.';
+  if (kind === 'citizens' && c.pop >= 5) return 'Новые семьи принимают города с населением от 1 до 4.';
+  if (kind === 'tools') {
+    const project = R.units[c.queue[0]] || R.buildings[c.queue[0]];
+    if (!project || c.prod >= project.cost) return 'Поставьте незавершённый проект в очередь.';
+  }
+  return null;
+}
+export function deliverSupply(w, h, c, kind) {
+  const reason = supplyRestriction(w, h, c, kind);
+  if (reason) throw Error(reason);
+  switch (kind) {
+    case 'food': c.food += 8; break;
+    case 'tools': {
+      const project = R.units[c.queue[0]] || R.buildings[c.queue[0]];
+      c.prod = Math.min(project.cost, c.prod + 8);
+      break;
+    }
+    case 'citizens': c.pop++; break;
+    case 'settler': spawn(w, h, 'Settler', c.k); break;
+    default: throw Error('Неизвестный бустер.');
+  }
+  w.revision++;
+}
+
 function complete(w, h, c) {
   const n = c.queue[0];
   if (!n) return;

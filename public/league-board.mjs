@@ -565,7 +565,7 @@ export class Chart {
   }
   overview() {
     const mini = document.getElementById('mini');
-    if (mini.hidden) return;
+    if (!mini || mini.hidden) return;
     const a = mini.getContext('2d'),
       w = mini.width,
       h = mini.height,
