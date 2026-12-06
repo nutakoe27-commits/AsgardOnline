@@ -1,0 +1,150 @@
+import { button, esc, fmt, titleOf } from './league-council.mjs';
+import { artClass } from './map-art.mjs';
+import { expeditionOutfits } from './booster-rules.mjs';
+
+const planNames = { food: 'Рост населения', production: 'Ремесло' };
+const exercises = [
+  ['1', 'Новая высадка'],
+  ['realm', 'Учебная держава'],
+  ['trade', 'Торговый тракт'],
+  ['siege', 'Учебная осада'],
+  ['defense', 'Оборона заставы'],
+  ['skirmish', 'Бой за поселенца'],
+  ['withdrawal', 'Отход охраны']
+];
+
+function tile(label, detail, action, args, stamp) {
+  return `<button type="button" class="council-tile" data-act="${action}" data-args="${esc(JSON.stringify(args))}">
+    <i class="council-seal" style="--stamp:${stamp}%" aria-hidden="true"></i>
+    <span><strong>${esc(label)}</strong><small>${esc(detail)}</small></span></button>`;
+}
+
+export function councilMenu(state, practice, scenario, decision) {
+  const h = state?.me;
+  const active = h && !h.defeated && !state.season.finished;
+  const cities = h?.cities || [];
+  const city = cities[0];
+  const agenda =
+    active && decision && decision.kind !== 'events'
+      ? button(decision.text, 'councilNext', {}, 'council-next')
+      : '';
+  return `<div class="house-council">
+    <div class="council-voyage"><div><small>${esc(practice ? 'Учебный атлас' : state?.season.title || 'Северный атлас')}</small>
+      <strong>${esc(h?.name || 'Северные земли')}</strong>
+      ${h ? `<span>Городов&nbsp;·&nbsp;${cities.length} &nbsp;/&nbsp; Очков&nbsp;·&nbsp;${fmt(h.score.total)}</span>` : ''}</div>
+      ${button('К карте', 'resumeMap', {}, 'return-chart')}</div>
+    ${agenda ? '<div class="council-agenda"><small>Ближайшее решение</small>' + agenda + '</div>' : ''}
+    <nav class="council-grid" aria-label="Дела дома">
+    ${active && city ? tile('Города и наместники', 'Назначения и гарнизон', 'governors', {}, 75) : ''}
+    ${active ? tile('Держава', 'Владения и экономика', 'empire', {}, 25) : ''}
+    ${tile('Рейтинг сезона', 'Очки домов', 'ranking', {}, 50)}
+    ${tile('Энциклопедия', 'Поиск по правилам', 'book', {}, 0)}
+    </nav>
+    <details class="council-disclosure"><summary>Учения и сценарии</summary><div class="drill-list">
+      ${exercises.map(([key, name]) => button(name, 'training', { scenario: key })).join('')}
+      ${practice && ['trade', 'skirmish', 'withdrawal'].includes(scenario) ? button('Повторить это учение', 'replayField') : ''}
+      ${button(practice ? 'В сетевой сезон' : 'Свободная тренировка', 'mode')}
+    </div></details>
+    <div class="council-footer">${button('Главное меню и миры', 'hall')}
+    <details><summary>Справка</summary><p>Для подсказки задержите курсор на 1,5 секунды или удерживайте палец 0,8 секунды.</p>
+    <a href="/chronicles">Летописи (архив)</a>
+    <a download="rules-notices.txt" href="/rules-notices.txt">Авторы и лицензии</a>
+    <a download="season-rules.mjs" href="/season-rules.mjs">Исходные таблицы</a></details></div></div>`;
+}
+
+export function governorRoster(h) {
+  return (
+    button('← В совет дома', 'menu', {}, 'council-back') +
+    '<div class="steward-roster">' +
+    h.cities
+      .map((c) =>
+        tile(
+          c.name,
+          (planNames[c.governor] || 'Ручное управление') +
+            (h.guard?.city === c.k ? ' · есть гарнизон' : ''),
+          'governor',
+          { id: c.k },
+          75
+        )
+      )
+      .join('') +
+    '</div>'
+  );
+}
+
+export function governorDesk(h, c) {
+  const back = button('← К городу', 'city', { id: c.k }, 'council-back');
+  const scope = button('Все назначения', 'governors', {}, 'council-back');
+  const plan = (
+    key,
+    text
+  ) => `<div class="charter-option"><div><strong>${planNames[key]}</strong><p>${text}</p></div>
+    ${
+      c.governor === key
+        ? '<b class="mandate-active">Назначен</b>'
+        : button('Поручить', 'order', { action: 'governor', id: c.k, name: key })
+    }</div>`;
+  const guards = h.units.filter((u) => u.k === c.k && u.canGarrison);
+  const post = h.guard && h.cities.find((v) => v.k === h.guard.city);
+  const soldier = h.units.find((u) => u.id === h.guard?.unit);
+  let control;
+  if (!c.governor) control = '<p>Назначьте наместника, чтобы передать ему гарнизон.</p>';
+  else if (post && soldier)
+    control =
+      post.k === c.k
+        ? '<div class="charter-option"><strong>' +
+          esc(titleOf(soldier.type)) +
+          ' · ' +
+          soldier.hp +
+          ' ОЗ</strong>' +
+          button('Вернуть отряд', 'order', { action: 'garrison', id: c.k, unit: null }) +
+          '</div>'
+        : '<p>Отряд уже под началом наместника в городе ' +
+          esc(post.name) +
+          '.</p>' +
+          button('К назначенному гарнизону', 'governor', { id: post.k });
+  else
+    control = guards.length
+      ? guards
+          .map((u) =>
+            button('Назначить · ' + titleOf(u.type), 'order', {
+              action: 'garrison',
+              id: c.k,
+              unit: u.id
+            })
+          )
+          .join('')
+      : '<p>Приведите свободный сухопутный боевой отряд на центральный гекс города.</p>';
+  return `<div class="charter"><nav>${back}${scope}</nav>
+    <section><h3>Хозяйство</h3><p>Наместник задаёт приоритет жителям и выбирает здание для пустой очереди. Приоритет можно изменить вручную. Ваш заказ идёт первым и сохраняет вложенный труд.</p>
+    ${plan('food', 'Жители собирают еду. В первую очередь строятся амбар и водяная мельница.')}
+    ${plan('production', 'Жители работают на гексах с высоким производством. При открытии нужных технологий строятся мастерская и фабрика.')}
+    ${c.governor ? button('Отозвать наместника', 'order', { action: 'governor', id: c.k, name: 'off' }) : ''}
+    </section><section><h3>Гарнизон</h3><p>Один отряд на всю державу. Он укрепляется в городе. Стрелки встречают налёт варваров огнём. Ваш приказ отряду возвращает ручное управление.</p>${control}</section></div>`;
+}
+
+export function expeditionDesk(c, remaining) {
+  return (
+    button('← К управлению городом', 'city', { id: c.k }, 'council-back') +
+    (c.outfits
+      ? `<p>Выберите одну команду для высадки. Она появится сразу в столице или на соседнем городском гексе. Осталось ${esc(remaining)} реального времени.</p>
+    <div class="kit-list">${Object.entries(expeditionOutfits)
+      .map(
+        ([name, pack]) =>
+          `<section class="kit-option"><i class="desk-icon ${artClass('units', name)}" aria-hidden="true"></i>
+      <div><h3>${pack.title}</h3><p>${pack.effect}</p>
+      ${
+        c.outfits.includes(name)
+          ? button(
+              'Получить · ' + titleOf(name),
+              'order',
+              { action: 'outfit', name, id: c.k },
+              'primary'
+            )
+          : '<small>Освободите место для этого отряда.</small>'
+      }</div></section>`
+      )
+      .join('')}</div>`
+      : '<p>Снаряжение экспедиции сейчас недоступно.</p>')
+  );
+}

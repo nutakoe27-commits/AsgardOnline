@@ -25,6 +25,12 @@ export const boosters = Object.freeze({
 });
 export const rewardCycle = ['food', 'tools', 'citizens', 'food', 'tools', 'food', 'settler'];
 
+export const expeditionOutfits = {
+  Worker: { title: 'Артель', effect: 'Рабочий сразу готов улучшать землю и прокладывать дороги после открытия нужной технологии.' },
+  Scout: { title: 'Разведка', effect: 'Разведчик сразу готов к походу. Дом получает 15 золота на первые расходы.' }
+};
+export const expeditionWindow = 48 * 3600000;
+
 export const landingSupplies = [
   { day: 2, kind: 'food' },
   { day: 8, kind: 'tools' },
@@ -32,6 +38,7 @@ export const landingSupplies = [
   { day: 23, kind: 'tools' }
 ];
 export const supplyTasks = [
+  { id: 'scholars', action: 'research', goal: 1, kind: 'food', title: 'Выбрать первое исследование' },
   { id: 'homestead', action: 'found', goal: 1, kind: 'tools', title: 'Основать город поселенцем' },
   {
     id: 'frontier',

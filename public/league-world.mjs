@@ -30,7 +30,9 @@ export function nextDecision(h, last) {
     };
   const settler = h.units.find((u) => u.type === 'Settler' && !u.due && !u.fort && !u.combat);
   if (settler) return { text: 'Основать город', kind: 'settler', id: settler.id };
-  const city = h.cities.find((c) => !c.queue.length);
+  const landing = h.cities.find(c => c.outfits?.length);
+  if (landing) return { text: 'Снарядить экспедицию', kind: 'outfit', id: landing.k };
+  const city = h.cities.find((c) => !c.queue.length && !c.governor);
   if (city) return { text: 'Выбрать производство', kind: 'city', id: city.k };
   if (!h.target && h.research.length) return { text: 'Выбрать технологию', kind: 'science' };
   if (h.policiesAvailable.length && h.culture >= h.policyCost)

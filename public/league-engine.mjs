@@ -1,3 +1,4 @@
+import { expeditionOutfits, expeditionWindow } from './booster-rules.mjs';
 import { createCommerce, logisticsKinds, road, DAY } from './commerce.mjs';
 import {
   plotYields,
@@ -179,6 +180,7 @@ function kill(w, u) {
   disengage(w, u);
   leave(w, u);
   const h = w.houses[u.owner - 1];
+  if (h.guard?.unit === u.id) delete h.guard;
   remove(h.units, u.id);
   delete w.units[u.id];
   if (w.combatRules) {
@@ -747,6 +749,61 @@ function deploy(w, h, c, type) {
   if (c.buildings.includes('Heroic Epic') && !sky(type)) u.promotions.push('Morale');
   return true;
 }
+function canOutfit(w, h, c) {
+  return !h.relanded && !h.outfit && isCapital(h, c) && !c.siege &&
+    w.now < Math.min(h.joined + expeditionWindow, w.end);
+}
+function landingSlot(w, h, c, type) {
+  return [c.k, ...neighbours(c.k)].find((k) =>
+    w.land[k] === c.k && !water(climate(w, k)) && w.barbs[k] === undefined &&
+    freeSlot(w, h, type, k));
+}
+
+const governorPlans = {
+  food: ['Granary', 'Water Mill', 'Aqueduct', 'Hospital', 'Medical Lab', 'Lighthouse', 'Garden',
+    'Monument', 'Library', 'University', 'Public School', 'Research Lab'],
+  production: ['Workshop', 'Windmill', 'Factory', 'Hydro Plant', 'Solar Plant', 'Water Mill',
+    'Forge', 'Seaport', 'Monument', 'Library', 'Granary', 'Market', 'Bank', 'Stock Exchange']
+};
+function canGarrison(u) {
+  return R.types[R.units[u.type].unitType]?.movementType === 'Land' &&
+    R.units[u.type].strength > 0 && !citizen(u) && !u.due && !engaged(u) && !u.trip && !u.escortFor;
+}
+function standDown(w, h, city) {
+  if (h.guard?.city !== city) return;
+  const u = w.units[h.guard.unit];
+  if (u && u.k === city) u.fort = h.guard.wasFortified;
+  if (u?.job === 'shot' && u.aimUnit < 0) stop(u);
+  if (u?.battle?.ranged && u.battle.target < 0) cancelAttack(w, u);
+  delete h.guard;
+}
+function watchRaid(w, c, band) {
+  const h = w.houses[c.owner - 1];
+  if (!w.fieldCombat || h.guard?.city !== c.k) return;
+  const u = w.units[h.guard.unit];
+  if (!u || u.k !== c.k || !canGarrison(u) || u.reloadUntil > w.now) return;
+  const weapon = R.units[u.type];
+  if (!weapon.rangedStrength || distance(c.k, band.k) > (weapon.range || 2) ||
+      aimedUnit(w, h.seat, band.k) !== -band.camp - 1) return;
+  u.job = 'shot';
+  u.aim = band.k;
+  u.aimUnit = -band.camp - 1;
+  scheduleUnit(w, u, STEP);
+}
+function govern(w, h, c, stock) {
+  if (!c.queue.length) {
+    const project = governorPlans[c.governor].find((n) => !c.skippedProjects?.includes(n) && allowed(w, h, c, n, stock));
+    if (project) {
+      c.queue.push(project);
+      c.governorProject = project;
+    }
+  }
+  if (h.guard?.city === c.k) {
+    const u = w.units[h.guard.unit];
+    if (!u || u.k !== c.k || u.owner !== h.seat || u.trip || u.escortFor) delete h.guard;
+    else if (canGarrison(u)) u.fort = true;
+  }
+}
 export function supplyRestriction(w, h, c, kind) {
   if (!c || c.owner !== h.seat || h.defeated) return 'Выберите действующий город своего дома.';
   if (c.siege) return 'Во время осады снабжение закрыто.';
@@ -782,6 +839,7 @@ function complete(w, h, c) {
   if (w.balance?.pausedProjects?.includes(n)) return;
   if (!allowed(w, h, c, n)) {
     c.queue.shift();
+    delete c.governorProject;
     notice(h, 'Очередь пересмотрена: ' + (R.units[n] || R.buildings[n]).ru);
     return;
   }
@@ -809,6 +867,7 @@ function complete(w, h, c) {
   }
   c.prod -= d.cost;
   c.queue.shift();
+  delete c.governorProject;
   notice(h, c.name + ' · готово: ' + d.ru);
   w.revision++;
 }
@@ -882,6 +941,7 @@ function economy(w, h) {
     Object.keys(stock).filter((n) => stock[n] > 0 && R.resources[n].resourceType === 'Luxury').length *
       4;
   for (const c of ownCities(w, h)) {
+    if (c.governor) govern(w, h, c, stock);
     const { yields: v, great } = cityIncome(w, h, c);
     if (connected(w, h, c)) {
       v.gold += Math.max(1, c.pop);
@@ -1155,6 +1215,10 @@ function seize(w, h, c) {
   const old = w.houses[c.owner - 1];
   if (w.combatRules) old.scoreFloor = score(w, old);
   delete c.siege;
+  delete c.governor;
+  delete c.governorProject;
+  delete c.skippedProjects;
+  standDown(w, old, c.k);
   remove(old.cities, c.k);
   remove(c.buildings, 'Palace');
   c.owner = h.seat;
@@ -1865,6 +1929,7 @@ function raidStep(w, camp) {
     delete w.barbs[band.k];
     band.k = n;
     w.barbs[n] = camp;
+    watchRaid(w, c, band);
   }
   later(w, w.now + STEP, 'raid', camp);
 }
@@ -1971,12 +2036,58 @@ export function command(w, h, order) {
   if (action === 'reland') return reland(w, h);
   demand(!h.defeated, 'Дом разгромлен.');
   const needCity = () => demand(c?.owner === h.seat, 'Выберите свой город.');
-  const needUnit = () => demand(u?.owner === h.seat, 'Выберите свой отряд.');
+  let givenUnitOrder = false;
+  const needUnit = () => {
+    demand(u?.owner === h.seat, 'Выберите свой отряд.');
+    givenUnitOrder = true;
+  };
   const idle = () => {
     needUnit();
     demand(!u.due && !u.trip && !u.escortFor && !engaged(u), 'Отряд занят.');
   };
   switch (action) {
+    case 'outfit': {
+      needCity();
+      demand(canOutfit(w, h, c), 'Экспедицию можно снарядить один раз в столице в первые двое игровых суток после высадки, вне осады.');
+      demand(typeof name === 'string' && Object.hasOwn(expeditionOutfits, name), 'Выберите состав экспедиции.');
+      const slot = landingSlot(w, h, c, name);
+      demand(slot !== undefined, 'Освободите место для отряда в столице или на соседнем городском гексе.');
+      spawn(w, h, name, slot);
+      if (name === 'Scout') h.gold += 15;
+      h.outfit = name;
+      notice(h, 'Снаряжена экспедиция · ' + R.units[name].ru);
+      w.revision++;
+      break;
+    }
+    case 'governor':
+      needCity();
+      demand(name === 'off' || (typeof name === 'string' && Object.hasOwn(governorPlans, name)), 'Выберите поручение наместнику.');
+      delete c.skippedProjects;
+      if (name === 'off') {
+        delete c.governor;
+        delete c.governorProject;
+        standDown(w, h, c.k);
+      } else {
+        c.governor = c.focus = name;
+        govern(w, h, c, improvedResources(w, h));
+      }
+      break;
+    case 'garrison': {
+      needCity();
+      demand(c.governor, 'Сначала назначьте наместника.');
+      if (order.unit === null) {
+        demand(h.guard?.city === c.k, 'В этом городе нет подчинённого отряда.');
+        standDown(w, h, c.k);
+        break;
+      }
+      const guard = w.units[order.unit];
+      demand(Number.isInteger(order.unit) && guard?.owner === h.seat && guard.k === c.k &&
+        canGarrison(guard), 'Нужен свободный сухопутный боевой отряд на гексе города.');
+      demand(!h.guard, 'Сначала освободите гарнизонный отряд в другом назначении.');
+      h.guard = { city: c.k, unit: guard.id, wasFortified: guard.fort };
+      guard.fort = true;
+      break;
+    }
     case 'hireCaravan':
       commerce.hire(w, h, id);
       break;
@@ -1984,6 +2095,7 @@ export function command(w, h, order) {
     case 'caravan':
     case 'freeCaravan':
       commerce.dispatch(w, h, u, k, action, order.escort ?? 0, order.maxToll, order.terms);
+      if (h.guard && (h.guard.unit === order.escort || h.guard.unit === u.id)) delete h.guard;
       break;
     case 'resumeLogistics':
       commerce.resume(w, h, u);
@@ -2073,6 +2185,10 @@ export function command(w, h, order) {
         c.queue.length < 6 && allowed(w, h, c, name) && (!R.buildings[name] || !c.queue.includes(name)),
         'Проект недоступен.'
       );
+      if (c.governorProject && c.queue[0] === c.governorProject) {
+        c.queue.shift();
+        delete c.governorProject;
+      }
       c.queue.push(name);
       break;
     case 'cancelBuild':
@@ -2081,6 +2197,10 @@ export function command(w, h, order) {
         Number.isInteger(order.slot) && order.slot >= 0 && order.slot < c.queue.length,
         'Проект отсутствует.'
       );
+      if (c.governorProject && c.queue[order.slot] === c.governorProject) {
+        (c.skippedProjects ??= []).push(c.governorProject);
+        delete c.governorProject;
+      }
       c.queue.splice(order.slot, 1);
       break;
     case 'focus':
@@ -2632,6 +2752,7 @@ export function command(w, h, order) {
     default:
       throw Error('Неизвестный приказ.');
   }
+  if (givenUnitOrder && h.guard?.unit === u.id) delete h.guard;
 }
 export function score(w, h) {
   if (h.finalScore) return h.finalScore;
@@ -2715,6 +2836,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
             }
           }
         : {}),
+      canGarrison: canGarrison(u),
       attack: Math.round(power(w, u, true, u.k)),
       defense: Math.round(power(w, u, false, u.k)),
       projects: projects(w, h, u),
@@ -2802,7 +2924,8 @@ export function snapshotLeague(w, identity, center, radius = 11) {
     remotePlots: c.land
       .filter((k) => !currentPlots.has(k))
       .map((k) => economicTile(w, h, k, plotRules.get(c.k))),
-    defense: cityDefense(c),
+    ...(canOutfit(w, h, c) ? { outfits: Object.keys(expeditionOutfits).filter((type) =>
+      landingSlot(w, h, c, type) !== undefined) } : {}),
     ...cityIncome(w, h, c),
     buy: expand(w, c),
     faithShop: faithShop(w, h, c),

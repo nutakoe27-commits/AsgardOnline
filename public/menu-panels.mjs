@@ -237,6 +237,7 @@ export function boosterPanel(profile, world) {
     '<div class="section-head"><h2>Сезонное снабжение</h2>' +
     leagueTabs(world) +
     '</div>' +
+    '<details class="supply-tiers"><summary>Первая экспедиция</summary><p>В первые двое игровых суток после высадки столица может принять рабочего или разведчика с 15 золота. Откройте управление столицей и выберите «Снарядить экспедицию».</p></details>' +
     '<details class="supply-tiers"><summary>Помощь при поздней высадке</summary><p>Все достигнутые ступени складываются. В быстрой лиге игровой день длится 2 ч 24 мин.</p>' +
     details(landingSupplies.map((step) => ['С ' + step.day + '-го дня', '+1 · ' + boosters[step.kind].name])) + '</details>' +
     (plan

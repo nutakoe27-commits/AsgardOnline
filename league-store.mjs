@@ -162,7 +162,8 @@ export function seasonService(
   const goalActions = supplyTasks.map((t) => "'" + t.action + "'").join(',');
   if (publicWorld)
     db.exec(
-      `CREATE INDEX IF NOT EXISTS ${prefix}supply_progress ON ${prefix}orders(${key}actor,season,json_extract(payload,'$.action')) WHERE json_extract(payload,'$.action') IN (${goalActions})`
+      `CREATE INDEX IF NOT EXISTS ${prefix}supply_progress_v2 ON ${prefix}orders(${key}actor,season,json_extract(payload,'$.action')) WHERE json_extract(payload,'$.action') IN (${goalActions});
+       DROP INDEX IF EXISTS ${prefix}supply_progress`
     );
   const progress = read(
     'orders',
@@ -312,10 +313,12 @@ export function seasonService(
       if (!publicWorld || !h || !c || c.owner !== h.seat)
         throw Error('Выберите свой город в публичной лиге.');
       const daily = rewards.status(actor);
-      const reserve = rewards.reserve(actor, worldId, w.number).inventory;
+      const plan = tasksFor(actor);
+      const reserve = plan.inventory;
       return {
         season: w.number,
         city,
+        ready: plan.tasks.filter((t, i) => !t.claimed && t.count >= supplyTasks[i].goal).map(t => t.id),
         name: c.name,
         items: Object.keys(boosters).map((kind) => {
           const local = reserve[kind] || 0,

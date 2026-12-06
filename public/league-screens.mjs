@@ -341,7 +341,10 @@ export function cityScreen(s, c, k, tab = 'land') {
     plotsDetail +
     '</aside>';
   return (
-    '<div class="city-mobile-tabs">' +
+    '<nav class="city-council" aria-label="Совет города">' +
+    button(c.governor ? 'Наместник · назначен' : 'Назначить наместника', 'governor', {id:c.k}) +
+    (c.outfits ? button('Снарядить экспедицию', 'outfit', {id:c.k}, 'council-next') : '') +
+    '</nav><div class="city-mobile-tabs">' +
     [
       ['land', 'Земли'],
       ['queue', 'Производство'],

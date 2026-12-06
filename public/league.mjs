@@ -1,4 +1,5 @@
-import { boosters, landingSupplies, seasonDayAt } from './booster-rules.mjs';
+import { councilMenu, governorRoster, governorDesk, expeditionDesk } from './house-council.mjs';
+import { boosters, landingSupplies, seasonDayAt, expeditionWindow, supplyTasks } from './booster-rules.mjs';
 import { logisticsKinds } from './commerce.mjs';
 import { articleList, articleText, codexLayout, findArticles } from './encyclopedia.mjs';
 import { armyGroups, projectGrid, projectOrder, portraitClass } from './field-desk.mjs';
@@ -178,6 +179,18 @@ function viewRadius() {
   const map = $('map');
   return Math.ceil(map.clientWidth / (chart.z * 3.46) + map.clientHeight / (chart.z * 3) + 2);
 }
+function councilState(view) {
+  const h = view?.me;
+  if (!h) return '';
+  if (modal === 'menu') return JSON.stringify([h.name, h.score.total, h.cities.length, h.defeated,
+    view.season.finished, nextDecision(h, unit)]);
+  if (!['governors', 'outfit', 'governor'].includes(modal)) return '';
+  const c = h.cities.find(v => v.k === modalId);
+  if (modal === 'governors') return JSON.stringify([h.guard, h.cities.map(v => [v.k, v.name, v.governor])]);
+  if (modal === 'outfit') return JSON.stringify(c?.outfits);
+  if (modal === 'governor') return JSON.stringify([c?.governor, h.guard,
+    h.units.filter(u => u.k === modalId).map(u => [u.id, u.type, u.hp, u.canGarrison])]);
+}
 function practiceView() {
   advanceLeague(saved.w, simNow());
   return snapshotLeague(saved.w, 'practice', center, viewRadius());
@@ -244,10 +257,9 @@ async function refresh(session = false) {
     const modalChanged =
       dlg.open &&
       s.me &&
-      ['city', 'science', 'policy', 'empire'].includes(modal) &&
-      (old?.me?.gold !== s.me.gold ||
-        old?.me?.science !== s.me.science ||
-        old?.me?.units.length !== s.me.units.length);
+      ((['city', 'science', 'policy', 'empire'].includes(modal) &&
+        (old?.me?.gold !== s.me.gold || old?.me?.science !== s.me.science ||
+        old?.me?.units.length !== s.me.units.length)) || councilState(old) !== councilState(s));
     render(
       modalChanged ||
         (dlg.open &&
@@ -810,7 +822,7 @@ function render(updateDialog = false) {
   if (
     updateDialog &&
     dlg.open &&
-    ['city', 'science', 'policy', 'faith', 'empire', 'diplo'].includes(modal)
+    ['city', 'science', 'policy', 'faith', 'empire', 'diplo', 'governors', 'governor', 'outfit', 'menu'].includes(modal)
   )
     open(modal, modalId);
   if (dlg.open && modal === 'fronts') drawFronts(modalId);
@@ -860,8 +872,14 @@ async function cityStores(id) {
         );
       })
       .join('');
+    const claims = (data.ready || []).map(id => {
+      const task = supplyTasks.find(v => v.id === id);
+      return '<div class="charter-option"><div><strong>' + esc(task.title) + '</strong><p>' +
+        esc(boosters[task.kind].name) + '</p></div>' + button('Забрать', 'claimSupply', {id:city.k, task:id, season}) + '</div>';
+    }).join('');
     $('sheet-body').innerHTML =
-      back +
+      back + (city.outfits ? button('Снарядить экспедицию', 'outfit', {id}, 'council-next') : '') +
+      (claims ? '<section><h3>Награды за задания</h3>' + claims + '</section>' : '') +
       '<p>Резерв этой лиги расходуется первым. Из общего ежедневного запаса можно применить один бустер в сутки на обе лиги.</p>' +
       '<div class="city-supplies">' +
       cards +
@@ -920,9 +938,16 @@ async function send(body) {
     }
     if (!s.me.units.some((u) => u.id === unit)) unit = null;
     render(true);
+    if (body.action === 'found' && s.me.cities.at(-1)?.outfits) open('outfit', selected);
+    if (body.action === 'outfit' && dlg.open && modal === 'outfit') {
+      const recruit = s.me.units.at(-1);
+      dlg.close();
+      fly(recruit.k, recruit.id);
+    }
     if (body.action === 'supply' && modal === 'supplies' && modalId === body.id && dlg.open) await cityStores(body.id);
     toast(
-      body.action === 'supply' ? 'Город получил бустер «' + boosters[body.kind].name + '»'
+      body.action === 'outfit' ? titleOf(body.name) + ' готов к приказам'
+        : body.action === 'supply' ? 'Город получил бустер «' + boosters[body.kind].name + '»'
         : body.action === 'found'
         ? 'Город основан'
         : body.action === 'join'
@@ -938,6 +963,7 @@ async function send(body) {
   }
 }
 function sheet(kind, title, kicker, html) {
+  const entering = !dlg.open || modal !== kind;
   modal = kind;
   $('city-supply').hidden = !(kind === 'city' && hasCitySupplies);
   dlg.dataset.view = kind;
@@ -950,6 +976,7 @@ function sheet(kind, title, kicker, html) {
   $('sheet-body').innerHTML = html;
   $('sheet-feedback').hidden = true;
   if (!dlg.open) dlg.showModal();
+  if (entering) { dlg.scrollTop = 0; $('sheet-body').scrollTop = 0; }
 }
 function updateCombatTimers() {
   if (!s || document.hidden) return;
@@ -1152,30 +1179,23 @@ async function open(kind, id = null) {
     return;
   }
   if (kind === 'menu') {
-    sheet(
-      'menu',
-      'Асгард',
-      'Северный атлас',
-      '<div class="menu-list"><section><h3>Совет дома</h3>' +
-        button('Главное меню и миры', 'hall') +
-        (h ? button('Обзор державы', 'empire') : '') +
-        button('Рейтинг сезона', 'ranking') +
-        button('Энциклопедия', 'book') +
-        '</section><section><h3>Учения</h3>' +
-        button('Учебная держава', 'training', { scenario: 'realm' }) +
-        button('Торговый тракт', 'training', { scenario: 'trade' }, 'wide') +
-        button('Учебная осада', 'training', { scenario: 'siege' }) +
-        button('Бой за поселенца', 'training', { scenario: 'skirmish' }) +
-        button('Отход охраны', 'training', { scenario: 'withdrawal' }) +
-        (practice && scenario === 'trade' ? button('Повторить торговое учение', 'replayField') : '') +
-        (practice && ['withdrawal', 'skirmish'].includes(scenario)
-          ? button('Повторить учебный бой', 'replayField')
-          : '') +
-        button('Оборона заставы', 'training', { scenario: 'defense' }) +
-        button('Новая высадка', 'training', { scenario: '1' }) +
-        button(practice ? 'В сетевой сезон' : 'Тренировка', 'mode') +
-        '<a href="/chronicles">Летописи (архив)</a></section></div><p class="help-instructions">Подсказка появится через 1,5 секунды под курсором или через 0,8 секунды удержания пальцем.</p><details class="legal"><summary>Правовые сведения</summary><a download="rules-notices.txt" href="/rules-notices.txt">Авторы и лицензии данных и эмблем</a><a download="season-rules.mjs" href="/season-rules.mjs">Скачать исходные таблицы</a></details>'
-    );
+    const decision = h && !h.defeated ? nextDecision(h, unit) : null;
+    const expanded = dlg.open && modal === 'menu'
+      ? [...dlg.querySelectorAll('details')].map(el => el.open) : [];
+    sheet('menu', 'Совет дома', 'Асгард', councilMenu(s, practice, scenario, decision));
+    dlg.querySelectorAll('details').forEach((el, i) => { el.open = Boolean(expanded[i]); });
+    return;
+  }
+  if (kind === 'governors' && h) {
+    sheet(kind, 'Города и наместники', h.name, governorRoster(h));
+    return;
+  }
+  if (['governor', 'outfit'].includes(kind) && h) {
+    const c = h.cities.find(v => v.k === id);
+    if (!c) return open('menu');
+    if (kind === 'governor') sheet(kind, c.name, 'Наместник', governorDesk(h, c));
+    else sheet(kind, 'Снарядить экспедицию', c.name, expeditionDesk(c,
+      left((Math.min(h.joined + expeditionWindow, s.season.end) - s.season.now) / gameSpeed())));
     return;
   }
   if (kind === 'events' && h) {
@@ -1408,6 +1428,7 @@ function readArticle(type, name, reading = true) {
 }
 function nextOrder() {
   const d = nextDecision(s.me, unit);
+  if (d.kind === 'outfit') return open('outfit', d.id);
   if (d.kind === 'city') {
     cityPlot = d.id;
     fly(d.id);
@@ -1458,6 +1479,8 @@ document.addEventListener('click', (e) => {
     );
     return;
   }
+  if (kind === 'resumeMap') return dlg.close();
+  if (kind === 'councilNext') { dlg.close(); return nextOrder(); }
   if (kind === 'hall') {
     location.assign(document.documentElement.dataset.training || location.protocol === 'file:' ? 'https://attackdefence.online/' : '/');
     return;
@@ -1544,6 +1567,14 @@ document.addEventListener('click', (e) => {
       fee: Number($('transit-fee').value),
       guard: $('transit-escort').checked
     });
+  if (kind === 'claimSupply') {
+    el.disabled = true;
+    const token = supplyRead;
+    api('claim-task', 'POST', {task:a.task, season:a.season})
+      .then(() => { if (token === supplyRead && dlg.open && modal === 'supplies') return cityStores(a.id); })
+      .catch(error => { if (el.isConnected) { el.disabled = false; toast(error.message); } });
+    return;
+  }
   if (kind === 'supplies') return cityStores(a.id);
   if (kind === 'order') return send(a);
   if (kind === 'projectPick') {

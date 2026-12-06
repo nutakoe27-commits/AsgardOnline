@@ -3197,3 +3197,97 @@ progress {
 .supply-crate button { display: block; margin-top: 8px; }
 .supply-crate .supply-blocked { margin: 6px 0 0; color: var(--muted); }
 .supply-links { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+
+/* Council chambers */
+#sheet[data-view='menu'] {
+  width: min(94vw, 550px);
+  background: #15292e;
+  border: 1px solid #81978b;
+  border-radius: 7px;
+  box-shadow: 0 16px 70px #081519c9;
+}
+#sheet[data-view='menu'] .dialog-top {
+  background: #162a2e;
+  border: 0;
+  box-shadow: none;
+  padding: 14px 20px 10px;
+}
+#sheet[data-view='menu'] .dialog-top small { color: #b7c9bc; letter-spacing: .14em; }
+#sheet[data-view='menu'] .dialog-top h2 { font: 1.65rem Georgia, serif; color: #f3ead4; }
+#sheet[data-view='menu'] #sheet-body { padding: 0 18px 12px; }
+.house-council { color: #e7ece0; }
+.council-voyage {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+  min-height: 114px; padding: 14px;
+  background: linear-gradient(90deg, #10262dec, #10262d78 65%, #10262d54), url('/menu-atlas-coast.webp') center 53% / cover;
+  border: 1px solid #85998b85; border-radius: 4px;
+}
+.council-voyage > div { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.council-voyage small, .council-agenda small { color: #dfc997; font-size: .73rem; }
+.council-voyage strong { font: 1.55rem/1.1 Georgia, serif; }
+.council-voyage span { color: #d3ded2; font-size: .8rem; }
+.house-council button.return-chart {
+  flex: none; min-height: 42px; padding: 5px 15px; color: #162626;
+  background: #ddc69b; border: 1px solid #f1dab0; box-shadow: none;
+}
+.council-agenda {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 7px 0; border-bottom: 1px solid #64817b60;
+}
+button.council-next { color: #f1ddb0; border: 1px solid #a49166; background: #3c4234; }
+.council-agenda button { min-height: 39px; }
+.council-grid, .steward-roster {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; padding: 12px 0;
+}
+button.council-tile {
+  display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 10px;
+  text-align: left; background: #243d41; border: 1px solid #6889817d; border-radius: 3px; box-shadow: none;
+}
+button.council-tile:hover, button.council-tile:focus-visible { background: #315054; }
+.council-tile > span { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.council-tile strong { color: #f1e8d4; font-weight: 600; line-height: 1.15; }
+.council-tile small { color: #b8cfc8; font-size: .72rem; line-height: 1.15; }
+.council-seal {
+  flex: 0 0 32px; height: 32px; background: #d4bf8d;
+  mask: url('/menu-seals.webp') var(--stamp) center / 500% 100% no-repeat;
+}
+.council-disclosure { border-block: 1px solid #74908464; }
+.house-council summary { padding: 11px 2px; min-height: 42px; cursor: pointer; color: #d9e3d6; }
+.drill-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; padding-bottom: 10px; }
+.drill-list button { min-height: 42px; }
+.council-footer { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-top: 5px; }
+.council-footer button, button.council-back { background: transparent; border: 0; box-shadow: none; color: #e7d0a1; padding-inline: 3px; min-height: 42px; }
+.council-footer details { max-width: 55%; font-size: .85rem; }
+.council-footer a { display: block; padding-block: 4px; }
+#sheet[data-view='city'] #sheet-body { display: flex; flex-direction: column; }
+#sheet[data-view='city'] .city-view { flex: 1; min-height: 0; height: auto; }
+.city-council { display: flex; flex: none; flex-wrap: wrap; gap: 5px; padding: 4px 10px; background: #1e353b; border-bottom: 1px solid #58716d; }
+.city-council button { min-height: 36px; font-size: .86rem; }
+.charter nav { display: flex; justify-content: space-between; }
+.charter section, .kit-option { background: #1d333b; border: 1px solid #617a79; padding: 14px; margin-bottom: 8px; }
+.charter h3, .kit-option h3 { margin: 0; color: #e9d29f; }
+.charter p, .kit-option p, .charter-option p { color: #d0dddb; margin: 5px 0 9px; font-size: .9rem; }
+.charter-option, .kit-option { display: flex; align-items: center; gap: 12px; }
+.charter-option { padding: 10px 0; border-top: 1px solid #586f70; justify-content: space-between; }
+.charter-option button { flex-shrink: 0; }
+.mandate-active { color: #b8ddbc; font-size: .81rem; }
+.kit-option { align-items: flex-start; }
+.kit-option .desk-icon { flex: 0 0 48px; height: 48px; }
+@media (max-width: 520px) {
+  #sheet[data-view='menu'] #sheet-body { padding: 0 11px 9px; }
+  #sheet[data-view='menu'] .dialog-top { padding: 10px 13px 8px; }
+  .council-voyage { min-height: 92px; }
+  .council-grid { gap: 5px; padding: 8px 0; }
+  button.council-tile { gap: 6px; padding: 7px; }
+  .council-seal { flex-basis: 23px; height: 23px; }
+  .charter-option { flex-wrap: wrap; }
+  .charter-option > div { flex: 1 1 130px; }
+}
+.council-footer button { font-size: .88rem; }
+@media (max-width: 370px) {
+  .council-grid, .steward-roster { grid-template-columns: 1fr; }
+  button.council-tile { min-height: 44px; padding: 5px 10px; gap: 10px; }
+  .council-agenda { flex-wrap: wrap; }
+  .council-agenda button { flex-grow: 1; }
+  .council-voyage { padding: 10px; }
+}

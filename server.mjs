@@ -51,6 +51,7 @@ for (const name of ['land', ...sheetNames]) pages.set('/art/'+name+'.webp',['art
 pages.set('/workshops.webp',['workshops.webp','image/webp']);
 pages.set('/company.webp',['company.webp','image/webp']);
 pages.set('/fjord.webp',['fjord.webp','image/webp']);
+pages.set('/house-council.mjs',['house-council.mjs','text/javascript']);
 pages.set('/menu-grain.webp',['menu-grain.webp','image/webp']);
 for (const name of ['menu-atlas', 'menu-atlas-coast', 'menu-seals']) pages.set('/'+name+'.webp',[name+'.webp','image/webp']);
 pages.set('/hall.css',['hall.css','text/css']);

@@ -16,6 +16,7 @@ const ruleSource = Buffer.from(await read('public/season-rules.mjs')).toString('
 const imports = {};
 for (const name of [
   'booster-rules',
+  'house-council',
   'hover-help',
   'league-help',
   'league-map',
@@ -50,7 +51,7 @@ let css =
   (await read('public/hall.css')) +
   '\n' +
   (await read('public/map-art.css'));
-for (const art of ['fjord', 'company', 'workshops', ...['land', ...sheetNames].map((n) => 'art/' + n)]) {
+for (const art of ['fjord', 'company', 'workshops', 'menu-atlas-coast', 'menu-seals', ...['land', ...sheetNames].map((n) => 'art/' + n)]) {
   const webp = await readFile(new URL('../public/' + art + '.webp', import.meta.url));
   css = css.replaceAll('/' + art + '.webp', 'data:image/webp;base64,' + webp.toString('base64'));
 }
