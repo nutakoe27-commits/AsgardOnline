@@ -149,7 +149,7 @@ export class Chart {
           (b) => Math.abs(p[0] - b.x) <= b.w / 2 && Math.abs(p[1] - b.y) <= 9
         );
         const k = label?.k ?? this.hit(...p);
-        if (k >= 0) onPick(k, !!label);
+        if (k >= 0) onPick(k, !!label && e.pointerType !== 'touch');
       } else if (!this.pointers.size) this.shifted();
     };
     canvas.onpointercancel = (e) => {
@@ -202,6 +202,20 @@ export class Chart {
   go(k) {
     this.focus = k;
     [this.x, this.y] = center(k);
+    this.draw();
+    this.shifted();
+  }
+  frameExpedition(origin, goals, panel) {
+    const rect = this.el.getBoundingClientRect();
+    const top = Math.min(110, rect.height * 0.22);
+    const bottom = Math.max(top + 60, Math.min(rect.height, panel.getBoundingClientRect().top - rect.top));
+    const points = [origin, ...goals].map(center);
+    const xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
+    const left = Math.min(...xs), right = Math.max(...xs), high = Math.min(...ys), low = Math.max(...ys);
+    this.z = Math.max(16, Math.min(this.z, rect.width / (right - left + 3), (bottom - top) / (low - high + 3)));
+    this.x = (left + right) / 2;
+    this.y = (high + low) / 2 + (rect.height - top - bottom) / (2 * this.z);
+    this.clamp();
     this.draw();
     this.shifted();
   }
@@ -1038,6 +1052,23 @@ export class Chart {
           left += widths[i] + 4;
         }
       }
+      a.restore();
+    }
+    for (const [index, k] of (this.suggestions || []).entries()) {
+      const [x, y] = px(col(k), row(k));
+      a.save();
+      a.beginPath();
+      a.arc(x, y - z * 0.42, 10, 0, 2 * Math.PI);
+      a.fillStyle = '#193e42';
+      a.fill();
+      a.strokeStyle = '#b2f0dc';
+      a.lineWidth = 2;
+      a.stroke();
+      a.font = 'bold 13px system-ui';
+      a.fillStyle = '#f6fff5';
+      a.textAlign = 'center';
+      a.textBaseline = 'middle';
+      a.fillText(String(index + 1), x, y - z * 0.42);
       a.restore();
     }
     this.atmosphere.update(ambient, z);

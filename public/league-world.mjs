@@ -3,9 +3,9 @@ import { esc, button, fmt, group, row, titleOf, yieldDetails } from './league-co
 import { col, row as latitude, MAX_WAYPOINTS } from './league-map.mjs';
 export function marchTime(ms, speed = 1) {
   const seconds = Math.max(0, Math.ceil(ms / (1000 * speed)));
-  if (seconds >= 3600)
-    return Math.floor(seconds / 3600) + ' ч ' + Math.floor((seconds % 3600) / 60) + ' мин';
-  if (seconds >= 60) return Math.floor(seconds / 60) + ' мин ' + (seconds % 60) + ' с';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes >= 60) return Math.floor(minutes / 60) + ' ч' + (minutes % 60 ? ' ' + minutes % 60 + ' мин' : '');
+  if (minutes) return minutes + ' мин' + (seconds % 60 ? ' ' + seconds % 60 + ' с' : '');
   return seconds + ' с';
 }
 export const unitMark = (t) =>

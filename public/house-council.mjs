@@ -69,7 +69,7 @@ export function governorRoster(h, onlyUrgent = false) {
           c.name,
           (cityAttention(c) || planNames[c.governor] || 'Ручное управление') +
             (h.guard?.city === c.k ? ' · есть гарнизон' : ''),
-          'governor',
+          onlyUrgent ? 'cityDecision' : 'governor',
           { id: c.k },
           75
         )

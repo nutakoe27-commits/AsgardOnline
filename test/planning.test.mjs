@@ -7,11 +7,13 @@ import {
   command,
   advanceLeague,
   previewMove,
-  trainingRealm
+  trainingRealm, snapshotLeague, cityIncome
 } from '../public/league-engine.mjs';
-import { HOUR } from '../public/league-map.mjs';
-import { researchTimes, researchPath, harvestAt, productionRate, cityAttention } from '../public/planning.mjs';
-import { visitRecord } from '../public/orders-desk.mjs';
+import { HOUR, neighbours } from '../public/league-map.mjs';
+import { productionTimes, researchTimes, researchPath, harvestAt, productionRate, cityAttention } from '../public/planning.mjs';
+import { returnReport, toolsForecast, visitRecord } from '../public/orders-desk.mjs';
+import { rules as R } from '../public/season-rules.mjs';
+import { marchTime } from '../public/league-world.mjs';
 import { seasonService } from '../league-store.mjs';
 
 function landed(type = 'Worker') {
@@ -229,4 +231,97 @@ test('a queued attack is bound to the confirmed hostile target', () => {
   command(w, h, { action: 'queueTask', id: unit.id, k, from: p.from, kind: 'attack', mark: shot.mark });
   assert.equal(unit.job, 'shot');
   assert.ok(unit.due > w.now);
+});
+
+test('first work preview separates tile potential from the harvest of the assigned citizens', () => {
+  const { w, h, u, suggestions } = landed();
+  const c = w.cities[h.home];
+  assert.equal(suggestions.length, 2);
+  const [target, other] = suggestions;
+  c.pop = 1;
+  c.locks = [other.k];
+  const before = structuredClone(w);
+  const plan = previewMove(w, 'me', u.id, target.k, 'task');
+  const estimate = plan.choices.find((choice) => choice.name === target.name);
+  assert.deepEqual(w, before);
+  assert.deepEqual(estimate.city, { name: c.name, worked: false, delta: {} });
+  assert.ok(estimate.gain.food > 0);
+  assert.ok(plan.ms > 0 && estimate.ms > plan.ms);
+  c.locks = [target.k];
+  const worked = previewMove(w, 'me', u.id, target.k, 'task').choices.find(
+    (choice) => choice.name === target.name
+  );
+  const original = cityIncome(w, h, c).yields;
+  w.works[target.k] = { improvement: target.name };
+  const improved = cityIncome(w, h, c).yields;
+  assert.ok(worked.city.worked);
+  assert.equal(worked.city.delta.food, improved.food - original.food);
+});
+
+test('attention distinguishes peaceful neighbours from nearby enemies even with the map elsewhere', () => {
+  const { w, h } = landed();
+  const other = enlist(w, 'neighbour');
+  const soldier = w.units[other.units[1]];
+  const k = neighbours(h.home)[0];
+  w.stack[soldier.k] = w.stack[soldier.k].filter((id) => id !== soldier.id);
+  soldier.k = k;
+  (w.stack[k] ??= []).push(soldier.id);
+  const c = w.cities[h.home];
+  c.governor = 'food';
+  c.queue.push('Granary');
+  const snap = () => snapshotLeague(w, 'me', other.home, 3).me.cities[0];
+  assert.equal(cityAttention(snap()), '');
+  command(w, h, { action: 'war', seat: other.seat });
+  assert.deepEqual(snap().threat, { k, label: 'Противник у города' });
+  assert.equal(cityAttention(snap()), 'Противник у города');
+  assert.equal(cityAttention({ ...snap(), siege: {} }), 'Под осадой');
+});
+
+test('a single arrival stays visible and a batch collapses below siege and production events', () => {
+  const marches = Array.from({ length: 10 }, (_, i) => ({
+    id: i + 3,
+    kind: 'march',
+    k: i,
+    text: 'Прибыл ' + i
+  }));
+  const html = returnReport([
+    { id: 1, kind: 'siege', k: 20, text: 'Осада' },
+    { id: 2, kind: 'build', k: 20, text: 'Амбар' },
+    ...marches
+  ]);
+  assert.ok(html.indexOf('Осада') < html.indexOf('Амбар'));
+  assert.match(html, /<details><summary>Завершённые переходы · 10/);
+  assert.doesNotMatch(returnReport([marches[0]]), /<details>/);
+});
+
+test('production forecasts use real harvest boundaries and identify the collection that delivers a funded building', () => {
+  const h = { joined: 2000 },
+    now = 2000 + HOUR / 2;
+  const c = {
+    queue: ['Granary', 'Monument'],
+    yields: { production: 2, food: 3 },
+    pop: 1,
+    prod: R.buildings.Granary.cost - 8
+  };
+  const [first, second] = productionTimes(h, c, now);
+  assert.equal(first, h.joined + 4 * HOUR);
+  assert.ok(second > first);
+  const forecast = toolsForecast(h, c, now);
+  assert.match(
+    forecast,
+    new RegExp('Ближайший сбор через <time data-arrival="' + (h.joined + HOUR) + '"')
+  );
+  assert.equal(marchTime(2 * HOUR, 1), '2 ч');
+  assert.equal(marchTime(2 * HOUR, 10), '12 мин');
+});
+
+test('first scout orders point to two reachable frontier hexes and leave the scout idle until confirmed', () => {
+  const { w, h, u, suggestions } = landed('Scout');
+  assert.equal(new Set(suggestions.map((v) => v.k)).size, 2);
+  for (const goal of suggestions) {
+    assert.ok(h.seen[goal.k] && neighbours(goal.k).some((k) => !h.seen[k]));
+    const plan = previewMove(w, 'me', u.id, goal.k, 'task');
+    assert.ok(plan.choices.some((choice) => choice.kind === 'move'));
+  }
+  assert.equal(u.due, 0);
 });

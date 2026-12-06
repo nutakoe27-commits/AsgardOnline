@@ -1,4 +1,4 @@
-import { researchTimes, researchPath, cityAttention, projectAt } from './planning.mjs';
+import { researchTimes, researchPath, cityAttention, projectAt, productionTimes } from './planning.mjs';
 import { timeTag } from './orders-desk.mjs';
 import { availableProjects, portraitClass } from './field-desk.mjs';
 import { rules as R } from './season-rules.mjs';
@@ -48,6 +48,7 @@ export function cityScreen(s, c, k, tab = 'land') {
   const current = c.queue[0],
     item = R.units[current] || R.buildings[current],
     finish = (name, append = false) => timeTag(projectAt(h,c,s.season.now,name,append));
+  const completions = productionTimes(h, c, s.season.now);
   const data = (n) => {
     const t = lookup.get(n);
     if (t) return t;
@@ -107,9 +108,7 @@ export function cityScreen(s, c, k, tab = 'land') {
     (item
       ? bar(c.prod, item.cost) +
         row('Готовность', fmt(c.prod) + ' / ' + item.cost) +
-        '<small>' +
-        finish(current) +
-        ' до завершения</small>'
+        '<small>Завершение через ' + finish(current) + '</small>'
       : '<p>Добавьте первый проект ниже.</p>') +
     '</div>' +
     (current ? '<div id="production-supply" class="production-supply" hidden></div>' : '') +
@@ -124,7 +123,7 @@ export function cityScreen(s, c, k, tab = 'land') {
               String(i + 1).padStart(2, '0') +
               ' · ' +
               esc(titleOf(n)) +
-              '</span>' +
+              '<small>Завершение ≈ ' + timeTag(completions[i]) + '</small></span>' +
               button('×', 'order', { action: 'cancelBuild', id: c.k, slot: i }).replace(
                 '<button ',
                 '<button aria-label="Убрать из очереди" '
@@ -439,9 +438,9 @@ export function scienceScreen(h, choice, now = h.joined) {
       ? '<span tabindex="0" data-help="Чтобы открыть следующую технологию, изучите её предшественников и накопите указанную стоимость в науке." class="research-state">Исследуется · ' +
         fmt(h.science) +
         ' / ' +
-        selected.cost +
-        '</span>'
-      : line.includes(selected.name) ? '<span>В очереди · ' + (line.indexOf(selected.name)+1) + '</span>'
+        selected.cost + '<small>Открытие ≈ ' + timeTag(times[0]) + '</small></span>'
+      : line.includes(selected.name) ? '<span>В очереди · ' + (line.indexOf(selected.name)+1) +
+        '<small>Открытие ≈ ' + timeTag(times[line.indexOf(selected.name)]) + '</small></span>'
       : path.length ? '<div class="science-plan-action">' +
         (path.length > 1 ? '<small>Путь · ' + esc(path.map(titleOf).join(' → ')) + '</small>' : '') +
         '<small>Открытие ≈ ' + timeTag(times.at(-1)) + '</small>' +
@@ -583,7 +582,7 @@ export function empireScreen(h, tab, practice) {
   let body;
   if (tab === 'attention') {
     const urgent = h.cities.filter(cityAttention);
-    body = urgent.length ? table(['Город','Причина'],urgent.map(c => [button(c.name,'city',{id:c.k}),esc(cityAttention(c))])) :
+    body = urgent.length ? table(['Город','Причина'],urgent.map(c => [button(c.name,'cityDecision',{id:c.k}),esc(cityAttention(c))])) :
       '<p>Все города заняты делом.</p>';
   } else if (tab === 'cities')
     body = table(

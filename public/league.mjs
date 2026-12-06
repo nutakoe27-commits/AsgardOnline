@@ -237,6 +237,7 @@ function councilState(view) {
       view.season.finished,
       nextDecision(h, unit)
     ]);
+  if (modal === 'empire') return JSON.stringify(h.cities.map(c => [c.k, cityAttention(c)]));
   if (!['governors', 'outfit', 'governor'].includes(modal)) return '';
   const c = h.cities.find((v) => v.k === modalId);
   if (modal === 'governors')
@@ -397,7 +398,7 @@ function select(k, banner = false) {
   chart.focus = k;
   unit = null;
   inspecting = true;
-  if (banner && s.me.cities.some(c => c.k === k)) {
+  if (banner && wideDesk.matches && s.me.cities.some(c => c.k === k)) {
     inspecting = false;
     cityPlot = k;
     open('city', k);
@@ -405,8 +406,8 @@ function select(k, banner = false) {
   moreOrders = false;
   render();
 }
-function fly(k, id = null) {
-  inspecting = false;
+function fly(k, id = null, province = false) {
+  inspecting = province;
   selected = k;
   unit = id;
   target = null;
@@ -508,7 +509,8 @@ function render(updateDialog = false) {
     ++previewToken;
   }
   if (target?.kind === 'task' && (!actor || actor.combat || actor.trip || actor.assault)) target = preview = null;
-  chart.exits = target?.kind === 'retreat' ? actor?.combat?.exits : target?.suggestions?.map(v=>v.k);
+  chart.suggestions = target?.suggestions?.map(v => v.k);
+  chart.exits = target?.kind === 'retreat' ? actor?.combat?.exits : chart.suggestions;
   chart.plan =
     target && preview
       ? { ...preview, from: preview.from ?? actor?.k ?? selected, kind: target.kind }
@@ -629,7 +631,7 @@ function render(updateDialog = false) {
     setDeskHtml(
       $('ground-card'),
       '<h3>' + esc(info.name) + '</h3><div class="province-switch">' + button('Осмотреть гекс', 'tile') +
-        (city ? button('Управлять городом', 'city', {id: city.k}) : '') +
+        (city ? button(city.name, 'pickCity', { k: city.k }) : '') +
         stack.map(v => button(titleOf(v.type), 'pickUnit', {id:v.id})).join('') + '</div><p class="province-detail">' + esc(info.text) + '</p>'
     );
   }
@@ -785,7 +787,8 @@ function render(updateDialog = false) {
   }
   weapon.innerHTML = status;
   $('stack-switch').innerHTML =
-    (city && stack.length ? button('Город', 'pickCity', { k: city.k }, u ? '' : 'active') : '') +
+    (valid(selected) && !inspectGround && !target ? button('Гекс', 'pickGround') : '') +
+    (city && stack.length ? button(city.name, 'pickCity', { k: city.k }, u ? '' : 'active') : '') +
     (city || stack.length > 1
       ? stack
           .map((v) => button(titleOf(v.type), 'pickUnit', { id: v.id }, v.id === unit ? 'active' : ''))
@@ -797,11 +800,14 @@ function render(updateDialog = false) {
   $('tile-symbol').textContent = t?.c ? '♜' : t?.village ? '⚒' : t?.g === 'Forest' ? '♠' : '⬡';
   $('target-panel').hidden = !target;
   if (target?.kind === 'task') {
-    $('target-panel').innerHTML = preview ? choicePanel(preview,target.id) :
+    $('target-panel').innerHTML = preview ? choicePanel(preview, target.id, ms => marchTime(ms, gameSpeed()),
+      target.guided, target.suggestions?.find((v) => v.k === preview.k)) :
       '<strong>' + (target.guided ? 'Первое поручение' : 'Следующее поручение') + '</strong><p>' +
       (target.suggestions?.length ? 'Выберите подсвеченный гекс или нажмите на цель ниже.' :
+       target.guided && !target.suggestions ? 'Ищем подходящие участки…' :
+       target.guided ? 'Поблизости нет подходящей цели. Можно выбрать гекс самостоятельно.' :
        'Выберите на карте гекс для следующего действия.') + '</p>' +
-      (target.suggestions || []).map(v => button((v.name ? titleOf(v.name) : 'Разведать границу') +
+      (target.suggestions || []).map((v,i) => button((i+1) + ' · ' + (v.name ? titleOf(v.name) : 'Разведать границу') +
         ' · '+position(v.k),'pickTaskHex',{k:v.k})).join(' ') + ' '+button(target.guided?'Пропустить':'Отмена','cancelTarget');
   } else if (target) {
     const captions = {
@@ -818,79 +824,45 @@ function render(updateDialog = false) {
       patron: 'Покровительство',
       spread: 'Распространить веру'
     };
-    $('target-panel').innerHTML =
-      '<strong>' +
-      esc(captions[target.kind]) +
-      (preview ? ' · ' + position(preview.k) : '') +
-      (target.legs?.length ? ' · точка ' + (target.legs.length + 1) : '') +
-      '</strong>' +
-      (preview
-        ? '<p>' +
-          esc(
-            logisticsKinds.includes(target.kind)
-              ? marchTime(preview.ms, gameSpeed()) + ' · ' + preview.message
-              : gameSpeed() !== 1 && preview.ms
-                ? preview.message.replace(/\d+ мин/, marchTime(preview.ms, gameSpeed()))
-                    .replace(/осада на (\d+) ч/, (_, hours) => 'осада на ' + marchTime(Number(hours) * HOUR, gameSpeed()))
-                : preview.message
-          ) +
-          '</p>' +
-          (preview.arrival != null
-            ? '<p>Прибытие через <time data-arrival="' + preview.arrival +
-              (['move','queueMove','shot','retreat'].includes(target.kind) ? '" data-depart="' +
-                (target.legs?.length ? s.season.now : preview.arrival - preview.ms) + '" data-delay="' +
-                (target.legs?.length ? preview.totalMs : preview.ms) : '') + '"></time></p>'
-            : '') +
-          (target.legs?.length
-            ? '<p>Весь маршрут · ' + marchTime(preview.totalMs, gameSpeed()) + '</p>'
-            : '') +
-          (preview.battle
-            ? '<div tabindex="0" data-help="Прогноз первого удара сравнивает силу сторон и учитывает местность. До прибытия положение может измениться." class="combat-odds"><span>⚔ ' +
-              preview.battle.attack +
-              ' атака</span><span>⛨ ' +
-              preview.battle.defend +
-              ' оборона</span></div><small>Урон цели ≈ ' +
-              preview.battle.hit +
-              ' ОЗ · ответный урон ≈ ' +
-              preview.battle.loss +
-              ' ОЗ</small>'
-            : '') +
-          button(
-            target.kind === 'queueMove'
-              ? 'Добавить в очередь'
-              : target.legs?.length
-                ? 'Отправить маршрут'
-                : preview.orderLabel ||
-                  (preview.combat
-                    ? 'Атаковать'
-                    : target.kind === 'move'
-                      ? 'Отправить отряд'
-                      : 'Подтвердить'),
-            'confirmTarget',
-            {},
-            'primary'
-          ) +
-          (['freeCaravan', 'caravan'].includes(target.kind)
-            ? ' ' +
-              button(
-                target.kind === 'caravan' ? 'Сравнить с обходом' : 'Сравнить с быстрым путём',
-                'routePolicy',
-                { k: preview.k }
-              )
-            : '') +
-          (target.kind === 'move' && !preview.combat && (target.legs?.length || 0) + 1 < MAX_WAYPOINTS
-            ? ' ' + button('Ещё точка', 'stageWaypoint')
-            : '')
-        : target.kind === 'retreat'
-          ? '<p>Выберите подсвеченный соседний гекс</p><div class="retreat-exits">' +
-            (u?.combat?.exits || [])
-              .map((k) => button(col(k) + ' / ' + latitude(k), 'exitHex', { k }))
-              .join('') +
-            '</div>'
-          : '<p>Выберите гекс на карте</p>' +
-            (target.legs?.length ? button('Отправить маршрут', 'confirmTarget', {}, 'primary') : '')) +
-      ' ' +
-      button('Отмена', 'cancelTarget');
+    const leg = preview || target.legs?.at(-1);
+    const heading = esc(captions[target.kind]) + (leg ? ' · ' + position(leg.k) : '');
+    let details = '', arrival = '', confirm = '';
+    const extras = [];
+    if (leg) {
+      if (leg.arrival != null) {
+        const delay = target.kind === 'queueMove' ? leg.ms : (leg.totalMs ?? leg.ms);
+        arrival = '<small>Прибытие через <time data-arrival="' + leg.arrival +
+          (delay == null ? '' : '" data-depart="' + (leg.arrival - delay) + '" data-delay="' + delay) +
+          '"></time></small>';
+      }
+      const label = target.kind === 'queueMove' ? 'Добавить в очередь' : target.legs?.length ? 'Отправить маршрут' :
+        leg.orderLabel || (leg.combat ? 'Атаковать' : target.kind === 'move' ? 'Отправить отряд' : 'Подтвердить');
+      confirm = button(label, 'confirmTarget', {}, 'primary');
+    }
+    if (preview) {
+      const message = logisticsKinds.includes(target.kind)
+        ? marchTime(preview.ms, gameSpeed()) + ' · ' + preview.message
+        : preview.message.replace(/(\d+) мин/, (_, minutes) => marchTime(preview.ms ?? Number(minutes) * 60000, gameSpeed()))
+          .replace(/осада на (\d+) ч/, (_, hours) => 'осада на ' + marchTime(Number(hours) * HOUR, gameSpeed()));
+      details = '<p>' + esc(message) + '</p>';
+      if (target.legs?.length) details += '<p>Весь маршрут · ' + (target.legs.length + 1) + ' точек</p>';
+      if (preview.battle) {
+        const b = preview.battle;
+        details += '<div class="combat-odds"><span>⚔ ' + b.attack + ' атака</span><span>⛨ ' + b.defend +
+          ' оборона</span></div><small>Урон цели ≈ ' + b.hit + ' ОЗ · ответный урон ≈ ' + b.loss + ' ОЗ</small>';
+      }
+      if (['freeCaravan', 'caravan'].includes(target.kind))
+        extras.push(button(target.kind === 'caravan' ? 'Сравнить с обходом' : 'Сравнить с быстрым путём',
+          'routePolicy', { k: preview.k }));
+      if (target.kind === 'move' && !preview.combat && (target.legs?.length || 0) + 1 < MAX_WAYPOINTS)
+        extras.push(button('Ещё точка', 'stageWaypoint'));
+    } else if (target.kind === 'retreat') {
+      details = '<p>Выберите подсвеченный соседний гекс</p><div class="retreat-exits">' +
+        (u?.combat?.exits || []).map((k) => button(position(k), 'exitHex', { k })).join('') + '</div>';
+    } else details = '<p>' + (leg ? 'Выберите следующую точку или отправьте маршрут' : 'Выберите гекс на карте') + '</p>';
+    $('target-panel').innerHTML = '<div class="route-order"><header><strong>' + heading + '</strong>' +
+      arrival + '</header><div class="route-details">' + details + extras.join(' ') + '</div><footer>' +
+      confirm + button('Отмена', 'cancelTarget') + '</footer></div>';
   }
   if (
     updateDialog &&
@@ -913,8 +885,9 @@ async function suggestFirst(u) {
     if (target !== plan) return;
     plan.suggestions = advice.options;
     render();
+    if (advice.options.length) chart.frameExpedition(u.k, advice.options.map((v) => v.k), $('target-panel'));
   } catch (err) {
-    if (target === plan) toast(err.message);
+    if (target === plan) { plan.suggestions = []; render(); toast(err.message); }
   }
 }
 async function showCityTools(c) {
@@ -1061,7 +1034,8 @@ async function send(body) {
     render(true);
     if (body.action === 'found' && s.me.cities.at(-1)?.outfits) open('outfit', selected);
     if (body.action === 'outfit') {
-      const recruit = s.me.units.at(-1);
+      const recruit = s.me.units.find((u) => u.id === s.me.expeditionUnit);
+      if (!recruit) return;
       dlg.close();
       fly(recruit.k, recruit.id);
       suggestFirst(recruit);
@@ -1104,7 +1078,11 @@ const localHour = new Intl.DateTimeFormat('ru', {hour:'2-digit',minute:'2-digit'
 const localDay = new Intl.DateTimeFormat('ru', {day:'numeric',month:'short'});
 function clockLabel(at) {
   const date = new Date(wallDate(at)), today = new Date();
-  return (date.toDateString() !== today.toDateString() ? localDay.format(date)+' ' : '') + localHour.format(date);
+  return (date.toDateString() !== today.toDateString() ? localDay.format(date)+' ' : '') + 'в ' + localHour.format(date);
+}
+function deadlineLabel(at, now) {
+  if (at > s.season.end) return 'после конца сезона';
+  return marchTime(at - now, gameSpeed()) + ' · ' + clockLabel(at);
 }
 function updateCombatTimers() {
   if (!s || document.hidden) return;
@@ -1113,7 +1091,7 @@ function updateCombatTimers() {
   for (const el of document.querySelectorAll('time[data-arrival]')) {
     const at = el.dataset.delay === undefined ? Number(el.dataset.arrival) :
       Math.max(now,Number(el.dataset.depart)) + Number(el.dataset.delay);
-    const label = at > s.season.end ? 'после конца сезона' : marchTime(at - now, gameSpeed()) + ' · ' + clockLabel(at);
+    const label = deadlineLabel(at, now);
     if (el.textContent !== label) el.textContent = label;
   }
   chart.tickMarches(now);
@@ -1123,11 +1101,7 @@ function updateCombatTimers() {
       end = Number(el.dataset.end);
     const seconds = Math.max(0, Math.ceil((end - now) / (1000 * gameSpeed())));
     el.querySelector('progress').value = Math.max(0, Math.min(1, (now - start) / (end - start)));
-    const clock =
-      seconds >= 3600
-        ? Math.floor(seconds / 3600) + ' ч ' + Math.floor((seconds % 3600) / 60) + ' мин'
-        : Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-    const label = seconds ? clock + ' · ' + clockLabel(end) : el.dataset.done;
+    const label = seconds ? deadlineLabel(end, now) : el.dataset.done;
     const output = el.querySelector('output');
     if (output.textContent !== label) output.textContent = label;
     if (end <= now && end > s.season.now) needsState = true;
@@ -1607,17 +1581,33 @@ document.addEventListener('click', (e) => {
     return open('menu');
   }
   if (kind === 'visitDispatch') {
-    if (a.kind === 'research') return open('science');
-    const u = s.me.units.find((v) => v.id === a.unit);
+    const u = s.me.units.find((v) => v.id === a.unit && v.k === a.k);
     dlg.close();
-    fly(u?.k ?? a.k, u?.id ?? null);
+    fly(a.k, u?.id ?? null, !u);
+    if (a.kind === 'research') return open('science');
     if (a.kind === 'build' && s.me.cities.some((c) => c.k === a.k)) return open('city', a.k);
     if (a.kind === 'siege' && s.me.fronts.some((c) => c.k === a.k)) return drawFronts(a.k);
     return;
   }
+  if (kind === 'cityDecision') {
+    const c = s.me.cities.find((city) => city.k === a.id);
+    if (!c) return open('governors');
+    dlg.close();
+    if (!c.siege && c.threat) return fly(c.threat.k, null, true);
+    fly(c.k);
+    if (c.siege) return drawFronts(c.k);
+    if (c.outfits?.length && !c.governor && !c.queue.length) return open('outfit', c.k);
+    return open('city', c.k);
+  }
   if (kind === 'attention') {
     urgentOnly = a.only;
     return open('governors');
+  }
+  if (kind === 'firstChoices' && target?.guided) {
+    preview = null;
+    ++previewToken;
+    render();
+    return;
   }
   if (kind === 'pickTaskHex' && target?.kind === 'task') return destination(a.k);
   if (kind === 'issueTask' && target?.id === a.id && preview?.k === a.k) {
@@ -1907,10 +1897,18 @@ document.addEventListener('click', (e) => {
   if (kind === 'unit' || kind === 'pickUnit') {
     const u = s.me.units.find((v) => v.id === a.id);
     dlg.close();
-    fly(u.k, u.id);
+    if (!u) return;
+    if (kind === 'pickUnit' && u.k === selected) {
+      inspecting = false;
+      unit = u.id;
+      moreOrders = false;
+      render();
+    } else fly(u.k, u.id);
     return;
   }
+  if (kind === 'pickGround') return select(selected);
   if (kind === 'pickCity') {
+    inspecting = false;
     unit = null;
     render();
     return;

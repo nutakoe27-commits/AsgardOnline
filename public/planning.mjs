@@ -24,7 +24,7 @@ export function harvestAt(h, now, amount, perHour) {
   return next + Math.max(0, Math.ceil(amount / (perHour || 1)) - 1) * HOUR;
 }
 export function researchTimes(h, now, line) {
-  const income = h.cities.reduce((n, c) => n + c.yields.science, 0);
+  const income = h.cities.reduce((n, c) => n + c.yields.science, h.alliedScience || 0);
   let bank = h.science, free = h.freeTech || 0, turns = 0;
   return line.map((name) => {
     const cost = R.tech[name].cost;
@@ -44,8 +44,10 @@ export function productionRate(c, project) {
 }
 export function cityAttention(c) {
   if (c.siege) return 'Под осадой';
-  if (c.outfits?.length) return 'Доступна первая экспедиция';
-  if (!c.queue.length && (!c.governor || !c.governorHasProject))
+  if (c.threat) return c.threat.label;
+  if (c.queue.length) return '';
+  if (c.outfits?.length && !c.governor) return 'Доступна первая экспедиция';
+  if (!c.governor || !c.governorHasProject)
     return c.governor ? 'Наместнику нечего строить' : 'Свободная очередь';
   return '';
 }
@@ -62,15 +64,20 @@ export function taskTimeline(unit, now, itinerary = unit.itinerary || []) {
 
 export function projectAt(h, c, now, name, append) {
   const queue = append && !c.governorProject ? [...c.queue, name] : [name];
+  return productionTimes(h, c, now, queue).at(-1);
+}
+
+export function productionTimes(h, c, now, queue = c.queue) {
   let bank = c.prod,
     turns = 0;
-  for (const n of queue) {
+  return queue.map((n) => {
     const item = R.units[n] || R.buildings[n],
       rate = productionRate(c, n);
-    if (!item || (rate <= 0 && item.cost > bank)) return null;
+    if (!item || (rate <= 0 && item.cost > bank)) turns = Infinity;
+    if (!Number.isFinite(turns)) return null;
     const ticks = Math.max(1, Math.ceil((item.cost - bank) / (rate || 1)));
     bank += ticks * rate - item.cost;
     turns += ticks;
-  }
-  return harvestAt(h, now, turns, 1);
+    return harvestAt(h, now, turns, 1);
+  });
 }

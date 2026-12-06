@@ -947,6 +947,17 @@ function faithShop(w, h, c) {
         items[u.name] = u.cost * 2;
   return items;
 }
+function cityHarvest(w, h, c) {
+  const income = cityIncome(w, h, c);
+  if (connected(w, h, c)) {
+    income.yields.gold += Math.max(1, c.pop);
+    if (h.policies.includes('Meritocracy')) income.yields.happiness++;
+    if (h.religion === 'Messenger of the Gods') income.yields.science += 2;
+  }
+  return income;
+}
+const alliedScience = (h, influence) => influence >= 60 && h.policies.includes('Scholasticism') ? 2 : 0;
+
 function economy(w, h) {
   const stock = improvedResources(w, h);
   let happy =
@@ -955,12 +966,7 @@ function economy(w, h) {
       4;
   for (const c of ownCities(w, h)) {
     if (c.governor) govern(w, h, c, stock);
-    const { yields: v, great } = cityIncome(w, h, c);
-    if (connected(w, h, c)) {
-      v.gold += Math.max(1, c.pop);
-      if (h.policies.includes('Meritocracy')) v.happiness++;
-      if (h.religion === 'Messenger of the Gods') v.science += 2;
-    }
+    const { yields: v, great } = cityHarvest(w, h, c);
     if (!c.faithOf) {
       const neighbour = around(c.k, 8)
         .map((k) => w.cities[k])
@@ -1045,7 +1051,7 @@ function economy(w, h) {
     if (influence > (h.policies.includes('Aesthetics') ? 20 : 0))
       h.minor[k] -= h.policies.includes('Patronage') ? 0.75 : 1;
     if (w.councils?.[k]?.claim?.seat === h.seat && h.minor[k] < 60) checkCouncil(w, k);
-    if (influence >= 60 && h.policies.includes('Scholasticism')) h.science += 2;
+    h.science += alliedScience(h, influence);
   }
   const creed = h.creed;
   if (creed) {
@@ -1851,6 +1857,27 @@ function workGain(w, h, k, name) {
   );
 }
 
+// Calculate a hypothetical harvest with the same citizen allocation and modifiers as the server.
+function forecastWork(w, h, k, choices) {
+  const c = w.cities[w.land[k]];
+  const work = choices.filter((choice) => choice.kind === 'work');
+  if (!work.length || c?.owner !== h.seat) return;
+  const before = cityHarvest(w, h, c).yields;
+  for (const choice of work) {
+    const road = ['Road', 'Railroad'].includes(choice.name);
+    const future = Object.create(w);
+    future.works = Object.create(w.works);
+    future.works[k] = { ...w.works[k], [road ? 'road' : 'improvement']: choice.name };
+    const after = cityHarvest(future, h, c);
+    const delta = {};
+    for (const stat of stats) {
+      const change = Math.round((after.yields[stat] - before[stat]) * 10) / 10;
+      if (change) delta[stat] = change;
+    }
+    choice.city = { name: c.name, worked: after.worked.includes(k), delta };
+  }
+}
+
 function availableTasks(w, h, u, from, k, visible = sight(w, h), continuingRecovery = false) {
   demand(valid(k) && distance(from, k) <= 18, 'Выберите гекс в пределах 18 клеток от конца плана.');
   const seen = visible.has(k);
@@ -2022,30 +2049,36 @@ function firstTargets(w, h, u) {
   const visible = sight(w, h),
     worker = u.type === 'Worker';
   const fringe = (k) => neighbours(k).filter((n) => !h.seen[n]).length;
-  const candidates = around(u.k, 5).filter(
+  const candidates = around(u.k, worker ? 5 : 18).filter(
     (k) =>
       k !== u.k &&
-      visible.has(k) &&
-      (worker ? ownerAt(w, k) === h.seat && !w.works[k]?.improvement : fringe(k) > 0)
+      (worker
+        ? visible.has(k) && ownerAt(w, k) === h.seat && !w.works[k]?.improvement
+        : h.seen[k] && fringe(k) > 0)
   );
   candidates.sort(
     (a, b) => (worker ? 0 : fringe(b) - fringe(a)) || distance(a, u.k) - distance(b, u.k) || a - b
   );
   const options = [];
+  const benefit = (v) => Object.values(v.city?.delta || {}).reduce((total, n) => total + n, 0);
   for (const k of candidates) {
     try {
       const p = availableTasks(w, h, u, u.k, k, visible);
-      const choice = p.choices.find((v) =>
+      if (worker) forecastWork(w, h, k, p.choices);
+      const moves = p.choices.filter((v) =>
         worker ? v.kind === 'work' && Object.values(v.gain).some((n) => n > 0) : v.kind === 'move'
       );
-      if (choice) options.push({ ...choice, k, from: u.k });
+      moves.sort((a, b) => benefit(b) - benefit(a) || a.ms - b.ms);
+      if (moves.length) options.push({ ...moves[0], k, from: u.k });
     } catch {
       /* Another unit or a border can block a suggested destination. */
     }
-    if (options.length === 2) break;
+    if (!worker && options.length === 2) break;
   }
-  return { options };
+  if (worker) options.sort((a, b) => benefit(b) - benefit(a) || a.ms - b.ms || a.k - b.k);
+  return { options: options.slice(0, 2) };
 }
+
 function unitEvent(w, u) {
   if (u.job) {
     const j = u.job;
@@ -3117,6 +3150,30 @@ export function overview(w) {
     size: SIZE
   };
 }
+function cityThreat(w, h, city, visible) {
+  for (const k of around(city.k, 3)) {
+    if (!visible.has(k)) continue;
+    const range = distance(k, city.k);
+    if (range <= 2 && raiderAt(w, k)) return { k, label: 'Варвары у города' };
+    if (
+      assets(w, k).some((u) => {
+        const weapon = R.units[u.type];
+        return (
+          u.owner !== h.seat &&
+          !citizen(u) &&
+          atWar(w, h.seat, u.owner) &&
+          range <=
+            (weapon.rangedStrength
+              ? (weapon.range || 2) + Number(u.promotions.includes('Extended Range'))
+              : 1)
+        );
+      })
+    )
+      return { k, label: 'Противник у города' };
+  }
+  return null;
+}
+
 export function snapshotLeague(w, identity, center, radius = 11) {
   const h = w.houses[w.members[identity] - 1],
     season = overview(w);
@@ -3239,6 +3296,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
   const currentPlots = new Set(tiles.filter((t) => t.v).map((t) => t.k));
   const cities = ownCities(w, h).map(({ impact, ...c }) => ({
     ...c,
+    threat: cityThreat(w, h, c, visible),
     remotePlots: c.land
       .filter((k) => !currentPlots.has(k))
       .map((k) => economicTile(w, h, k, plotRules.get(c.k))),
@@ -3246,7 +3304,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
       landingSlot(w, h, c, type) !== undefined) } : {}),
     ...(c.governor && !c.queue.length ? {governorHasProject: governorPlans[c.governor].some(n =>
       !c.skippedProjects?.includes(n) && allowed(w, h, c, n, stock))} : {}),
-    ...cityIncome(w, h, c),
+    ...cityHarvest(w, h, c),
     buy: expand(w, c),
     faithShop: faithShop(w, h, c),
     options: [...objects(R.units), ...objects(R.buildings)]
@@ -3273,6 +3331,8 @@ export function snapshotLeague(w, identity, center, radius = 11) {
       score: score(w, h),
       stock,
       rank: ranks(w).find((r) => r.seat === h.seat)?.rank,
+      alliedScience: Object.entries(h.minor || {}).reduce((sum, [k, influence]) =>
+        sum + (neutral(w, Number(k)) ? alliedScience(h, influence) : 0), 0),
       research: optionsTech(h),
       policiesAvailable: optionsPolicy(h),
       policyCost: policyPrice(h),
@@ -3294,7 +3354,10 @@ export function previewMove(w, identity, id, k, kind, via = [], escort = 0) {
   if (kind === 'task' || kind === 'suggest') {
     const u = w.units[id];
     demand(h && !h.defeated && u?.owner === h.seat, 'Выберите свой отряд.');
-    return kind === 'task' ? taskPreview(w, h, u, k) : firstTargets(w, h, u);
+    if (kind === 'suggest') return firstTargets(w, h, u);
+    const plan = taskPreview(w, h, u, k);
+    forecastWork(w, h, k, plan.choices);
+    return plan;
   }
   if (logisticsKinds.includes(kind)) return commerce.preview(w, h, w.units[id], k, kind, escort);
   if (via.length) {

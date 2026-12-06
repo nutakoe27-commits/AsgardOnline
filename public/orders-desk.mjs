@@ -18,43 +18,77 @@ export const taskName = (t) =>
         found: 'Основать город'
       }[t.kind];
 
-export function choicePanel(p, id) {
+function yieldChange(delta = {}) {
+  return Object.entries(delta)
+    .map(([name, value]) => (value > 0 ? '+' : '') + fmt(value) + ' ' + statName[name].toLowerCase())
+    .join(', ');
+}
+export function choicePanel(plan, id, duration, guided, suggestion) {
+  const recommended =
+    suggestion && plan.choices.find((t) => t.kind === suggestion.kind && t.name === suggestion.name);
+  const choices = recommended ? [recommended] : plan.choices;
+  const body = choices
+    .map((t) => {
+      const order = { id, k: plan.k, from: plan.from, name: t.name, kind: t.kind, mark: t.mark };
+      const arrival =
+        '<time data-arrival="' +
+        (plan.departure + t.ms) +
+        '" data-depart="' +
+        plan.departure +
+        '" data-delay="' +
+        t.ms +
+        '"></time>';
+      const tileGain = yieldChange(t.gain);
+      const cityGain = yieldChange(t.city?.delta);
+      const lines = [];
+      if (t.kind === 'work') {
+        if (t.city) {
+          const impact = cityGain
+            ? cityGain + ' за сбор'
+            : t.city.worked
+              ? 'текущий доход прежний'
+              : 'участок пока без горожанина';
+          lines.push('<b>' + esc(t.city.name) + '</b> · ' + esc(impact));
+        }
+        if (tileGain) lines.push(esc(tileGain) + ' на гексе');
+        lines.push('Дорога · ' + duration(plan.ms) + ' / Работа · ' + duration(t.ms - plan.ms));
+      } else if (recommended && t.kind === 'move') lines.push('Разведка у границы тумана');
+      const timing =
+        (['attack', 'assault'].includes(t.kind)
+          ? 'Начало боя'
+          : t.kind === 'move'
+            ? 'Прибытие'
+            : 'Завершение') +
+        ' ≈ ' +
+        arrival;
+      return (
+        '<div class="task-choice' +
+        (recommended ? ' guided-task' : '') +
+        '"><div>' +
+        (recommended ? '<strong>' + esc(taskName(t)) + '</strong>' : '') +
+        lines.map((line) => '<small>' + line + '</small>').join('') +
+        '<small>' +
+        timing +
+        '</small></div>' +
+        button(
+          recommended ? (t.kind === 'work' ? 'Строить' : 'Отправить разведчика') : taskName(t),
+          'issueTask',
+          order,
+          recommended ? 'primary' : ''
+        ) +
+        '</div>'
+      );
+    })
+    .join('');
   return (
     '<strong>Поручение · ' +
-    position(p.k) +
+    position(plan.k) +
     '</strong><div class="task-choices">' +
-    p.choices
-      .map((t) => {
-        const delta = Object.entries(t.gain || {})
-          .map(([n, v]) => (v > 0 ? '+' : '') + fmt(v) + ' ' + statName[n])
-          .join(', ');
-        return (
-          '<div>' +
-          button(taskName(t), 'issueTask', {
-            id,
-            k: p.k,
-            from: p.from,
-            name: t.name,
-            kind: t.kind,
-            mark: t.mark
-          }) +
-          '<small>' +
-          (delta ? esc(delta) + ' на гексе · ' : '') +
-          (t.kind === 'attack' || t.kind === 'assault' ? 'Начало боя ≈ ' : '≈ ') +
-          ('<time data-arrival="' +
-            (p.departure + t.ms) +
-            '" data-depart="' +
-            p.departure +
-            '" data-delay="' +
-            t.ms +
-            '"></time>') +
-          '</small></div>'
-        );
-      })
-      .join('') +
+    body +
     '</div>' +
-    button('Назад к плану', 'taskDesk', { id }) +
-    button('К карте', 'cancelTarget')
+    (guided
+      ? button('Другой участок', 'firstChoices') + button('Пропустить', 'cancelTarget')
+      : button('Назад к плану', 'taskDesk', { id }) + button('К карте', 'cancelTarget'))
   );
 }
 
@@ -131,12 +165,21 @@ export function toolsForecast(h, c, now) {
     '<strong>Набор мастера · +' +
     fmt(gain) +
     ' производства</strong>' +
-    '<p>Сейчас ≈ ' +
+    '<p>Осталось ≈ ' +
     timeTag(before) +
-    '<br>С набором ≈ ' +
+    ' → <span>С набором ≈ ' +
     timeTag(after) +
-    '</p>' +
-    (missing <= 8 ? '<small>Проект будет проверен на ближайшем сборе.</small>' : '')
+    '</span></p>' +
+    (missing <= 8
+      ? '<small>Набор покроет стоимость. Ближайший сбор через ' +
+        timeTag(harvestAt(h, now, 0, 1)) +
+        (R.units[n]
+          ? '. Для выхода отряда нужно свободное место.'
+          : '. На этом сборе здание будет готово.') +
+        '</small>'
+      : before === after
+        ? '<small>Срок завершения останется прежним.</small>'
+        : '')
   );
 }
 
@@ -166,13 +209,15 @@ export function returnReport(entries) {
         rest.slice(3).map(link).join('') +
         '</details>'
       : '') +
-    (marches.length
-      ? '<details><summary>Завершённые переходы · ' +
-        marches.length +
-        '</summary>' +
-        marches.map(link).join('') +
-        '</details>'
-      : '') +
+    (marches.length === 1
+      ? link(marches[0])
+      : marches.length
+        ? '<details><summary>Завершённые переходы · ' +
+          marches.length +
+          '</summary>' +
+          marches.map(link).join('') +
+          '</details>'
+        : '') +
     button('Прочитано', 'readDispatches') +
     '</section>'
   );

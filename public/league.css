@@ -3322,3 +3322,30 @@ button.council-tile:hover, button.council-tile:focus-visible { background: #3150
   .task-choices > div { align-items:center; }
   .task-choices small { font-size:.77rem; }
 }
+
+.route-order { display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:5px; }
+.route-order header small, .task-choice small { display:block; }
+.route-order footer { display:flex; justify-content:center; gap:6px; }
+.route-details { overflow:auto; overscroll-behavior:contain; }
+.task-choice { text-align:left; border-block-end:1px solid #66827970; padding-block:4px; }
+.task-choice > div { min-width:0; }
+.task-choice small { margin-block:2px; }
+@media (max-width:959px), (max-height:519px) {
+  .target-panel:has(.route-order) { overflow:hidden; }
+  .route-order { max-height:min(36dvh,245px); }
+  .route-order header, .route-order footer { background:#25343c; }
+  .route-order footer button { min-height:40px; }
+  #ground-card .province-switch { display:flex; overflow-x:auto; flex-wrap:nowrap; }
+  #ground-card .province-switch button { flex:none; min-height:40px; }
+  #ground-card h3 { margin:0 0 5px; }
+}
+
+.queue-list small, .research-detail span > small { display:block; color:var(--cream); }
+
+.task-choice.guided-task { align-items:flex-end; }
+.task-choice.guided-task small { font-size:.8rem; }
+@media (max-width:700px) {
+  .task-choice.guided-task { display:block; }
+  .task-choice.guided-task .primary { width:100%; margin-top:5px; }
+  .route-order footer > button { font-size:.85rem; padding-inline:12px; }
+}
