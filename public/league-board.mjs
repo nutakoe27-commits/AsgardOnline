@@ -1,3 +1,5 @@
+import { taskName } from './orders-desk.mjs';
+import { taskTimeline } from './planning.mjs';
 import { plotYields, addStats } from './plot-yields.mjs';
 import { rules as R } from './season-rules.mjs';
 import {
@@ -210,7 +212,7 @@ export class Chart {
       this.s?.me?.seat === s.me?.seat;
     this.practice = practice;
     this.speed = practice ? 60 : s.season.speed || 1;
-    this.hasMarches = !!s.me?.units.some((u) => u.itinerary?.length);
+    this.hasMarches = !!s.me?.units.some((u) => u.itinerary?.length || (u.id === this.unit && u.agenda?.length));
     this.preview = !s.me;
     if (!sameWorld) {
       this.trails = [];
@@ -356,6 +358,14 @@ export class Chart {
     for (const [i, leg] of (selected?.itinerary || []).entries()) {
       drawLeg(from, leg, i, true, false, selected);
       from = leg.path.at(-1);
+    }
+    if (selected?.agenda?.length) {
+      for (const [i, step] of taskTimeline(selected, this.s.season.now).entries()) {
+        const [x,y] = point(step.k);
+        if (x < 0 || x > w || y < 0 || y > h) continue;
+        labels.push({x, y, color:'#e8bf77',
+          label:(i+1) + ' · ' + taskName(step) + ' · ' + marchTime(step.at-now,this.speed)});
+      }
     }
     for (const [i, leg] of (this.draftLegs || []).entries()) {
       drawLeg(leg.from, { ...leg, kind: 'move' }, i, true, true, selected);

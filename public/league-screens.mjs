@@ -1,3 +1,5 @@
+import { researchTimes, researchPath, cityAttention, projectAt } from './planning.mjs';
+import { timeTag } from './orders-desk.mjs';
 import { availableProjects, portraitClass } from './field-desk.mjs';
 import { rules as R } from './season-rules.mjs';
 import { around, col, row as latitude, ground, resource, river, landmark, hash } from './league-map.mjs';
@@ -45,7 +47,7 @@ export function cityScreen(s, c, k, tab = 'land') {
     plots = around(c.k, 3);
   const current = c.queue[0],
     item = R.units[current] || R.buildings[current],
-    hours = (n) => Math.ceil(Math.max(0, n) / Math.max(0.1, c.yields.production));
+    finish = (name, append = false) => timeTag(projectAt(h,c,s.season.now,name,append));
   const data = (n) => {
     const t = lookup.get(n);
     if (t) return t;
@@ -83,8 +85,8 @@ export function cityScreen(s, c, k, tab = 'land') {
               '</strong><small>' +
               d.cost +
               ' ⚒ · ' +
-              hours(d.cost) +
-              ' ч</small></span>' +
+              finish(n,true) +
+              '</small></span>' +
               button('+', 'order', { action: 'queue', id: c.k, name: n }, 'add-project').replace(
                 '<button ',
                 '<button aria-label="' + esc('В очередь · ' + titleOf(n)) + '" '
@@ -106,10 +108,11 @@ export function cityScreen(s, c, k, tab = 'land') {
       ? bar(c.prod, item.cost) +
         row('Готовность', fmt(c.prod) + ' / ' + item.cost) +
         '<small>' +
-        hours(item.cost - c.prod) +
-        ' ч до завершения</small>'
+        finish(current) +
+        ' до завершения</small>'
       : '<p>Добавьте первый проект ниже.</p>') +
     '</div>' +
+    (current ? '<div id="production-supply" class="production-supply" hidden></div>' : '') +
     (c.queue.length
       ? '<div class="queue-list">' +
         c.queue
@@ -363,8 +366,16 @@ export function cityScreen(s, c, k, tab = 'land') {
 }
 const researchList = Object.values(R.tech);
 const techPos = (t) => ({ x: 20 + t.column * 198, y: 48 + (t.row - 1) * 41 });
-export function scienceScreen(h, choice) {
+export function scienceScreen(h, choice, now = h.joined) {
   const selected = R.tech[choice] || R.tech[h.target] || R.tech[h.research[0]] || R.tech.Agriculture;
+  const line = [h.target, ...(h.researchQueue || [])].filter(Boolean);
+  const path = researchPath(h, selected.name);
+  const times = researchTimes(h, now, [...line, ...path]);
+  const schedule = line.length ? '<details class="science-queue"><summary>План исследований · ' +
+    line.length + (times[0] ? ' · ближайшее ≈ ' + timeTag(times[0]) : '') + '</summary><ol>' +
+    line.map((n, i) => '<li>' + button(titleOf(n),'techPick',{name:n}) +
+      '<small>≈ ' + timeTag(times[i]) + '</small>' +
+      button('Убрать отсюда','order',{action:'trimResearch',name:n}) + '</li>').join('') + '</ol></details>' : '';
   const eras = [];
   for (const t of researchList) {
     const last = eras.at(-1);
@@ -402,7 +413,7 @@ export function scienceScreen(h, choice) {
         'px;top:' +
         p.y +
         'px"><i>' +
-        (known ? '✓' : active ? '◷' : avail ? '✧' : '·') +
+        (known ? '✓' : active ? '◷' : line.includes(t.name) ? line.indexOf(t.name)+1 : avail ? '✧' : '·') +
         '</i><span>' +
         esc(t.ru) +
         '<small>' +
@@ -430,16 +441,13 @@ export function scienceScreen(h, choice) {
         ' / ' +
         selected.cost +
         '</span>'
-      : h.research.includes(selected.name)
-        ? button(
-            'Исследовать · ' + selected.cost,
-            'order',
-            { action: 'research', name: selected.name },
-            'primary'
-          )
-        : h.tech.includes(selected.name)
-          ? '<span tabindex="0" data-help="Чтобы открыть следующую технологию, изучите её предшественников и накопите указанную стоимость в науке." class="research-state">Изучено</span>'
-          : '<span tabindex="0" data-help="Чтобы открыть следующую технологию, изучите её предшественников и накопите указанную стоимость в науке." class="research-state">Требуются предшествующие открытия</span>') +
+      : line.includes(selected.name) ? '<span>В очереди · ' + (line.indexOf(selected.name)+1) + '</span>'
+      : path.length ? '<div class="science-plan-action">' +
+        (path.length > 1 ? '<small>Путь · ' + esc(path.map(titleOf).join(' → ')) + '</small>' : '') +
+        '<small>Открытие ≈ ' + timeTag(times.at(-1)) + '</small>' +
+        button(h.target ? 'Добавить в очередь' : path.length > 1 ? 'Начать этот путь' : 'Исследовать · '+selected.cost,
+          'order', {action:'researchPlan',name:selected.name},'primary') + '</div>'
+      : '<span class="research-state">Изучено</span>') +
     '</div>';
   return (
     '<div class="tech-view">' +
@@ -448,7 +456,7 @@ export function scienceScreen(h, choice) {
       h.science,
       h.target ? R.tech[h.target].cost : null
     ) +
-    '<div class="tree-scroll"><div class="tree-field">' +
+    schedule + '<div class="tree-scroll"><div class="tree-field">' +
     bg +
     '<canvas id="tech-links" width="3580" height="490"></canvas>' +
     nodes +
@@ -565,7 +573,7 @@ export function institutions(h, choice) {
   );
 }
 export function empireScreen(h, tab, practice) {
-  const tabs = { cities: 'Города', army: 'Войска', stock: 'Ресурсы', score: 'Очки' };
+  const tabs = { cities: 'Города', attention: 'Требуют решения', army: 'Войска', stock: 'Ресурсы', score: 'Очки' };
   const table = (cols, items) =>
     '<table class="table"><thead><tr>' +
     cols.map((c) => '<th>' + c + '</th>').join('') +
@@ -573,7 +581,11 @@ export function empireScreen(h, tab, practice) {
     items.map((r) => '<tr>' + r.map((c) => '<td>' + c + '</td>').join('') + '</tr>').join('') +
     '</tbody></table>';
   let body;
-  if (tab === 'cities')
+  if (tab === 'attention') {
+    const urgent = h.cities.filter(cityAttention);
+    body = urgent.length ? table(['Город','Причина'],urgent.map(c => [button(c.name,'city',{id:c.k}),esc(cityAttention(c))])) :
+      '<p>Все города заняты делом.</p>';
+  } else if (tab === 'cities')
     body = table(
       ['Город', 'Жители', 'Производство', 'Наука / ч'],
       h.cities.map((c) => [

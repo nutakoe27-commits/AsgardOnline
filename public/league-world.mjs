@@ -20,6 +20,8 @@ export const unitMark = (t) =>
     Inquisitor: '✧'
   })[t] || (R.units[t]?.unitType.includes('Water') ? '⚓' : '⚔');
 export function nextDecision(h, last) {
+  const siege = h.cities.find(c=>c.siege);
+  if (siege) return {text:'Оборона · '+siege.name,kind:'front',id:siege.k};
   const defender = h.units.find((u) => u.combat && !u.combat.attacking);
   const fighter = defender || h.units.find((u) => u.combat);
   if (fighter)
@@ -28,11 +30,13 @@ export function nextDecision(h, last) {
       kind: 'unit',
       id: fighter.id
     };
+  const blocked = h.units.find(u=>u.hold);
+  if (blocked) return {text:'План остановлен · '+titleOf(blocked.type),kind:'taskDesk',id:blocked.id};
   const settler = h.units.find((u) => u.type === 'Settler' && !u.due && !u.fort && !u.combat);
   if (settler) return { text: 'Основать город', kind: 'settler', id: settler.id };
   const landing = h.cities.find(c => c.outfits?.length);
   if (landing) return { text: 'Снарядить экспедицию', kind: 'outfit', id: landing.k };
-  const city = h.cities.find((c) => !c.queue.length && !c.governor);
+  const city = h.cities.find((c) => !c.queue.length && (!c.governor || c.governorHasProject === false));
   if (city) return { text: 'Выбрать производство', kind: 'city', id: city.k };
   if (!h.target && h.research.length) return { text: 'Выбрать технологию', kind: 'science' };
   if (h.policiesAvailable.length && h.culture >= h.policyCost)
@@ -47,7 +51,7 @@ export function nextDecision(h, last) {
     };
   return { text: 'Приказы назначены', kind: 'events' };
 }
-export function unitOrders(h, u, t, now) {
+export function unitOrders(h, u, t, now, speed = 1) {
   const orders = [],
     add = (label, act, args, primary = false) =>
       orders.push(button(label, act, args, primary ? 'primary' : ''));
@@ -74,8 +78,9 @@ export function unitOrders(h, u, t, now) {
     return orders;
   }
   if (u.due) {
+    if (u.job !== 'shot') add('План поручений', 'taskDesk', {id:u.id});
     if (u.itinerary?.length) {
-      if (u.itinerary.length < MAX_WAYPOINTS)
+      if (!u.agenda?.length && u.itinerary.length < MAX_WAYPOINTS)
         add('Добавить точку', 'target', { kind: 'queueMove', id: u.id }, true);
       if (u.itinerary.length > 1)
         add('Убрать последнюю точку', 'order', {
@@ -93,10 +98,11 @@ export function unitOrders(h, u, t, now) {
     add('Проложить тракт', 'target', { kind: 'tract', id: u.id }, true);
   if (u.type === 'Settler') add('Основать город', 'found', { id: u.id }, true);
   add('Проложить маршрут', 'target', { kind: 'move', id: u.id }, u.type !== 'Settler');
+  add('План поручений', 'taskDesk', {id:u.id});
   if (R.units[u.type].rangedStrength && !(u.reloadUntil > now))
     add('Обстрелять гекс', 'target', { kind: 'shot', id: u.id });
   for (const n of u.projects)
-    add(titleOf(n) + ' · ' + R.improvements[n].turnsToBuild * 5 + ' мин', 'order', {
+    add(titleOf(n) + ' · ' + marchTime((R.improvements[n].turnsToBuild || 3) * 300000, speed), 'order', {
       action: 'work',
       id: u.id,
       name: n

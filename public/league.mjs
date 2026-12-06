@@ -1,3 +1,5 @@
+import { taskDesk, choicePanel, position, timeTag, toolsForecast, visitRecord } from './orders-desk.mjs';
+import { cityAttention } from './planning.mjs';
 import { councilMenu, governorRoster, governorDesk, expeditionDesk } from './house-council.mjs';
 import { boosters, landingSupplies, seasonDayAt, expeditionWindow, supplyTasks } from './booster-rules.mjs';
 import { logisticsKinds } from './commerce.mjs';
@@ -77,7 +79,46 @@ let moreOrders = false,
   techChoice = null,
   policyChoice = null,
   cityTab = 'land';
-let supplyRead = 0;
+let supplyRead = 0,
+  urgentOnly = false,
+  visitKey = '',
+  visits = { id: 0, missed: [] },
+  returning = true;
+let citySupplyCache = null;
+function storeVisit() {
+  try {
+    localStorage.setItem(visitKey, JSON.stringify(visits));
+  } catch {}
+}
+function trackVisit() {
+  if (document.hidden || !s?.me) return;
+  const key = [
+    'asgard.visit',
+    practice ? trainingKey : worldId,
+    s.season.start,
+    s.me.seat,
+    s.me.joined
+  ].join('.');
+  let previous = visits;
+  if (visitKey !== key) {
+    visitKey = key;
+    try {
+      previous = JSON.parse(localStorage.getItem(key));
+    } catch {
+      previous = null;
+    }
+    returning = true;
+  }
+  const before = previous?.id;
+  visits = visitRecord(previous, s.me.dispatches || [], returning);
+  returning = false;
+  if (before !== visits.id || (previous !== null && previous.missed.length !== visits.missed.length))
+    storeVisit();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) returning = true;
+  else if (s && !pending) refresh();
+});
 const hasCitySupplies = !practice && ['classic', 'swift'].includes(worldId);
 let receivedAt = performance.now(),
   lastTimerSync = -Infinity;
@@ -182,14 +223,31 @@ function viewRadius() {
 function councilState(view) {
   const h = view?.me;
   if (!h) return '';
-  if (modal === 'menu') return JSON.stringify([h.name, h.score.total, h.cities.length, h.defeated,
-    view.season.finished, nextDecision(h, unit)]);
+  if (modal === 'taskDesk') {
+    const u = h.units.find((v) => v.id === modalId);
+    return JSON.stringify([u?.k, u?.due, u?.agenda, u?.hold, u?.fort, u?.combat?.round]);
+  }
+  if (modal === 'menu')
+    return JSON.stringify([
+      h.dispatchId,
+      h.name,
+      h.score.total,
+      h.cities.length,
+      h.defeated,
+      view.season.finished,
+      nextDecision(h, unit)
+    ]);
   if (!['governors', 'outfit', 'governor'].includes(modal)) return '';
-  const c = h.cities.find(v => v.k === modalId);
-  if (modal === 'governors') return JSON.stringify([h.guard, h.cities.map(v => [v.k, v.name, v.governor])]);
+  const c = h.cities.find((v) => v.k === modalId);
+  if (modal === 'governors')
+    return JSON.stringify([h.guard, h.cities.map((v) => [v.k, v.name, v.governor, cityAttention(v)])]);
   if (modal === 'outfit') return JSON.stringify(c?.outfits);
-  if (modal === 'governor') return JSON.stringify([c?.governor, h.guard,
-    h.units.filter(u => u.k === modalId).map(u => [u.id, u.type, u.hp, u.canGarrison])]);
+  if (modal === 'governor')
+    return JSON.stringify([
+      c?.governor,
+      h.guard,
+      h.units.filter((u) => u.k === modalId).map((u) => [u.id, u.type, u.hp, u.canGarrison])
+    ]);
 }
 function practiceView() {
   advanceLeague(saved.w, simNow());
@@ -209,6 +267,7 @@ async function refresh(session = false) {
     if (generation !== pollToken) return;
     const old = s;
     s = state;
+    trackVisit();
     receivedAt = performance.now();
     if (old && old.season.number !== s.season.number) {
       selected = null;
@@ -259,6 +318,7 @@ async function refresh(session = false) {
       s.me &&
       ((['city', 'science', 'policy', 'empire'].includes(modal) &&
         (old?.me?.gold !== s.me.gold || old?.me?.science !== s.me.science ||
+        old?.me?.target !== s.me.target || old?.me?.researchQueue?.join('/') !== s.me.researchQueue?.join('/') ||
         old?.me?.units.length !== s.me.units.length)) || councilState(old) !== councilState(s));
     render(
       modalChanged ||
@@ -286,7 +346,7 @@ async function destination(k) {
   const token = ++previewToken,
     { kind, id } = target;
   preview = null;
-  if (['move', 'queueMove', 'shot', 'bombard', 'retreat', ...logisticsKinds].includes(kind)) {
+  if (['task', 'move', 'queueMove', 'shot', 'bombard', 'retreat', ...logisticsKinds].includes(kind)) {
     try {
       if (practice) advanceLeague(saved.w, simNow());
       const via = (target.legs || []).map((leg) => leg.k);
@@ -447,7 +507,8 @@ function render(updateDialog = false) {
     target = preview = null;
     ++previewToken;
   }
-  chart.exits = target?.kind === 'retreat' ? actor?.combat?.exits : null;
+  if (target?.kind === 'task' && (!actor || actor.combat || actor.trip || actor.assault)) target = preview = null;
+  chart.exits = target?.kind === 'retreat' ? actor?.combat?.exits : target?.suggestions?.map(v=>v.k);
   chart.plan =
     target && preview
       ? { ...preview, from: preview.from ?? actor?.k ?? selected, kind: target.kind }
@@ -556,7 +617,7 @@ function render(updateDialog = false) {
     Math.min(100, h.target ? (h.science / R.tech[h.target].cost) * 100 : 0) + '%'
   );
   $('start-skirmish').hidden = !(practice && saved.w.drill && !saved.w.drill.started);
-  $('last-event').textContent = h.log[0] || 'События';
+  $('last-event').textContent = visits.missed.length ? 'Пока вас не было · '+visits.missed.length : h.log[0] || 'События';
   $('title').textContent = u ? titleOf(u.type) : city?.name || 'Выберите отряд';
   $('unit-icon').textContent = u ? unitMark(u.type) : city ? '♜' : '⌖';
   const inspectGround = !u && (inspecting || !city) && valid(selected) && !target;
@@ -567,9 +628,9 @@ function render(updateDialog = false) {
     const info = tileHelp(t, selected, s.me.tech, s.eras);
     setDeskHtml(
       $('ground-card'),
-      '<h3>' + esc(info.name) + '</h3><p>' + esc(info.text) + '</p>' + button('Осмотреть гекс', 'tile') +
+      '<h3>' + esc(info.name) + '</h3><div class="province-switch">' + button('Осмотреть гекс', 'tile') +
         (city ? button('Управлять городом', 'city', {id: city.k}) : '') +
-        stack.map(v => button(titleOf(v.type), 'pickUnit', {id:v.id})).join('')
+        stack.map(v => button(titleOf(v.type), 'pickUnit', {id:v.id})).join('') + '</div><p class="province-detail">' + esc(info.text) + '</p>'
     );
   }
   const portrait = u
@@ -588,7 +649,7 @@ function render(updateDialog = false) {
   if (portrait) $('unit-icon').textContent = '';
 
   const options = u
-    ? unitOrders(h, u, t, world.now)
+    ? unitOrders(h, u, t, world.now, gameSpeed())
     : city
       ? [
           primary('Управлять городом', 'city', { id: city.k }),
@@ -612,8 +673,8 @@ function render(updateDialog = false) {
       u.xp +
       ' ОП</span>' +
       (u.due && !u.itinerary
-        ? '<span tabindex="0" data-help="Столько игрового времени осталось до завершения текущего приказа.">◷ ' +
-          marchTime(u.due - world.now, gameSpeed()) +
+        ? '<span tabindex="0" data-help="Оставшееся реальное время и время завершения по часам устройства.">◷ ' +
+          timeTag(u.ready || u.due) +
           '</span>'
         : '')
     : city
@@ -735,7 +796,14 @@ function render(updateDialog = false) {
     : 'Неизведанная земля';
   $('tile-symbol').textContent = t?.c ? '♜' : t?.village ? '⚒' : t?.g === 'Forest' ? '♠' : '⬡';
   $('target-panel').hidden = !target;
-  if (target) {
+  if (target?.kind === 'task') {
+    $('target-panel').innerHTML = preview ? choicePanel(preview,target.id) :
+      '<strong>' + (target.guided ? 'Первое поручение' : 'Следующее поручение') + '</strong><p>' +
+      (target.suggestions?.length ? 'Выберите подсвеченный гекс или нажмите на цель ниже.' :
+       'Выберите на карте гекс для следующего действия.') + '</p>' +
+      (target.suggestions || []).map(v => button((v.name ? titleOf(v.name) : 'Разведать границу') +
+        ' · '+position(v.k),'pickTaskHex',{k:v.k})).join(' ') + ' '+button(target.guided?'Пропустить':'Отмена','cancelTarget');
+  } else if (target) {
     const captions = {
       tract: 'Строительство тракта',
       caravan: 'Самый быстрый путь',
@@ -753,6 +821,7 @@ function render(updateDialog = false) {
     $('target-panel').innerHTML =
       '<strong>' +
       esc(captions[target.kind]) +
+      (preview ? ' · ' + position(preview.k) : '') +
       (target.legs?.length ? ' · точка ' + (target.legs.length + 1) : '') +
       '</strong>' +
       (preview
@@ -762,11 +831,15 @@ function render(updateDialog = false) {
               ? marchTime(preview.ms, gameSpeed()) + ' · ' + preview.message
               : gameSpeed() !== 1 && preview.ms
                 ? preview.message.replace(/\d+ мин/, marchTime(preview.ms, gameSpeed()))
+                    .replace(/осада на (\d+) ч/, (_, hours) => 'осада на ' + marchTime(Number(hours) * HOUR, gameSpeed()))
                 : preview.message
           ) +
           '</p>' +
-          (target.kind === 'queueMove'
-            ? '<p>Прибытие через <time data-arrival="' + preview.arrival + '"></time></p>'
+          (preview.arrival != null
+            ? '<p>Прибытие через <time data-arrival="' + preview.arrival +
+              (['move','queueMove','shot','retreat'].includes(target.kind) ? '" data-depart="' +
+                (target.legs?.length ? s.season.now : preview.arrival - preview.ms) + '" data-delay="' +
+                (target.legs?.length ? preview.totalMs : preview.ms) : '') + '"></time></p>'
             : '') +
           (target.legs?.length
             ? '<p>Весь маршрут · ' + marchTime(preview.totalMs, gameSpeed()) + '</p>'
@@ -822,12 +895,55 @@ function render(updateDialog = false) {
   if (
     updateDialog &&
     dlg.open &&
-    ['city', 'science', 'policy', 'faith', 'empire', 'diplo', 'governors', 'governor', 'outfit', 'menu'].includes(modal)
+    ['city', 'science', 'policy', 'faith', 'empire', 'diplo', 'governors', 'governor', 'outfit', 'menu', 'taskDesk'].includes(modal)
   )
     open(modal, modalId);
   if (dlg.open && modal === 'fronts') drawFronts(modalId);
   if (dlg.open && modal === 'tile' && t?.c) open('tile');
   updateCombatTimers();
+}
+async function suggestFirst(u) {
+  const plan = (target = { kind: 'task', id: u.id, guided: true });
+  preview = null;
+  render();
+  try {
+    const advice = practice
+      ? previewMove(saved.w, 'practice', u.id, u.k, 'suggest')
+      : await api('preview?kind=suggest&id=' + u.id + '&k=' + u.k);
+    if (target !== plan) return;
+    plan.suggestions = advice.options;
+    render();
+  } catch (err) {
+    if (target === plan) toast(err.message);
+  }
+}
+async function showCityTools(c) {
+  const out = $('production-supply');
+  if (!out || !hasCitySupplies || !toolsForecast(s.me, c, s.season.now)) return;
+  const key = s.season.number + '/' + c.k;
+  try {
+    if (!citySupplyCache || citySupplyCache.key !== key || Date.now() - citySupplyCache.at > 20000)
+      citySupplyCache = { key, at: Date.now(), data: api('supplies?city=' + c.k) };
+    const data = await citySupplyCache.data;
+    if (!out.isConnected || modal !== 'city' || data.season !== s.season.number) return;
+    const tools = data.items.find((v) => v.kind === 'tools');
+    if (!tools || !(tools.local || tools.shared)) return;
+    out.hidden = false;
+    out.innerHTML =
+      toolsForecast(s.me, c, s.season.now) +
+      (tools.blocked
+        ? '<small>' + esc(tools.blocked) + '</small>'
+        : button('Применить набор', 'order', {
+            action: 'supply',
+            kind: 'tools',
+            id: c.k,
+            source: tools.source,
+            project: c.queue[0]
+          }));
+    updateCombatTimers();
+  } catch {
+    citySupplyCache = null;
+  }
 }
 async function cityStores(id) {
   const city = s?.me?.cities.find((c) => c.k === id);
@@ -847,6 +963,7 @@ async function cityStores(id) {
     const data = await api('supplies?city=' + id);
     if (!current()) return;
     if (data.season !== season) throw Error('Сезон сменился. Откройте карту заново.');
+    citySupplyCache = {key:season+'/'+id,at:Date.now(),data:Promise.resolve(data)};
     const cards = data.items
       .map((item) => {
         const b = boosters[item.kind];
@@ -854,8 +971,10 @@ async function cityStores(id) {
           '<section class="supply-crate"><h3>' +
           b.name +
           '</h3><p>' +
-          b.effect +
-          '</p><small>Резерв сезона: ' +
+          b.effect + '</p>' + (item.kind === 'tools' ? toolsForecast(s.me,city,s.season.now) :
+            item.kind === 'food' ? '<p>Еда в амбаре · '+fmt(city.food)+' → '+fmt(city.food+8)+'</p>' :
+            item.kind === 'citizens' && city.pop < 5 ? '<p>Население · '+city.pop+' → '+(city.pop+1)+'</p>' : '') +
+          '<small>Резерв сезона: ' +
           item.local +
           ' · Ежедневные: ' +
           item.shared +
@@ -865,7 +984,7 @@ async function cityStores(id) {
             : button(
                 item.source === 'season' ? 'Применить из резерва' : 'Применить ежедневный',
                 'order',
-                { action: 'supply', id, kind: item.kind, source: item.source },
+                { action: 'supply', id, kind: item.kind, source: item.source, project:item.kind === 'tools' ? city.queue[0] : undefined },
                 'primary'
               )) +
           '</section>'
@@ -917,6 +1036,8 @@ async function send(body) {
       }
     }
     receivedAt = performance.now();
+    trackVisit();
+    citySupplyCache = null;
     if (body.action === 'join' || body.action === 'reland') {
       if (body.action === 'reland') {
         dlg.close();
@@ -939,14 +1060,15 @@ async function send(body) {
     if (!s.me.units.some((u) => u.id === unit)) unit = null;
     render(true);
     if (body.action === 'found' && s.me.cities.at(-1)?.outfits) open('outfit', selected);
-    if (body.action === 'outfit' && dlg.open && modal === 'outfit') {
+    if (body.action === 'outfit') {
       const recruit = s.me.units.at(-1);
       dlg.close();
       fly(recruit.k, recruit.id);
+      suggestFirst(recruit);
     }
     if (body.action === 'supply' && modal === 'supplies' && modalId === body.id && dlg.open) await cityStores(body.id);
     toast(
-      body.action === 'outfit' ? titleOf(body.name) + ' готов к приказам'
+      body.action === 'queueTask' ? 'Поручение принято' : body.action === 'outfit' ? titleOf(body.name) + ' готов к приказам'
         : body.action === 'supply' ? 'Город получил бустер «' + boosters[body.kind].name + '»'
         : body.action === 'found'
         ? 'Город основан'
@@ -978,12 +1100,20 @@ function sheet(kind, title, kicker, html) {
   if (!dlg.open) dlg.showModal();
   if (entering) { dlg.scrollTop = 0; $('sheet-body').scrollTop = 0; }
 }
+const localHour = new Intl.DateTimeFormat('ru', {hour:'2-digit',minute:'2-digit'});
+const localDay = new Intl.DateTimeFormat('ru', {day:'numeric',month:'short'});
+function clockLabel(at) {
+  const date = new Date(wallDate(at)), today = new Date();
+  return (date.toDateString() !== today.toDateString() ? localDay.format(date)+' ' : '') + localHour.format(date);
+}
 function updateCombatTimers() {
   if (!s || document.hidden) return;
   const now = practice ? simNow() : Math.min(s.season.end, s.season.now + (performance.now() - receivedAt) * gameSpeed());
   let needsState = false;
   for (const el of document.querySelectorAll('time[data-arrival]')) {
-    const label = marchTime(Number(el.dataset.arrival) - now, gameSpeed());
+    const at = el.dataset.delay === undefined ? Number(el.dataset.arrival) :
+      Math.max(now,Number(el.dataset.depart)) + Number(el.dataset.delay);
+    const label = at > s.season.end ? 'после конца сезона' : marchTime(at - now, gameSpeed()) + ' · ' + clockLabel(at);
     if (el.textContent !== label) el.textContent = label;
   }
   chart.tickMarches(now);
@@ -997,7 +1127,7 @@ function updateCombatTimers() {
       seconds >= 3600
         ? Math.floor(seconds / 3600) + ' ч ' + Math.floor((seconds % 3600) / 60) + ' мин'
         : Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-    const label = seconds ? clock : el.dataset.done;
+    const label = seconds ? clock + ' · ' + clockLabel(end) : el.dataset.done;
     const output = el.querySelector('output');
     if (output.textContent !== label) output.textContent = label;
     if (end <= now && end > s.season.now) needsState = true;
@@ -1182,12 +1312,12 @@ async function open(kind, id = null) {
     const decision = h && !h.defeated ? nextDecision(h, unit) : null;
     const expanded = dlg.open && modal === 'menu'
       ? [...dlg.querySelectorAll('details')].map(el => el.open) : [];
-    sheet('menu', 'Совет дома', 'Асгард', councilMenu(s, practice, scenario, decision));
+    sheet('menu', 'Совет дома', 'Асгард', councilMenu(s, practice, scenario, decision,visits.missed));
     dlg.querySelectorAll('details').forEach((el, i) => { el.open = Boolean(expanded[i]); });
     return;
   }
   if (kind === 'governors' && h) {
-    sheet(kind, 'Города и наместники', h.name, governorRoster(h));
+    sheet(kind, 'Города и наместники', h.name, governorRoster(h, urgentOnly));
     return;
   }
   if (['governor', 'outfit'].includes(kind) && h) {
@@ -1198,7 +1328,17 @@ async function open(kind, id = null) {
       left((Math.min(h.joined + expeditionWindow, s.season.end) - s.season.now) / gameSpeed())));
     return;
   }
+  if (kind === 'taskDesk' && h) {
+    if (target) { target = preview = null; ++previewToken; render(); }
+    const u = h.units.find(v=>v.id===id);
+    if (!u || u.combat || u.assault || u.trip) { dlg.close(); return; }
+    sheet(kind,'План поручений',titleOf(u.type),taskDesk(u,s.season.now) +
+      (h.expeditionUnit === u.id && !u.due ? button('Подсказать первый гекс','firstHelp',{id:u.id}) : ''));
+    updateCombatTimers();
+    return;
+  }
   if (kind === 'events' && h) {
+    if (visits.missed.length) return open('menu');
     sheet(
       'events',
       'Уведомления',
@@ -1319,13 +1459,15 @@ async function open(kind, id = null) {
     const oldScroll = document.querySelector('.city-construction')?.scrollTop || 0;
     sheet('city', c.name, 'Управление городом', cityScreen(s, c, cityPlot, cityTab));
     document.querySelector('.city-construction').scrollTop = oldScroll;
+    showCityTools(c);
+    updateCombatTimers();
     return;
   }
   if (kind === 'science') {
     const old = dlg.open && modal === kind ? document.querySelector('.tree-scroll') : null,
       pos = old ? [old.scrollLeft, old.scrollTop] : null;
     if (!old) techChoice = h.target || h.research[0] || h.tech.at(-1);
-    sheet(kind, 'Древо технологий', 'Наука · ' + fmt(h.science), scienceScreen(h, techChoice));
+    sheet(kind, 'Древо технологий', 'Наука · ' + fmt(h.science), scienceScreen(h, techChoice, s.season.now));
     drawTechLinks($('tech-links'), h);
     if (pos) document.querySelector('.tree-scroll').scrollTo(...pos);
     else
@@ -1428,6 +1570,8 @@ function readArticle(type, name, reading = true) {
 }
 function nextOrder() {
   const d = nextDecision(s.me, unit);
+  if (d.kind === 'front') return drawFronts(d.id);
+  if (d.kind === 'taskDesk') return open('taskDesk',d.id);
   if (d.kind === 'outfit') return open('outfit', d.id);
   if (d.kind === 'city') {
     cityPlot = d.id;
@@ -1447,6 +1591,42 @@ document.addEventListener('click', (e) => {
   if (!el) return;
   const a = JSON.parse(el.dataset.args),
     kind = el.dataset.act;
+  if (kind === 'firstHelp') {
+    const actor = s.me.units.find((u) => u.id === a.id);
+    if (actor) {
+      dlg.close();
+      fly(actor.k, actor.id);
+      suggestFirst(actor);
+    }
+    return;
+  }
+  if (kind === 'readDispatches') {
+    visits.missed = [];
+    storeVisit();
+    render();
+    return open('menu');
+  }
+  if (kind === 'visitDispatch') {
+    if (a.kind === 'research') return open('science');
+    const u = s.me.units.find((v) => v.id === a.unit);
+    dlg.close();
+    fly(u?.k ?? a.k, u?.id ?? null);
+    if (a.kind === 'build' && s.me.cities.some((c) => c.k === a.k)) return open('city', a.k);
+    if (a.kind === 'siege' && s.me.fronts.some((c) => c.k === a.k)) return drawFronts(a.k);
+    return;
+  }
+  if (kind === 'attention') {
+    urgentOnly = a.only;
+    return open('governors');
+  }
+  if (kind === 'pickTaskHex' && target?.kind === 'task') return destination(a.k);
+  if (kind === 'issueTask' && target?.id === a.id && preview?.k === a.k) {
+    if (pending) return;
+    target = preview = null;
+    ++previewToken;
+    render();
+    return send({ ...a, action: 'queueTask' });
+  }
   if (kind === 'exitHex' && target?.kind === 'retreat') return destination(a.k);
   if (kind === 'showWaypoint') return chart.go(a.k);
   if (kind === 'front') return drawFronts(a.k);
@@ -1697,6 +1877,11 @@ document.addEventListener('click', (e) => {
   if (kind === 'target') {
     dlg.close();
     target = a;
+    if (a.kind === 'task') {
+      unit = a.id;
+      const actor = s.me.units.find(u=>u.id===unit);
+      if (actor) chart.go(actor.agenda?.at(-1)?.k ?? actor.itinerary?.at(-1)?.path.at(-1) ?? actor.k);
+    }
     if (a.kind === 'queueMove') {
       const tail = s.me.units
         .find((v) => v.id === a.id)
@@ -1779,6 +1964,7 @@ for (const [id, delta] of [
   };
 $('close').onclick = () => dlg.close();
 dlg.onclose = () => {
+  if (dlg.open) return;
   modal = '';
   modalId = null;
 };

@@ -1,3 +1,5 @@
+import { cityAttention } from './planning.mjs';
+import { returnReport } from './orders-desk.mjs';
 import { button, esc, fmt, titleOf } from './league-council.mjs';
 import { artClass } from './map-art.mjs';
 import { expeditionOutfits } from './booster-rules.mjs';
@@ -19,7 +21,7 @@ function tile(label, detail, action, args, stamp) {
     <span><strong>${esc(label)}</strong><small>${esc(detail)}</small></span></button>`;
 }
 
-export function councilMenu(state, practice, scenario, decision) {
+export function councilMenu(state, practice, scenario, decision, missed = []) {
   const h = state?.me;
   const active = h && !h.defeated && !state.season.finished;
   const cities = h?.cities || [];
@@ -34,6 +36,7 @@ export function councilMenu(state, practice, scenario, decision) {
       ${h ? `<span>Городов&nbsp;·&nbsp;${cities.length} &nbsp;/&nbsp; Очков&nbsp;·&nbsp;${fmt(h.score.total)}</span>` : ''}</div>
       ${button('К карте', 'resumeMap', {}, 'return-chart')}</div>
     ${agenda ? '<div class="council-agenda"><small>Ближайшее решение</small>' + agenda + '</div>' : ''}
+    ${returnReport(missed)}
     <nav class="council-grid" aria-label="Дела дома">
     ${active && city ? tile('Города и наместники', 'Назначения и гарнизон', 'governors', {}, 75) : ''}
     ${active ? tile('Держава', 'Владения и экономика', 'empire', {}, 25) : ''}
@@ -52,15 +55,19 @@ export function councilMenu(state, practice, scenario, decision) {
     <a download="season-rules.mjs" href="/season-rules.mjs">Исходные таблицы</a></details></div></div>`;
 }
 
-export function governorRoster(h) {
+export function governorRoster(h, onlyUrgent = false) {
+  const urgent = h.cities.filter(cityAttention);
   return (
     button('← В совет дома', 'menu', {}, 'council-back') +
+    '<nav class="attention-tabs">' + button('Все города · '+h.cities.length,'attention',{only:false},onlyUrgent?'':'active') +
+    button('Требуют решения · '+urgent.length,'attention',{only:true},onlyUrgent?'active':'') + '</nav>' +
+    (onlyUrgent && !urgent.length ? '<p>Все города заняты делом.</p>' : '') +
     '<div class="steward-roster">' +
-    h.cities
+    (onlyUrgent ? urgent : h.cities)
       .map((c) =>
         tile(
           c.name,
-          (planNames[c.governor] || 'Ручное управление') +
+          (cityAttention(c) || planNames[c.governor] || 'Ручное управление') +
             (h.guard?.city === c.k ? ' · есть гарнизон' : ''),
           'governor',
           { id: c.k },

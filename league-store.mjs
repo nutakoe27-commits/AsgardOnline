@@ -75,7 +75,12 @@ export function seasonService(
     else {
       const h = w.houses[w.members[actor] - 1];
       if (!h) throw Error('Сначала займите место в сезоне.');
-      if (body.action === 'supply') deliverSupply(w, h, w.cities[body.id], body.kind);
+      if (body.action === 'supply') {
+        const city = w.cities[body.id];
+        if (body.project !== undefined && city?.queue[0] !== body.project)
+          throw Error('Город уже занят другим проектом. Проверьте расчёт ещё раз.');
+        deliverSupply(w, h, city, body.kind);
+      }
       else command(w, h, body);
     }
   }
@@ -159,11 +164,11 @@ export function seasonService(
     }
   }
   // Keep the goal lookup small even for players with long march journals.
-  const goalActions = supplyTasks.map((t) => "'" + t.action + "'").join(',');
+  const goalActions = [...supplyTasks.map(t => t.action), 'researchPlan'].map(a => "'" + a + "'").join(',');
   if (publicWorld)
     db.exec(
-      `CREATE INDEX IF NOT EXISTS ${prefix}supply_progress_v2 ON ${prefix}orders(${key}actor,season,json_extract(payload,'$.action')) WHERE json_extract(payload,'$.action') IN (${goalActions});
-       DROP INDEX IF EXISTS ${prefix}supply_progress`
+      `CREATE INDEX IF NOT EXISTS ${prefix}supply_progress_v3 ON ${prefix}orders(${key}actor,season,json_extract(payload,'$.action')) WHERE json_extract(payload,'$.action') IN (${goalActions});
+       DROP INDEX IF EXISTS ${prefix}supply_progress; DROP INDEX IF EXISTS ${prefix}supply_progress_v2`
     );
   const progress = read(
     'orders',
@@ -178,7 +183,8 @@ export function seasonService(
       landingDay: seasonDay(firstJoin.get(...args(actor, w.number))?.at ?? w.start),
       tasks: supplyTasks.map((t) => ({
         id: t.id,
-        count: Math.min(t.goal, rows.find((r) => r.action === t.action)?.n || 0),
+        count: Math.min(t.goal, (rows.find(r => r.action === t.action)?.n || 0) +
+          (t.action === 'research' ? rows.find(r => r.action === 'researchPlan')?.n || 0 : 0)),
         claimed: reserve.grants.includes(t.id)
       }))
     };

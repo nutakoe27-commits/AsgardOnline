@@ -1,3 +1,4 @@
+import { researchPath, taskTimeline, harvestAt } from './planning.mjs';
 import { expeditionOutfits, expeditionWindow } from './booster-rules.mjs';
 import { createCommerce, logisticsKinds, road, DAY } from './commerce.mjs';
 import {
@@ -69,6 +70,12 @@ const watch = (h, k, r) => {
     h.atlas[(row(p) >> 4) * 64 + (col(p) >> 4)] = 1;
   }
 };
+function dispatch(w, h, kind, k, text, unit) {
+  const id = (h.dispatchId = (h.dispatchId || 0) + 1);
+  const entries = (h.dispatches ??= []);
+  entries.push({ id, at: w.now, kind, k, text, unit });
+  if (entries.length > 80) entries.shift();
+}
 function notice(h, text) {
   h.log.unshift(text);
   if (h.log.length > 12) h.log.pop();
@@ -604,6 +611,11 @@ export function cityIncome(w, h, c) {
   for (const s of stats) v[s] = Math.round(v[s] * (1 + (pct[s] || 0) / 100) * 10) / 10;
   return { yields: v, worked: plots.map((p) => p.k), slots, great };
 }
+function nextResearch(h) {
+  if (!h.researchQueue?.length) return;
+  h.researchQueue = h.researchQueue.filter((n) => n === 'Future Tech' || !h.tech.includes(n));
+  if (!h.target) h.target = h.researchQueue.shift() || null;
+}
 function optionsTech(h) {
   return objects(R.tech)
     .filter(
@@ -767,7 +779,7 @@ const governorPlans = {
 };
 function canGarrison(u) {
   return R.types[R.units[u.type].unitType]?.movementType === 'Land' &&
-    R.units[u.type].strength > 0 && !citizen(u) && !u.due && !engaged(u) && !u.trip && !u.escortFor;
+    R.units[u.type].strength > 0 && !citizen(u) && !u.due && !engaged(u) && !u.trip && !u.escortFor && !u.hold;
 }
 function standDown(w, h, city) {
   if (h.guard?.city !== city) return;
@@ -868,6 +880,7 @@ function complete(w, h, c) {
   c.prod -= d.cost;
   c.queue.shift();
   delete c.governorProject;
+  dispatch(w, h, 'build', c.k, c.name + ' · завершено производство «' + d.ru + '»');
   notice(h, c.name + ' · готово: ' + d.ru);
   w.revision++;
 }
@@ -1087,35 +1100,37 @@ function economy(w, h) {
       notice(h, 'Начался золотой век');
     }
   }
+  nextResearch(h);
   if (h.target && (h.freeTech || h.science >= R.tech[h.target].cost)) {
     if (h.freeTech) h.freeTech--;
     else h.science -= R.tech[h.target].cost;
     if (h.target === 'Future Tech') h.future++;
     if (!h.tech.includes(h.target)) h.tech.push(h.target);
+    dispatch(w, h, 'research', h.home, 'Изучено · ' + R.tech[h.target].ru);
     notice(h, 'Открыта технология: ' + R.tech[h.target].ru);
     h.target = null;
+    nextResearch(h);
     w.revision++;
   }
   for (const id of h.units) {
     const u = w.units[id];
-    if (!u.due && !engaged(u) && u.hp < 100)
-      u.hp = Math.min(
-        100,
-        u.hp +
-          (u.fort ? 20 : 10) +
-          (neighbours(u.k).some((k) =>
-            assets(w, k).some((a) => a.owner === h.seat && a.promotions.includes('Medic'))
-          )
-            ? 5
-            : 0) +
-          (h.religion === 'Faith Healers' && around(u.k).some((k) => w.cities[k]?.owner === h.seat)
-            ? 30
-            : 0)
-      );
+    if ((!u.due || u.job === 'recover') && !engaged(u) && u.hp < 100)
+      u.hp = Math.min(100,u.hp + healRate(w,h,u,u.k,u.fort));
   }
 }
+function healRate(w, h, u, k, fort) {
+  const medic = neighbours(k).some((n) =>
+    assets(w, n).some((a) => a.owner === u.owner && a.promotions.includes('Medic'))
+  );
+  const faith = h.religion === 'Faith Healers' && around(k).some((n) => w.cities[n]?.owner === u.owner);
+  return (fort ? 20 : 10) + (medic ? 5 : 0) + (faith ? 30 : 0);
+}
 const atWar = (w, a, b) => w.relations[keyPair(a, b)]?.war === true;
-function stop(u) {
+function stop(u, preservePlan = false) {
+  if (!preservePlan) delete u.agenda;
+  delete u.runningTask;
+  delete u.hold;
+  delete u.plannedMarch;
   if (u.trip) u.trip.paused = true;
   u.path = [];
   delete u.marches;
@@ -1208,6 +1223,7 @@ function beginSiege(w, u, c) {
   if (c.siege) return;
   const defender = w.houses[c.owner - 1];
   c.siege = { attacker: u.owner, start: w.now, ready: w.now + (isCapital(defender, c) ? 8 : 2) * HOUR };
+  dispatch(w, defender, 'siege', c.k, 'Началась осада · ' + c.name);
   notice(defender, w.houses[u.owner - 1].name + ' осаждает ' + c.name);
   notice(w.houses[u.owner - 1], 'Началась осада · ' + c.name);
 }
@@ -1235,6 +1251,7 @@ function seize(w, h, c) {
   if (old.cities.length && !old.cities.some((k) => w.cities[k].buildings.includes('Palace')))
     w.cities[old.cities[0]].buildings.push('Palace');
   c.land.forEach((k) => watch(h, k, 1));
+  dispatch(w, old, 'loss', c.k, 'Утрачен город ' + c.name);
   notice(old, 'Утрачен город ' + c.name);
   notice(h, 'Взят город ' + c.name);
   if (w.combatRules) checkDefeat(w, old);
@@ -1390,6 +1407,7 @@ function startBattle(w, u, v, ranged) {
   stop(v);
   u.battle = { target: v.id, k: v.k, ranged, token: ++w.sequence, round: 0 };
   (v.pursuers ??= []).push(u.id);
+  if (v.owner) dispatch(w, w.houses[v.owner - 1], 'combat', v.k, R.units[v.type].ru + ' под атакой', v.id);
   if (v.owner) notice(w.houses[v.owner - 1], R.units[v.type].ru + ' под атакой');
   fieldRound(w, u);
 }
@@ -1741,9 +1759,13 @@ function startMarch(w, u, path) {
     scheduleUnit(w, u, duration(w, u, path[0]));
   }
 }
-function nextMarch(w, u) {
+function nextMarch(w, u, arrived = true) {
   if (u.marches?.length) startMarch(w, u, u.marches.shift());
-  else stop(u);
+  else {
+    const h = w.houses[u.owner - 1];
+    if (arrived) dispatch(w, h, 'march', u.k, R.units[u.type].ru + ' прибыл', u.id);
+    finishUnitOrder(w, u);
+  }
 }
 function scheduleUnit(w, u, delay) {
   if (u.path.length || u.job === 'rebase') u.stepStarted = w.now;
@@ -1812,15 +1834,239 @@ function promotions(u) {
       );
     });
 }
+const finalTask = new Set(['fort', 'attack', 'assault', 'found']);
+function workTime(name) {
+  return (R.improvements[name].turnsToBuild || 3) * STEP;
+}
+function workGain(w, h, k, name) {
+  const c = w.cities[w.land[k]];
+  const mods = c?.owner === h.seat ? cityPlotRules(w, h, c) : [];
+  const tile = economicTile(w, h, k, []);
+  const yields = (t) => plotYields(applyPlotRules(t, mods), h.tech).total;
+  const before = yields({ ...tile });
+  const road = name === 'Road' || name === 'Railroad';
+  const after = yields({ ...tile, work: { ...tile.work, [road ? 'road' : 'improvement']: name } });
+  return Object.fromEntries(
+    stats.map((key) => [key, (after[key] || 0) - (before[key] || 0)]).filter(([, n]) => n)
+  );
+}
+
+function availableTasks(w, h, u, from, k, visible = sight(w, h), continuingRecovery = false) {
+  demand(valid(k) && distance(from, k) <= 18, 'Выберите гекс в пределах 18 клеток от конца плана.');
+  const seen = visible.has(k);
+  const foe = seen && defendingUnit(w, h.seat, k);
+  const site = seen && hostileSite(w, u, k);
+  const band = seen && raiderAt(w, k);
+  const choices = [];
+  const weapon = R.units[u.type];
+  if (foe || site || band || (seen && w.cities[k] && w.cities[k].owner !== h.seat)) {
+    demand(
+      (!foe || atWar(w, h.seat, foe.owner)) && (foe || site || band),
+      'В этом гексе находится мирный дом.'
+    );
+    const mark = foe ? 'unit/' + foe.id : band ? 'raid/' + band.camp : 'site/' + site;
+    if (!citizen(u) && melee(u) && distance(from, k) === 1)
+      choices.push({ kind: 'assault', mark, ms: STEP });
+    if (
+      weapon.rangedStrength &&
+      distance(from, k) <= (weapon.range || 2) + Number(u.promotions.includes('Extended Range'))
+    )
+      choices.push({ kind: 'attack', mark, ms: STEP });
+    demand(choices.length, 'Для этого отряда цель вне досягаемости.');
+    return { from, k, path: [k], choices };
+  }
+  if (seen) {
+    const owner = ownerAt(w, k);
+    demand(
+      !owner ||
+        owner === h.seat ||
+        atWar(w, h.seat, owner) ||
+        w.relations[keyPair(h.seat, owner)]?.open,
+      'Граница для этого отряда закрыта.'
+    );
+    demand(freeSlot(w, h, u.type, k, u.id), 'Гекс занят или непроходим.');
+  }
+  const moving = from !== k;
+  let path = [];
+  if (moving) {
+    if (sky(u.type)) {
+      demand(
+        seen && w.cities[k]?.owner === h.seat && distance(from, k) <= (weapon.range || 6) * 2,
+        'Выберите свой аэродром.'
+      );
+      path = [k];
+    } else path = route(w, h, { ...u, k: from }, k);
+  }
+  const travel = path.reduce((ms, n, i) => ms + estimatedStep(w, h, u, i ? path[i - 1] : from, n), 0);
+  if (moving) choices.push({ kind: 'move', ms: travel });
+  if (seen)
+    for (const name of projects(w, h, { ...u, k })) {
+      choices.push({ kind: 'work', name, ms: travel + workTime(name), gain: workGain(w, h, k, name) });
+    }
+  if (!citizen(u)) {
+    choices.push({ kind: 'fort', ms: travel });
+    if ((u.hp < 100 || continuingRecovery) && seen) {
+      const finish = harvestAt(h, w.now + travel, 100 - u.hp, healRate(w, h, u, k, true));
+      choices.push({ kind: 'recover', ms: finish - w.now + 1 });
+    }
+  }
+  if (
+    seen &&
+    u.type === 'Settler' &&
+    !water(climate(w, k)) &&
+    !ownerAt(w, k) &&
+    !mineVillage(w, k) &&
+    !around(k, 3).some((n) => w.cities[n] || neutral(w, n))
+  )
+    choices.push({ kind: 'found', ms: travel });
+  demand(choices.length, 'На этом гексе нет доступного поручения.');
+  return { from, k, path, choices, ms: travel };
+}
+
+function taskPreview(w, h, u, k) {
+  demand(!u.hold, 'Сначала возобновите или снимите приостановленный план.');
+  const line = u.agenda || [],
+    last = line.at(-1);
+  demand(
+    !engaged(u) && !u.assault && !u.trip && !u.escortFor && u.job !== 'shot',
+    'Дождитесь окончания боя или рейса.'
+  );
+  demand(
+    !finalTask.has(last?.kind) &&
+      !(u.type === 'Work Boats' && (last?.kind === 'work' || R.improvements[u.job])),
+    'Это завершающий приказ. Уберите его, чтобы изменить план.'
+  );
+  demand(line.length < MAX_WAYPOINTS, 'В плане уже 12 поручений.');
+  const legs = marchTimeline(w, h, u);
+  const ready =
+    u.job === 'recover' ? harvestAt(h, w.now, 100 - u.hp, healRate(w, h, u, u.k, true)) + 1 : u.due;
+  const tail = taskTimeline({ ...u, ready }, w.now, legs).at(-1);
+  const departure = Math.max(w.now, tail?.at || legs.at(-1)?.arrival || ready || 0);
+  const plan = availableTasks(w, h, u, last?.k ?? legs.at(-1)?.path.at(-1) ?? u.k, k);
+  const workSlot = (n) => n === 'Road' || n === 'Railroad' ? 'road' : 'improvement';
+  const planned = {};
+  if (u.k === k && R.improvements[u.job]) planned[workSlot(u.job)] = u.job;
+  for (const task of line)
+    if (task.kind === 'work' && task.k === k) planned[workSlot(task.name)] = task.name;
+  plan.choices = plan.choices.filter((t) => t.kind !== 'work' || planned[workSlot(t.name)] !== t.name);
+  demand(plan.choices.length, 'Все доступные поручения на этом гексе уже запланированы.');
+  for (const choice of plan.choices)
+    if (choice.kind === 'attack') choice.ms += Math.max(0, (u.reloadUntil || 0) - departure);
+  return { ...plan, departure };
+}
+
+function planFailure(w, u, reason, steps = remainingTasks(u)) {
+  const h = w.houses[u.owner - 1];
+  stop(u);
+  if (steps.length) u.hold = { reason, steps };
+  const text = R.units[u.type].ru + ' · план остановлен. ' + reason;
+  notice(h, text);
+  dispatch(w, h, 'blocked', u.k, text, u.id);
+}
+function remainingTasks(u) {
+  return u.runningTask ? [u.runningTask, ...(u.agenda || [])] : [...(u.agenda || [])];
+}
+function finishUnitOrder(w, u) {
+  stop(u, true);
+  if (u.agenda?.length) runAgenda(w, w.houses[u.owner - 1], u);
+}
+function runAgenda(w, h, u) {
+  const step = u.agenda[0];
+  try {
+    if (step.kind === 'recover' && u.k === step.k && u.hp >= 100) {
+      u.agenda.shift();
+      return finishUnitOrder(w, u);
+    }
+    const plan = availableTasks(w, h, u, u.k, step.k, sight(w, h), step.kind === 'recover');
+    const choice = plan.choices.find(
+      (v) => v.kind === step.kind && v.name === step.name && v.mark === step.mark
+    );
+    demand(choice, 'Условия поручения изменились.');
+    const hostile = step.kind === 'attack' || step.kind === 'assault';
+    if (plan.path.length && !hostile) {
+      if (step.kind === 'move') u.runningTask = u.agenda.shift();
+      startMarch(w, u, plan.path);
+      u.plannedMarch = true;
+      return;
+    }
+    u.runningTask = u.agenda.shift();
+    if (step.kind === 'recover') {
+      u.fort = true;
+      u.job = 'recover';
+      scheduleUnit(w, u, harvestAt(h, w.now, 0, 1) - w.now + 1);
+    } else if (step.kind === 'fort') {
+      u.fort = true;
+      delete u.runningTask;
+    } else if (step.kind === 'attack' && u.reloadUntil > w.now) {
+      u.runningTask = null;
+      u.agenda.unshift(step);
+      u.job = 'reload';
+      scheduleUnit(w, u, u.reloadUntil - w.now);
+    } else
+      command(w, h, {
+        action: step.kind === 'assault' ? 'move' : step.kind,
+        id: u.id,
+        k: step.k,
+        name: step.name
+      });
+  } catch (error) {
+    planFailure(w, u, error.message);
+  }
+}
+
+function firstTargets(w, h, u) {
+  demand(
+    !u.due && !engaged(u) && ['Worker', 'Scout'].includes(u.type),
+    'Нужен свободный рабочий или разведчик.'
+  );
+  const visible = sight(w, h),
+    worker = u.type === 'Worker';
+  const fringe = (k) => neighbours(k).filter((n) => !h.seen[n]).length;
+  const candidates = around(u.k, 5).filter(
+    (k) =>
+      k !== u.k &&
+      visible.has(k) &&
+      (worker ? ownerAt(w, k) === h.seat && !w.works[k]?.improvement : fringe(k) > 0)
+  );
+  candidates.sort(
+    (a, b) => (worker ? 0 : fringe(b) - fringe(a)) || distance(a, u.k) - distance(b, u.k) || a - b
+  );
+  const options = [];
+  for (const k of candidates) {
+    try {
+      const p = availableTasks(w, h, u, u.k, k, visible);
+      const choice = p.choices.find((v) =>
+        worker ? v.kind === 'work' && Object.values(v.gain).some((n) => n > 0) : v.kind === 'move'
+      );
+      if (choice) options.push({ ...choice, k, from: u.k });
+    } catch {
+      /* Another unit or a border can block a suggested destination. */
+    }
+    if (options.length === 2) break;
+  }
+  return { options };
+}
 function unitEvent(w, u) {
   if (u.job) {
     const j = u.job;
+    if (j === 'reload' || j === 'rest') {
+      finishUnitOrder(w, u);
+      return;
+    }
+    if (j === 'recover') {
+      const h = w.houses[u.owner-1];
+      if (u.hp >= 100) finishUnitOrder(w,u);
+      else scheduleUnit(w,u,harvestAt(h,w.now,0,1)-w.now+1);
+      return;
+    }
     if (j === 'rebase') {
       if (freeSlot(w, w.houses[u.owner - 1], u.type, u.aim)) {
         leave(w, u);
         place(w, u, u.aim);
         u.job = null;
         nextMarch(w, u);
+      } else if (u.plannedMarch || u.agenda?.length) {
+        planFailure(w, u, 'Аэродром недоступен');
       } else {
         if (u.marches?.length) notice(w.houses[u.owner - 1], 'Марш остановлен · аэродром недоступен');
         stop(u);
@@ -1837,20 +2083,36 @@ function unitEvent(w, u) {
         u.reloadUntil = w.now + reloadTime(w, u);
       }
       if (w.units[u.id] && ['Missile', 'Atomic Bomber'].includes(R.units[u.type].unitType)) kill(w, u);
-    } else if (j !== 'rest' && projects(w, w.houses[u.owner - 1], u).includes(j)) {
+    } else if (projects(w, w.houses[u.owner - 1], u).includes(j)) {
       const work = (w.works[u.k] ??= {});
       if (j === 'Road' || j === 'Railroad') work.road = j;
       else work.improvement = j;
+      dispatch(w, w.houses[u.owner - 1], 'work', u.k, 'Готово · ' + R.improvements[j].ru, u.id);
       notice(w.houses[u.owner - 1], 'Завершено улучшение: ' + R.improvements[j].ru);
       if (u.type === 'Work Boats') kill(w, u);
+      else finishUnitOrder(w, u);
+      return;
     }
-    stop(u);
+    if (u.runningTask || u.agenda?.length) planFailure(w, u, 'Текущий приказ прерван');
+    else stop(u);
     return;
   }
+  const dest = u.path[0];
+  if (u.plannedMarch && dest !== undefined && (hostileSite(w, u, dest) || raiderAt(w, dest) ||
+      assets(w, dest).some(other => other.owner !== u.owner))) {
+    planFailure(w, u, 'На маршруте появился противник');
+    return;
+  }
+  const planned = u.plannedMarch || u.agenda?.length;
+  const remaining = planned ? remainingTasks(u) : null;
   if (u.path.length) movement(w, u, u.path.shift());
+  if (planned && w.units[u.id] && u.k !== dest) {
+    if (!engaged(u) && !u.assault) planFailure(w, u, 'Маршрут прерван',remaining);
+    return;
+  }
   if (!w.units[u.id] || u.assault || u.battle?.site) return;
   if (u.path.length) scheduleUnit(w, u, duration(w, u, u.path[0]));
-  else nextMarch(w, u);
+  else nextMarch(w, u, u.k === dest);
 }
 function startRaid(w, h) {
   const camp = campHex(h.home),
@@ -2052,7 +2314,7 @@ export function command(w, h, order) {
       demand(typeof name === 'string' && Object.hasOwn(expeditionOutfits, name), 'Выберите состав экспедиции.');
       const slot = landingSlot(w, h, c, name);
       demand(slot !== undefined, 'Освободите место для отряда в столице или на соседнем городском гексе.');
-      spawn(w, h, name, slot);
+      h.expeditionUnit = spawn(w, h, name, slot).id;
       if (name === 'Scout') h.gold += 15;
       h.outfit = name;
       notice(h, 'Снаряжена экспедиция · ' + R.units[name].ru);
@@ -2175,9 +2437,25 @@ export function command(w, h, order) {
       kill(w, u);
       break;
     }
+    case 'researchPlan': {
+      const path = researchPath(h, name);
+      demand(path.length, 'Это исследование уже изучено или запланировано.');
+      (h.researchQueue ??= []).push(...path);
+      nextResearch(h);
+      break;
+    }
+    case 'trimResearch': {
+      const line = [h.target, ...(h.researchQueue || [])].filter(Boolean);
+      demand(line.includes(name), 'Очередь исследований изменилась.');
+      const keep = line.slice(0, line.indexOf(name));
+      h.target = keep.shift() || null;
+      h.researchQueue = keep;
+      break;
+    }
     case 'research':
       demand(optionsTech(h).includes(name), 'Сначала изучите предшествующие технологии.');
       h.target = name;
+      delete h.researchQueue;
       break;
     case 'queue':
       needCity();
@@ -2267,6 +2545,43 @@ export function command(w, h, order) {
       complete(w, h, c);
       break;
     }
+    case 'queueTask': {
+      needUnit();
+      const p = taskPreview(w, h, u, k);
+      demand(order.from === p.from, 'План изменился. Выберите гекс заново.');
+      const choice = p.choices.find((v) => v.kind === order.kind && v.name === (name ?? undefined));
+      demand(choice, 'Приказ недоступен для этого гекса.');
+      demand(choice.mark === order.mark, 'Цель изменилась. Подтвердите новый приказ.');
+      const step = {
+        kind: choice.kind,
+        k,
+        name: choice.name,
+        mark: choice.mark,
+        ms: choice.ms,
+        travel: p.ms || 0,
+        serial: (u.taskSerial || 0) + 1
+      };
+      u.taskSerial = step.serial;
+      (u.agenda ??= []).push(step);
+      if (!u.due) runAgenda(w, h, u);
+      break;
+    }
+    case 'resumeTasks': {
+      idle();
+      demand(u.hold?.steps.length && u.hold.steps[0].serial === order.serial, 'План уже изменён.');
+      const steps = u.hold.steps.slice(order.skip ? 1 : 0);
+      delete u.hold;
+      u.agenda = steps;
+      if (steps.length) runAgenda(w, h, u);
+      break;
+    }
+    case 'trimTasks': {
+      needUnit();
+      const i = u.agenda?.findIndex((v) => v.serial === order.serial) ?? -1;
+      demand(i >= 0, 'Приказ уже исполняется или снят.');
+      u.agenda.splice(i);
+      break;
+    }
     case 'move': {
       idle();
       if (sky(u.type)) {
@@ -2301,6 +2616,7 @@ export function command(w, h, order) {
     }
     case 'queueMove': {
       needUnit();
+      demand(!u.agenda?.length, 'Добавьте переход через план приказов.');
       const plan = previewOrder(w, h, id, k, 'queueMove');
       demand(plan.from === order.from, 'Маршрут изменился. Выберите точку ещё раз.');
       (u.marches ??= []).push(plan.path);
@@ -2752,6 +3068,7 @@ export function command(w, h, order) {
     default:
       throw Error('Неизвестный приказ.');
   }
+  if (givenUnitOrder && !['resumeTasks','queueTask'].includes(action)) delete u.hold;
   if (givenUnitOrder && h.guard?.unit === u.id) delete h.guard;
 }
 export function score(w, h) {
@@ -2836,6 +3153,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
             }
           }
         : {}),
+      ...(u.job === 'recover' ? {ready:harvestAt(h,w.now,100-u.hp,healRate(w,h,u,u.k,true))+1} : {}),
       canGarrison: canGarrison(u),
       attack: Math.round(power(w, u, true, u.k)),
       defense: Math.round(power(w, u, false, u.k)),
@@ -2926,6 +3244,8 @@ export function snapshotLeague(w, identity, center, radius = 11) {
       .map((k) => economicTile(w, h, k, plotRules.get(c.k))),
     ...(canOutfit(w, h, c) ? { outfits: Object.keys(expeditionOutfits).filter((type) =>
       landingSlot(w, h, c, type) !== undefined) } : {}),
+    ...(c.governor && !c.queue.length ? {governorHasProject: governorPlans[c.governor].some(n =>
+      !c.skippedProjects?.includes(n) && allowed(w, h, c, n, stock))} : {}),
     ...cityIncome(w, h, c),
     buy: expand(w, c),
     faithShop: faithShop(w, h, c),
@@ -2971,6 +3291,11 @@ export function snapshotLeague(w, identity, center, radius = 11) {
 // Produce the same route as the order handler without reserving a tile or changing the clock.
 export function previewMove(w, identity, id, k, kind, via = [], escort = 0) {
   const h = w.houses[w.members[identity] - 1];
+  if (kind === 'task' || kind === 'suggest') {
+    const u = w.units[id];
+    demand(h && !h.defeated && u?.owner === h.seat, 'Выберите свой отряд.');
+    return kind === 'task' ? taskPreview(w, h, u, k) : firstTargets(w, h, u);
+  }
   if (logisticsKinds.includes(kind)) return commerce.preview(w, h, w.units[id], k, kind, escort);
   if (via.length) {
     demand(kind === 'move', 'Промежуточные точки доступны для марша.');
