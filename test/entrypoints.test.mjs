@@ -28,6 +28,11 @@ test('season bookmarks reach the current client and archived campaigns keep thei
   const port = line.match(/^Asgard Online on port (\d+)$/)?.[1];
   assert.ok(port);
   const origin = 'http://127.0.0.1:' + port;
+  const menu = await (await fetch(origin + '/')).text();
+  const launchers = menu.match(/<nav id="sections"[^>]*>([\s\S]*?)<\/nav>/)[1];
+  assert.deepEqual([...launchers.matchAll(/href="\/#(\w+)"/g)].map((match) => match[1]),
+    ['learn', 'worlds', 'honour', 'profile', 'boosters']);
+  assert.match(menu, /id="section-view" hidden/);
   for (const [bookmark, target] of [
     ['/?mode=practice', '/?training=1'],
     ['/?mode=shared', '/'],
@@ -50,7 +55,7 @@ test('season bookmarks reach the current client and archived campaigns keep thei
   }
   const saga = await fetch(origin + '/saga');
   assert.match(await saga.text(), /<title>Asgard Online/);
-  for (const asset of ['/menu.css', '/menu.mjs', '/league.css', '/league.mjs', '/hover-help.css', '/hover-help.mjs', '/league-help.mjs', '/archive-help.mjs', '/season-rules.mjs', '/field-desk.mjs', '/encyclopedia.mjs', '/hall.css', '/fjord.webp', '/company.webp', '/workshops.webp']) {
+  for (const asset of ['/menu.css', '/menu.mjs', '/menu-rubik-black.woff', '/menu-grain.webp', '/league.css', '/league.mjs', '/hover-help.css', '/hover-help.mjs', '/league-help.mjs', '/archive-help.mjs', '/season-rules.mjs', '/field-desk.mjs', '/encyclopedia.mjs', '/hall.css', '/fjord.webp', '/company.webp', '/workshops.webp']) {
     const response = await fetch(origin + asset);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-cache');

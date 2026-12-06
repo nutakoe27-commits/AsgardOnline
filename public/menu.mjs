@@ -1,10 +1,6 @@
 import { boosterPanel, leaderboard, leagueTabs, profilePanel } from './menu-panels.mjs';
 import { boosters } from './booster-rules.mjs';
 const $ = (id) => document.getElementById(id);
-const query = new URLSearchParams(location.search);
-const invite = query.get('invite');
-const next = query.get('world');
-let roomId = query.get('room');
 const pages = {
   learn: ['Школа ярла', 'Освой управление домом на учебной карте. Прогресс хранится в этом браузере.'],
   worlds: ['Миры Асгарда', 'Выбери темп сезона или собери друзей для короткого матча.'],
@@ -13,9 +9,17 @@ const pages = {
   profile: ['Мой профиль', 'Владения, достижения и результаты твоего аккаунта.'],
   boosters: ['Бустеры', 'Ежедневные награды для городов длинной и быстрой лиг.']
 };
-const entry = location.hash.slice(1);
-let tab =
-  invite || roomId ? 'friends' : next ? 'profile' : Object.hasOwn(pages, entry) ? entry : 'learn';
+function currentTab() {
+  const params = new URLSearchParams(location.search);
+  if (params.has('invite') || params.has('room')) return 'friends';
+  if (params.has('world')) return 'profile';
+  const id = location.hash.slice(1);
+  return Object.hasOwn(pages, id) ? id : 'home';
+}
+const params = () => new URLSearchParams(location.search);
+let tab = currentTab(),
+  activeUrl = location.href,
+  roomId = params().get('room');
 let league = 'classic',
   profile,
   leaders,
@@ -193,7 +197,7 @@ function lobby(room) {
   );
 }
 function friends() {
-  if (query.has('invite'))
+  if (params().has('invite'))
     return (
       '<h2>Приглашение в лобби</h2>' +
       (data.account
@@ -234,14 +238,25 @@ function friends() {
   );
 }
 function render() {
+  const home = tab === 'home';
+  $('hall-home').hidden = !home;
+  $('section-view').hidden = home;
+  document.body.classList.toggle('at-gate', home);
+  document.title = (home ? 'Главное меню' : pages[tab][0]) + ' — Асгард Онлайн';
+  const content = $('content');
+  if (home) {
+    content.replaceChildren();
+    return;
+  }
   $('page-title').textContent = pages[tab][0];
   $('world-intro').textContent = pages[tab][1];
-  $('identity').textContent = data.account?.name || '';
-  for (const b of $('sections').querySelectorAll('button')) {
-    if (b.dataset.tab === (tab === 'friends' ? 'worlds' : tab)) b.setAttribute('aria-current', 'page');
-    else b.removeAttribute('aria-current');
+  $('identity').textContent = data?.account?.name || '';
+  if (!data && tab !== 'learn') {
+    content.innerHTML = hallError
+      ? '<p>Не удалось загрузить данные игры.</p><button data-reload>Повторить загрузку</button>'
+      : '<p role="status">Загружаем данные…</p>';
+    return;
   }
-  const content = $('content');
   if (tab === 'learn' && course) {
     course.showCourse(content);
     return;
@@ -263,7 +278,7 @@ function render() {
   if (tab === 'worlds') content.innerHTML = worlds();
   else if (tab === 'friends') content.innerHTML = friends();
   else if (tab === 'learn') content.innerHTML = '<p role="status">Открываем учебную карту…</p>';
-  else if (!data.account) content.innerHTML = authForm();
+  else if (!data?.account) content.innerHTML = authForm();
   else if (!profile) content.innerHTML = '<p role="status">Загружаем данные аккаунта…</p>';
   else
     content.innerHTML =
@@ -280,7 +295,7 @@ async function refreshSection() {
       const result = await api('hall/leaders?world=' + league);
       if (version !== extraVersion) return;
       leaders = result;
-    } else if (data.account && (tab === 'profile' || tab === 'boosters')) {
+    } else if (data?.account && (tab === 'profile' || tab === 'boosters')) {
       const result = await api('account/profile');
       if (version !== extraVersion) return;
       profile = result;
@@ -293,21 +308,36 @@ async function refreshSection() {
     }
   }
 }
-function selectTab(id, updateLocation = true) {
-  if (!Object.hasOwn(pages, id)) return;
-  tab = id;
+function sectionUrl(id) {
+  return '/#' + id;
+}
+function routeChanged() {
+  if (activeUrl === location.href) return;
+  activeUrl = location.href;
+  const previous = tab;
+  tab = currentTab();
+  roomId = params().get('room');
   leaders = null;
   profile = null;
-  if (updateLocation && !query.has('invite') && !roomId) history.replaceState(null, '', '#' + id);
   message();
   render();
+  if (tab === 'home') {
+    const source = previous === 'friends' ? 'worlds' : previous;
+    const link = $('sections').querySelector('[href="/#' + source + '"]') || $('sections').firstElementChild;
+    link.focus({ preventScroll: true });
+  } else {
+    $('page-title').focus({ preventScroll: true });
+  }
+  window.scrollTo(0, 0);
   void refreshSection();
 }
+window.addEventListener('popstate', routeChanged);
+window.addEventListener('hashchange', routeChanged);
 function showRoom(id) {
-  query.delete('invite');
+  history.replaceState(null, '', id ? '/?room=' + encodeURIComponent(id) : sectionUrl('friends'));
+  activeUrl = location.href;
   roomId = id;
   tab = 'friends';
-  history.replaceState(null, '', id ? '/?room=' + encodeURIComponent(id) : '/');
 }
 async function load() {
   const version = ++revision;
@@ -334,9 +364,13 @@ async function act(job) {
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (!b || busy || !data) return;
+  if (!b || busy) return;
+  if (b.hasAttribute('data-reload')) {
+    void openHall();
+    return;
+  }
   if (b.dataset.tab) {
-    selectTab(b.dataset.tab);
+    location.assign(sectionUrl(b.dataset.tab));
     return;
   }
   if (b.hasAttribute('data-retry')) {
@@ -351,6 +385,7 @@ document.addEventListener('click', (e) => {
     }
     return;
   }
+  if (!data) return;
   if (b.dataset.league) {
     if (tab === 'honour') {
       league = b.dataset.league;
@@ -419,7 +454,7 @@ document.addEventListener('click', (e) => {
   }
   if (b.hasAttribute('data-join'))
     act(async () => {
-      const r = await api('lobby/join', { invite });
+      const r = await api('lobby/join', { invite: params().get('invite') });
       showRoom(r.id);
       await load();
     });
@@ -453,11 +488,12 @@ document.addEventListener('submit', (e) => {
   act(async () => {
     if (form.id === 'auth-form') {
       await api('account/' + auth, fields);
-      if (next && !query.has('invite')) {
+      const next = params().get('world');
+      if (next && !params().has('invite')) {
         location.assign(play(next));
         return;
       }
-      if (query.has('invite') || roomId) tab = 'friends';
+      if (params().has('invite') || roomId) tab = 'friends';
     } else if (form.id === 'new-room') {
       const r = await api('lobby/create', { title: fields.title, hours: Number(fields.hours) });
       showRoom(r.id);
@@ -532,16 +568,20 @@ async function retireNotifications() {
 }
 retireNotifications().catch(() => {}); // Private browsing can deny service worker access.
 
-try {
-  await load();
-  if (next && data.account && !invite) location.replace(play(next));
-} catch (e) {
-  if (tab === 'learn') {
-    data = { account: null, worlds: [], rooms: [] };
+let hallError = false;
+async function openHall() {
+  hallError = false;
+  try {
+    await load();
+    const next = params().get('world');
+    if (next && data?.account && !params().has('invite')) location.replace(play(next));
+  } catch (e) {
+    hallError = true;
     render();
-    await refreshSection();
-  } else
-    $('content').innerHTML = '<p>Не удалось загрузить меню.</p><a class="action" href="">Повторить</a>';
-  message(e.message);
+    if (tab !== 'home' && tab !== 'learn') message(e.message);
+  }
 }
+render();
+if (tab === 'learn') void refreshSection();
+void openHall();
 setInterval(poll, 3000);

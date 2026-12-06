@@ -1,3 +1,10 @@
+@font-face {
+  font-family: 'Rubik';
+  src: url('/menu-rubik-black.woff') format('woff');
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+}
 :root {
   color-scheme: dark;
   --ink: #f2ecda;
@@ -72,36 +79,10 @@ summary:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px max(5vw, calc((100vw - 1060px) / 2));
+  gap: 16px;
+  padding: 0 0 12px;
   border-bottom: 1px solid var(--line);
-  background: #101d23;
-}
-.brand {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font:
-    700 1.4rem Georgia,
-    serif;
-  text-decoration: none;
-}
-.brand span {
-  align-self: center;
-  display: grid;
-  place-items: center;
-  background: #294747;
-  color: var(--gold);
-  border: 1px solid #a69266;
-  width: 35px;
-  height: 38px;
-}
-.brand small {
-  font: 500 0.84rem system-ui;
-  letter-spacing: 0.08em;
-  color: var(--soft);
-}
-#identity button {
-  font-size: 0.89rem;
+  background: transparent;
 }
 main {
   max-width: 1100px;
@@ -142,33 +123,6 @@ h1 {
 .landscape p {
   margin: 8px 0 0;
   color: #e3e7dd;
-}
-nav {
-  display: flex;
-  align-items: stretch;
-  flex-wrap: wrap;
-  background: #18282d;
-  border: 1px solid var(--line);
-  border-top: 0;
-}
-nav button,
-nav a {
-  border: 0;
-  border-bottom: 3px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  padding: 0.85rem 1.2rem;
-  color: var(--soft);
-  text-decoration: none;
-  font-weight: 600;
-}
-nav [aria-current='page'] {
-  color: var(--gold);
-  border-bottom-color: var(--gold);
-  background: #233337;
-}
-nav a {
-  margin-left: auto;
 }
 #content {
   padding: 10px 0;
@@ -338,22 +292,10 @@ small {
     padding: 12px 12px 40px;
   }
   .mast {
-    padding: 10px 12px;
+    padding: 0 0 8px;
   }
   .landscape {
     min-height: 150px;
-  }
-  nav {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  nav a {
-    margin: 0;
-    text-align: center;
-  }
-  nav button,
-  nav a {
-    padding: 0.6rem 0.3rem;
   }
   .card,
   .form,
@@ -365,9 +307,6 @@ small {
   }
   .room-row button {
     padding: 0.5rem;
-  }
-  .brand small {
-    display: none;
   }
 }
 
@@ -382,24 +321,6 @@ small {
 #identity {
   color: var(--soft);
   font-size: 0.92rem;
-}
-#sections {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  border-radius: 0 0 6px 6px;
-  overflow: hidden;
-}
-#sections button {
-  min-height: 51px;
-  line-height: 1.2;
-  padding: 0.72rem 0.45rem;
-}
-#sections .honour-tab {
-  color: #ffd98e;
-  background: linear-gradient(180deg, #493e2b, #292a25);
-}
-#sections .honour-tab[aria-current] {
-  background: #59452b;
 }
 .section-head {
   display: flex;
@@ -695,16 +616,6 @@ progress {
   overflow: auto;
 }
 @media (max-width: 700px) {
-  #sections {
-    grid-template-columns: repeat(6, 1fr);
-  }
-  #sections button {
-    grid-column: span 2;
-    min-height: 45px;
-  }
-  #sections button:nth-last-child(-n + 2) {
-    grid-column: span 3;
-  }
   .lesson-layout,
   .supply-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -721,5 +632,214 @@ progress {
   }
   .section-head {
     gap: 9px;
+  }
+}
+
+[hidden] {
+  display: none !important;
+}
+.hall-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  min-height: 44px;
+  color: #ebcf99;
+  font-weight: 700;
+  text-decoration: none;
+}
+.hall-back:hover {
+  text-decoration: underline;
+}
+#identity {
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+#page-title:focus {
+  outline: none;
+}
+.at-gate {
+  isolation: isolate;
+  background: #141615;
+}
+.at-gate::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(0deg, #121211 2%, #14151191 37%, #17191450 75%, #1b1b16a3),
+    radial-gradient(ellipse at 50% 35%, transparent 32%, #0c100ec9 100%),
+    url('/fjord.webp') 61% center / cover no-repeat;
+}
+.at-gate main {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: clamp(24px, 5vh, 60px) 18px max(28px, env(safe-area-inset-bottom));
+}
+#hall-home {
+  width: min(100%, 495px);
+}
+.wordmark {
+  display: grid;
+  justify-items: center;
+  margin: 0 0 clamp(19px, 3.2vh, 36px);
+  color: #f5e6bf;
+  text-shadow: 0 3px 4px #0f100f, 0 0 28px #483615;
+}
+.gate-sigil {
+  display: block;
+  width: 35px;
+  height: 33px;
+  margin-bottom: 5px;
+  background: linear-gradient(145deg, #ffe7b0 18%, #bc9658 55%, #806239);
+  clip-path: polygon(50% 0, 100% 77%, 76% 66%, 50% 26%, 24% 66%, 0 77%, 50% 0, 50% 43%, 67% 71%, 50% 98%, 33% 71%, 50% 43%);
+}
+.wordmark-name {
+  font: 700 clamp(2.7rem, 6vw, 4.65rem)/1 Georgia, 'Times New Roman', serif;
+  letter-spacing: 0.075em;
+  text-indent: 0.075em;
+  text-transform: uppercase;
+}
+.wordmark-sub {
+  display: flex;
+  align-items: center;
+  gap: 0.85em;
+  margin-top: 8px;
+  font: 750 0.72rem/1.2 system-ui, sans-serif;
+  letter-spacing: 0.4em;
+  text-indent: 0.4em;
+  text-transform: uppercase;
+  color: #e8c98b;
+}
+.wordmark-sub::before,
+.wordmark-sub::after {
+  content: '';
+  width: 42px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #bc9759);
+}
+.wordmark-sub::after {
+  transform: rotate(180deg);
+}
+#sections {
+  display: grid;
+  gap: 11px;
+}
+.plaque {
+  --cut: 13px;
+  --surface: linear-gradient(166deg, #42433f, #2d302f 43%, #242728 76%, #222523);
+  --rim: linear-gradient(145deg, #f8de99, #95743f 24%, #74552c 50%, #be9854 78%, #f5dda0);
+  --engraving: #e6d6ad;
+  --shape: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: clamp(75px, 9.5vh, 94px);
+  padding: 10px clamp(50px, 13%, 70px);
+  color: #f8eed5;
+  text-decoration: none;
+  text-align: center;
+  -webkit-tap-highlight-color: transparent;
+  filter: drop-shadow(0 3px 2px #07090799);
+  transition: filter 120ms ease, transform 120ms ease;
+}
+.plaque::before, .plaque::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  clip-path: var(--shape);
+}
+.plaque::before {
+  inset: 0;
+  background: var(--rim);
+}
+.plaque::after {
+  inset: 2px;
+  --cut: 12px;
+  background-image: linear-gradient(90deg, #0002, transparent 26%, transparent 72%, #0003), var(--surface), url('/menu-grain.webp');
+  background-blend-mode: normal, hard-light, normal;
+  background-size: auto, auto, 90px;
+  box-shadow: inset 0 0 0 2px #1a171457, inset 0 4px 8px #fff1, inset 0 -7px 12px #08090752;
+}
+.plaque-copy {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-shadow: 0 2px 2px #100f0ed9;
+}
+.plaque-copy strong {
+  font: 900 clamp(1.4rem, 4vw, 1.8rem)/1.12 'Rubik', 'Arial Black', system-ui, sans-serif;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+}
+.plaque-copy small {
+  color: #e2daca;
+  font-size: clamp(0.75rem, 1.4vw, 0.89rem);
+  font-weight: 650;
+}
+.plaque svg {
+  position: absolute;
+  top: 50%;
+  left: 7%;
+  width: clamp(27px, 6.7vw, 38px);
+  height: auto;
+  transform: translateY(-50%);
+  fill: var(--engraving);
+  filter: drop-shadow(0 2px 1px #17150f);
+}
+.world-plaque {
+  --surface: linear-gradient(163deg, #9f4943, #84332f 40%, #642420 85%, #53231f);
+  --engraving: #ffdf9a;
+}
+.honour-plaque {
+  --surface: linear-gradient(160deg, #a07832, #846022 45%, #61491c 83%, #593d18);
+  --rim: linear-gradient(140deg, #ffedba, #cd9c42 38%, #e2be69 67%, #fff0bc);
+  --engraving: #ffe8ac;
+  color: #fff3cc;
+}
+.world-plaque small, .honour-plaque small {
+  color: #fae5bf;
+}
+@media (hover: hover) {
+  .plaque:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.14) drop-shadow(0 4px 3px #070907aa);
+  }
+}
+.plaque:focus-visible {
+  outline: 3px solid #fff0c1;
+  outline-offset: 3px;
+  filter: brightness(1.18);
+}
+.plaque:active {
+  transform: translateY(1px);
+}
+@media (max-width: 600px) {
+  .at-gate main {
+    align-content: start;
+    padding-top: clamp(18px, 7svh, 70px);
+  }
+  #hall-home {
+    width: min(94%, 440px);
+  }
+  .plaque {
+    min-height: 74px;
+    padding-inline: 43px;
+  }
+  .plaque svg {
+    left: 5.5%;
+  }
+  .at-gate::before {
+    background-position: center, center, 69% center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plaque {
+    transition: none;
   }
 }
