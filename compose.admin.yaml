@@ -1,0 +1,15 @@
+# Overlay for the existing shared VPS. Access the loopback port via SSH.
+services:
+  asgard-online-game:
+    ports:
+      - "127.0.0.1:${ASGARD_ADMIN_HOST_PORT:-43191}:3101"
+    environment:
+      ASGARD_ADMIN_PORT: "3101"
+      ASGARD_ADMIN_BIND: "0.0.0.0"
+      ASGARD_ADMIN_NETWORKS: ${ASGARD_ADMIN_NETWORKS:?Set the exact trusted Docker gateway IP for the SSH tunnel}
+      ASGARD_ADMIN_HOSTS: localhost,127.0.0.1
+      ASGARD_BUILD: ${ASGARD_BUILD:-local}
+      ASGARD_REGION: ${ASGARD_REGION:-Основной VPS}
+      ASGARD_TRUSTED_PROXY: ${ASGARD_TRUSTED_PROXY:-}
+      ASGARD_PUSH_CONTACT: ${ASGARD_PUSH_CONTACT:-}
+      ASGARD_PROVIDER_SECRET: ${ASGARD_PROVIDER_SECRET:-}

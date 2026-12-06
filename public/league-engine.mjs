@@ -632,6 +632,7 @@ function optionsPolicy(h) {
 }
 
 function allowed(w, h, c, n, stock = improvedResources(w, h)) {
+  if(w.balance?.pausedProjects?.includes(n))return false;
   const u = entry(R.units, n),
     b = entry(R.buildings, n),
     d = b || u;
@@ -748,6 +749,7 @@ function deploy(w, h, c, type) {
 function complete(w, h, c) {
   const n = c.queue[0];
   if (!n) return;
+  if(w.balance?.pausedProjects?.includes(n))return;
   if (!allowed(w, h, c, n)) {
     c.queue.shift();
     notice(h, 'Очередь пересмотрена: ' + (R.units[n] || R.buildings[n]).ru);
@@ -1041,8 +1043,8 @@ const townName = (k) =>
   ['Хольм', 'Бирка', 'Хедебю', 'Рибе', 'Сигтуна', 'Каупанг'][
     (Math.floor(col(k) / 32) + Math.floor(row(k) / 32) * 3) % 6
   ];
-function damage(a, b) {
-  return Math.max(8, Math.min(80, Math.round(30 * (Math.max(1, a) / Math.max(1, b)) ** 0.8)));
+function damage(w, a, b) {
+  return Math.max(8, Math.min(80, Math.round(30 * ((w.balance?.damage ?? 100) / 100) * (Math.max(1, a) / Math.max(1, b)) ** 0.8)));
 }
 function power(w, u, attack, target) {
   const h = w.houses[u.owner - 1];
@@ -1092,7 +1094,7 @@ function power(w, u, attack, target) {
   return base * (1 + bonus);
 }
 const melee = (u) => !citizen(u) && !R.units[u.type].rangedStrength;
-const reloadTime = (u) => (R.units[u.type].unitType === 'Siege' ? 3 * STEP : STEP);
+const reloadTime = (w, u) => Math.round((R.units[u.type].unitType === 'Siege' ? 3 * STEP : STEP) * (w.balance?.reload ?? 100) / 100);
 const cityDefense = (c) =>
   8 +
   (c?.pop || 2) +
@@ -1249,16 +1251,16 @@ function fieldRound(w, u) {
   }
   const attack = u.owner ? power(w, u, true, v.k) : 7,
     defense = v.owner ? power(w, v, false, v.k) : 7;
-  const hit = Math.min(v.hp, damage(attack, defense));
+  const hit = Math.min(v.hp, damage(w, attack, defense));
   v.hp -= hit;
   const loss =
-    b.ranged || !v.hp || citizen(v) ? 0 : Math.min(u.hp, Math.floor(damage(defense, attack) * 0.65));
+    b.ranged || !v.hp || citizen(v) ? 0 : Math.min(u.hp, Math.floor(damage(w, defense, attack) * 0.65));
   u.hp -= loss;
   if (v.owner) v.xp += 2;
   if (h) u.xp += h.policies.includes('Military Tradition') ? 6 : 4;
   if (b.ranged) {
     u.reloadStart = w.now;
-    u.reloadUntil = w.now + reloadTime(u);
+    u.reloadUntil = w.now + reloadTime(w, u);
   }
   recordImpact(w, u, v, u.k, v.k, b.ranged, hit, loss);
   b.round++;
@@ -1367,7 +1369,7 @@ function fight(w, u, k, ranged) {
   const atk = power(w, u, true, k),
     def = enemy ? power(w, enemy, false, k) : cityDefense(c);
   u.xp += h.policies.includes('Military Tradition') ? 6 : 4;
-  const hit = damage(atk, def);
+  const hit = damage(w, atk, def);
   if (w.fieldCombat)
     recordImpact(
       w,
@@ -1377,9 +1379,9 @@ function fight(w, u, k, ranged) {
       k,
       ranged,
       Math.max(0, Math.min(hit, enemy?.hp ?? band?.hp ?? (c?.hp ?? w.raids[k] ?? (camp ? 55 : 85)) - 1)),
-      ranged ? 0 : Math.min(u.hp, Math.floor(damage(def, atk) * 0.65))
+      ranged ? 0 : Math.min(u.hp, Math.floor(damage(w, def, atk) * 0.65))
     );
-  if (!ranged && (!enemy || !citizen(enemy))) u.hp -= Math.floor(damage(def, atk) * 0.65);
+  if (!ranged && (!enemy || !citizen(enemy))) u.hp -= Math.floor(damage(w, def, atk) * 0.65);
   if (enemy) {
     if (w.combatRules) {
       const lost = Math.min(enemy.hp, citizen(enemy) ? 100 : hit);
@@ -1484,7 +1486,7 @@ function strikeSite(w, u, order) {
   order.last = w.now;
   if (ranged) {
     u.reloadStart = w.now;
-    u.reloadUntil = w.now + reloadTime(u);
+    u.reloadUntil = w.now + reloadTime(w, u);
     if (['Missile', 'Atomic Bomber'].includes(R.units[u.type].unitType)) {
       kill(w, u);
       return;
@@ -1738,7 +1740,7 @@ function unitEvent(w, u) {
       const stillThere = !u.aimUnit || aimedUnit(w, u.owner, u.aim) === u.aimUnit;
       if (stillThere && fight(w, u, u.aim, true) && w.combatRules) {
         u.reloadStart = w.now;
-        u.reloadUntil = w.now + reloadTime(u);
+        u.reloadUntil = w.now + reloadTime(w, u);
       }
       if (w.units[u.id] && ['Missile', 'Atomic Bomber'].includes(R.units[u.type].unitType)) kill(w, u);
     } else if (j !== 'rest' && projects(w, w.houses[u.owner - 1], u).includes(j)) {
@@ -1799,8 +1801,8 @@ function raidStep(w, camp) {
   }
   if (defender) {
     const atk = power(w, defender, false, defender.k);
-    defender.hp -= damage(7, atk);
-    band.hp -= damage(atk, 7);
+    defender.hp -= damage(w, 7, atk);
+    band.hp -= damage(w, atk, 7);
     defender.xp += 3;
     if (defender.hp <= 0) kill(w, defender);
     if (band.hp <= 0) {
@@ -1837,10 +1839,11 @@ function raidStep(w, camp) {
   later(w, w.now + STEP, 'raid', camp);
 }
 
-export function advanceLeague(w, until) {
+export function advanceLeague(w, until, onEvent) {
   until = Math.max(w.now, Math.min(until, w.end));
   while (w.events.length && w.events[0].at <= until) {
     const e = earliest(w);
+    onEvent?.(e.type);
     w.now = e.at;
     if (e.type === 'income') {
       const h = w.houses[e.id - 1];
@@ -2103,7 +2106,7 @@ export function command(w, h, order) {
       const n = c.queue[0],
         d = R.units[n] || R.buildings[n];
       demand(d && allowed(w, h, c, n) && !d.isWonder && !d.isNationalWonder, 'Выберите обычный проект.');
-      const cost = Math.ceil(Math.max(0, d.cost - c.prod) * 2);
+      const cost = Math.ceil(Math.max(0, d.cost - c.prod) * 2 * (w.balance?.hurry ?? 100) / 100);
       demand(h.gold >= cost, 'Недостаточно золота.');
       if (R.units[n])
         demand(
@@ -2214,7 +2217,7 @@ export function command(w, h, order) {
       needCity();
       const enemy = valid(k) && bombardTarget(w, h, k);
       demand(enemy && distance(c.k, k) <= 2 && c.lastShot <= w.now, 'Обстрел недоступен.');
-      const hit = Math.min(enemy.hp, damage(12 + c.pop, power(w, enemy, false, k)));
+      const hit = Math.min(enemy.hp, damage(w, 12 + c.pop, power(w, enemy, false, k)));
       if (w.fieldCombat) recordImpact(w, c, enemy, c.k, k, true, hit, 0);
       enemy.hp -= hit;
       if (w.combatRules) {
@@ -2874,7 +2877,7 @@ function previewOrder(w, h, id, k, kind, previousLeg) {
       battle: {
         attack,
         defend: Math.round(defend),
-        hit: Math.min(enemy.hp, damage(attack, defend)),
+        hit: Math.min(enemy.hp, damage(w, attack, defend)),
         loss: 0
       }
     };
@@ -2986,14 +2989,14 @@ function previewOrder(w, h, id, k, kind, previousLeg) {
         ? 0
         : Math.min(
             enemy || w.barbs[k] !== undefined ? targetHp : targetHp - 1,
-            enemy && citizen(enemy) && !(w.fieldCombat && prisoner(enemy)) ? 100 : damage(attack, defend)
+            enemy && citizen(enemy) && !(w.fieldCombat && prisoner(enemy)) ? 100 : damage(w, attack, defend)
           ),
       loss:
         waiting ||
         kind === 'shot' ||
-        (enemy && (citizen(enemy) || (w.fieldCombat && damage(attack, defend) >= enemy.hp)))
+        (enemy && (citizen(enemy) || (w.fieldCombat && damage(w, attack, defend) >= enemy.hp)))
           ? 0
-          : Math.min(u.hp, Math.floor(damage(defend, attack) * 0.65))
+          : Math.min(u.hp, Math.floor(damage(w, defend, attack) * 0.65))
     };
   }
   return {

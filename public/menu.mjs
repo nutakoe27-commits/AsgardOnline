@@ -71,12 +71,16 @@ function worlds() {
           '"><div class="card-head"><h3>' +
           escape(w.title) +
           '</h3><span class="speed">×' +
-          w.speed +
+          Number(w.speed.toFixed(2)) +
           '</span></div>' +
           '<dl class="stats"><dt>Длительность сезона</dt><dd>' +
-          (w.speed === 1 ? '30 суток' : '3 суток') +
+          (w.id === 'classic'
+            ? '30 суток'
+            : w.id === 'swift'
+              ? '3 суток'
+              : Math.round((w.end - w.start) / 3600000) + ' ч') +
           '</dd><dt>Переход на гекс</dt><dd>' +
-          (w.speed === 1 ? '5 минут' : '30 секунд') +
+          (w.speed === 1 ? '5 минут' : Math.ceil(300 / w.speed) + ' с') +
           '</dd><dt>Игроки</dt><dd>' +
           w.count +
           ' / ' +
@@ -90,7 +94,7 @@ function worlds() {
           '</dl><a class="action primary" href="' +
           (data.account ? play(w.id) : '/?world=' + w.id) +
           '">' +
-          (w.house ? 'Продолжить игру' : 'Войти в мир') +
+          (w.end <= Date.now() ? 'Итоги сезона' : w.house ? 'Продолжить игру' : 'Войти в мир') +
           '</a></article>'
       )
       .join('') +

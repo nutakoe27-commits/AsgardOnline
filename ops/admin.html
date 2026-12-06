@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#102532" />
+    <title>Асгард · Управление игрой</title>
+    <link rel="stylesheet" href="/admin/ui.css" />
+  </head>
+  <body>
+    <aside>
+      <div class="brand">
+        <b aria-hidden="true">ᛟ</b>
+        <div>АСГАРД<small>Управление игрой</small></div>
+      </div>
+      <nav aria-label="Разделы панели"></nav>
+      <div id="identity"></div>
+    </aside>
+    <main>
+      <header>
+        <div>
+          <h1 id="title">Вход в панель</h1>
+          <p id="subtitle"></p>
+        </div>
+        <button id="refresh" hidden>Обновить</button>
+      </header>
+      <p id="feedback" role="status" hidden></p>
+      <div id="content"></div>
+    </main>
+    <script type="module" src="/admin/ui.mjs"></script>
+  </body>
+</html>

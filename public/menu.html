@@ -8,6 +8,7 @@
     <meta name="referrer" content="same-origin" />
     <title>Асгард Онлайн — Главное меню</title>
     <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/live.css">
     <link rel="stylesheet" href="/menu.css" />
   </head>
   <body>
@@ -26,11 +27,13 @@
         <button data-tab="worlds" aria-current="page">Миры</button>
         <button data-tab="friends">Игра с друзьями</button>
         <button data-tab="profile">Аккаунт</button>
+        <button type="button" data-live-open>Почта и чат</button>
         <a href="/?training=realm">Тренировка</a>
       </nav>
       <section id="content" aria-label="Содержимое меню"><p role="status">Загружаем миры…</p></section>
       <p id="feedback" role="status" hidden></p>
     </main>
+    <script type="module" src="/live.mjs"></script>
     <script type="module" src="/menu.mjs"></script>
   </body>
 </html>
