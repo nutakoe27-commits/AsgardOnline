@@ -4,6 +4,8 @@ services:
     ports:
       - "127.0.0.1:${ASGARD_ADMIN_HOST_PORT:-43191}:3101"
     environment:
+      ASGARD_ADMIN_CLIENT_NETWORKS: ""
+      ASGARD_ADMIN_HTTPS: "0"
       ASGARD_ADMIN_PORT: "3101"
       ASGARD_ADMIN_BIND: "0.0.0.0"
       ASGARD_ADMIN_NETWORKS: ${ASGARD_ADMIN_NETWORKS:?Set the exact trusted Docker gateway IP for the SSH tunnel}

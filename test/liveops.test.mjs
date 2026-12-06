@@ -355,3 +355,30 @@ test('separate admin listener requires socket allowlist, password, single-use TO
   assert.equal(networkList('192.0.2.0/24')('::ffff:192.0.2.1'), true);
   assert.equal(networkList('192.0.2.0/24')('127.0.0.1'), false);
 });
+
+test('domain admin accepts a trusted proxy and an allowed visitor, and fails closed without either', async (t) => {
+  const { db, ops, hall } = fixture();
+  t.after(() => db.close());
+  async function request(proxyNetwork, headers) {
+    const server = adminServer(db, ops, hall, null, (res, status) => {
+      res.writeHead(status).end();
+    }, {
+      ASGARD_ADMIN_NETWORKS: proxyNetwork,
+      ASGARD_ADMIN_CLIENT_NETWORKS: '192.0.2.0/24',
+      ASGARD_ADMIN_HOSTS: '127.0.0.1',
+      ASGARD_ADMIN_HTTPS: '1'
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    try {
+      return (await fetch('http://127.0.0.1:' + server.address().port + '/admin/api/me', { headers })).status;
+    } finally {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+    }
+  }
+  assert.equal(await request('127.0.0.1', { 'X-Forwarded-For': '192.0.2.7' }), 403);
+  assert.equal(await request('127.0.0.1', { 'X-Asgard-Admin-Client': '203.0.113.7' }), 403);
+  assert.equal(await request('203.0.113.0/24', { 'X-Asgard-Admin-Client': '192.0.2.7' }), 403);
+  assert.equal(await request('127.0.0.1', { 'X-Asgard-Admin-Client': '192.0.2.7' }), 401);
+});

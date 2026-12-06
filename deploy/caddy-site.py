@@ -14,7 +14,40 @@ DOMAIN = "attackdefence.online"
 UPSTREAM = "asgard-online-game:3000"
 CONFIG = "/etc/caddy/Caddyfile"
 SNAPSHOT = "/config/caddy/autosave.json"
-BLOCK = f"\n# Asgard Online\n{DOMAIN} {{\n\treverse_proxy {UPSTREAM}\n}}\n".encode()
+GAME_SITE = f"{DOMAIN} {{\n\treverse_proxy {UPSTREAM}\n}}".encode()
+MARKER = b"\n# Asgard Online\n"
+BLOCK = MARKER + GAME_SITE + b"\n"
+
+
+# Caddy replaces this header even when the visitor supplies one. The listener
+# trusts it only on connections from Caddy's exact Docker address.
+ADMIN_ROUTES = """	@asgard_admin path /admin /admin/*
+	handle @asgard_admin {
+		reverse_proxy asgard-online-game:3101 {
+			header_up X-Asgard-Admin-Client {http.request.remote.host}
+		}
+	}
+	handle {
+		reverse_proxy asgard-online-game:3000
+	}""".encode()
+ADMIN_SITE = DOMAIN.encode() + b" {\n" + ADMIN_ROUTES + b"\n}"
+ADMIN_BLOCK = MARKER + ADMIN_SITE + b"\n"
+
+
+def admin_config(old, active):
+    if re.search(rb"(?m)^" + re.escape(ADMIN_SITE) + rb"$", old):
+        return old
+    # Accept the standard single proxy site even if caddy fmt changed whitespace.
+    site = re.compile(rb"(?m)^" + re.escape(DOMAIN.encode()) +
+                      rb"[ \t]*\{\s*reverse_proxy[ \t]+" + re.escape(UPSTREAM.encode()) +
+                      rb"[ \t]*\r?\n[ \t]*\}[ \t]*\r?$")
+    matches = list(site.finditer(old))
+    if len(matches) == 1:
+        # Keep the rest of the shared file (including adjacent comments) byte-for-byte.
+        return old[:matches[0].start()] + ADMIN_SITE + old[matches[0].end():]
+    if f'"{DOMAIN}"' in json.dumps(active):
+        raise ValueError(f"У {DOMAIN} уже есть собственные маршруты. Автоматическая замена невозможна.")
+    return old + ADMIN_BLOCK
 
 
 def docker(*args, capture=False):
@@ -23,9 +56,33 @@ def docker(*args, capture=False):
     return result.stdout
 
 
+def verify_admin_https():
+    # Use the actual TLS listener with production SNI, independent of hairpin DNS.
+    args = ["curl", "--silent", "--show-error", "--noproxy", "*", "--max-time", "10",
+            "--retry", "8", "--retry-all-errors", "--retry-delay", "2",
+            "--resolve", f"{DOMAIN}:443:127.0.0.1", "--write-out", "\\n%{http_code}"]
+
+    def response(path):
+        data = subprocess.check_output([*args, f"https://{DOMAIN}{path}"], text=True)
+        body, status = data.rsplit("\n", 1)
+        try:
+            return status, json.loads(body)
+        except ValueError as exc:
+            raise RuntimeError(f"Маршрут HTTPS {path} вернул HTTP {status} без ожидаемого JSON.") from exc
+
+    status, hall = response("/api/hall")
+    if status != "200" or not isinstance(hall, dict) or "worlds" not in hall:
+        raise RuntimeError(f"Не подтверждено игровое лобби на домене (HTTP {status}).")
+    status, payload = response("/admin/api/me")
+    error = payload.get("error", "") if isinstance(payload, dict) else ""
+    if not ((status == "401" and "одноразовым" in error) or
+            (status == "403" and error == "Адрес посетителя вне списка доступа.")):
+        raise RuntimeError(f"Не подтверждён защищённый HTTPS-маршрут панели (HTTP {status}).")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["add", "remove"])
+    parser.add_argument("action", choices=["add", "remove", "admin", "check-admin", "remove-admin"])
     parser.add_argument("--container", default="praktika-caddy-1")
     args = parser.parse_args()
     proxy = args.container
@@ -89,14 +146,25 @@ def main():
 
         if active != adapted:
             sys.exit("Файл отличается от активной конфигурации Caddy. Требуется сверка администратором.")
-        if args.action == "add":
-            if BLOCK in old:
+        if args.action in ("admin", "check-admin"):
+            new = admin_config(old, active)
+            if args.action == "check-admin" or new == old:
+                if args.action == "admin":
+                    verify_admin_https()
+                print("Маршруты Caddy проверены.")
+                return
+        elif args.action == "remove-admin":
+            if old.count(ADMIN_SITE) != 1:
+                sys.exit("Не найден точный управляемый маршрут панели. Файл сохранён без правок.")
+            new = old.replace(ADMIN_SITE, GAME_SITE, 1)
+        elif args.action == "add":
+            if BLOCK in old or ADMIN_SITE in old:
                 print("Домен уже подключён.")
                 return
             if f'"{DOMAIN}"' in json.dumps(active):
                 sys.exit(f"Домен {DOMAIN} уже упоминается в конфигурации. Проверьте существующий маршрут.")
             html = caddy("wget", "-Y", "off", "-qO-", f"http://{UPSTREAM}/", capture=True)
-            if b'name="asgard-edition" content="season"' not in html and b"<title>Asgard Online" not in html:
+            if not any(mark in html for mark in (b'name="asgard-edition" content="hall"', b'name="asgard-edition" content="season"', b"<title>Asgard Online")):
                 sys.exit("Из контейнера Caddy не получена страница Asgard Online.")
             new = old + BLOCK
         else:
@@ -105,7 +173,7 @@ def main():
             new = old.replace(BLOCK, b"", 1)
 
         # Keep backups outside the source tree so Caddy imports cannot include them.
-        backup_dir = Path.home() / "asgard-backups"
+        backup_dir = Path(os.environ.get("ASGARD_BACKUP_DIR") or Path.home() / "asgard-backups")
         backup_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=backup_dir, prefix="Caddyfile-", delete=False) as backup:
             backup.write(old)
@@ -129,6 +197,8 @@ def main():
             expected = adapted_config() if signal_mode else None
             reload_started = True
             reload_config(expected)
+            if args.action == "admin":
+                verify_admin_https()
         except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError, KeyboardInterrupt):
             write(old)
             # A rejected configuration leaves the live server running its old routes.

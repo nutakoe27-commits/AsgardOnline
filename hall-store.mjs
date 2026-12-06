@@ -8,12 +8,7 @@ const maxPlayers = 6;
 export function problem(status, message) {
   return Object.assign(new Error(message), { status });
 }
-export function hallStore(db, classic, clock = Date.now, live) {
-  db.exec(`CREATE TABLE IF NOT EXISTS accounts (player TEXT PRIMARY KEY, login TEXT NOT NULL UNIQUE, name TEXT NOT NULL, salt TEXT NOT NULL, proof TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS realm_origin (id TEXT PRIMARY KEY, epoch INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, invite TEXT NOT NULL UNIQUE, host TEXT NOT NULL, title TEXT NOT NULL, hours INTEGER NOT NULL, created INTEGER NOT NULL, started INTEGER, seed INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS match_members (match TEXT NOT NULL, player TEXT NOT NULL, PRIMARY KEY(match,player));
-    CREATE INDEX IF NOT EXISTS player_matches ON match_members(player,match);`);
+export function accountStore(db, clock = Date.now) {
   const limiters = new Map();
   let hashes = 0;
   function account(player) {
@@ -66,6 +61,15 @@ export function hallStore(db, classic, clock = Date.now, live) {
     db.prepare('DELETE FROM sessions WHERE player=?').run(player);
     db.prepare('DELETE FROM league_recovery WHERE player=?').run(player);
   }
+  return { account, credentials, register };
+}
+export function hallStore(db, classic, clock = Date.now, live) {
+  db.exec(`CREATE TABLE IF NOT EXISTS accounts (player TEXT PRIMARY KEY, login TEXT NOT NULL UNIQUE, name TEXT NOT NULL, salt TEXT NOT NULL, proof TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS realm_origin (id TEXT PRIMARY KEY, epoch INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, invite TEXT NOT NULL UNIQUE, host TEXT NOT NULL, title TEXT NOT NULL, hours INTEGER NOT NULL, created INTEGER NOT NULL, started INTEGER, seed INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS match_members (match TEXT NOT NULL, player TEXT NOT NULL, PRIMARY KEY(match,player));
+    CREATE INDEX IF NOT EXISTS player_matches ON match_members(player,match);`);
+  const { account, credentials, register } = accountStore(db, clock);
   const epoch = clock();
   db.prepare('INSERT OR IGNORE INTO realm_origin VALUES(?,?)').run('swift', epoch);
   const swiftEpoch = db.prepare('SELECT epoch FROM realm_origin WHERE id=?').get('swift').epoch;

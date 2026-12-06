@@ -453,6 +453,7 @@ export function adminApi(db, ops, hall, clock = Date.now) {
 }
 export function adminServer(db, ops, hall, body, json, env = process.env) {
   const allowed = networkList(env.ASGARD_ADMIN_NETWORKS || '127.0.0.1/32,::1/128');
+  const clientAllowed = env.ASGARD_ADMIN_CLIENT_NETWORKS && networkList(env.ASGARD_ADMIN_CLIENT_NETWORKS);
   const hosts = new Set(
     (env.ASGARD_ADMIN_HOSTS || 'localhost,127.0.0.1,[::1]').split(',').map((s) => s.trim())
   );
@@ -462,6 +463,9 @@ export function adminServer(db, ops, hall, body, json, env = process.env) {
   return http.createServer(async (req, res) => {
     try {
       if (!allowed(req.socket.remoteAddress)) throw fail(403, 'Сеть вне списка доступа.');
+      // In domain mode only our Caddy may connect. It overwrites the client header.
+      const ip = clientAllowed ? req.headers['x-asgard-admin-client'] : req.socket.remoteAddress;
+      if (clientAllowed && !clientAllowed(ip)) throw fail(403, 'Адрес посетителя вне списка доступа.');
       const url = new URL(req.url, 'http://' + req.headers.host);
       if (!hosts.has(url.hostname) || url.host !== req.headers.host)
         throw fail(403, 'Неизвестный адрес панели.');
@@ -503,7 +507,6 @@ export function adminServer(db, ops, hall, body, json, env = process.env) {
       const token = req.headers.cookie?.match(/(?:^|; *)asgard_ops=([a-f0-9]{64})(?:;|$)/)?.[1];
       if (post && action === 'login') {
         const b = await body(req);
-        const ip = req.socket.remoteAddress;
         for (const [key, v] of attempts) if (v.until <= Date.now()) attempts.delete(key);
         const rate = attempts.get(ip) || { n: 0, until: Date.now() + 60000 };
         attempts.set(ip, rate);
