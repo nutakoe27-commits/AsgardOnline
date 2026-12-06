@@ -26,6 +26,7 @@ import {
   tile
 } from '../public/league-map.mjs';
 import { seasonService } from '../league-store.mjs';
+import { rules } from '../public/season-rules.mjs';
 const setup = () => {
   const w = league(0),
     h = enlist(w, 'me', 'Бирка');
@@ -585,4 +586,31 @@ test('a settler outside the lost capital can rebuild without spending the second
   assert.equal(h.home, safe);
   assert.deepEqual(w.cities[safe].buildings, ['Palace']);
   assert.equal(h.relanded, undefined);
+});
+
+test('an existing world replays retired balance changes and grants once before resuming ordinary play', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const start = Date.UTC(2026, 11, 1);
+    const open = () => seasonService(db, () => start, new Date(start).toISOString());
+    const game = open();
+    const join = game.order('jarl', { action: 'join', name: 'Бирка', season: 1, request: 'join-jarl' });
+    const settler = join.me.units.find(u => u.type === 'Settler');
+    const city = game.order('jarl', { action: 'found', id: settler.id, season: 1, request: 'found-city' }).me.cities[0].k;
+    game.checkpoint();
+    const append = db.prepare('INSERT INTO league_orders(season,actor,request,at,payload) VALUES(1,?,?,?,?)');
+    const record = (actor, request, body) => append.run(actor, request, start, JSON.stringify(body));
+    record('!balance', 'policy-2', { version: 2, hurry: 25 });
+    record('!adjust', 'grant-gold', { player: 'jarl', asset: 'gold', delta: 100 });
+    record('jarl', 'queue-worker', { action: 'queue', id: city, name: 'Worker' });
+    record('jarl', 'buy-worker', { action: 'hurry', id: city });
+    const restored = open(), state = restored.view('jarl');
+    assert.ok(state.me.units.some(u => u.type === 'Worker'));
+    assert.equal(state.me.gold, join.me.gold + 100 - Math.ceil(rules.units.Worker.cost * 2 * 0.25));
+    assert.equal(open().view('jarl').me.gold, state.me.gold);
+    assert.equal(Object.hasOwn(restored.tick(), 'balance'), false);
+    assert.equal(Object.hasOwn(restored.tick(), 'goldFlow'), false);
+  } finally {
+    db.close();
+  }
 });

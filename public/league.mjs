@@ -1086,7 +1086,6 @@ async function open(kind, id = null) {
       'Северный атлас',
       '<div class="menu-list"><section><h3>Совет дома</h3>' +
         button('Главное меню и миры', 'hall') +
-        (practice?'':'<button type="button" data-live-open>Почта, магазин и чат</button>') +
         (h ? button('Обзор державы', 'empire') : '') +
         button('Рейтинг сезона', 'ranking') +
         button('Энциклопедия', 'book') +
@@ -1793,8 +1792,3 @@ setInterval(
   },
   practice ? 1800 : Math.max(1000, 12000 / gameSpeed())
 );
-
-if(!practice) {
-  const style=document.createElement('link');style.rel='stylesheet';style.href='/live.css';document.head.append(style);
-  import('/live.mjs').catch(()=>{});
-}

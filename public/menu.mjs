@@ -71,16 +71,12 @@ function worlds() {
           '"><div class="card-head"><h3>' +
           escape(w.title) +
           '</h3><span class="speed">×' +
-          Number(w.speed.toFixed(2)) +
+          w.speed +
           '</span></div>' +
           '<dl class="stats"><dt>Длительность сезона</dt><dd>' +
-          (w.id === 'classic'
-            ? '30 суток'
-            : w.id === 'swift'
-              ? '3 суток'
-              : Math.round((w.end - w.start) / 3600000) + ' ч') +
+          (w.speed === 1 ? '30 суток' : '3 суток') +
           '</dd><dt>Переход на гекс</dt><dd>' +
-          (w.speed === 1 ? '5 минут' : Math.ceil(300 / w.speed) + ' с') +
+          (w.speed === 1 ? '5 минут' : '30 секунд') +
           '</dd><dt>Игроки</dt><dd>' +
           w.count +
           ' / ' +
@@ -94,7 +90,7 @@ function worlds() {
           '</dl><a class="action primary" href="' +
           (data.account ? play(w.id) : '/?world=' + w.id) +
           '">' +
-          (w.end <= Date.now() ? 'Итоги сезона' : w.house ? 'Продолжить игру' : 'Войти в мир') +
+          (w.house ? 'Продолжить игру' : 'Войти в мир') +
           '</a></article>'
       )
       .join('') +
@@ -329,6 +325,19 @@ async function poll() {
     message(e.message);
   }
 }
+// Browsers can retain the retired push worker after its script disappears.
+async function retireNotifications() {
+  const registration = await navigator.serviceWorker?.getRegistration('/');
+  if (registration?.active?.scriptURL !== new URL('/notifications.js', location.origin).href) return;
+  try {
+    const subscription = await registration.pushManager?.getSubscription();
+    await subscription?.unsubscribe();
+  } finally {
+    await registration.unregister();
+  }
+}
+retireNotifications().catch(() => {}); // Private browsing can deny service worker access.
+
 try {
   await load();
   if (next && data.account && !invite) location.replace(play(next));

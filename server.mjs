@@ -1,10 +1,4 @@
 import http from 'node:http';
-import {isIP} from 'node:net';
-import {initOps} from './ops/store.mjs';
-import {adminServer} from './ops/admin.mjs';
-import {networkList} from './ops/security.mjs';
-import {providerEvent,pushService} from './ops/delivery.mjs';
-import {playerApi} from './ops/player.mjs';
 import {sheetNames} from './public/map-art.mjs';
 import {hallStore, problem} from './hall-store.mjs';
 import {seasonService} from './league-store.mjs';
@@ -22,15 +16,7 @@ mkdirSync(dir,{recursive:true});
 const db=new DatabaseSync(join(dir,'world.sqlite'));
 db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS world (id INTEGER PRIMARY KEY, state TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, player TEXT NOT NULL)');
 db.exec('CREATE TABLE IF NOT EXISTS campaigns (id TEXT PRIMARY KEY, state TEXT NOT NULL)');
-const ops=initOps(db);
-const hall=hallStore(db,seasonService(db,Date.now,process.env.ASGARD_SEASON_START,{live:ops}),Date.now,ops);
-const push=pushService(ops), livePlayer=playerApi(db,ops,hall,push);
-const trustedProxy=networkList(process.env.ASGARD_TRUSTED_PROXY);
-function clientIP(req){
-  const peer=req.socket.remoteAddress;
-  const last=String(req.headers['x-forwarded-for']||'').split(',').at(-1).trim();
-  return trustedProxy(peer)&&isIP(last)?last:peer;
-}
+const hall=hallStore(db,seasonService(db));
 const readCampaign=db.prepare('SELECT state FROM campaigns WHERE id=?');
 const writeCampaign=db.prepare('INSERT OR REPLACE INTO campaigns VALUES(?,?)');
 db.exec('CREATE TABLE IF NOT EXISTS league_recovery (player TEXT PRIMARY KEY, proof TEXT UNIQUE NOT NULL)');
@@ -59,7 +45,6 @@ const save=()=>write.run(JSON.stringify(w));
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const pages=new Map([['/',['menu.html','text/html']],['/play',['league.html','text/html']],['/menu.mjs',['menu.mjs','text/javascript']],['/menu.css',['menu.css','text/css']],['/chronicles',['campaign.html','text/html']],['/saga',['index.html','text/html']],['/campaign.css',['campaign.css','text/css']],['/campaign.mjs',['campaign.mjs','text/javascript']],['/board.mjs',['board.mjs','text/javascript']],['/transport.mjs',['transport.mjs','text/javascript']],['/rules.mjs',['rules.mjs','text/javascript']],['/council.mjs',['council.mjs','text/javascript']],['/chronicles.mjs',['chronicles.mjs','text/javascript']],['/app.mjs',['app.mjs','text/javascript']],['/settlement-art.mjs',['settlement-art.mjs','text/javascript']],['/atlas.mjs',['atlas.mjs','text/javascript']],['/terrain.mjs',['terrain.mjs','text/javascript']],['/style.css',['style.css','text/css']],['/favicon.svg',['favicon.svg','image/svg+xml']]]);
 for(const file of ['league','commerce','plot-yields','map-art','world-paint','league-board','league-world','league-screens','league-engine','league-effects','league-map','season-rules','encyclopedia','field-desk','league-council','league-help','hover-help','archive-help'])pages.set('/'+file+'.mjs',[file+'.mjs','text/javascript']);
-for(const [file,type] of [['live.mjs','text/javascript'],['live.css','text/css'],['notifications.js','text/javascript']])pages.set('/'+file,[file,type]);
 pages.set('/hover-help.css',['hover-help.css','text/css']);
 pages.set('/map-art.css',['map-art.css','text/css']);
 for (const name of ['land', ...sheetNames]) pages.set('/art/'+name+'.webp',['art/'+name+'.webp','image/webp']);
@@ -73,18 +58,15 @@ function json(res,status,data) {
   res.end(JSON.stringify(data));
 }
 function point(x){return Number.isSafeInteger(x)&&Math.abs(x)<=1000000;}
-async function rawBody(req,limit) {
+async function body(req) {
   const parts=[];
   let size=0;
   for await(const part of req){
     size+=part.length;
-    if(size>limit)throw problem(413,'Слишком большой запрос.');
+    if(size>2048)throw problem(413,'Слишком большой запрос.');
     parts.push(part);
   }
-  return Buffer.concat(parts).toString('utf8');
-}
-async function body(req,limit=2048){
-  const input=JSON.parse((await rawBody(req,limit))||'{}');
+  const input=JSON.parse(Buffer.concat(parts).toString('utf8')||'{}');
   if(!input || typeof input!=='object' || Array.isArray(input))throw problem(400,'Некорректные данные.');
   return input;
 }
@@ -113,30 +95,10 @@ const server=http.createServer(async(req,res)=>{
     const campaignAPI=['/api/campaign/session','/api/campaign/state','/api/campaign/order'].includes(u.pathname);
     const seasonAPI=['/api/season/session','/api/season/state','/api/season/order','/api/season/ranking','/api/season/recovery','/api/season/restore','/api/season/preview'].includes(u.pathname);
     const hallAPI=['/api/hall','/api/account/register','/api/account/login','/api/account/logout','/api/lobby/create','/api/lobby/join','/api/lobby/start','/api/lobby/leave'].includes(u.pathname);
-    if(u.pathname==='/api/provider' && req.method==='POST'){
-      const result=providerEvent(db,ops,req,await rawBody(req,4096),process.env.ASGARD_PROVIDER_SECRET);
-      json(res,200,result||{ok:true});return;
-    }
-    const liveAPI=u.pathname.startsWith('/api/live/');
-    if(!liveAPI && !hallAPI && !seasonAPI && !campaignAPI && u.pathname!='/api/session' && u.pathname!='/api/world' && u.pathname!='/api/order'){json(res,404,{});return;}
+    if(!hallAPI && !seasonAPI && !campaignAPI && u.pathname!='/api/session' && u.pathname!='/api/world' && u.pathname!='/api/order'){json(res,404,{});return;}
     if(req.method==='POST' && (req.headers['sec-fetch-site']==='cross-site'||req.headers['content-type']?.split(';')[0]!=='application/json')){json(res,403,{});return;}
     const token=(req.headers.cookie||'').match(/(?:^|; *)asgard=([a-f0-9]{64})(?:;|$)/)?.[1];
     let me=token && db.prepare('SELECT player FROM sessions WHERE token=?').get(digest(token))?.player;
-    const device=req.headers.cookie?.match(/(?:^|; *)asgard_device=([a-f0-9]{48})(?:;|$)/)?.[1];
-    if(u.pathname!=='/api/account/logout')ops.blocked(me,device && digest(device));
-    if(liveAPI){
-      const action=u.pathname.slice('/api/live/'.length);
-      if(action==='ping' && req.method==='GET'){json(res,200,{ok:true});return;}
-      if(!hall.account(me))throw problem(401,'Войдите в аккаунт.');
-      if(req.method==='GET' && action==='notification'){
-        const latest=ops.get('SELECT title,body FROM ops_push WHERE player=? ORDER BY id DESC LIMIT 1',me);
-        json(res,200,latest||{});return;
-      }
-      const world=livePlayer.worldFor(u.searchParams.get('world')||'menu',me);
-      if(req.method==='GET' && action==='feed'){json(res,200,livePlayer.read(me,world));return;}
-      if(req.method!=='POST')throw problem(405,'Требуется POST.');
-      json(res,200,livePlayer.write(action,me,world,await body(req)));return;
-    }
     if(hallAPI){
       if(u.pathname==='/api/hall'){
         if(req.method!=='GET')throw problem(405,'Требуется GET.');
@@ -159,11 +121,9 @@ const server=http.createServer(async(req,res)=>{
             }
             hall.register(player,identity);
             newSession(res,player);
-            ops.login(player,true,req,res,{device},clientIP(req));
           }else{
             if(token)db.prepare('DELETE FROM sessions WHERE token=?').run(digest(token));
             newSession(res,identity.player);
-            ops.login(identity.player,false,req,res,{device},clientIP(req));
           }
         });
         json(res,200,{name:identity.name});return;
@@ -174,7 +134,6 @@ const server=http.createServer(async(req,res)=>{
         json(res,200,{ok:true});return;
       }
       if(!hall.account(me))throw problem(401,'Войдите в аккаунт.');
-      if(action!=='leave')ops.restriction('private',me,action);
       const room=transaction(() => hall.lobby(action,me,input));
       json(res,200,room);return;
     }
@@ -185,11 +144,7 @@ const server=http.createServer(async(req,res)=>{
       if(kind==='recovery' || kind==='restore')throw problem(410,'Привязать прежний ключ дома можно при регистрации в главном меню.');
       if(!hall.account(me) && !(kind==='ranking' && ['classic','swift'].includes(world)))
         throw problem(401,'Войдите в аккаунт через главное меню.');
-      if(kind==='session')res.once('finish',()=>ops.connection(res.statusCode<400));
-      const privateRoom=!['classic','swift'].includes(world)&&!world.startsWith('event-');
-      if(kind!=='ranking')ops.restriction(privateRoom?'private':world,me);
       const seasons=hall.realm(world,me);
-      if(me && ['session','state','order'].includes(kind))ops.presence(me,world);
       if(kind==='ranking'){
         const num=Number(u.searchParams.get('season')||0),page=Number(u.searchParams.get('page')||1);
         if(!Number.isSafeInteger(num)||!Number.isSafeInteger(page))throw Error('Некорректный номер страницы или сезона.');
@@ -200,16 +155,8 @@ const server=http.createServer(async(req,res)=>{
         json(res,200,seasons.preview(me,Number(u.searchParams.get('id')),Number(u.searchParams.get('k')),u.searchParams.get('kind'),via,Number(u.searchParams.get('escort')||0)));return;
       }
       const hex=u.searchParams.has('center')?Number(u.searchParams.get('center')):null;
-      if(kind==='order'){
-        const input=await body(req);
-        ops.restriction(privateRoom?'private':world,me,input.action);
-        const result=seasons.order(me,input);
-        json(res,200,result);
-      }else json(res,200,seasons.view(me,hex,Number(u.searchParams.get('radius')||11)));
-      return;
+      json(res,200,kind==='order'?seasons.order(me,await body(req)):seasons.view(me,hex,Number(u.searchParams.get('radius')||11)));return;
     }
-    if(me && ops.sanction(me,'shadow'))throw problem(403,'Этот архив недоступен.');
-    if(req.method==='POST' && ops.maintenance('classic'))throw problem(503,'Идут технические работы.');
     if(campaignAPI){
       const kind=u.pathname.split('/').pop();
       if(req.method!==(kind==='state'?'GET':'POST')){json(res,405,{});return;}
@@ -275,26 +222,15 @@ const server=http.createServer(async(req,res)=>{
       save();
     } else if(req.method!=='GET'||u.pathname!=='/api/world'){json(res,405,{});return;}
     json(res,200,view(w,me,rx,ry,radius,focus));
-  }catch(e){
-    const internal=e instanceof TypeError || e instanceof RangeError || e.code?.startsWith('ERR_SQLITE');
-    if(internal)ops.failure('server',e.message);
-    json(res,internal?500:e.status||400,{error:internal?'Внутренняя ошибка сервера.':e instanceof SyntaxError?'Некорректные данные.':e.message});
-  }
+  }catch(e){json(res,e.status || 400,{error:e instanceof SyntaxError?'Некорректные данные.':e.message});}
 });
-let admin;
-if(process.env.ASGARD_ADMIN_PORT){
-  admin=adminServer(db,ops,hall,body,json);
-  admin.listen(Number(process.env.ASGARD_ADMIN_PORT),process.env.ASGARD_ADMIN_BIND||'127.0.0.1');
-}
-process.on('uncaughtExceptionMonitor',e=>{try{ops.failure('crash',e.message);}catch{}});
-const scheduler=setInterval(()=>{try{livePlayer.schedule();push.drain().catch(e=>ops.failure('push',e.message));}catch(e){ops.failure('scheduler',e.message);}},10000);
 const timer=setInterval(()=>{advance(w,Date.now());save();hall.maintain();},5000);
 server.listen(Number(process.env.PORT||3000),process.env.HOST||'0.0.0.0',()=>console.log('Asgard Online on port '+server.address().port));
 let closing=false;
 function shutdown() {
   if(closing)return;
   closing=true;
-  clearInterval(timer);clearInterval(scheduler);admin?.close();admin?.closeAllConnections();
+  clearInterval(timer);
   hall.checkpoint();
   advance(w,Date.now());
   save();

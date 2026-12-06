@@ -631,8 +631,9 @@ function optionsPolicy(h) {
     .map((p) => p.name);
 }
 
+// Saved journals can temporarily supply historical rules during replay. New play uses the defaults.
 function allowed(w, h, c, n, stock = improvedResources(w, h)) {
-  if(w.balance?.pausedProjects?.includes(n))return false;
+  if (w.balance?.pausedProjects?.includes(n)) return false;
   const u = entry(R.units, n),
     b = entry(R.buildings, n),
     d = b || u;
@@ -749,7 +750,7 @@ function deploy(w, h, c, type) {
 function complete(w, h, c) {
   const n = c.queue[0];
   if (!n) return;
-  if(w.balance?.pausedProjects?.includes(n))return;
+  if (w.balance?.pausedProjects?.includes(n)) return;
   if (!allowed(w, h, c, n)) {
     c.queue.shift();
     notice(h, 'Очередь пересмотрена: ' + (R.units[n] || R.buildings[n]).ru);
@@ -1839,11 +1840,10 @@ function raidStep(w, camp) {
   later(w, w.now + STEP, 'raid', camp);
 }
 
-export function advanceLeague(w, until, onEvent) {
+export function advanceLeague(w, until) {
   until = Math.max(w.now, Math.min(until, w.end));
   while (w.events.length && w.events[0].at <= until) {
     const e = earliest(w);
-    onEvent?.(e.type);
     w.now = e.at;
     if (e.type === 'income') {
       const h = w.houses[e.id - 1];

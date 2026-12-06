@@ -8,8 +8,6 @@
 !public/**
 !league-store.mjs
 !hall-store.mjs
-!ops/
-!ops/**
 !reference/
 !reference/MPL-2.0.txt
 !reference/NOTICE.txt

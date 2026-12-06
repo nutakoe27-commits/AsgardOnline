@@ -4,10 +4,6 @@ services:
     extends:
       file: compose.yaml
       service: game
-    env_file:
-      - path: ./deploy/.admin-domain.env
-        required: false
-        format: raw
     networks:
       - proxy
     cpus: "0.50"

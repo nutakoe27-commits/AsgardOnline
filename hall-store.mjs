@@ -8,7 +8,12 @@ const maxPlayers = 6;
 export function problem(status, message) {
   return Object.assign(new Error(message), { status });
 }
-export function accountStore(db, clock = Date.now) {
+export function hallStore(db, classic, clock = Date.now) {
+  db.exec(`CREATE TABLE IF NOT EXISTS accounts (player TEXT PRIMARY KEY, login TEXT NOT NULL UNIQUE, name TEXT NOT NULL, salt TEXT NOT NULL, proof TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS realm_origin (id TEXT PRIMARY KEY, epoch INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, invite TEXT NOT NULL UNIQUE, host TEXT NOT NULL, title TEXT NOT NULL, hours INTEGER NOT NULL, created INTEGER NOT NULL, started INTEGER, seed INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS match_members (match TEXT NOT NULL, player TEXT NOT NULL, PRIMARY KEY(match,player));
+    CREATE INDEX IF NOT EXISTS player_matches ON match_members(player,match);`);
   const limiters = new Map();
   let hashes = 0;
   function account(player) {
@@ -61,30 +66,16 @@ export function accountStore(db, clock = Date.now) {
     db.prepare('DELETE FROM sessions WHERE player=?').run(player);
     db.prepare('DELETE FROM league_recovery WHERE player=?').run(player);
   }
-  return { account, credentials, register };
-}
-export function hallStore(db, classic, clock = Date.now, live) {
-  db.exec(`CREATE TABLE IF NOT EXISTS accounts (player TEXT PRIMARY KEY, login TEXT NOT NULL UNIQUE, name TEXT NOT NULL, salt TEXT NOT NULL, proof TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS realm_origin (id TEXT PRIMARY KEY, epoch INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, invite TEXT NOT NULL UNIQUE, host TEXT NOT NULL, title TEXT NOT NULL, hours INTEGER NOT NULL, created INTEGER NOT NULL, started INTEGER, seed INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS match_members (match TEXT NOT NULL, player TEXT NOT NULL, PRIMARY KEY(match,player));
-    CREATE INDEX IF NOT EXISTS player_matches ON match_members(player,match);`);
-  const { account, credentials, register } = accountStore(db, clock);
   const epoch = clock();
   db.prepare('INSERT OR IGNORE INTO realm_origin VALUES(?,?)').run('swift', epoch);
   const swiftEpoch = db.prepare('SELECT epoch FROM realm_origin WHERE id=?').get('swift').epoch;
-  function service(id, title, speed, start, seed, roster, oneShot = false) {
+  function service(id, title, speed, start, seed, roster) {
     return seasonService(db, () => start + (clock() - start) * speed, new Date(start).toISOString(), {
       scope: id,
       title,
       speed,
       seed,
-      roster,
-      live,
-      oneShot,
-      cutoff: oneShot
-        ? () => live.get('SELECT disabled FROM ops_events WHERE id=?', id.split('/').at(-1))?.disabled
-        : null
+      roster
     });
   }
   const swift = service('swift', 'Биврёст', 10, swiftEpoch, 6241);
@@ -99,54 +90,10 @@ export function hallStore(db, classic, clock = Date.now, live) {
     if (!room || !belongs.get(id, player)) throw problem(404, 'Матч не найден среди ваших игр.');
     return room;
   }
-  const special = new Map();
-  const shadow = (player) => !!(player && live?.sanction(player, 'shadow'));
-  function extra(id, title, speed, start, seed, oneShot) {
-    if (!special.has(id)) {
-      if (special.size >= 12) {
-        const first = special.keys().next().value;
-        special.get(first).checkpoint();
-        special.delete(first);
-      }
-      special.set(id, service(id, title, speed, start, seed, null, oneShot));
-    }
-    return special.get(id);
-  }
-  function visibleRoom(id, player) {
-    return (
-      !live || !!live.get('SELECT isolated FROM ops_pool WHERE room=?', id)?.isolated === shadow(player)
-    );
-  }
   function realm(id, player) {
-    if (id.startsWith('event-') && live) {
-      const e = live.get(
-        "SELECT * FROM ops_events WHERE id=? AND kind='season' AND (disabled=0 OR disabled>=start)",
-        id
-      );
-      if (!e || clock() < e.start) throw problem(404, 'Сезон недоступен.');
-      return extra(
-        (shadow(player) ? 'isolated/' : '') + id,
-        e.title,
-        (720 * HOUR) / (e.end - e.start),
-        e.start,
-        e.start % 1000000,
-        true
-      );
-    }
-    if (shadow(player) && ['classic', 'swift'].includes(id))
-      return extra(
-        'isolated/' + id,
-        id === 'classic' ? 'Мидгард' : 'Биврёст',
-        id === 'classic' ? 1 : 10,
-        swiftEpoch,
-        9132,
-        false
-      );
-
     if (id === 'classic') return classic;
     if (id === 'swift') return swift;
     const room = ownedRoom(id, player);
-    if (!visibleRoom(id, player)) throw problem(403, 'Состав этой комнаты недоступен.');
     if (room.started == null) throw problem(409, 'Хозяин ещё не начал матч.');
     let game = privateWorlds.get(id);
     if (!game) {
@@ -185,39 +132,27 @@ export function hallStore(db, classic, clock = Date.now, live) {
           )
           .all(player)
       : [];
-    const ids = ['classic', 'swift'];
-    if (live)
-      ids.push(
-        ...live
-          .all(
-            "SELECT id FROM ops_events WHERE kind='season' AND start<=? AND ((disabled=0 AND end>?) OR ((disabled=0 OR disabled>=start) AND EXISTS(SELECT 1 FROM ops_actions a WHERE a.world=ops_events.id AND a.kind='join' AND a.player=?))) ORDER BY start",
-            clock(),
-            clock(),
-            player || ''
-          )
-          .map((e) => e.id)
-      );
-    const worlds = ids
-      .filter((id) => id !== 'swift' || !live || live.flag('swift', player))
-      .map((id) => {
-        const game = realm(id, player);
-        const { season, house } = game.summary(player);
-        return {
-          id,
-          title: season.title,
-          speed: season.speed,
-          start: season.realStart,
-          end: season.realEnd,
-          count: season.count,
-          limit: season.limit,
-          house,
-          number: season.number
-        };
-      });
+    const worlds = [
+      ['classic', classic],
+      ['swift', swift]
+    ].map(([id, game]) => {
+      const { season, house } = game.summary(player);
+      return {
+        id,
+        title: season.title,
+        speed: season.speed,
+        start: season.realStart,
+        end: season.realEnd,
+        count: season.count,
+        limit: season.limit,
+        house,
+        number: season.number
+      };
+    });
     return {
       account: account(player) || null,
       worlds,
-      rooms: rooms.filter((r) => visibleRoom(r.id, player)).map((r) => describeRoom(r, player))
+      rooms: rooms.map((r) => describeRoom(r, player))
     };
   }
   function lobby(action, player, input) {
@@ -236,13 +171,11 @@ export function hallStore(db, classic, clock = Date.now, live) {
         randomInt(10000000)
       );
       db.prepare('INSERT INTO match_members VALUES(?,?)').run(id, player);
-      live?.run('INSERT INTO ops_pool VALUES(?,?)', id, Number(shadow(player)));
       return describeRoom(lookup.get(id), player);
     }
     if (action === 'join') {
       const room = db.prepare('SELECT * FROM matches WHERE invite=?').get(String(input.invite));
       if (!room) throw problem(404, 'Приглашение не найдено.');
-      if (!visibleRoom(room.id, player)) throw problem(404, 'Приглашение не найдено.');
       if (!belongs.get(room.id, player)) {
         if (room.started != null) throw problem(409, 'Матч уже начался.');
         if (members.all(room.id).length >= maxPlayers) throw problem(409, 'Все места в лобби заняты.');
@@ -261,8 +194,6 @@ export function hallStore(db, classic, clock = Date.now, live) {
       }
       return { ok: true };
     }
-    if (live && members.all(room.id).some((m) => shadow(m.player) !== shadow(player)))
-      throw problem(409, 'Этот состав недоступен для старта.');
     if (room.host !== player) throw problem(403, 'Начать матч может хозяин лобби.');
     if (members.all(room.id).length < 2) throw problem(409, 'Пригласите хотя бы одного друга.');
     if (room.started == null)
@@ -283,7 +214,7 @@ export function hallStore(db, classic, clock = Date.now, live) {
     checkpoint() {
       classic.checkpoint();
       swift.checkpoint();
-      for (const g of [...privateWorlds.values(), ...special.values()]) g.checkpoint();
+      for (const g of privateWorlds.values()) g.checkpoint();
     }
   };
 }
