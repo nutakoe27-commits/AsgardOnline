@@ -1,11 +1,14 @@
-import { boosters, inventoryLimit, rewardCycle } from './public/booster-rules.mjs';
+import { boosters, inventoryLimit, landingSupplies, rewardCycle } from './public/booster-rules.mjs';
 
 const dayMs = 86400000;
 export function supplies(db, clock = Date.now) {
   db.exec(`CREATE TABLE IF NOT EXISTS daily_supplies (
     player TEXT NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, used INTEGER,
     world TEXT, season INTEGER, city INTEGER, PRIMARY KEY(player,day));
-    CREATE UNIQUE INDEX IF NOT EXISTS daily_supply_use ON daily_supplies(player,used) WHERE used IS NOT NULL;`);
+    CREATE UNIQUE INDEX IF NOT EXISTS daily_supply_use ON daily_supplies(player,used) WHERE used IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS season_supplies (
+      player TEXT NOT NULL, world TEXT NOT NULL, season INTEGER NOT NULL, source TEXT NOT NULL,
+      kind TEXT NOT NULL, city INTEGER, PRIMARY KEY(player,world,season,source));`);
   const summary = db.prepare(
     'SELECT count(*) total,count(*)-count(used) stock,max(day) last FROM daily_supplies WHERE player=?'
   );
@@ -70,5 +73,43 @@ export function supplies(db, clock = Date.now) {
       .run(day, world, season, city, player, player, kind);
     if (!spent.changes) throw Error('В запасе нет такого бустера.');
   }
-  return { visit, status, spend };
+  const grant = db.prepare(`INSERT INTO season_supplies(player,world,season,source,kind)
+    VALUES(?,?,?,?,?) ON CONFLICT(player,world,season,source) DO NOTHING`);
+  function landing(player, world, season, day) {
+    for (const step of landingSupplies) {
+      if (day >= step.day) grant.run(player, world, season, 'landing-' + step.day, step.kind);
+    }
+  }
+  function grantTask(player, world, season, task) {
+    grant.run(player, world, season, task.id, task.kind);
+  }
+  const scopedRows = db.prepare(
+    'SELECT source,kind,city FROM season_supplies WHERE player=? AND world=? AND season=? ORDER BY source'
+  );
+  function reserve(player, world, season) {
+    const rows = scopedRows.all(player, world, season);
+    const inventory = {};
+    for (const r of rows) {
+      if (r.city === null) inventory[r.kind] = (inventory[r.kind] || 0) + 1;
+    }
+    return { inventory, grants: rows.map((r) => r.source) };
+  }
+  function spendReserve(player, world, season, kind, city) {
+    if (!Number.isSafeInteger(city) || !Object.hasOwn(boosters, kind))
+      throw Error('Выберите бустер и свой город.');
+    const result = db
+      .prepare(
+        `UPDATE season_supplies SET city=? WHERE rowid=(
+      SELECT rowid FROM season_supplies WHERE player=? AND world=? AND season=? AND kind=? AND city IS NULL
+      ORDER BY source LIMIT 1)`
+      )
+      .run(city, player, world, season, kind);
+    if (!result.changes) throw Error('В резерве этого сезона нет такого бустера.');
+  }
+  function career(player) {
+    return db
+      .prepare('SELECT count(*) AS received, count(city) AS spent FROM season_supplies WHERE player=?')
+      .get(player);
+  }
+  return { visit, status, spend, landing, grantTask, reserve, spendReserve, career };
 }

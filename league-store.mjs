@@ -12,7 +12,7 @@ import {
   previewMove
 } from './public/league-engine.mjs';
 import { supplies } from './supplies.mjs';
-import { boosters } from './public/booster-rules.mjs';
+import { boosters, seasonDayAt, supplyTasks } from './public/booster-rules.mjs';
 import { PERIOD, HOUR, valid } from './public/league-map.mjs';
 
 // Single simulation writer. SQLite commits each accepted order before the HTTP acknowledgement.
@@ -25,6 +25,8 @@ export function seasonService(
 ) {
   // The original season keeps its existing tables. Other worlds share indexed, scoped tables.
   const scope = options.scope;
+  const publicWorld = !options.roster && (!scope || scope === 'swift');
+  const worldId = scope || 'classic';
   const rewards = supplies(db, options.realClock || clock);
   const prefix = scope ? 'realm_' : 'league_';
   const column = scope ? 'scope TEXT NOT NULL, ' : '';
@@ -133,6 +135,53 @@ export function seasonService(
     if (needsCheckpoint || retiredRules) persist();
   }
   restore(options.roster ? 1 : last + 1);
+  const seasonDay = (at) => seasonDayAt(w.start, at);
+  const firstJoin = read(
+    'orders',
+    'at',
+    "actor=? AND season=? AND json_extract(payload,'$.action')='join' ORDER BY seq LIMIT 1"
+  );
+  // Upgrade existing active houses from the original enlistment receipt, even after a second landing.
+  if (publicWorld && clock() < w.end) {
+    const entries = read(
+      'orders',
+      'actor,min(at) AS joined',
+      "season=? AND json_extract(payload,'$.action')='join' GROUP BY actor"
+    );
+    db.exec('SAVEPOINT landing_backfill');
+    try {
+      for (const e of entries.all(...args(w.number)))
+        rewards.landing(e.actor, worldId, w.number, seasonDay(e.joined));
+      db.exec('RELEASE landing_backfill');
+    } catch (e) {
+      db.exec('ROLLBACK TO landing_backfill; RELEASE landing_backfill');
+      throw e;
+    }
+  }
+  // Keep the goal lookup small even for players with long march journals.
+  const goalActions = supplyTasks.map((t) => "'" + t.action + "'").join(',');
+  if (publicWorld)
+    db.exec(
+      `CREATE INDEX IF NOT EXISTS ${prefix}supply_progress ON ${prefix}orders(${key}actor,season,json_extract(payload,'$.action')) WHERE json_extract(payload,'$.action') IN (${goalActions})`
+    );
+  const progress = read(
+    'orders',
+    "json_extract(payload,'$.action') AS action,count(*) AS n",
+    "actor=? AND season=? AND json_extract(payload,'$.action') IN (" + goalActions + ') GROUP BY action'
+  );
+  function tasksFor(actor) {
+    const rows = progress.all(...args(actor, w.number));
+    const reserve = rewards.reserve(actor, worldId, w.number);
+    return {
+      inventory: reserve.inventory,
+      landingDay: seasonDay(firstJoin.get(...args(actor, w.number))?.at ?? w.start),
+      tasks: supplyTasks.map((t) => ({
+        id: t.id,
+        count: Math.min(t.goal, rows.find((r) => r.action === t.action)?.n || 0),
+        claimed: reserve.grants.includes(t.id)
+      }))
+    };
+  }
   function tick() {
     const now = clock();
     while (now >= w.end) {
@@ -183,18 +232,25 @@ export function seasonService(
       if (prior.payload !== payload) throw Error('Этот номер приказа уже использован.');
     } else {
       const redemption = body.action === 'supply';
-      if (redemption && scope && scope !== 'swift')
-        throw Error('Бустеры доступны только в публичных лигах.');
-      if (redemption) db.exec('SAVEPOINT redeem_supply');
+      if (redemption && !publicWorld) throw Error('Бустеры доступны только в публичных лигах.');
+      const landing = publicWorld && body.action === 'join' && !Object.hasOwn(w.members, actor);
+      const withRewards = landing || redemption;
+      if (withRewards) db.exec('SAVEPOINT supply_order');
       let applied = false;
       try {
-        if (redemption) rewards.spend(actor, scope || 'classic', season, body.kind, body.id);
+        if (redemption) {
+          if (body.source === 'season') rewards.spendReserve(actor, worldId, season, body.kind, body.id);
+          else if (body.source === undefined || body.source === 'daily')
+            rewards.spend(actor, worldId, season, body.kind, body.id);
+          else throw Error('Неизвестный запас бустеров.');
+        }
         apply(actor, body);
         applied = true;
         sequence = Number(insert.run(...args(w.number, actor, request, w.now, payload)).lastInsertRowid);
-        if (redemption) db.exec('RELEASE redeem_supply');
+        if (landing) rewards.landing(actor, worldId, season, seasonDay(w.now));
+        if (withRewards) db.exec('RELEASE supply_order');
       } catch (error) {
-        if (redemption) db.exec('ROLLBACK TO redeem_supply; RELEASE redeem_supply');
+        if (withRewards) db.exec('ROLLBACK TO supply_order; RELEASE supply_order');
         if (applied) restore(season);
         throw error;
       }
@@ -231,6 +287,56 @@ export function seasonService(
     lastSave = w.now;
   }
   return {
+    supplySummary(actor) {
+      tick();
+      return publicWorld && Object.hasOwn(w.members, actor)
+        ? { season: w.number, supplyPlan: tasksFor(actor) }
+        : null;
+    },
+    claimTask(actor, input) {
+      tick();
+      if (!publicWorld || !Object.hasOwn(w.members, actor))
+        throw Error('Задания доступны участникам публичной лиги.');
+      if (input.season !== w.number) throw Error('Сезон сменился. Обновите задания.');
+      const task = supplyTasks.find((t) => t.id === input.task);
+      if (!task) throw Error('Неизвестное задание.');
+      const state = tasksFor(actor).tasks.find((t) => t.id === task.id);
+      if (state.count < task.goal) throw Error('Задание ещё не выполнено.');
+      rewards.grantTask(actor, worldId, w.number, task);
+      return { ok: true };
+    },
+    citySupplies(actor, city) {
+      tick();
+      const h = w.houses[w.members[actor] - 1],
+        c = w.cities[city];
+      if (!publicWorld || !h || !c || c.owner !== h.seat)
+        throw Error('Выберите свой город в публичной лиге.');
+      const daily = rewards.status(actor);
+      const reserve = rewards.reserve(actor, worldId, w.number).inventory;
+      return {
+        season: w.number,
+        city,
+        name: c.name,
+        items: Object.keys(boosters).map((kind) => {
+          const local = reserve[kind] || 0,
+            shared = daily.inventory[kind] || 0;
+          const source = local ? 'season' : 'daily';
+          const blocked =
+            !local && !shared
+              ? 'Нет в запасе.'
+              : supplyRestriction(w, h, c, kind) ||
+                (!local && daily.usedToday
+                  ? 'Следующий ежедневный бустер можно применить в 00:00 UTC.'
+                  : null) ||
+                (daily.rareUses.some(
+                  (r) => r.kind === kind && r.world === worldId && r.season === w.number
+                )
+                  ? 'Уже использован в этом сезоне.'
+                  : null);
+          return { kind, local, shared, source, blocked };
+        })
+      };
+    },
     historyFor(actor) {
       tick();
       const seasons = read(

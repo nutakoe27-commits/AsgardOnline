@@ -3176,3 +3176,24 @@ progress {
 
 .hall-return { display: block; padding: 10px 16px; text-align: center; color: #ebd5a5; }
 #ground-card button { margin: 3px; }
+
+#city-supply {
+  flex: none;
+  width: auto;
+  margin-inline-start: auto;
+  padding: 0 12px;
+  font-size: 0.9rem;
+  color: var(--cream);
+}
+.dialog-top > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.city-supplies { display: grid; gap: 12px; }
+.supply-crate {
+  padding: 12px 14px;
+  border: 1px solid var(--edge);
+  background: var(--panel);
+}
+.supply-crate h3, .supply-crate p { margin: 0 0 6px; }
+.supply-crate small { color: var(--gold); }
+.supply-crate button { display: block; margin-top: 8px; }
+.supply-crate .supply-blocked { margin: 6px 0 0; color: var(--muted); }
+.supply-links { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }

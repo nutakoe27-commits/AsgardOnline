@@ -224,6 +224,12 @@ export function hallStore(db, classic, clock = Date.now) {
       };
     },
     visit: rewards.visit,
+    supplyDesk(player) {
+      return {
+        worlds: { classic: classic.supplySummary(player), swift: swift.supplySummary(player) },
+        supplies: rewards.status(player)
+      };
+    },
     profile(player) {
       const matches = db
         .prepare(
@@ -257,7 +263,8 @@ export function hallStore(db, classic, clock = Date.now) {
         worlds: { classic: classic.profile(player), swift: swift.profile(player) },
         history: { classic: classic.historyFor(player), swift: swift.historyFor(player) },
         matches,
-        supplies: rewards.status(player)
+        supplies: rewards.status(player),
+        seasonalTotals: rewards.career(player)
       };
     },
     credentials,

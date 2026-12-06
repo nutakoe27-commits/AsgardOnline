@@ -135,3 +135,155 @@ test('all guided exercises run on isolated maps without a server or real waiting
     else assert.ok(l.options[l.correct] && l.explanation, l.title);
   }
 });
+
+test('first enlistment determines the cumulative landing kit in season time, including old houses', (t) => {
+  const { db, classic, hall, rewards, start, time, open } = fixture(t);
+  const day = 24 * HOUR;
+  for (const [offset, total] of [
+    [0, 0],
+    [day - 1, 0],
+    [day, 1],
+    [7 * day, 2],
+    [15 * day, 3],
+    [22 * day, 4]
+  ]) {
+    const actor = 'seat-' + offset;
+    time.now = start + offset;
+    classic.order(actor, { action: 'join', request: 'original-join', season: 1 });
+    const plan = classic.supplySummary(actor).supplyPlan;
+    assert.equal(plan.landingDay, 1 + Math.floor(offset / day));
+    assert.equal(
+      Object.values(plan.inventory).reduce((a, b) => a + b, 0),
+      total
+    );
+  }
+  const late = 'seat-' + day;
+  const w = classic.tick();
+  w.houses[w.members[late] - 1].defeated = true;
+  classic.order(late, { action: 'reland', request: 'second-landing', season: 1 });
+  classic.order(late, { action: 'join', request: 'repeated-join', season: 1 });
+  assert.equal(classic.supplySummary(late).supplyPlan.landingDay, 2);
+  assert.deepEqual(rewards.reserve(late, 'classic', 1).inventory, { food: 1 });
+  classic.checkpoint();
+  db.prepare('DELETE FROM season_supplies WHERE player=?').run(late);
+  assert.deepEqual(open().supplySummary(late).supplyPlan.inventory, { food: 1 });
+  assert.deepEqual(hall.supplyDesk(late).worlds.swift, null);
+});
+
+test('fast league uses the same tiers ten times faster and unused reserves expire with its season', (t) => {
+  const { hall, time, start } = fixture(t);
+  const swift = hall.realm('swift', 'a');
+  time.now = start + (7 * 24 * HOUR) / 10;
+  swift.order('a', { action: 'join', request: 'swift-enlist', season: 1 });
+  assert.deepEqual(swift.supplySummary('a').supplyPlan.inventory, { food: 1, tools: 1 });
+  time.now = start + PERIOD / 10;
+  assert.equal(swift.supplySummary('a'), null);
+  swift.order('a', { action: 'join', request: 'next-enlist', season: 2 });
+  assert.deepEqual(swift.supplySummary('a').supplyPlan.inventory, {});
+  assert.throws(() => swift.claimTask('a', { task: 'homestead', season: 1 }), /сменился/);
+});
+
+test('quest rewards are based on accepted orders, claimable once per world and season', (t) => {
+  const { hall, classic, rewards, db } = fixture(t);
+  const claim = { season: 1, task: 'homestead' };
+  classic.order('a', { action: 'join', request: 'initial-join', season: 1 });
+  assert.throws(() => classic.claimTask('a', { ...claim, count: 7 }), /не выполнено/);
+  const c = city(classic, 'a');
+  for (let i = 0; i < 2; i++) classic.claimTask('a', claim);
+  assert.deepEqual(rewards.reserve('a', 'classic', 1).inventory, { tools: 1 });
+  const get = (key) => classic.supplySummary('a').supplyPlan.tasks.find((t) => t.id === key);
+  assert.equal(get('homestead').claimed, true);
+  classic.tick().houses[0].gold = 100;
+  for (let i = 0; i < 2; i++) {
+    const k = classic.view('a').me.cities[0].buy[0];
+    const order = { action: 'buyLand', id: c.k, k, request: 'expand-plot-' + i, season: 1 };
+    classic.order('a', order);
+    classic.order('a', order);
+    assert.equal(get('frontier').count, i + 1);
+  }
+  classic.claimTask('a', { ...claim, task: 'frontier' });
+  assert.deepEqual(rewards.reserve('a', 'classic', 1).inventory, { tools: 1, food: 1 });
+  assert.equal(get('council').count, 0);
+  classic.tick().houses[0].culture = 100;
+  classic.order('a', { action: 'policy', name: 'Tradition', request: 'first-policy', season: 1 });
+  assert.equal(get('council').count, 1);
+  classic.claimTask('a', { ...claim, task: 'council' });
+  assert.equal(rewards.reserve('a', 'classic', 1).inventory.tools, 2);
+  assert.throws(() => classic.claimTask('b', claim), /участникам/);
+  assert.throws(() => classic.claimTask('a', { ...claim, task: 'fake' }), /Неизвестное/);
+  assert.throws(() => hall.realm('swift', 'a').claimTask('a', claim), /участникам/);
+  assert.throws(
+    () =>
+      seasonService(db, Date.now, undefined, {
+        scope: 'friends',
+        roster: [{ player: 'a', name: 'А' }]
+      }).claimTask('a', claim),
+    /публичной/
+  );
+});
+
+test('city supply uses scoped reserves first, preserves daily stock and rolls back a failed delivery', (t) => {
+  const { db, time, start, rewards, classic, open } = fixture(t);
+  for (let i = 0; i < 3; i++) {
+    time.now = start + i * 24 * HOUR;
+    rewards.visit('a');
+  }
+  time.now = start + 22 * 24 * HOUR;
+  const c = city(classic, 'a');
+  assert.throws(() => classic.citySupplies('b', c.k), /свой город/);
+  const choices = () => classic.citySupplies('a', c.k).items;
+  const food = () => choices().find((item) => item.kind === 'food');
+  assert.equal(food().local, 2);
+  assert.equal(food().source, 'season');
+  assert.ok(choices().find((item) => item.kind === 'tools').blocked);
+  const pack = {
+    action: 'supply',
+    id: c.k,
+    kind: 'food',
+    source: 'season',
+    season: 1,
+    request: 'supply-first'
+  };
+  db.exec(`CREATE TRIGGER fail_supply BEFORE INSERT ON league_orders WHEN NEW.request='supply-first'
+    BEGIN SELECT RAISE(FAIL,'stop receipt'); END`);
+  assert.throws(() => classic.order('a', pack), /stop receipt/);
+  assert.equal(food().local, 2);
+  db.exec('DROP TRIGGER fail_supply');
+  assert.throws(() => classic.order('a', { ...pack, id: -1 }), /город/);
+  assert.throws(() => classic.order('a', { ...pack, kind: 'tools' }), /очередь/);
+  classic.order('a', pack);
+  classic.order('a', pack);
+  classic.order('a', { ...pack, request: 'supply-second' });
+  assert.equal(food().source, 'daily');
+  assert.equal(rewards.status('a').stock, 3);
+  assert.throws(() => classic.order('a', { ...pack, request: 'supply-third' }), /резерве/);
+  classic.order('a', { ...pack, source: 'daily', request: 'daily-supply' });
+  assert.equal(rewards.status('a').stock, 2);
+  const restored = open();
+  assert.equal(restored.view('a').me.cities[0].food, c.food + 24);
+  assert.deepEqual(restored.supplySummary('a').supplyPlan.inventory, { tools: 2 });
+});
+
+test('supplies follow current ownership and only affect the selected non-capital city', (t) => {
+  const { classic, rewards } = fixture(t);
+  const capital = city(classic, 'a');
+  const captured = city(classic, 'b');
+  const w = classic.tick(),
+    house = w.houses[0];
+  w.houses[1].cities = [];
+  house.cities.push(captured.k);
+  w.cities[captured.k].owner = house.seat;
+  rewards.visit('a');
+  assert.throws(() => classic.citySupplies('b', captured.k), /свой город/);
+  assert.equal(classic.citySupplies('a', captured.k).items.find((r) => r.kind === 'food').blocked, null);
+  const result = classic.order('a', {
+    action: 'supply',
+    kind: 'food',
+    source: 'daily',
+    season: 1,
+    id: captured.k,
+    request: 'send-to-outpost'
+  });
+  assert.equal(result.me.cities.find((c) => c.k === capital.k).food, capital.food);
+  assert.equal(result.me.cities.find((c) => c.k === captured.k).food, captured.food + 8);
+});

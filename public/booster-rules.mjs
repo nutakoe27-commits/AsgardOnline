@@ -24,3 +24,23 @@ export const boosters = Object.freeze({
   }
 });
 export const rewardCycle = ['food', 'tools', 'citizens', 'food', 'tools', 'food', 'settler'];
+
+export const landingSupplies = [
+  { day: 2, kind: 'food' },
+  { day: 8, kind: 'tools' },
+  { day: 16, kind: 'food' },
+  { day: 23, kind: 'tools' }
+];
+export const supplyTasks = [
+  { id: 'homestead', action: 'found', goal: 1, kind: 'tools', title: 'Основать город поселенцем' },
+  {
+    id: 'frontier',
+    action: 'buyLand',
+    goal: 2,
+    kind: 'food',
+    title: 'Купить два гекса для своих городов'
+  },
+  { id: 'council', action: 'policy', goal: 1, kind: 'tools', title: 'Принять общественный институт' }
+];
+
+export const seasonDayAt = (start, at) => Math.max(1, 1 + Math.floor((at - start) / 86400000));

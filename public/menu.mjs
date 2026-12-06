@@ -1,5 +1,4 @@
 import { boosterPanel, leaderboard, leagueTabs, profilePanel } from './menu-panels.mjs';
-import { boosters } from './booster-rules.mjs';
 const $ = (id) => document.getElementById(id);
 const pages = {
   learn: ['Школа ярла', 'Освой управление домом на учебной карте. Прогресс хранится в этом браузере.'],
@@ -7,7 +6,7 @@ const pages = {
   friends: ['Игра с друзьями', 'Собери от двух до шести участников по приглашению.'],
   honour: ['Зал славы', 'Десять сильнейших домов каждой лиги по очкам текущего сезона.'],
   profile: ['Мой профиль', 'Владения, достижения и результаты твоего аккаунта.'],
-  boosters: ['Бустеры', 'Ежедневные награды для городов длинной и быстрой лиг.']
+  boosters: ['Бустеры', 'Ежедневные припасы, задания и помощь при поздней высадке.']
 };
 function currentTab() {
   const params = new URLSearchParams(location.search);
@@ -25,8 +24,7 @@ let league = 'classic',
   leaders,
   course,
   extraVersion = 0,
-  pendingPurchase;
-const selection = { world: 'classic', kind: 'food', city: null };
+  supplyWorld = params().get('league') === 'swift' ? 'swift' : 'classic';
 let auth = 'login',
   data,
   busy = false,
@@ -271,7 +269,7 @@ function render() {
   }
   if (tab === 'boosters' && !data.account) {
     content.innerHTML =
-      '<h2>Снабжение дома</h2><p>За день входа начисляется одна награда. В наборе припасы, инструменты, новые семьи и поселенец.</p>' +
+      '<h2>Снабжение дома</h2><p>Войдите, чтобы получить ежедневный бустер и проверить задания своих домов. Поздняя высадка даёт дополнительную еду и инструменты для города.</p>' +
       authForm();
     return;
   }
@@ -282,7 +280,7 @@ function render() {
   else if (!profile) content.innerHTML = '<p role="status">Загружаем данные аккаунта…</p>';
   else
     content.innerHTML =
-      tab === 'profile' ? profilePanel(profile, data.account) : boosterPanel(profile, selection);
+      tab === 'profile' ? profilePanel(profile, data.account) : boosterPanel(profile, supplyWorld);
 }
 async function refreshSection() {
   const version = ++extraVersion;
@@ -296,7 +294,7 @@ async function refreshSection() {
       if (version !== extraVersion) return;
       leaders = result;
     } else if (data?.account && (tab === 'profile' || tab === 'boosters')) {
-      const result = await api('account/profile');
+      const result = await api(tab === 'boosters' ? 'account/supplies' : 'account/profile');
       if (version !== extraVersion) return;
       profile = result;
     } else return;
@@ -323,7 +321,8 @@ function routeChanged() {
   render();
   if (tab === 'home') {
     const source = previous === 'friends' ? 'worlds' : previous;
-    const link = $('sections').querySelector('[href="/#' + source + '"]') || $('sections').firstElementChild;
+    const link =
+      $('sections').querySelector('[href="/#' + source + '"]') || $('sections').firstElementChild;
     link.focus({ preventScroll: true });
   } else {
     $('page-title').focus({ preventScroll: true });
@@ -394,35 +393,18 @@ document.addEventListener('click', (e) => {
       void refreshSection();
     }
     if (tab === 'boosters') {
-      selection.world = b.dataset.league;
-      selection.city = null;
+      supplyWorld = b.dataset.league;
       render();
     }
     return;
   }
-  if (b.dataset.kind) {
-    selection.kind = b.dataset.kind;
-    render();
-    return;
-  }
-  if (b.hasAttribute('data-redeem') && profile) {
-    const world = selection.world,
-      house = profile.worlds[world],
-      kind = selection.kind;
-    const id = Number($('supply-city').value);
-    const key = JSON.stringify([world, house.season, id, kind]);
-    if (pendingPurchase?.key !== key) pendingPurchase = { key, request: crypto.randomUUID() };
+  if (b.dataset.task && tab === 'boosters' && profile?.worlds[supplyWorld]) {
+    const world = supplyWorld,
+      season = profile.worlds[world].season;
     act(async () => {
-      await api('season/order?world=' + world, {
-        action: 'supply',
-        season: house.season,
-        id,
-        kind,
-        request: pendingPurchase.request
-      });
-      pendingPurchase = null;
-      await load();
-      message('Применён бустер «' + boosters[kind].name + '».');
+      await api('season/claim-task?world=' + world, { season, task: b.dataset.task });
+      await refreshSection();
+      if (tab === 'boosters') message('Награда поступила в резерв выбранной лиги.');
     });
     return;
   }
@@ -474,12 +456,6 @@ document.addEventListener('click', (e) => {
       await api('account/logout', {});
       location.assign('/');
     });
-});
-document.addEventListener('change', (e) => {
-  if (e.target.id === 'supply-city') {
-    selection.city = Number(e.target.value);
-    render();
-  }
 });
 document.addEventListener('submit', (e) => {
   e.preventDefault();
@@ -538,14 +514,13 @@ async function refreshPublic() {
         leaders = fresh;
         if (changed) render();
       }
-    } else if (
-      expected === 'boosters' &&
-      data.account &&
-      profile &&
-      Date.now() >= profile.supplies.reset
-    ) {
-      await api('account/visit', {});
-      if (expected === tab && version === extraVersion) await refreshSection();
+    } else if (expected === 'boosters' && data.account && profile) {
+      if (Date.now() >= profile.supplies.reset) await api('account/visit', {});
+      const fresh = await api('account/supplies');
+      if (expected === tab && version === extraVersion && !busy && JSON.stringify(fresh) !== JSON.stringify(profile)) {
+        profile = fresh;
+        render();
+      }
     }
   } catch (e) {
     if (expected === tab && version === extraVersion) message(e.message);

@@ -95,8 +95,8 @@ const server=http.createServer(async(req,res)=>{
       res.end(readFileSync(new URL('./public/'+file,import.meta.url)));return;
     }
     const campaignAPI=['/api/campaign/session','/api/campaign/state','/api/campaign/order'].includes(u.pathname);
-    const seasonAPI=['/api/season/session','/api/season/state','/api/season/order','/api/season/ranking','/api/season/recovery','/api/season/restore','/api/season/preview'].includes(u.pathname);
-    const hallAPI=['/api/hall','/api/hall/leaders','/api/account/profile','/api/account/visit','/api/account/register','/api/account/login','/api/account/logout','/api/lobby/create','/api/lobby/join','/api/lobby/start','/api/lobby/leave'].includes(u.pathname);
+    const seasonAPI=['/api/season/session','/api/season/state','/api/season/order','/api/season/ranking','/api/season/recovery','/api/season/restore','/api/season/preview','/api/season/supplies','/api/season/claim-task'].includes(u.pathname);
+    const hallAPI=['/api/hall','/api/hall/leaders','/api/account/profile','/api/account/supplies','/api/account/visit','/api/account/register','/api/account/login','/api/account/logout','/api/lobby/create','/api/lobby/join','/api/lobby/start','/api/lobby/leave'].includes(u.pathname);
     if(!hallAPI && !seasonAPI && !campaignAPI && u.pathname!='/api/session' && u.pathname!='/api/world' && u.pathname!='/api/order'){json(res,404,{});return;}
     if(req.method==='POST' && (req.headers['sec-fetch-site']==='cross-site'||req.headers['content-type']?.split(';')[0]!=='application/json')){json(res,403,{});return;}
     const token=(req.headers.cookie||'').match(/(?:^|; *)asgard=([a-f0-9]{64})(?:;|$)/)?.[1];
@@ -106,12 +106,12 @@ const server=http.createServer(async(req,res)=>{
         if(req.method!=='GET')throw problem(405,'Требуется GET.');
         json(res,200,hall.leaders(u.searchParams.get('world')||'classic'));return;
       }
-      if(u.pathname==='/api/account/profile' || u.pathname==='/api/account/visit'){
+      if(['/api/account/profile','/api/account/supplies','/api/account/visit'].includes(u.pathname)){
         if(!hall.account(me))throw problem(401,'Войдите в игровой аккаунт.');
         const visit=u.pathname.endsWith('/visit');
         if(req.method!==(visit?'POST':'GET'))throw problem(405,'Неверный метод.');
         if(visit)hall.visit(me);
-        json(res,200,visit?{ok:true}:hall.profile(me));return;
+        json(res,200,visit?{ok:true}:u.pathname.endsWith('/supplies')?hall.supplyDesk(me):hall.profile(me));return;
       }
       if(u.pathname==='/api/hall'){
         if(req.method!=='GET')throw problem(405,'Требуется GET.');
@@ -154,7 +154,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(seasonAPI){
       const kind=u.pathname.split('/').pop();
-      if(req.method!==(['state','ranking','preview'].includes(kind)?'GET':'POST')){json(res,405,{});return;}
+      if(req.method!==(['state','ranking','preview','supplies'].includes(kind)?'GET':'POST')){json(res,405,{});return;}
       const world=u.searchParams.get('world') ?? 'classic';
       if(kind==='recovery' || kind==='restore')throw problem(410,'Привязать прежний ключ дома можно при регистрации в главном меню.');
       if(!hall.account(me) && !(kind==='ranking' && ['classic','swift'].includes(world)))
@@ -165,6 +165,15 @@ const server=http.createServer(async(req,res)=>{
         const num=Number(u.searchParams.get('season')||0),page=Number(u.searchParams.get('page')||1);
         if(!Number.isSafeInteger(num)||!Number.isSafeInteger(page))throw Error('Некорректный номер страницы или сезона.');
         json(res,200,seasons.ranking(num,page));return;
+      }
+      if(kind==='claim-task'){
+        const input=await body(req);
+        json(res,200,seasons.claimTask(me,input));return;
+      }
+      if(kind==='supplies'){
+        const city=u.searchParams.get('city');
+        if(!city || !/^\d+$/.test(city))throw Error('Выберите свой город.');
+        json(res,200,seasons.citySupplies(me,Number(city)));return;
       }
       if(kind==='preview'){
         const via=u.searchParams.getAll('via').map(k=>/^\d+$/.test(k)?Number(k):NaN);

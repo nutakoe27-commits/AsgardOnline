@@ -463,8 +463,7 @@ progress {
   background: transparent;
   font-size: 0.9rem;
 }
-.switcher [aria-pressed='true'],
-.supply-list [aria-pressed='true'] {
+.switcher [aria-pressed='true'] {
   background: #364746;
   color: #f5d399;
 }
@@ -565,52 +564,18 @@ progress {
 .week li.due {
   border-color: #d6b77c;
 }
-.week b,
-.token {
+.week b {
   font-size: 1.55rem;
   color: var(--gold);
 }
 .week span {
   font-size: 0.8rem;
 }
-.supply-layout {
-  margin: 22px 0;
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(0, 1.7fr);
-  gap: 18px;
-}
-.supply-list {
-  display: grid;
-  gap: 6px;
-  margin-top: 12px;
-}
-.supply-list button {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  text-align: left;
-}
-.supply-list b {
-  margin-left: auto;
-}
-.city-select {
-  display: grid;
-  gap: 5px;
-  margin: 12px 0;
-}
-.city-select select {
-  background: #112127;
-  color: var(--ink);
-  border: 1px solid #678080;
-  padding: 8px;
-  border-radius: 4px;
-}
 .scroll {
   overflow: auto;
 }
 @media (max-width: 700px) {
-  .lesson-layout,
-  .supply-layout {
+  .lesson-layout {
     grid-template-columns: minmax(0, 1fr);
   }
   .week {
@@ -917,4 +882,24 @@ progress {
   }
   .atlas-entry { min-height: clamp(72px, 11.35svh, 99px); }
   .entry-copy small { font-size: 0.85rem; }
+}
+
+.supply-quests { list-style: none; padding: 0; }
+.supply-quests li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+}
+.supply-quests small { display: block; }
+.supply-quests li > span { color: var(--gold); }
+
+.supply-tiers summary {
+  width: fit-content;
+  padding: 8px 0;
+  cursor: pointer;
+  color: var(--gold);
 }

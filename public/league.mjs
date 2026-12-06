@@ -1,3 +1,4 @@
+import { boosters, landingSupplies, seasonDayAt } from './booster-rules.mjs';
 import { logisticsKinds } from './commerce.mjs';
 import { articleList, articleText, codexLayout, findArticles } from './encyclopedia.mjs';
 import { armyGroups, projectGrid, projectOrder, portraitClass } from './field-desk.mjs';
@@ -75,6 +76,8 @@ let moreOrders = false,
   techChoice = null,
   policyChoice = null,
   cityTab = 'land';
+let supplyRead = 0;
+const hasCitySupplies = !practice && ['classic', 'swift'].includes(worldId);
 let receivedAt = performance.now(),
   lastTimerSync = -Infinity;
 let saved = null,
@@ -233,6 +236,7 @@ async function refresh(session = false) {
         chart.go(selected);
       }
     }
+    if (modal === 'supplies' && !s.me?.cities.some((c) => c.k === modalId)) dlg.close();
     const tracked = s.me?.units.find((v) => v.id === unit);
     if (tracked && old?.me?.units.some((v) => v.id === unit && v.k === selected && v.k !== tracked.k))
       selected = tracked.k;
@@ -497,11 +501,14 @@ function render(updateDialog = false) {
       : 'Сезон ' + String(world.number).padStart(2, '0');
     if (!document.getElementById('house-name') || updateDialog) {
       const full = world.count >= world.limit;
+      const bonuses = hasCitySupplies ? landingSupplies.filter((b) => b.day <= seasonDayAt(world.start, world.now)) : [];
       $('lobby-panel').innerHTML =
         '<p>Высадите поселенца, заложите город и приведите свой дом к первому месту по очкам.</p>' +
         row('Начало сезона', dates(world.realStart ?? world.start)) +
         row('Общий финиш', dates(world.realEnd ?? world.end)) +
         row('Место в мире', world.count + ' из ' + world.limit) +
+        (bonuses.length && !full ? row('Резерв при первой высадке',
+          bonuses.map((b) => boosters[b.kind].name).join(' · ')) : '') +
         group(
           'Ваш дом',
           world.waiting
@@ -810,6 +817,67 @@ function render(updateDialog = false) {
   if (dlg.open && modal === 'tile' && t?.c) open('tile');
   updateCombatTimers();
 }
+async function cityStores(id) {
+  const city = s?.me?.cities.find((c) => c.k === id);
+  if (!hasCitySupplies || !city) return;
+  modalId = id;
+  const token = ++supplyRead,
+    season = s.season.number;
+  const back = button('← К управлению городом', 'city', { id });
+  sheet('supplies', city.name, 'Снабжение города', back + '<p role="status">Загружаем запасы…</p>');
+  const current = () =>
+    token === supplyRead &&
+    dlg.open &&
+    modal === 'supplies' &&
+    modalId === id &&
+    s.season.number === season;
+  try {
+    const data = await api('supplies?city=' + id);
+    if (!current()) return;
+    if (data.season !== season) throw Error('Сезон сменился. Откройте карту заново.');
+    const cards = data.items
+      .map((item) => {
+        const b = boosters[item.kind];
+        return (
+          '<section class="supply-crate"><h3>' +
+          b.name +
+          '</h3><p>' +
+          b.effect +
+          '</p><small>Резерв сезона: ' +
+          item.local +
+          ' · Ежедневные: ' +
+          item.shared +
+          '</small>' +
+          (item.blocked
+            ? '<p class="supply-blocked">' + esc(item.blocked) + '</p>'
+            : button(
+                item.source === 'season' ? 'Применить из резерва' : 'Применить ежедневный',
+                'order',
+                { action: 'supply', id, kind: item.kind, source: item.source },
+                'primary'
+              )) +
+          '</section>'
+        );
+      })
+      .join('');
+    $('sheet-body').innerHTML =
+      back +
+      '<p>Резерв этой лиги расходуется первым. Из общего ежедневного запаса можно применить один бустер в сутки на обе лиги.</p>' +
+      '<div class="city-supplies">' +
+      cards +
+      '</div><div class="supply-links">' +
+      button('Обновить запасы', 'supplies', { id }) +
+      '<a href="/?league=' +
+      worldId +
+      '#boosters">К заданиям и наградам</a></div>';
+  } catch (e) {
+    if (current())
+      $('sheet-body').innerHTML =
+        back + '<p role="status">' + esc(e.message) + '</p>' + button('Повторить', 'supplies', { id });
+  }
+}
+$('city-supply').onclick = () => cityStores(modalId);
+
 async function send(body) {
   if (pending || !s) return;
   pending = true;
@@ -852,22 +920,26 @@ async function send(body) {
     }
     if (!s.me.units.some((u) => u.id === unit)) unit = null;
     render(true);
+    if (body.action === 'supply' && modal === 'supplies' && modalId === body.id && dlg.open) await cityStores(body.id);
     toast(
-      body.action === 'found'
+      body.action === 'supply' ? 'Город получил бустер «' + boosters[body.kind].name + '»'
+        : body.action === 'found'
         ? 'Город основан'
         : body.action === 'join'
           ? 'Ваш дом вступил в сезон'
           : 'Приказ принят'
     );
   } catch (e) {
-    toast(e.message);
     await refresh();
+    if (body.action === 'supply' && modal === 'supplies' && modalId === body.id && dlg.open) await cityStores(body.id);
+    toast(e.message);
   } finally {
     pending = false;
   }
 }
 function sheet(kind, title, kicker, html) {
   modal = kind;
+  $('city-supply').hidden = !(kind === 'city' && hasCitySupplies);
   dlg.dataset.view = kind;
   dlg.classList.toggle(
     'game-screen',
@@ -1472,6 +1544,7 @@ document.addEventListener('click', (e) => {
       fee: Number($('transit-fee').value),
       guard: $('transit-escort').checked
     });
+  if (kind === 'supplies') return cityStores(a.id);
   if (kind === 'order') return send(a);
   if (kind === 'projectPick') {
     projectSelection = a.name;

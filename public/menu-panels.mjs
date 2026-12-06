@@ -1,5 +1,11 @@
 import { esc, fmt, titleOf } from './league-council.mjs';
-import { boosters, rewardCycle, inventoryLimit } from './booster-rules.mjs';
+import {
+  boosters,
+  rewardCycle,
+  inventoryLimit,
+  supplyTasks,
+  landingSupplies
+} from './booster-rules.mjs';
 
 export const leagueNames = { classic: 'Длинная лига', swift: 'Быстрая лига' };
 const details = (rows) =>
@@ -97,8 +103,8 @@ export function profilePanel(profile, account) {
       ['Дома в лигах', houses.length],
       ['Матчи с друзьями', matches.total],
       ['Завершено матчей', matches.finished],
-      ['Получено бустеров', supplies.total],
-      ['Использовано бустеров', supplies.total - supplies.stock]
+      ['Получено бустеров', supplies.total + profile.seasonalTotals.received],
+      ['Использовано бустеров', supplies.total - supplies.stock + profile.seasonalTotals.spent]
     ]) +
     (houses.length
       ? '<div class="grid">' +
@@ -191,27 +197,13 @@ export function profilePanel(profile, account) {
       : '')
   );
 }
-export function boosterPanel(profile, selection) {
-  const s = profile.supplies,
-    id = selection.world,
-    house = profile.worlds[id],
-    kind = selection.kind;
-  const city = house?.cities.find((c) => c.k === selection.city) || house?.cities[0];
-  const usedRare = s.rareUses.some(
-    (r) => r.world === id && r.season === house?.season && r.kind === kind
-  );
-  const reason = !(s.inventory[kind] > 0)
-    ? 'Этого бустера пока нет в запасе.'
-    : s.usedToday
-      ? 'Сегодня активация уже использована.'
-      : !city
-        ? 'Сначала основать город можно на карте этой лиги.'
-        : usedRare
-          ? 'Этот редкий бустер уже применён здесь в текущем сезоне.'
-          : city.restrictions[kind];
+export function boosterPanel(profile, world) {
+  const s = profile.supplies;
+  const house = profile.worlds[world];
+  const plan = house?.supplyPlan;
   const nextDay = s.total % rewardCycle.length;
   return (
-    '<div class="section-head"><h2>Запасы дома</h2><b class="pill">' +
+    '<div class="section-head"><h2>Ежедневный запас</h2><b class="pill">' +
     s.stock +
     ' / ' +
     inventoryLimit +
@@ -241,55 +233,55 @@ export function boosterPanel(profile, selection) {
       )
       .join('') +
     '</ol>' +
-    '<div class="supply-layout"><div><h3>Выбрать бустер</h3><div class="supply-list">' +
-    Object.entries(boosters)
-      .map(
-        ([k, b]) =>
-          '<button data-kind="' +
-          k +
-          '" aria-pressed="' +
-          (k === kind) +
-          '"><span class="token" aria-hidden="true">' +
-          b.icon +
-          '</span><span>' +
-          b.name +
-          '</span><b>×' +
-          (s.inventory[k] || 0) +
-          '</b></button>'
-      )
-      .join('') +
-    '</div></div>' +
-    '<section class="card"><h3>' +
-    boosters[kind].name +
-    '</h3><p>' +
-    boosters[kind].effect +
-    '</p>' +
-    leagueTabs(id) +
-    (city
-      ? '<label class="city-select">Город<select id="supply-city">' +
-        house.cities
-          .map(
-            (c) =>
-              '<option value="' +
-              c.k +
-              '" ' +
-              (c.k === city.k ? 'selected' : '') +
-              '>' +
-              esc(c.name) +
-              ' · жителей ' +
-              c.pop +
-              '</option>'
-          )
-          .join('') +
-        '</select></label>'
+    details(Object.entries(boosters).map(([kind, b]) => [b.name, s.inventory[kind] || 0])) +
+    '<div class="section-head"><h2>Сезонное снабжение</h2>' +
+    leagueTabs(world) +
+    '</div>' +
+    '<details class="supply-tiers"><summary>Помощь при поздней высадке</summary><p>Все достигнутые ступени складываются. В быстрой лиге игровой день длится 2 ч 24 мин.</p>' +
+    details(landingSupplies.map((step) => ['С ' + step.day + '-го дня', '+1 · ' + boosters[step.kind].name])) + '</details>' +
+    (plan
+      ? '<p>Ваша первая высадка — день ' +
+        plan.landingDay +
+        '. Стартовых бустеров: ' +
+        landingSupplies.filter((step) => plan.landingDay >= step.day).length +
+        '.</p>' +
+        details([
+          ['Еда в резерве', plan.inventory.food || 0],
+          ['Инструменты в резерве', plan.inventory.tools || 0]
+        ])
       : '') +
-    '<p class="hint">' +
-    esc(reason || 'Одна активация в сутки на аккаунт. Выбранный город получит эффект сразу.') +
-    '</p>' +
-    '<button class="primary" data-redeem ' +
-    (reason ? 'disabled' : '') +
-    '>Применить' +
-    (city ? ' в городе ' + esc(city.name) : '') +
-    '</button></section></div>'
+    '<h3>Задания сезона</h3><ul class="supply-quests">' +
+    supplyTasks
+      .map((task) => {
+        const state = plan?.tasks.find((t) => t.id === task.id);
+        const count = state?.count || 0;
+        const award = '«' + boosters[task.kind].name + '»';
+        return (
+          '<li><div><strong>' +
+          task.title +
+          '</strong><small>Награда: ' +
+          award +
+          ' · ' +
+          count +
+          ' / ' +
+          task.goal +
+          '</small></div>' +
+          (state?.claimed
+            ? '<span>Получено ✓</span>'
+            : count === task.goal
+              ? '<button class="primary" data-task="' + task.id + '">Забрать награду</button>'
+              : '') +
+          '</li>'
+        );
+      })
+      .join('') +
+    '</ul>' +
+    '<p>Резерв действует до конца сезона в выбранной лиге. Применить бустер можно на карте: откройте свой город и нажмите «Снабжение». Сначала расходуется резерв, затем ежедневный запас.</p>' +
+    '<a class="action" href="' +
+    (house ? '/play?world=' : '/?world=') +
+    world +
+    '">' +
+    (house ? 'Открыть карту' : 'Вступить в лигу') +
+    '</a>'
   );
 }
