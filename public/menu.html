@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#161816" />
+    <meta name="theme-color" content="#142832" />
     <meta name="asgard-edition" content="hall" />
     <meta name="referrer" content="same-origin" />
     <title>Асгард Онлайн — Главное меню</title>
@@ -13,31 +13,34 @@
   <body class="at-gate">
     <main>
       <div id="hall-home">
-        <h1 class="wordmark" aria-label="Асгард Онлайн">
-          <span class="gate-sigil" aria-hidden="true"></span>
-          <span class="wordmark-name">Асгард</span>
-          <span class="wordmark-sub">Онлайн</span>
+        <div class="chart-print" aria-hidden="true">
+          <div class="chart-frame"></div>
+          <div class="wind-rose"><span>С</span><i></i></div>
+        </div>
+        <h1 class="atlas-brand" aria-label="Асгард Онлайн">
+          <span class="house-standard" aria-hidden="true"></span>
+          <span class="brand-type"><span>Асгард</span><small>Онлайн</small></span>
         </h1>
         <nav id="sections" aria-label="Главное меню">
-          <a class="plaque" href="/#learn" aria-labelledby="gate-learn">
-            <svg aria-hidden="true" viewBox="0 0 40 40"><path d="M4 8q9-2 15 3v21Q12 27 4 29Zm32 0q-9-2-15 3v21q7-5 15-3ZM1 12h1v19q10-2 17 3h2q7-5 17-3V12h1v22q-9-2-18 2h-2Q10 32 1 34Z"/></svg>
-            <span class="plaque-copy"><strong id="gate-learn">Обучение</strong><small>Уроки на учебной карте</small></span>
+          <a class="atlas-entry" href="/#learn" aria-labelledby="gate-learn" aria-describedby="hint-learn">
+            <span class="house-seal seal-book" aria-hidden="true"></span>
+            <span class="entry-copy"><strong id="gate-learn">Обучение</strong><small id="hint-learn">20 уроков на учебной карте</small></span>
           </a>
-          <a class="plaque world-plaque" href="/#worlds" aria-labelledby="gate-worlds">
-            <svg aria-hidden="true" viewBox="0 0 40 40"><path d="M19 3h2v23h-2zM17 7C11 9 9 15 8 21c3-2 6-2 9-1Zm6 0c5 3 8 9 8 15-3-2-6-2-8-2Z"/><path d="m2 20 4 2 3 5h20l3-3v-6l4-3 3 2-4 3v5l-7 7H12L6 28Zm4 15q4-3 8-1t7 0 8 0 6 0v2q-4 2-8 0t-7 0-7 0-7 0Z"/></svg>
-            <span class="plaque-copy"><strong id="gate-worlds">Миры</strong><small>Мидгард ×1 · Биврёст ×10</small></span>
+          <a class="atlas-entry" href="/#worlds" aria-labelledby="gate-worlds" aria-describedby="hint-worlds">
+            <span class="house-seal seal-ship" aria-hidden="true"></span>
+            <span class="entry-copy"><strong id="gate-worlds">Миры</strong><small id="hint-worlds">Мидгард ×1 · Биврёст ×10</small></span>
           </a>
-          <a class="plaque honour-plaque" href="/#honour" aria-labelledby="gate-honour">
-            <svg aria-hidden="true" viewBox="0 0 40 40"><path fill-rule="evenodd" d="m2 10 10 8L20 5l8 13 10-8-5 18H7Zm18 5-3 5 3 5 3-5ZM7 30h26v4H7Z"/></svg>
-            <span class="plaque-copy"><strong id="gate-honour">Зал славы</strong><small>Топ-10 каждой лиги</small></span>
+          <a class="atlas-entry honour-entry" href="/#honour" aria-labelledby="gate-honour" aria-describedby="hint-honour">
+            <span class="house-seal seal-crown" aria-hidden="true"></span>
+            <span class="entry-copy"><strong id="gate-honour">Зал славы</strong><small id="hint-honour">Десять лучших домов каждой лиги</small></span>
           </a>
-          <a class="plaque" href="/#profile" aria-labelledby="gate-profile">
-            <svg aria-hidden="true" viewBox="0 0 40 40"><path fill-rule="evenodd" d="m20 3 14 5v10c0 8-5 14-14 19C11 32 6 26 6 18V8Zm0 4L9 11v7c0 6 4 12 11 16 7-4 11-10 11-16v-7Z"/><path d="m20 10 7 11-5-2-2-4-2 4-5 2Zm0 9 4 5-4 5-4-5Z"/></svg>
-            <span class="plaque-copy"><strong id="gate-profile">Мой профиль</strong><small>Владения и результаты</small></span>
+          <a class="atlas-entry" href="/#profile" aria-labelledby="gate-profile" aria-describedby="hint-profile">
+            <span class="house-seal seal-house" aria-hidden="true"></span>
+            <span class="entry-copy"><strong id="gate-profile">Мой профиль</strong><small id="hint-profile">Владения и результаты дома</small></span>
           </a>
-          <a class="plaque" href="/#boosters" aria-labelledby="gate-boosters">
-            <svg aria-hidden="true" viewBox="0 0 40 40"><path fill-rule="evenodd" d="M4 18v-3q0-6 7-7h18q7 1 7 7v3H23v-2h-6v2Zm6-7-2 4h3l2-4Zm17 0 2 4h3l-2-4ZM4 21h13v3h6v-3h13v12H4Zm5 2v7h2v-7Zm20 0v7h2v-7Z"/><path d="M18 17h4v6h-4z"/></svg>
-            <span class="plaque-copy"><strong id="gate-boosters">Бустеры</strong><small>Награды за ежедневный вход</small></span>
+          <a class="atlas-entry" href="/#boosters" aria-labelledby="gate-boosters" aria-describedby="hint-boosters">
+            <span class="house-seal seal-chest" aria-hidden="true"></span>
+            <span class="entry-copy"><strong id="gate-boosters">Бустеры</strong><small id="hint-boosters">Припасы за ежедневный вход</small></span>
           </a>
         </nav>
       </div>

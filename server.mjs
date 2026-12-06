@@ -52,7 +52,7 @@ pages.set('/workshops.webp',['workshops.webp','image/webp']);
 pages.set('/company.webp',['company.webp','image/webp']);
 pages.set('/fjord.webp',['fjord.webp','image/webp']);
 pages.set('/menu-grain.webp',['menu-grain.webp','image/webp']);
-pages.set('/menu-rubik-black.woff',['menu-rubik-black.woff','font/woff']);
+for (const name of ['menu-atlas', 'menu-atlas-coast', 'menu-seals']) pages.set('/'+name+'.webp',[name+'.webp','image/webp']);
 pages.set('/hall.css',['hall.css','text/css']);
 pages.set('/league.css',['league.css','text/css']);
 function json(res,status,data) {
@@ -76,7 +76,7 @@ const server=http.createServer(async(req,res)=>{
   try {
     const u=new URL(req.url,'http://localhost');
     if(req.method==='GET'&&u.pathname==='/rules-notices.txt'){
-      const notices = ['NOTICE.txt', 'emblem-credits.txt', 'MPL-2.0.txt', 'rubik-OFL.txt'];
+      const notices = ['NOTICE.txt', 'emblem-credits.txt', 'MPL-2.0.txt'];
       res.writeHead(200, {'Content-Type': 'text/plain; charset=utf-8'});
       res.end(notices.map(file => readFileSync(new URL('./reference/' + file, import.meta.url), 'utf8')).join('\n'));
       return;
