@@ -147,7 +147,7 @@ function paintWorld(g,{cell,w,h,x,y,zoom,strategic}){
    g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.setLineDash([5,6]);g.strokeStyle='#283c32ab';g.lineWidth=4;g.stroke();g.lineWidth=2;g.strokeStyle=color;g.stroke();g.setLineDash([]);
  };
  $('#board').classList.toggle('strategic',strategic);
- $('#map-scale').textContent=strategic?'Обзор земель · нажмите, чтобы приблизить':'Гексовая карта';
+ $('#map-scale').textContent=strategic?'Обзор земель · нажмите, чтобы приблизить':'Карта мира';
  if(strategic){
    for(const t of state.holdings){
      const p=cell(t.x,t.y);if(p.x<0||p.x>w||p.y<0||p.y>h)continue;
@@ -184,7 +184,7 @@ function paintWorld(g,{cell,w,h,x,y,zoom,strategic}){
  }
  if(panel==='attack' && home && target)route(cell(home.x,home.y),cell(target.x,target.y),'#fff1bd');
  $('#regioncode').textContent=Math.floor(x)+' · '+Math.floor(y);
- const units=strategic?50:5;$('#scale-text').textContent=units+' гексов';$('#ruler').style.width=(units*zoom)+'px';$('#board').classList.toggle('overview',zoom<7);
+ const units=strategic?50:5;$('#scale-text').textContent=units+' переходов';$('#ruler').style.width=(units*zoom)+'px';$('#board').classList.toggle('overview',zoom<7);
 }
 function render(){
  $('#house-name').textContent=state.name;
@@ -305,7 +305,7 @@ function rangeUpdate(){
 }
 function rally(c){
  const nearby=state.owned.filter(o=>o.id!==c.id && hexDistance(c,o)<=RALLY_RANGE && o.troops>=2);
- return '<p>Половина гарнизона каждого вашего владения в радиусе 65 гексов выступит к '+esc(c.name)+'. Отряды прибудут по мере прохождения пути.</p>'+
+ return '<p>Половина гарнизона каждого вашего владения в радиусе 65 переходов выступит к '+esc(c.name)+'. Отряды прибудут по мере прохождения пути.</p>'+
  (nearby.length?'<div class="list">'+nearby.map(o=>'<div class="record"><b>'+esc(o.name)+'</b><span>'+n(Math.floor(o.troops/2))+' воинов · '+travel(o,c,Math.floor(o.troops/2))+' с</span></div>').join('')+'</div>':'<p>Для сбора нужно второе владение с двумя воинами в пределах радиуса.</p>')+
  btn('gather','primary','Подтвердить сбор · '+n(nearby.reduce((t,o)=>t+Math.floor(o.troops/2),0)),'flag',!nearby.length);
 }
@@ -329,7 +329,7 @@ function renderPanel(){
  if(panel==='attack'){type=c.owner===state.me?'Подкрепление':'Военный совет';heading='Поход на '+c.name;html=attack(c);}
  if(panel==='intel'){
    type='Разведка';heading=c.name;
-   html=c.scouted!=null?'<div class="card-stats">'+tile('Гарнизон',unitCount(c),'shield')+tile('Сила обороны',n(defensePower({...c,level:c.scoutedLevel??c.level})),'castle')+tile('Время',fmt(c.scouted),'clock')+'</div>':'<p>Ворон узнает численность гарнизона. Дальность полёта — 128 гексов от ближайшего вашего владения.</p>';
+   html=c.scouted!=null?'<div class="card-stats">'+tile('Гарнизон',unitCount(c),'shield')+tile('Сила обороны',n(defensePower({...c,level:c.scoutedLevel??c.level})),'castle')+tile('Время',fmt(c.scouted),'clock')+'</div>':'<p>Ворон узнает численность гарнизона. Дальность полёта — 128 переходов от ближайшего вашего владения.</p>';
    const reachable=state.owned.some(t=>hexDistance(t,c)<=SCOUT_RANGE);
    html+=btn('recon','secondary',reachable?'Послать ворона · 4 серебра':'За пределами разведки','compass',state.silver<SCOUT_COST||!reachable||!c.owner||c.owner===state.me)+btn('prepare','primary','Подготовить поход','march',!house);
  }

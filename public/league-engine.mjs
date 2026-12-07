@@ -22,6 +22,7 @@ import {
   around,
   neighbours,
   distance,
+  travelDistance,
   startHex,
   ground,
   water,
@@ -820,7 +821,7 @@ export function supplyRestriction(w, h, c, kind) {
   if (!c || c.owner !== h.seat || h.defeated) return 'Выберите действующий город своего дома.';
   if (c.siege) return 'Во время осады снабжение закрыто.';
   if (kind === 'settler' && c.pop < 3) return 'Поселенцу нужен город с тремя жителями.';
-  if (kind === 'settler' && !freeSlot(w, h, 'Settler', c.k)) return 'Освободите гражданское место на городском гексе.';
+  if (kind === 'settler' && !freeSlot(w, h, 'Settler', c.k)) return 'Освободите гражданское место в городе.';
   if (kind === 'citizens' && c.pop >= 5) return 'Новые семьи принимают города с населением от 1 до 4.';
   if (kind === 'tools') {
     const project = R.units[c.queue[0]] || R.buildings[c.queue[0]];
@@ -1443,7 +1444,7 @@ function canRetreat(w, u, k) {
 function retreat(w, u, k) {
   demand(
     u.pursuers?.length && u.hp > 1 && canRetreat(w, u, k),
-    'Выберите доступный соседний гекс для отхода.'
+    'Выберите доступную соседнюю землю для отхода.'
   );
   const origin = u.k,
     attackers = [...u.pursuers].map((id) => combatant(w, id)).filter((a) => a.owner && !a.battle.ranged);
@@ -1691,7 +1692,7 @@ function occupyHex(w, u, n) {
   }
   if (!freeSlot(w, h, u.type, n)) {
     if (u.plannedMarch || u.agenda?.length) stop(u);
-    else interruptOrder(w, u, 'Гекс занят или непроходим');
+    else interruptOrder(w, u, 'Путь занят или непроходим');
     return;
   }
   const previous = u.k;
@@ -1709,7 +1710,7 @@ function occupyHex(w, u, n) {
 function route(w, h, u, target, visible = sight(w, h)) {
   demand(
     valid(target) && distance(u.k, target) <= 18 && target !== u.k,
-    'Выберите цель в пределах 18 гексов.'
+    'Выберите цель в пределах 18 переходов.'
   );
   const seen = new Map([[u.k, -1]]),
     queue = [u.k];
@@ -1893,7 +1894,7 @@ function forecastWork(w, h, k, choices) {
 }
 
 function availableTasks(w, h, u, from, k, visible = sight(w, h), continuingRecovery = false) {
-  demand(valid(k) && distance(from, k) <= 18, 'Выберите гекс в пределах 18 клеток от конца плана.');
+  demand(valid(k) && distance(from, k) <= 18, 'Выберите землю в пределах 18 переходов от конца плана.');
   const seen = visible.has(k);
   const foe = seen && defendingUnit(w, h.seat, k);
   const site = seen && hostileSite(w, u, k);
@@ -1903,7 +1904,7 @@ function availableTasks(w, h, u, from, k, visible = sight(w, h), continuingRecov
   if (foe || site || band || (seen && w.cities[k] && w.cities[k].owner !== h.seat)) {
     demand(
       (!foe || atWar(w, h.seat, foe.owner)) && (foe || site || band),
-      'В этом гексе находится мирный дом.'
+      'На этой земле находится мирный дом.'
     );
     const mark = foe ? 'unit/' + foe.id : band ? 'raid/' + band.camp : 'site/' + site;
     if (!citizen(u) && melee(u) && distance(from, k) === 1)
@@ -1925,7 +1926,7 @@ function availableTasks(w, h, u, from, k, visible = sight(w, h), continuingRecov
         w.relations[keyPair(h.seat, owner)]?.open,
       'Граница для этого отряда закрыта.'
     );
-    demand(freeSlot(w, h, u.type, k, u.id), 'Гекс занят или непроходим.');
+    demand(freeSlot(w, h, u.type, k, u.id), 'Путь занят или непроходим.');
   }
   const moving = from !== k;
   let path = [];
@@ -1960,7 +1961,7 @@ function availableTasks(w, h, u, from, k, visible = sight(w, h), continuingRecov
     !around(k, 3).some((n) => w.cities[n] || neutral(w, n))
   )
     choices.push({ kind: 'found', ms: travel });
-  demand(choices.length, 'На этом гексе нет доступного поручения.');
+  demand(choices.length, 'На этой земле нет доступного поручения.');
   return { from, k, path, choices, ms: travel };
 }
 
@@ -1994,7 +1995,7 @@ function taskPreview(w, h, u, k, visible, origin = taskOrigin(w, h, u)) {
   for (const task of u.agenda || [])
     if (task.kind === 'work' && task.k === k) planned[workSlot(task.name)] = task.name;
   plan.choices = plan.choices.filter((t) => t.kind !== 'work' || planned[workSlot(t.name)] !== t.name);
-  demand(plan.choices.length, 'Все доступные поручения на этом гексе уже запланированы.');
+  demand(plan.choices.length, 'Все доступные поручения на этой земле уже запланированы.');
   for (const choice of plan.choices)
     if (choice.kind === 'attack') choice.ms += Math.max(0, (u.reloadUntil || 0) - departure);
   return { ...plan, departure };
@@ -2367,7 +2368,7 @@ export function command(w, h, order) {
       demand(canOutfit(w, h, c), 'Экспедицию можно снарядить один раз в столице в первые двое игровых суток после высадки, вне осады.');
       demand(typeof name === 'string' && Object.hasOwn(expeditionOutfits, name), 'Выберите состав экспедиции.');
       const slot = landingSlot(w, h, c, name);
-      demand(slot !== undefined, 'Освободите место для отряда в столице или на соседнем городском гексе.');
+      demand(slot !== undefined, 'Освободите место для отряда в столице или на соседней городской земле.');
       h.expeditionUnit = spawn(w, h, name, slot).id;
       if (name === 'Scout') h.gold += 15;
       h.outfit = name;
@@ -2398,7 +2399,7 @@ export function command(w, h, order) {
       }
       const guard = w.units[order.unit];
       demand(Number.isInteger(order.unit) && guard?.owner === h.seat && guard.k === c.k &&
-        canGarrison(guard), 'Нужен свободный сухопутный боевой отряд на гексе города.');
+        canGarrison(guard), 'Нужен свободный сухопутный боевой отряд в центре города.');
       demand(!h.guard, 'Сначала освободите гарнизонный отряд в другом назначении.');
       delete guard.orderIssue;
       h.guard = { city: c.k, unit: guard.id, wasFortified: guard.fort };
@@ -2479,7 +2480,7 @@ export function command(w, h, order) {
           !ownerAt(w, u.k) &&
           !mineVillage(w, u.k) &&
           !around(u.k, 3).some((n) => w.cities[n] || neutral(w, n)),
-        'Для основания нужен поселенец на свободной суше в четырёх гексах от другого города.'
+        'Для основания нужен поселенец на свободной суше в четырёх переходах от другого города.'
       );
       found(
         w,
@@ -2545,7 +2546,7 @@ export function command(w, h, order) {
       needCity();
       demand(
         valid(k) && c.land.includes(k) && k !== c.k && climate(w, k) !== 'Mountain',
-        'Выберите рабочую клетку города.'
+        'Выберите землю, которую могут обрабатывать жители.'
       );
       if (c.locks.includes(k)) remove(c.locks, k);
       else {
@@ -2577,7 +2578,7 @@ export function command(w, h, order) {
       needCity();
       demand(
         valid(k) && expand(w, c).includes(k) && h.gold >= 35,
-        'Нужна смежная клетка в трёх гексах от города и 35 золота.'
+        'Нужны 35 золота и земля у границы, в пределах трёх переходов от города.'
       );
       h.gold -= 35;
       claim(w, c, k);
@@ -2603,9 +2604,9 @@ export function command(w, h, order) {
     case 'queueTask': {
       needUnit();
       const p = taskPreview(w, h, u, k);
-      demand(order.from === p.from, 'План изменился. Выберите гекс заново.');
+      demand(order.from === p.from, 'План изменился. Выберите землю заново.');
       const choice = p.choices.find((v) => v.kind === order.kind && v.name === (name ?? undefined));
-      demand(choice, 'Приказ недоступен для этого гекса.');
+      demand(choice, 'Приказ недоступен для этой земли.');
       demand(choice.mark === order.mark, 'Цель изменилась. Подтвердите новый приказ.');
       const step = {
         kind: choice.kind,
@@ -2658,7 +2659,7 @@ export function command(w, h, order) {
           (enemy && !canTakePrisoner(w, u, enemy)) || (w.cities[k] && w.cities[k].owner !== h.seat);
         demand(
           !hostile && !neutral(w, k) && !isCamp(w, k) && w.barbs[k] === undefined,
-          citizen(u) ? 'Мирный отряд не может атаковать.' : 'Для атаки выберите «Обстрелять гекс».'
+          citizen(u) ? 'Мирный отряд не может атаковать.' : 'Для атаки выберите «Выбрать цель обстрела».'
         );
       }
       startMarch(w, u, route(w, h, u, k));
@@ -2753,7 +2754,7 @@ export function command(w, h, order) {
     }
     case 'work':
       idle();
-      demand(projects(w, h, u).includes(name), 'Улучшение недоступно на этой клетке.');
+      demand(projects(w, h, u).includes(name), 'Здесь это улучшение недоступно.');
       u.job = name;
       scheduleUnit(w, u, (R.improvements[name].turnsToBuild || 3) * STEP);
       break;
@@ -2844,7 +2845,7 @@ export function command(w, h, order) {
       }[u.type];
       demand(
         n && ownerAt(w, u.k) === h.seat && !w.cities[u.k] && !water(climate(w, u.k)),
-        'Для великого улучшения нужен свой сухопутный гекс вне города.'
+        'Для великого улучшения нужен свой участок суши вне города.'
       );
       (w.works[u.k] ??= {}).improvement = n;
       kill(w, u);
@@ -3414,7 +3415,7 @@ function previewOrder(w, h, id, k, kind, previousLeg) {
   if (kind === 'retreat') {
     demand(
       u && h && u.owner === h.seat && u.pursuers?.length && u.hp > 1 && canRetreat(w, u, k),
-      'Отход на этот гекс невозможен.'
+      'Отход на эту землю невозможен.'
     );
     return {
       path: [k],
@@ -3460,7 +3461,7 @@ function previewOrder(w, h, id, k, kind, previousLeg) {
       !engaged(u) &&
       valid(k) &&
       (kind === 'queueMove' || !u.due),
-    'Выберите свободный отряд и гекс назначения.'
+    'Выберите свободный отряд и место назначения.'
   );
   let departure = previousLeg?.arrival ?? w.now;
   if (previousLeg) u = { ...u, k: previousLeg.path.at(-1) };
@@ -3510,9 +3511,9 @@ function previewOrder(w, h, id, k, kind, previousLeg) {
     ms = STEP;
   } else {
     if (w.combatRules && combat)
-      demand(melee(u) || canTakePrisoner(w, u, enemy), 'Для атаки выберите «Обстрелять гекс».');
+      demand(melee(u) || canTakePrisoner(w, u, enemy), 'Для атаки выберите «Выбрать цель обстрела».');
     if (visible && !combat)
-      demand(freeSlot(w, h, u.type, k, u.id), 'На этом гексе нет места для отряда.');
+      demand(freeSlot(w, h, u.type, k, u.id), 'На этой земле нет места для отряда.');
     path = route(w, h, u, k);
     let at = u.k;
     ms = 0;
@@ -3591,8 +3592,7 @@ function previewOrder(w, h, id, k, kind, previousLeg) {
               : 'Подойти к стенам'
           : null,
     message:
-      path.length +
-      ' гекс. · ' +
+      travelDistance(path.length) + ' · ' +
       Math.ceil(ms / 60000) +
       ' мин' +
       note +

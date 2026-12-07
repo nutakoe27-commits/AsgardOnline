@@ -626,7 +626,7 @@ export function act(w, me, o) {
       c.queue = c.queue.filter((j) => j.id !== o.job);
     }
     if (o.action === 'assign') {
-      check(canWork(c, o.at, w.seed), 'Выберите свободную рабочую клетку в двух гексах от города.');
+      check(canWork(c, o.at, w.seed), 'Выберите свободную рабочую землю в пределах двух переходов от города.');
       const pins = (c.pins ??= []);
       if (pins.some((p) => same(p, o.at))) c.pins = pins.filter((p) => !same(p, o.at));
       else {
@@ -668,7 +668,7 @@ export function act(w, me, o) {
   } else if (o.action === 'found') {
     check(
       u.type === 'settler' && !u.due && vacantSite(w, u),
-      'Поселенцам нужна свободная суша в семи гексах от других городов.'
+      'Поселенцам нужна свободная суша в семи переходах от других городов.'
     );
     const c = addCity(w, me, u, NAMES[(w.next + 2) % NAMES.length]);
     w.units = w.units.filter((t) => t !== u);

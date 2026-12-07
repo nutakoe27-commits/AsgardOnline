@@ -63,7 +63,7 @@ const html = (await read('public/campaign.html'))
   .replace('/favicon.svg', icon)
   .replace(
     /<select\b[\s\S]*?<\/select>/,
-    '<select id="mode" aria-label="Игровой мир" disabled><option value="practice">Личная демка · 5 с/гекс</option></select>'
+    '<select id="mode" aria-label="Игровой мир" disabled><option value="practice">Личная демка · 5 с за переход</option></select>'
   )
   .replace(
     /<script type="module" src="\/campaign.mjs"><\/script>/,

@@ -48,7 +48,7 @@ function mountBoard(target) {
     board = document.createElement('div');
     board.className = 'lesson-board';
     board.innerHTML =
-      '<canvas class="lesson-terrain" tabindex="0" aria-label="Учебная карта, гексы можно осматривать"></canvas><canvas id="world-atmosphere" aria-hidden="true"></canvas><canvas id="march-routes" aria-hidden="true"></canvas><canvas id="combat-effects" aria-hidden="true"></canvas><span class="hex-label"></span>';
+      '<canvas class="lesson-terrain" tabindex="0" aria-label="Учебная карта. Выберите землю для осмотра"></canvas><canvas id="world-atmosphere" aria-hidden="true"></canvas><canvas id="march-routes" aria-hidden="true"></canvas><canvas id="combat-effects" aria-hidden="true"></canvas><span class="hex-label"></span>';
     target.append(board);
     note = board.querySelector('.hex-label');
     chart = new Chart(

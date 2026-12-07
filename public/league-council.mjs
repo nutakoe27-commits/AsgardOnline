@@ -74,7 +74,7 @@ export function yieldDetails(tile, tech, centre) {
   const n = titleOf(tile.n || ''),
     work = titleOf(tile.work?.improvement || '');
   return (
-    row('Выработка гекса за час', yieldText(total) || '0') +
+    row('Выработка земли за час', yieldText(total) || '0') +
     (yieldText(deposit) ? row(n, yieldText(deposit, true)) : '') +
     (yieldText(improvement) ? row(work, yieldText(improvement, true)) : '') +
     (yieldText(extraction) ? row(n + ' · ' + work, yieldText(extraction, true)) : '') +

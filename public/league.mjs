@@ -22,7 +22,7 @@ import {
   followers,
   nations
 } from './league-engine.mjs';
-import { STEP, HOUR, MAX_WAYPOINTS, distance, col, row as latitude, valid } from './league-map.mjs';
+import { STEP, HOUR, MAX_WAYPOINTS, distance, col, row as latitude, valid, water } from './league-map.mjs';
 import { rules as R } from './season-rules.mjs';
 import {
   cityScreen,
@@ -349,6 +349,18 @@ async function refresh(session = false) {
     if (generation === pollToken) refreshing = false;
   }
 }
+const reducedActionMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function revealActions(area) {
+  if (!area || reducedActionMotion.matches) return;
+  const available = 'button[data-act]:enabled:not([aria-pressed="true"], [aria-disabled="true"], [data-act="cancelTarget"], [data-act="firstChoices"])';
+  for (const button of area.querySelectorAll(available)) {
+    button.getAnimations().find(a => a.id === 'land-action-cue')?.cancel();
+    button.animate([
+      { boxShadow: 'inset 0 0 0 2px #f2dfaf, 0 0 7px #ecd29a75' },
+      { boxShadow: getComputedStyle(button).boxShadow }
+    ], { id: 'land-action-cue', duration: 850, easing: 'ease-out' });
+  }
+}
 async function destination(k) {
   const token = ++previewToken,
     { kind, id } = target;
@@ -392,6 +404,7 @@ async function destination(k) {
   } else preview = { k, path: [], message: col(k) + ' / ' + latitude(k) };
   chart.focus = k;
   render();
+  if (target && preview) revealActions($('target-panel'));
 }
 function select(k) {
   if (!s?.me) return;
@@ -406,6 +419,7 @@ function select(k) {
   inspectedPiece = null;
   moreOrders = false;
   render();
+  revealActions($('ground-card'));
 }
 function fly(k, id = null, province = false) {
   inspecting = province;
@@ -530,11 +544,13 @@ function render(updateDialog = false) {
   $('chart').textContent = practice
     ? 'Учебный атлас'
     : world.title + ' · ×' + world.speed;
+  const t = s.tiles?.find((tile) => tile.k === selected);
+  const groundName = water(t?.g) ? 'Акватория' : 'Земля';
   $('position').textContent = valid(selected)
-    ? 'Гекс ' + col(selected) + ' / ' + latitude(selected)
+    ? groundName + ' ' + col(selected) + ' / ' + latitude(selected)
     : 'Северные земли';
   $('clock').textContent = practice
-    ? 'Тренировка · 5 секунд на гекс'
+    ? 'Тренировка · 5 секунд на переход'
     : world.waiting
       ? 'До старта · ' + left((world.start - world.now) / gameSpeed())
       : 'До конца · ' + left((world.end - world.now) / gameSpeed());
@@ -609,8 +625,7 @@ function render(updateDialog = false) {
     }
     return;
   }
-  const t = s.tiles.find((v) => v.k === selected),
-    city = h.cities.find((c) => c.k === selected),
+  const city = h.cities.find((c) => c.k === selected),
     stack = h.units.filter((u) => u.k === selected),
     u = h.units.find((v) => v.id === unit);
   renderDesk(h);
@@ -642,7 +657,7 @@ function render(updateDialog = false) {
   const band = inspectGround && inspectedPiece === 'band' && t?.v && t.raider;
   const tab = (label, act, args, active) => button(label, act, args, active ? 'active' : '', Boolean(active));
   const tabs = [
-    tab('Гекс', 'pickGround', {}, inspectGround && !observed && !otherCity && !band),
+    tab(groundName, 'pickGround', {}, inspectGround && !observed && !otherCity && !band),
     ...(city ? [tab(city.name, 'pickCity', {k:city.k}, !inspectGround && !u)] :
        t?.v && t.c ? [tab(t.c.name, 'observePiece', {key:'city'}, otherCity)] : []),
     ...stack.map(v => tab(titleOf(v.type), 'pickUnit', {id:v.id}, v.id === unit)),
@@ -655,10 +670,10 @@ function render(updateDialog = false) {
     const detail = observed ? 'Дом №' + observed.owner + ' · здоровье ' + observed.hp :
       otherCity ? (t.c.owner ? 'Дом №' + t.c.owner : 'Вольный город') + ' · защита ' + t.c.hp :
       band ? 'Здоровье · ' + t.raider : info.text;
-    setDeskHtml($('ground-card'), '<div class="province-switch" role="group" aria-label="На гексе">' +
+    setDeskHtml($('ground-card'), '<div class="province-switch" role="group" aria-label="Местность и объекты">' +
       tabs + '</div><h3>' + esc(name) + '</h3>' +
       (observed || otherCity || band ? '<small>' + esc(detail) + '</small>' : '<p class="province-detail">' + esc(detail) + '</p>') +
-      button('Подробнее о гексе', 'tile'));
+      button(water(t?.g) ? 'Осмотреть акваторию' : 'Осмотреть землю', 'tile'));
   }
   const portrait = u
     ? portraitClass('units', u.type)
@@ -674,7 +689,7 @@ function render(updateDialog = false) {
       ? [
           primary('Управлять городом', 'city', { id: city.k }),
           ...(city.lastShot <= world.now
-            ? [button('Обстрелять гекс', 'target', { kind: 'bombard', id: city.k })]
+            ? [button('Выбрать цель обстрела', 'target', { kind: 'bombard', id: city.k })]
             : [])
         ]
       : [];
@@ -698,7 +713,7 @@ function render(updateDialog = false) {
           '</span>'
         : '')
     : city
-      ? '<span tabindex="0" data-name="Население" data-help="Жители обрабатывают гексы и занимают места специалистов. Избыток пищи увеличивает население.">♟ ' +
+      ? '<span tabindex="0" data-name="Население" data-help="Жители обрабатывают земли и занимают места специалистов. Избыток пищи увеличивает население.">♟ ' +
         city.pop +
         '</span>' +
         (city.queue.length
@@ -805,11 +820,11 @@ function render(updateDialog = false) {
   if (target?.kind === 'task') {
     targetContent = preview ? choicePanel(preview, target.id, ms => marchTime(ms, gameSpeed()),
       target.guided, target.suggestions?.find((v) => v.k === preview.k), target.intent) :
-      '<strong>' + (target.guided ? 'Первое поручение' : target.intent === 'work' ? 'Улучшить гекс' : target.intent === 'move' ? 'Разведать местность' : 'Следующее поручение') + '</strong><p>' +
-      (target.suggestions?.length ? 'Выберите подсвеченный гекс или нажмите на цель ниже.' :
+      '<strong>' + (target.guided ? 'Первое поручение' : target.intent === 'work' ? (actor?.type === 'Work Boats' ? 'Освоить акваторию' : 'Улучшить землю') : target.intent === 'move' ? 'Разведать местность' : 'Следующее поручение') + '</strong><p>' +
+      (target.suggestions?.length ? 'Выберите подсвеченную землю или нажмите на цель ниже.' :
        target.intent && !target.suggestions ? 'Ищем подходящие участки…' :
-       target.intent ? 'Поблизости нет подходящей цели. Можно выбрать гекс самостоятельно.' :
-       'Выберите на карте гекс для следующего действия.') + '</p>' +
+       target.intent ? 'Поблизости нет подходящей цели. Можно выбрать землю самостоятельно.' :
+       'Выберите на карте землю для следующего действия.') + '</p>' +
       (target.suggestions || []).map((v,i) => button((i+1) + ' · ' + (v.name ? titleOf(v.name) : 'Разведать границу') +
         ' · '+position(v.k),'pickTaskHex',{k:v.k})).join(' ') + ' '+button(target.guided?'Пропустить':'Отмена','cancelTarget');
   } else if (target) {
@@ -861,9 +876,9 @@ function render(updateDialog = false) {
       if (target.kind === 'move' && !preview.combat && (target.legs?.length || 0) + 1 < MAX_WAYPOINTS)
         extras.push(button('Ещё точка', 'stageWaypoint'));
     } else if (target.kind === 'retreat') {
-      details = '<p>Выберите подсвеченный соседний гекс</p><div class="retreat-exits">' +
+      details = '<p>Выберите подсвеченную соседнюю землю</p><div class="retreat-exits">' +
         (u?.combat?.exits || []).map((k) => button(position(k), 'exitHex', { k })).join('') + '</div>';
-    } else details = '<p>' + (leg ? 'Выберите следующую точку или отправьте маршрут' : target.combatOnly || target.kind === 'shot' ? 'Выберите противника или вражеское укрепление' : 'Выберите гекс на карте') + '</p>';
+    } else details = '<p>' + (leg ? 'Выберите следующую точку или отправьте маршрут' : target.combatOnly || target.kind === 'shot' ? 'Выберите противника или вражеское укрепление' : 'Выберите землю на карте') + '</p>';
     targetContent = '<div class="route-order"><header><strong>' + heading + '</strong>' +
       arrival + '</header><div class="route-details">' + details + extras.join(' ') + '</div><footer>' +
       confirm + button('Отмена', 'cancelTarget') + '</footer></div>';
@@ -1221,7 +1236,7 @@ function drawFronts(id) {
       combatTimer('До штурма', g.start, g.ready, 'Штурм открыт') +
       '<p>' +
       (defending
-        ? 'Отбейте все отряды ближнего боя осаждающего дома на соседних гексах, чтобы снять осаду.'
+        ? 'Отбейте все отряды ближнего боя осаждающего дома на соседних землях, чтобы снять осаду.'
         : 'Удерживайте ближний отряд у стен. После подготовки он сможет занять город с проломленными стенами.') +
       '</p><div class="front-actions">' +
       orders +
@@ -1326,7 +1341,7 @@ async function open(kind, id = null) {
     const u = h.units.find(v=>v.id===id);
     if (!u || u.combat || u.assault || u.trip) { dlg.close(); return; }
     sheet(kind,'План поручений',titleOf(u.type),taskDesk(u,s.season.now) +
-      (h.expeditionUnit === u.id && !u.due ? button('Подсказать первый гекс','firstHelp',{id:u.id}) : ''));
+      (h.expeditionUnit === u.id && !u.due ? button('Показать, с чего начать','firstHelp',{id:u.id}) : ''));
     updateCombatTimers();
     return;
   }
@@ -1344,7 +1359,7 @@ async function open(kind, id = null) {
     const t = s.tiles.find((v) => v.k === selected);
     sheet(
       'tile',
-      t?.c?.name || titleOf(t?.g || 'Гекс'),
+      t?.c?.name || titleOf(t?.g || 'Земля'),
       col(selected) + ' / ' + latitude(selected),
       tilePanel(h, t, wallDate)
     );
@@ -1655,6 +1670,7 @@ document.addEventListener('click', (e) => {
   if (kind === 'chooseTask' && target?.kind === 'task' && preview?.choices[a.i]) {
     preview.choice = a.i;
     render();
+    revealActions($('target-panel').querySelector('footer'));
     if (e.detail === 0) $('target-panel').querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
     return;
   }
@@ -1663,6 +1679,7 @@ document.addEventListener('click', (e) => {
     inspecting = true;
     inspectedPiece = a.key;
     render();
+    revealActions($('ground-card'));
     return;
   }
   if (kind === 'firstChoices' && target?.guided) {
@@ -1727,6 +1744,7 @@ document.addEventListener('click', (e) => {
   if (kind === 'more') {
     moreOrders = !moreOrders;
     render();
+    if (moreOrders) revealActions($('panel'));
     return;
   }
   if (kind === 'stageWaypoint' && preview && target?.kind === 'move') {
@@ -1871,7 +1889,10 @@ document.addEventListener('click', (e) => {
   }
   if (kind === 'cityPlot') {
     cityPlot = a.k;
-    return open('city', a.id);
+    open('city', a.id);
+    revealActions(dlg.querySelector('.land-choice'));
+    revealActions(dlg.querySelector('.plot-detail'));
+    return;
   }
   if (kind === 'cityTab') {
     cityTab = a.tab;
@@ -1969,6 +1990,7 @@ document.addEventListener('click', (e) => {
       unit = u.id;
       moreOrders = false;
       render();
+      revealActions($('panel'));
     } else fly(u.k, u.id);
     return;
   }
@@ -1978,6 +2000,7 @@ document.addEventListener('click', (e) => {
     inspecting = false;
     unit = null;
     render();
+    revealActions($('panel'));
     return;
   }
   if (kind === 'page') {

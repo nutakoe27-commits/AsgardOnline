@@ -44,7 +44,7 @@ export const ITEMS = {
     hit: 0,
     sight: 2,
     mark: 'П',
-    desc: 'Основывают город в семи гексах от других городов.'
+    desc: 'Основывают город в семи переходах от других городов.'
   },
   forge: {
     name: 'Кузнечная слобода',
@@ -180,7 +180,7 @@ export function siteReason(city, type, at, seed, cities, villages = []) {
     same(city, at) ||
     (hexDistance(city, at) > 3 && !city.claims?.some((p) => same(p, at)))
   )
-    return 'Выберите клетку в пределах трёх гексов от города.';
+    return 'Выберите клетку в пределах трёх переходов от города.';
   if (
     cities.some(
       (c) => c.park?.some((p) => same(p, at)) || (c.id !== city.id && c.claims?.some((p) => same(p, at)))
@@ -340,7 +340,7 @@ export function routeFor(unit, to, world, seen, visible) {
 export function annexReason(city, p, w) {
   if (!valid(p) || !w.seen.includes(idOf(p))) return 'Сначала разведайте клетку.';
   const d = hexDistance(city, p);
-  if (d < 3 || d > 5 || !passable(biome(p, w.seed))) return 'Нужна суша в трёх–пяти гексах от города.';
+  if (d < 3 || d > 5 || !passable(biome(p, w.seed))) return 'Нужна суша в трёх–пяти переходах от города.';
   if (
     d > 3 &&
     !neighbours(p).some((n) => hexDistance(n, city) <= 3 || city.claims?.some((t) => same(t, n)))

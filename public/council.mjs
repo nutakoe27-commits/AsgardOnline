@@ -288,7 +288,7 @@ function worldView(w, c) {
       const foreign = t.owner !== FREE && t.owner !== w.me;
       html += row(
         t.name,
-        'Гекс ' + t.x + ' / ' + t.y + ' · ' + (t.owner === w.me ? 'внутренний путь' : 'внешний путь'),
+        'Земля ' + t.x + ' / ' + t.y + ' · ' + (t.owner === w.me ? 'внутренний путь' : 'внешний путь'),
         button(
           'trade',
           t.id,
@@ -496,7 +496,7 @@ export function specialOrders(w, u, city) {
   if (u.charges) h += '<p class="hint">Осталось действий · ' + u.charges + '</p>';
   if (u.ready > w.time)
     h += '<p class="hint">Подготовка · ' + Math.ceil((u.ready - w.time) / 1000) + ' с</p>';
-  if (u.type === 'builder') h += button('improve', u.id, 'Улучшить этот гекс', busy || !city);
+  if (u.type === 'builder') h += button('improve', u.id, 'Улучшить эту землю', busy || !city);
   if (u.type === 'builder' && w.sites.some((p) => same(p, u) && !p.excavated))
     h += button('excavate', u.id, 'Отправить реликвию в музей', busy);
   if (u.type === 'guard' && e.known.includes('steel'))

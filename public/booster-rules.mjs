@@ -20,7 +20,7 @@ export const boosters = Object.freeze({
     name: 'Поселенец',
     icon: '⚑',
     effect:
-      'Сразу создаёт поселенца в городе с населением от 3. На его гексе нужно свободное гражданское место. Один раз за сезон в выбранном мире.'
+      'Сразу создаёт поселенца в городе с населением от 3. В городе нужно свободное гражданское место. Один раз за сезон в выбранном мире.'
   }
 });
 export const rewardCycle = ['food', 'tools', 'citizens', 'food', 'tools', 'food', 'settler'];
@@ -45,7 +45,7 @@ export const supplyTasks = [
     action: 'buyLand',
     goal: 2,
     kind: 'food',
-    title: 'Купить два гекса для своих городов'
+    title: 'Купить две земли для своих городов'
   },
   { id: 'council', action: 'policy', goal: 1, kind: 'tools', title: 'Принять общественный институт' }
 ];

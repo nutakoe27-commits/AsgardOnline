@@ -571,7 +571,7 @@ export function empireOrder(w, me, o, log, visible) {
     case 'park': {
       demand(c && knows(e, 'charter'), 'Нужны Городские вольности.');
       const land = parkCells(c, o.at, w.seed);
-      demand(land.length === 3, 'Выберите три соседних свободных природных гекса в пределах города.');
+      demand(land.length === 3, 'Выберите три соседних свободных участка в пределах города.');
       pay(e, 'faith', 40);
       c.park = land.map((p) => ({ x: p.x, y: p.y }));
       c.pins = c.pins.filter((t) => !land.some((p) => same(p, t)));
@@ -742,7 +742,7 @@ export function empireOrder(w, me, o, log, visible) {
       const to = knownCity(w, me, o.to);
       demand(
         c && to && to !== c && hexDistance(c, to) <= 32,
-        'Нужен известный город в пределах 32 гексов.'
+        'Нужен известный город в пределах 32 переходов.'
       );
       demand(to.owner === FREE || to.owner === me || knows(e, 'guild'), 'Нужны купеческие гильдии.');
       demand(relation(w, me, to.owner) !== 'war', 'Торговля во время войны закрыта.');
@@ -854,7 +854,7 @@ export function empireOrder(w, me, o, log, visible) {
             !city.plots?.some((p) => same(u, p)) &&
             !city.queue.some((j) => same(j.at, u)) &&
             !w.villages.some((v) => same(v, u)),
-          'Строителю нужен свободный рабочий гекс своего города.'
+          'Строителю нужна свободная земля своего города.'
         );
         const type = improvementFor(u, w.seed);
         demand(type !== 'mine' || knows(e, 'tools'), 'Для рудника нужна обработка металла.');
@@ -865,7 +865,7 @@ export function empireOrder(w, me, o, log, visible) {
         const to = w.cities.find((t) => t.id === o.to);
         demand(
           u.type === 'speaker' && e.religion && to && hexDistance(u, to) <= 2 && to.creed !== me,
-          'Нужен город другой веры в двух гексах.'
+          'Нужен город другой веры в двух переходах.'
         );
         to.creed = me;
         if (w.players[to.owner])

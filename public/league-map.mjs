@@ -16,6 +16,11 @@ export function edgeNeighbour(x, y, i) {
   const stagger = y & 1;
   return tile(x + [stagger, 1, stagger, stagger - 1, -1, stagger - 1][i], y + [-1, 0, 1, 1, 0, -1][i]);
 }
+const distanceForms = new Intl.PluralRules('ru');
+const crossing = { one: 'переход', few: 'перехода', many: 'переходов', other: 'перехода' };
+export function travelDistance(steps) {
+  return steps + ' ' + crossing[distanceForms.select(steps)];
+}
 export function distance(a, b) {
   const y = row(a),
     v = row(b),

@@ -96,7 +96,7 @@ function worldCards(list) {
           '</span></div>' +
           '<dl class="stats"><dt>Длительность сезона</dt><dd>' +
           (w.speed === 1 ? '30 суток' : '3 суток') +
-          '</dd><dt>Переход на гекс</dt><dd>' +
+          '</dd><dt>Время одного перехода</dt><dd>' +
           (w.speed === 1 ? '5 минут' : '30 секунд') +
           '</dd><dt>Игроки</dt><dd>' +
           w.count +

@@ -95,7 +95,7 @@ export function unitOrders(h, u, t, now, speed = 1) {
     } else add('Отменить приказ', 'order', { action: 'stop', id: u.id });
     return orders;
   }
-  if (u.type === 'Worker' || u.type === 'Work Boats') taskButton('Улучшить гекс');
+  if (u.type === 'Worker' || u.type === 'Work Boats') taskButton(u.type === 'Work Boats' ? 'Освоить акваторию' : 'Улучшить землю');
   if (u.type === 'Scout') taskButton('Разведать местность');
   if (u.type === 'Caravan' && h.cities.some((c) => c.k === u.k))
     add('Отправить груз', 'freight', { id: u.id }, true);
@@ -104,7 +104,7 @@ export function unitOrders(h, u, t, now, speed = 1) {
   if (u.type === 'Settler') add('Основать город', 'found', { id: u.id }, true);
   const weapon = R.units[u.type];
   if (weapon.rangedStrength && !(u.reloadUntil > now))
-    add('Обстрелять гекс', 'target', { kind:'shot', id:u.id }, !orders.length);
+    add('Выбрать цель обстрела', 'target', { kind:'shot', id:u.id }, !orders.length);
   else if (!weapon.rangedStrength && weapon.strength && !weapon.unitType.includes('Civilian'))
     add('Атаковать', 'target', { kind:'move', combatOnly:true, id:u.id }, !orders.length);
   add('Проложить маршрут', 'target', { kind: 'move', id: u.id }, !orders.length);

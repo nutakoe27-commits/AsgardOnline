@@ -204,37 +204,40 @@ export function cityScreen(s, c, k, tab = 'land') {
       );
     })
     .join('');
+  const t = data(sel),
+    owned = c.land.includes(sel),
+    locked = c.locks.includes(sel);
+  let landAction = '';
+  if (owned && sel !== c.k) {
+    const assigned = c.locks.length + Object.values(c.specialists).reduce((sum, n) => sum + n, 0);
+    if (t.g === 'Mountain')
+      landAction = '<small>Горы нельзя обрабатывать</small>';
+    else if (!locked && assigned >= c.pop)
+      landAction = '<small>Сначала освободите жителя</small>';
+    else landAction = button(locked ? 'Освободить жителя' : 'Закрепить жителя', 'order',
+      { action: 'citizen', id: c.k, k: sel });
+  } else if (c.buy.includes(sel)) {
+    landAction = h.gold < 35 ? '<small>Для покупки нужно 35 золота</small>' :
+      button('Купить землю · 35 зол.', 'order', { action: 'buyLand', id: c.k, k: sel });
+  }
   const map =
     '<section class="city-map-area"><div class="city-map-title"><small>Владения города</small><strong>' +
     esc(c.name) +
-    '</strong></div><div class="city-hexes" aria-label="Рабочие гексы города">' +
+    '</strong></div><div class="city-hexes" aria-label="Земли города">' +
     hexes +
-    '</div><div class="land-choice"><span>' +
+    '</div><div class="land-choice context-actions"><span>' +
     esc(titleOf(data(sel).g)) +
     '</span> ' +
-    (sel === c.k
-      ? '♜'
-      : c.land.includes(sel)
-        ? button(c.locks.includes(sel) ? 'Освободить' : 'Закрепить жителя', 'order', {
-            action: 'citizen',
-            id: c.k,
-            k: sel
-          })
-        : c.buy.includes(sel)
-          ? button('Купить · 35 зол.', 'order', { action: 'buyLand', id: c.k, k: sel })
-          : '') +
-    '</div><div class="city-legend"><span tabindex="0" data-help="С этого гекса житель приносит городу пищу, производство и другие доступные доходы.">● Обрабатывается</span><span tabindex="0" data-help="Житель останется на этом гексе при смене приоритета. Снять закрепление можно в карточке участка.">◆ Закреплено</span></div><div class="city-cycle">' +
+    (sel === c.k ? '♜' : landAction) +
+    '</div><div class="city-legend"><span tabindex="0" data-help="С этой земли житель приносит городу пищу, производство и другие доступные доходы.">● Обрабатывается</span><span tabindex="0" data-help="Житель останется на этой земле при смене приоритета. Снять закрепление можно в карточке участка.">◆ Закреплено</span></div><div class="city-cycle">' +
     button('‹', 'cycleCity', { d: -1 }, 'city-arrow') +
     '<strong>' +
     esc(c.name) +
     '</strong>' +
     button('›', 'cycleCity', { d: 1 }, 'city-arrow') +
     '</div></section>';
-  const t = data(sel),
-    owned = c.land.includes(sel),
-    locked = c.locks.includes(sel);
   const plotsDetail =
-    '<div class="plot-detail"><small>Выбранный гекс · ' +
+    '<div class="plot-detail context-actions"><small>Выбранная земля · ' +
     col(sel) +
     ' / ' +
     latitude(sel) +
@@ -244,16 +247,7 @@ export function cityScreen(s, c, k, tab = 'land') {
     (t.n ? row('Ресурс', titleOf(t.n)) : '') +
     (t.work?.improvement ? row('Улучшение', titleOf(t.work.improvement)) : '') +
     yieldDetails(t, h.tech, sel === c.k) +
-    (owned && sel !== c.k
-      ? button(
-          locked ? 'Освободить жителя' : 'Закрепить жителя',
-          'order',
-          { action: 'citizen', id: c.k, k: sel },
-          'wide'
-        )
-      : c.buy.includes(sel)
-        ? button('Купить гекс · 35 зол.', 'order', { action: 'buyLand', id: c.k, k: sel }, 'wide')
-        : '') +
+    landAction +
     '</div>';
   const right =
     '<aside class="city-stats"><h3>Горожане</h3>' +
@@ -597,7 +591,7 @@ export function empireScreen(h, tab, practice) {
     );
   else if (tab === 'army')
     body = table(
-      ['Отряд', 'Гекс', 'Здоровье', 'Состояние'],
+      ['Отряд', 'Земля', 'Здоровье', 'Состояние'],
       h.units.map((u) => [
         button(titleOf(u.type), 'unit', { id: u.id }),
         col(u.k) + ' / ' + latitude(u.k),
@@ -621,7 +615,7 @@ export function empireScreen(h, tab, practice) {
           ['Ресурс', 'В наличии'],
           Object.entries(h.stock).map(([k, v]) => [esc(titleOf(k)), v])
         )
-      : '<p>Улучшите клетку с ресурсом в городских владениях.</p>';
+      : '<p>Обустройте землю с ресурсом в городских владениях.</p>';
   else
     body =
       '<div class="metric" tabindex="0" data-help="Суммарный счёт определяет позицию дома в рейтинге. Ниже показан вклад каждого источника.">' +

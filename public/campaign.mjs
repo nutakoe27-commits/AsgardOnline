@@ -293,12 +293,12 @@ function cityPanel(c) {
       heading(
         c.memory ? 'Донесение купцов и разведчиков' : affiliation(c),
         c.name,
-        'Гекс ' + coords(c)
+        'Земля ' + coords(c)
       ) +
       info(
         c.memory
           ? 'Здесь отмечен город. Разведка уточнит гарнизон и владельца.'
-          : 'Занять город может хирд. Направьте его на этот гекс.'
+          : 'Занять город может хирд. Направьте его на эту землю.'
       ) +
       (c.structures?.includes('walls') ? info('Городские стены · ' + (c.wall ?? 12) + ' / 12') : '') +
       (unitAt(c)
@@ -348,7 +348,7 @@ function cityPanel(c) {
       btn('focus', 'Приоритет пищи', 'food', c.focus === 'food' ? 'active' : '') +
       btn('focus', 'Приоритет труда', 'work', c.focus === 'work' ? 'active' : '') +
       '</div><p>' +
-      btn('staff', 'Назначить жителя на гекс') +
+      btn('staff', 'Назначить жителя на землю') +
       '</p>' +
       '<p class="hint">' +
       (c.pop >= rates.housing
@@ -374,10 +374,10 @@ function cityPanel(c) {
             (d.building ? ' · ' + ITEMS[d.building].name : '') +
             '</p>'
         )
-        .join('') || '<p class="hint">Первый район можно заложить в пределах трёх гексов.</p>');
+        .join('') || '<p class="hint">Первый район можно заложить в пределах трёх переходов.</p>');
     h +=
       '<h3>Земли города</h3><div class="group">' +
-      btn('land', 'Присоединить гекс', 'annex', '', !world.council.e.known.includes('moot')) +
+      btn('land', 'Присоединить землю', 'annex', '', !world.council.e.known.includes('moot')) +
       btn(
         'land',
         'Заложить природный парк',
@@ -416,7 +416,7 @@ function cityPanel(c) {
       .join('') +
     '</div><p class="hint">' +
     {
-      district: 'Районы занимают гекс. Мест по населению: ' + districtLimit(c.pop) + '.',
+      district: 'Районы занимают землю. Мест по населению: ' + districtLimit(c.pop) + '.',
       unit: 'Отряды появляются в центре города.',
       project: 'Постройки города, чудеса света и проекты победы.',
       building: 'Для здания нужен готовый район соответствующего типа.'
@@ -474,7 +474,7 @@ function unitPanel(u) {
     heading(
       'Отряд · ' + affiliation(u),
       it.name,
-      'Гекс ' + coords(u) + ' · здоровье ' + u.hp + ' / ' + it.hp
+      'Земля ' + coords(u) + ' · здоровье ' + u.hp + ' / ' + it.hp
     ) + tabs(u);
   if (!mine(u)) return h;
   if (u.due)
@@ -483,7 +483,7 @@ function unitPanel(u) {
         ? 'Отдых · ещё ' + eta(u.due)
         : 'В пути к ' +
             coords(u.route.at(-1)) +
-            '. Осталось гексов: ' +
+            '. Осталось переходов: ' +
             u.route.length +
             '. Следующий шаг через ' +
             eta(u.due) +
@@ -516,12 +516,12 @@ function unitPanel(u) {
 function villagePanel(v) {
   const owner = v.owner === FREE ? 'Вольное селение' : affiliation(v);
   return (
-    heading(owner, v.name, 'Гекс ' + coords(v)) +
+    heading(owner, v.name, 'Земля ' + coords(v)) +
     tabs(v) +
     info(
       v.memory
         ? 'Последнее донесение разведки. Владелец мог измениться.'
-        : 'Следопыты или хирд занимают селение, вступив на его гекс. Оно даёт +1 пищи за шаг ближайшему своему городу в пределах шести гексов.'
+        : 'Следопыты или хирд занимают селение, вступив на занятую им землю. Оно даёт +1 пищи за шаг ближайшему своему городу в пределах шести переходов.'
     )
   );
 }
@@ -582,7 +582,7 @@ function intentPanel(pre) {
         ? annexReason(c, at, world)
         : parkCells(c, at, world.seed).length === 3
           ? ''
-          : 'Нужны три смежных свободных природных гекса.';
+          : 'Нужны три соседних свободных участка.';
     return (
       heading('Земли города', claim ? 'Присоединение земель' : 'Природный парк', c.name) +
       info(
@@ -590,12 +590,12 @@ function intentPanel(pre) {
           ? 'Житель сможет обрабатывать купленную клетку, а город — строить на ней район. Цена ' +
               price +
               ' серебра.'
-          : 'Заповедник занимает три природных гекса и даёт жильцам благо, культуре +2 и туризму +3 за шаг. Цена 40 веры.'
+          : 'Заповедник занимает три природных участка и даёт жильцам благо, культуре +2 и туризму +3 за шаг. Цена 40 веры.'
       ) +
       (why
         ? info(why)
         : info(
-            'Выбран гекс ' +
+            'Выбрана земля ' +
               coords(at) +
               (claim ? '' : '. Граница парка: ' + parkCells(c, at, world.seed).map(coords).join(' · '))
           )) +
@@ -627,7 +627,7 @@ function intentPanel(pre) {
       pinned = pins.some((t) => same(t, p));
     const eligible = canWork(c, p, world.seed);
     let effect = info(
-      'Выберите гекс в двух клетках от города. Закреплённые жители сохраняют свои участки при смене приоритета.'
+      'Выберите землю в двух переходах от города. Закреплённые жители сохраняют свои участки при смене приоритета.'
     );
     if (eligible) {
       const land = BIOMES[biome(p, world.seed)],
@@ -678,7 +678,7 @@ function intentPanel(pre) {
       steps = pre.steps;
     allowed = !!steps;
     h =
-      heading('Приказ отряду', ITEMS[u.type].name, 'Исходный гекс ' + coords(u)) +
+      heading('Приказ отряду', ITEMS[u.type].name, 'Исходная земля ' + coords(u)) +
       (at
         ? steps
           ? info(
@@ -700,7 +700,7 @@ function intentPanel(pre) {
               'В ' + coords(at) + ' нет доступного пути. Выберите другую клетку в радиусе 32 шагов.',
               true
             )
-        : info('Выберите гекс на карте или город из списка «Места». Пунктир покажет маршрут.'));
+        : info('Выберите землю на карте или город из списка «Места». Пунктир покажет маршрут.'));
     if (at && steps) {
       const defender = unitAt(at),
         city = townAt(at);
@@ -736,10 +736,10 @@ function intentPanel(pre) {
             (!f.attackerHP
               ? 'Ваш отряд погибнет.'
               : f.defenderHP
-                ? 'Защитник удержит гекс.'
+                ? 'Защитник удержит землю.'
                 : city
                   ? 'Ваш хирд займёт город.'
-                  : 'Ваш отряд займёт гекс.'),
+                  : 'Ваш отряд займёт землю.'),
           !f.attackerHP
         );
       } else if (city && !mine(city)) h += info('Город без гарнизона. Хирд займёт его по прибытии.');
@@ -749,7 +749,7 @@ function intentPanel(pre) {
     allowed = at && pre.sites.has(idOf(at));
     h =
       heading('Размещение района', it.name, it.desc) +
-      info('Числа на доступных гексах показывают бонус соседства.');
+      info('Числа на доступных землях показывают бонус соседства.');
     if (at && allowed) {
       const after = economy(
         { ...c, districts: [...c.districts, { ...at, type: intent.type }] },
@@ -758,7 +758,7 @@ function intentPanel(pre) {
       );
       const deltaText = (n) => (n >= 0 ? '+' : '') + n;
       h += info(
-        'Гекс ' +
+        'Земля ' +
           coords(at) +
           ' · соседство +' +
           pre.sites.get(idOf(at)) +
@@ -1107,7 +1107,7 @@ installArchiveHelp(
     const rect = board.canvas.getBoundingClientRect();
     const p = board.cell({ x: point.x - rect.left, y: point.y - rect.top });
     if (!world || !p || !seen?.has(idOf(p)))
-      return { name: 'Неизведанный гекс', text: 'Отправьте отряд, чтобы разведать местность.' };
+      return { name: 'Неизведанная земля', text: 'Отправьте отряд, чтобы разведать местность.' };
     const terrain = BIOMES[biome(p, world.seed)],
       info = [terrain.food + ' пищи и ' + terrain.work + ' труда при обработке.'];
     if (visible.has(idOf(p))) {
@@ -1115,7 +1115,7 @@ installArchiveHelp(
         troop = unitAt(p);
       if (town) info.push('Город «' + town.name + '».');
       if (troop) info.push(ITEMS[troop.type].name + ' · ' + troop.hp + ' здоровья.');
-    } else info.push('Верните гекс в обзор, чтобы увидеть отряды.');
+    } else info.push('Верните землю в обзор, чтобы увидеть отряды.');
     return { name: terrain.name + ' · ' + coords(p), text: info.join(' ') };
   }
 );

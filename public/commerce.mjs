@@ -86,7 +86,7 @@ export function createCommerce({
     const gates =
       !j.returning && (neutral(w, target) || (w.cities[target] && w.cities[target].owner !== h.seat));
     const near = (k) => Math.max(0, distance(k, target) - (gates ? 1 : 0));
-    need(valid(target) && near(u.k) <= 64, 'Выберите известную цель в пределах 64 гексов.');
+    need(valid(target) && near(u.k) <= 64, 'Выберите известную цель в пределах 64 переходов.');
     const visible = sight(w, h),
       prev = new Map([[u.k, null]]),
       cost = new Map([[u.k, 0]]);
@@ -166,7 +166,7 @@ export function createCommerce({
       h && !h.defeated && u?.owner === h.seat && !u.due && !u.trip && !engaged(u),
       'Выберите свободный отряд.'
     );
-    need(valid(k) && h.seen[k] && u.k !== k, 'Выберите другой разведанный гекс.');
+    need(valid(k) && h.seen[k] && u.k !== k, 'Выберите другую разведанную землю.');
     const tract = kind === 'tract';
     need(u.type === (tract ? 'Worker' : 'Caravan'), 'Для этого приказа нужен другой отряд.');
     if (tract) need(h.tech.includes('The Wheel'), 'Изучите колесо для строительства тракта.');

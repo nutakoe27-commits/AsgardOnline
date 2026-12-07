@@ -69,7 +69,7 @@ function bonuses(sites) {
 export function scoutCity(w,owner,id) {
   const sites=allCities(w),city=sites.find(c=>c.id===id),house=w.players[owner];
   if(!city?.owner || city.owner===owner) throw Error('Выберите владение соперника.');
-  if(!sites.some(c=>c.owner===owner && hexDistance(c,city)<=SCOUT_RANGE)) throw Error('Ворон летает на 128 гексов от ваших владений.');
+  if(!sites.some(c=>c.owner===owner && hexDistance(c,city)<=SCOUT_RANGE)) throw Error('Ворон летает на 128 переходов от ваших владений.');
   if(house.silver<SCOUT_COST)throw Error('Для разведки нужно 4 серебра.');
   house.silver-=SCOUT_COST;
   house.intel??={};

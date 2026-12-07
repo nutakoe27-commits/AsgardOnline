@@ -26,6 +26,6 @@ test('map inspection reveals live objects only inside current vision', () => {
   const hidden = tileHelp(t, t.k, [], eras);
   assert.match(hidden.name, /Холм.*1 \/ 1/);
   assert.doesNotMatch(JSON.stringify(hidden), /Скрытый|Лучник|70|80|Средневековье/);
-  assert.match(tileHelp(null, t.k).name, /Неизведанный/);
+  assert.match(tileHelp(null, t.k).name, /Неизведанная земля/);
   assert.match(tileHelp({ ...t, v: true }, t.k, [], eras).text, /Лучник · 70 ОЗ · Средневековье · Щит/);
 });

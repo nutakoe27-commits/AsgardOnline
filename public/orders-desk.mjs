@@ -34,7 +34,7 @@ export function choicePanel(plan, id, duration, guided, suggestion, intent) {
   const gain = yieldChange(pick.gain);
   const lines = [];
   if (pick.kind === 'work') {
-    if (gain) lines.push(gain + ' на гексе при обработке.');
+    if (gain) lines.push(gain + ' на земле при обработке.');
     if (pick.city) {
       const cityGain = yieldChange(pick.city.delta);
       lines.push(pick.city.name + ' · ' + (cityGain ? cityGain + ' за сбор' :
@@ -50,7 +50,7 @@ export function choicePanel(plan, id, duration, guided, suggestion, intent) {
   return '<div class="route-order"><header><strong>' + esc(label) + ' · ' + position(plan.k) +
     '</strong><small>' + (combat ? 'Начало атаки' : pick.kind === 'move' ? 'Прибытие' : 'Завершение') +
     ' ≈ ' + ('<time data-arrival="' + (plan.departure + pick.ms) + '" data-depart="' + plan.departure + '" data-delay="' + pick.ms + '"></time>') + '</small></header><div class="route-details">' +
-    (choices.length > 1 ? '<div class="task-picker" aria-label="Действие на гексе">' +
+    (choices.length > 1 ? '<div class="task-picker" aria-label="Действие на земле">' +
       choices.map((t, i) => button(taskName(t), 'chooseTask', {i}, t === pick ? 'active' : '', t === pick)).join('') + '</div>' : '') +
     lines.map(text => '<p>' + esc(text) + '</p>').join('') + '</div><footer>' +
     button('В очередь', 'issueTask', order, 'primary') + (guided ? button('Другой участок', 'firstChoices') : '') + button(guided ? 'Пропустить' : 'Отмена', 'cancelTarget') +
@@ -114,7 +114,7 @@ export function taskDesk(u, now) {
       : '') +
     (followingOrder(u) ? button('Добавить поручение на карте', 'target', { kind: 'task', id: u.id }, 'primary wide') : '') +
     (u.due ? button('Отменить приказ и план', 'order', { action: 'stop', id: u.id }, 'wide') : '') +
-    '<p class="plan-note">Выберите гекс, затем действие. Рабочий сам дойдёт до места. Бой, основание города и оборона завершают план.</p>'
+    '<p class="plan-note">Выберите землю, затем действие. Рабочий сам дойдёт до места. Бой, основание города и оборона завершают план.</p>'
   );
 }
 

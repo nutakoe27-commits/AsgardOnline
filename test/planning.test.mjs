@@ -353,12 +353,12 @@ test('the house council prioritizes a siege and a stalled order and skips a work
     cities:[{k:1, name:'Рибе', queue:[]}, {k:2, name:'Ладога', siege:{}, queue:[]},
       {k:3, name:'Хедебю', governor:'food', queue:['Granary']},
       {k:4, name:'Бирка', governor:'food', queue:[], governorHasProject:false}],
-    units:[{id:1,type:'Worker',hold:{reason:'Гекс занят'}},{id:2,type:'Warrior'}], guard:{unit:2},
+    units:[{id:1,type:'Worker',hold:{reason:'Путь занят'}},{id:2,type:'Warrior'}], guard:{unit:2},
     research:[], policiesAvailable:[]
   };
   const tasks = houseDecisions(h);
   assert.deepEqual(tasks.map(v=>v.key), ['front/2','taskDesk/1','city/1','city/4']);
-  assert.match(tasks[1].text, /Гекс занят/);
+  assert.match(tasks[1].text, /Путь занят/);
   h.cities[0].queue.push('Library');
   assert.deepEqual(houseDecisions(h).map(v=>v.key), ['front/2','taskDesk/1','city/4']);
 });
@@ -373,7 +373,7 @@ test('an interrupted ordinary march shows its reason until the player gives a fr
   other.k = k;
   (w.stack[k] ??= []).push(other.id);
   advanceLeague(w, u.due);
-  assert.equal(u.orderIssue, 'Гекс занят или непроходим');
+  assert.equal(u.orderIssue, 'Путь занят или непроходим');
   assert.ok(houseDecisions(snapshotLeague(w, 'me').me).some(d => d.kind === 'unit' && d.id === u.id && d.text.includes(u.orderIssue)));
   command(w, h, { action:'fort', id:u.id });
   assert.equal(u.orderIssue, undefined);

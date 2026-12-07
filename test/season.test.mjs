@@ -359,7 +359,7 @@ test('shots use separate aim and reload timers; peace and withdrawal break an on
   command(w, h, { action: 'stop', id: cat.id });
   assert.throws(() => command(w, h, { action: 'attack', id: cat.id, k: c.k }), /перезарядка/);
   assert.throws(() => previewMove(w, 'practice', cat.id, c.k, 'shot'), /перезарядка/);
-  assert.throws(() => previewMove(w, 'practice', cat.id, c.k, 'move'), /Обстрелять/);
+  assert.throws(() => previewMove(w, 'practice', cat.id, c.k, 'move'), /Выбрать цель обстрела/);
   const foot = h.units.map((id) => w.units[id]).find((u) => u.type === 'Swordsman');
   const away = neighbours(foot.k).find(
     (k) =>

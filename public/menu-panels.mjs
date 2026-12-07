@@ -128,7 +128,7 @@ export function profilePanel(profile, account) {
                 ['Очки', fmt(h.total)],
                 ['Города / жители', h.cities.length + ' / ' + h.population],
                 ['Отряды', h.units],
-                ['Земли / разведано гексов', h.territory + ' / ' + h.explored],
+                ['Земли во владении / разведано', h.territory + ' / ' + h.explored],
                 ['Рудничные поселения', h.villages],
                 ['Технологии / институты', h.tech + ' / ' + h.policies],
                 ['Золото', fmt(h.gold)],

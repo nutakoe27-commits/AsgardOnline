@@ -3373,3 +3373,29 @@ button.council-tile:hover, button.council-tile:focus-visible { background: #3150
   #next-action.reviewing small { display:block; }
   #review-reason { min-width:0; }
 }
+
+.plot-detail.context-actions button { width: 100%; }
+
+/* Available commands, current selection and keyboard focus have distinct edges. */
+.context-actions button[data-act]:enabled:not([aria-pressed="true"], [aria-disabled="true"], [data-act="cancelTarget"], [data-act="firstChoices"]) {
+  border: 1px solid #8cbab0;
+  box-shadow: inset 0 1px 0 #bce4d33b, inset 0 -2px 0 #0a1d23a6;
+  cursor: pointer;
+}
+.context-actions button.primary[data-act]:enabled {
+  border-color: #ebcc8b;
+}
+.context-actions button[data-act][aria-pressed="true"] {
+  color: #ffdfa4;
+  border-color: #bca77a;
+  box-shadow: inset 0 -3px 0 #e8c884;
+}
+@media (hover: hover) {
+  .context-actions button[data-act]:enabled:not([aria-disabled="true"]):hover {
+    border-color: #f3dfb2;
+  }
+}
+.context-actions button[data-act]:focus-visible {
+  outline: 2px solid #fff1c7;
+  outline-offset: -4px;
+}
