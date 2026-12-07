@@ -55,6 +55,7 @@ const style =
 const icon =
   'data:image/svg+xml;base64,' + Buffer.from(await read('public/favicon.svg')).toString('base64');
 const html = (await read('public/campaign.html'))
+  .replace('<script type="module" src="/visit.mjs"></script>', '')
   .replace(/<link\b[^>]*href="\/campaign.css"[^>]*>/, () => '<style>' + style + '</style>')
   .replace(/<link rel="stylesheet" href="\/hall.css"\s*\/?>/, '')
   .replace(/<link rel="stylesheet" href="\/hover-help.css"\s*\/?>/, '')

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="asgard-edition" content="crm" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="theme-color" content="#192d30" />
+    <title>Асгард · Управление мирами</title>
+    <link rel="stylesheet" href="/desk.css" />
+    <script type="module" src="/desk.mjs"></script>
+  </head>
+  <body>
+    <section id="gate" hidden>
+      <form id="login" class="login-card">
+        <div class="brand"><i aria-hidden="true">ᛟ</i><span>АСГАРД</span></div>
+        <h1>Вход в управление</h1>
+        <label>Имя сотрудника<input name="login" required autocomplete="username" autofocus /></label>
+        <label
+          >Пароль<input type="password" name="password" required autocomplete="current-password"
+        /></label>
+        <label
+          >Код аутентификатора<input
+            name="code"
+            inputmode="numeric"
+            pattern="[0-9]{6}"
+            maxlength="6"
+            required
+            autocomplete="one-time-code"
+        /></label>
+        <button class="primary">Войти</button>
+        <p id="login-error" role="alert"></p>
+      </form>
+    </section>
+    <div id="shell" hidden>
+      <aside>
+        <div class="brand">
+          <i aria-hidden="true">ᛟ</i><span>АСГАРД<small>Управление мирами</small></span>
+        </div>
+        <nav aria-label="Разделы CRM">
+          <a href="#overview"><i>◒</i> Обзор</a><a href="#worlds"><i>⬡</i> Миры и матчи</a
+          ><a href="#audit"><i>≡</i> Журнал</a>
+        </nav>
+        <div class="account">
+          <b id="who"></b><small id="role"></small><button id="logout">Выйти</button>
+        </div>
+      </aside>
+      <main>
+        <header>
+          <div>
+            <div id="crumb"></div>
+            <h1 id="title"></h1>
+          </div>
+          <div id="controls"></div>
+        </header>
+        <p id="message" role="status" hidden></p>
+        <div id="view" aria-busy="true"></div>
+      </main>
+    </div>
+    <dialog id="confirm">
+      <h2>Применить изменение?</h2>
+      <p id="review"></p>
+      <div class="actions">
+        <button id="cancel" autofocus>Назад</button><button id="apply" class="primary">Применить</button>
+      </div>
+    </dialog>
+    <noscript>Для работы CRM включите JavaScript.</noscript>
+  </body>
+</html>

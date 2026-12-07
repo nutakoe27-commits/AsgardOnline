@@ -135,7 +135,7 @@ export function cityScreen(s, c, k, tab = 'land') {
       : '') +
     (item && !item.isWonder && !item.isNationalWonder
       ? button(
-          'Купить · ' + Math.ceil(Math.max(0, item.cost - c.prod) * 2) + ' зол.',
+          'Купить · ' + Math.ceil(Math.max(0, item.cost - c.prod) * 2 * (s.season.management?.hurry ?? 100) / 100) + ' зол.',
           'order',
           { action: 'hurry', id: c.k },
           'wide'

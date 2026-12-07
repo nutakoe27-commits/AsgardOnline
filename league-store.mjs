@@ -1,3 +1,4 @@
+import { applyEdit, inspectEdit, editor, objectList } from './crm/world.mjs';
 import {
   league,
   deliverSupply,
@@ -106,8 +107,9 @@ export function seasonService(
     for (const e of journal.iterate(...args(number, sequence))) {
       advanceLeague(w, e.at);
       const body = JSON.parse(e.payload);
-      // Only old journals can contain these records. New orders use apply() directly.
-      if (e.actor === '!balance') w.balance = body;
+      // CRM adjustments replay at the same game time as player orders.
+      if (e.actor === '!crm') applyEdit(w, body);
+      else if (e.actor === '!balance') w.balance = body;
       else if (e.actor === '!adjust') {
         const house = w.houses[w.members[body.player] - 1];
         const target = body.asset === 'xp' ? w.units[body.unit] : house;
@@ -215,6 +217,10 @@ export function seasonService(
   }
   function describe(result) {
     const season = result.season;
+    if (season.number === w.number && w.crmRevision) {
+      season.managementRevision = w.crmRevision;
+      season.management = { ...w.crmRules };
+    }
     season.speed = options.speed || 1;
     season.title = options.title || 'Мидгард';
     season.realStart = epoch + (season.start - epoch) / season.speed;
@@ -238,6 +244,9 @@ export function seasonService(
     if (prior) {
       if (prior.payload !== payload) throw Error('Этот номер приказа уже использован.');
     } else {
+      if (w.crmRules?.orders === 0) throw Error('В этом мире временно приостановлен приём приказов.');
+      if (body.action === 'join' && w.crmRules?.admissions === 0 && !w.members[actor])
+        throw Error('В этом сезоне закрыт приём новых домов.');
       const redemption = body.action === 'supply';
       if (redemption && !publicWorld) throw Error('Бустеры доступны только в публичных лигах.');
       const landing = publicWorld && body.action === 'join' && !Object.hasOwn(w.members, actor);
@@ -294,6 +303,40 @@ export function seasonService(
     lastSave = w.now;
   }
   return {
+    crmView(type, id, query, page, house) {
+      tick();
+      const season = describe({season:overview(w)}).season;
+      season.finished = finished;
+      season.waiting = clock() < w.start;
+      const counts = read('orders', "count(*) AS orders, count(DISTINCT actor) AS actors",
+        "season=? AND substr(actor,1,1) != '!'").get(...args(w.number));
+      return {season, counts:{...counts, cities:Object.keys(w.cities).length, units:Object.keys(w.units).length},
+        history:type === 'world' ? read('results',
+          "season, json_array_length(standings) AS houses, json_extract(standings,'$[0].name') AS leader, json_extract(standings,'$[0].total') AS score",
+          '1 ORDER BY season DESC LIMIT 10').all(...args()) : [],
+        selection:id === null ? null : editor(w,type,id),
+        list:type === 'world' ? null : objectList(w,type,query,page,house),
+        leaders:ranks(w).slice(0,10).map(({rank,name,total}) => ({rank,name,total}))};
+    },
+    crmEdit(input, saveAudit) {
+      tick();
+      if (input.season !== w.number || finished || clock() < w.start)
+        throw Object.assign(Error('Сезон завершён, ещё не начался или сменился.'), {status:409});
+      const {type,id,field,value,before,owner} = input;
+      const edit = {type,id,field,value,before,owner};
+      const detail = inspectEdit(w, edit);
+      db.exec('SAVEPOINT crm_edit');
+      try {
+        const row = insert.run(...args(w.number, '!crm', input.request, w.now, JSON.stringify(edit)));
+        saveAudit(detail);
+        db.exec('RELEASE crm_edit');
+        sequence = Number(row.lastInsertRowid);
+      } catch (e) {
+        db.exec('ROLLBACK TO crm_edit; RELEASE crm_edit');
+        throw e;
+      }
+      applyEdit(w, edit);
+    },
     supplySummary(actor) {
       tick();
       return publicWorld && Object.hasOwn(w.members, actor)

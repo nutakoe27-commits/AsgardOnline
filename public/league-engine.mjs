@@ -954,6 +954,12 @@ function cityHarvest(w, h, c) {
     if (h.policies.includes('Meritocracy')) income.yields.happiness++;
     if (h.religion === 'Messenger of the Gods') income.yields.science += 2;
   }
+  if (w.crmRules) {
+    for (const stat of ['food', 'production', 'science']) {
+      if (w.crmRules[stat] != null)
+        income.yields[stat] = Math.round(income.yields[stat] * w.crmRules[stat] / 10) / 10;
+    }
+  }
   return income;
 }
 const alliedScience = (h, influence) => influence >= 60 && h.policies.includes('Scholasticism') ? 2 : 0;
@@ -1155,7 +1161,7 @@ const townName = (k) =>
     (Math.floor(col(k) / 32) + Math.floor(row(k) / 32) * 3) % 6
   ];
 function damage(w, a, b) {
-  return Math.max(8, Math.min(80, Math.round(30 * ((w.balance?.damage ?? 100) / 100) * (Math.max(1, a) / Math.max(1, b)) ** 0.8)));
+  return Math.max(8, Math.min(80, Math.round(30 * ((w.crmRules?.damage ?? w.balance?.damage ?? 100) / 100) * (Math.max(1, a) / Math.max(1, b)) ** 0.8)));
 }
 function power(w, u, attack, target) {
   const h = w.houses[u.owner - 1];
@@ -1205,7 +1211,7 @@ function power(w, u, attack, target) {
   return base * (1 + bonus);
 }
 const melee = (u) => !citizen(u) && !R.units[u.type].rangedStrength;
-const reloadTime = (w, u) => Math.round((R.units[u.type].unitType === 'Siege' ? 3 * STEP : STEP) * (w.balance?.reload ?? 100) / 100);
+const reloadTime = (w, u) => Math.round((R.units[u.type].unitType === 'Siege' ? 3 * STEP : STEP) * (w.crmRules?.reload ?? w.balance?.reload ?? 100) / 100);
 const cityDefense = (c) =>
   8 +
   (c?.pop || 2) +
@@ -2566,7 +2572,7 @@ export function command(w, h, order) {
       const n = c.queue[0],
         d = R.units[n] || R.buildings[n];
       demand(d && allowed(w, h, c, n) && !d.isWonder && !d.isNationalWonder, 'Выберите обычный проект.');
-      const cost = Math.ceil(Math.max(0, d.cost - c.prod) * 2 * (w.balance?.hurry ?? 100) / 100);
+      const cost = Math.ceil(Math.max(0, d.cost - c.prod) * 2 * (w.crmRules?.hurry ?? w.balance?.hurry ?? 100) / 100);
       demand(h.gold >= cost, 'Недостаточно золота.');
       if (R.units[n])
         demand(

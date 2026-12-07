@@ -313,7 +313,7 @@ async function refresh(session = false) {
     const tracked = s.me?.units.find((v) => v.id === unit);
     if (tracked && old?.me?.units.some((v) => v.id === unit && v.k === selected && v.k !== tracked.k))
       selected = tracked.k;
-    $('connection').textContent = practice ? 'Локальная тренировка' : 'Мир на связи';
+    $('connection').textContent = practice ? 'Локальная тренировка' : s.season.management?.orders === 0 ? 'Приём приказов приостановлен' : 'Мир на связи';
     const modalChanged =
       dlg.open &&
       s.me &&
@@ -329,6 +329,7 @@ async function refresh(session = false) {
         !old ||
         session ||
         old?.season.waiting !== s.season.waiting ||
+        old?.season.managementRevision !== s.season.managementRevision ||
         (old?.season.count < s.season.limit && s.season.count >= s.season.limit)
     );
     if (s.season.finished && !old?.season.finished) open('ranking');
@@ -588,6 +589,8 @@ function render(updateDialog = false) {
           'Ваш дом',
           world.waiting
             ? '<p>Вход откроется в ' + dates(world.realStart ?? world.start) + '. До старта доступна тренировка.</p>'
+            : world.management?.admissions === 0 || world.management?.orders === 0
+              ? '<p>Приём новых домов временно закрыт.</p>'
             : full
               ? '<p>Все места заняты. Таблица домов открыта для наблюдателей.</p>' +
                 button('Смотреть рейтинг', 'ranking', {}, 'wide')

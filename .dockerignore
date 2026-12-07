@@ -13,3 +13,6 @@
 !reference/NOTICE.txt
 !reference/emblem-credits.txt
 !supplies.mjs
+
+!crm/
+!crm/**

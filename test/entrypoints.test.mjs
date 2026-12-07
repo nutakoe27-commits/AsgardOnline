@@ -45,7 +45,8 @@ test('season bookmarks reach the current client and archived campaigns keep thei
     assert.equal(redirect.headers.get('cache-control'), 'no-store');
     const page = await fetch(origin + target);
     assert.equal(page.status, 200);
-    assert.equal(page.headers.get('cache-control'), 'no-cache');
+    assert.equal(page.headers.get('cache-control'), 'private, no-store');
+    assert.match(page.headers.get('set-cookie'), /^asgard_visit=/);
     assert.match(await page.text(), target.includes('training=') ? /name="asgard-edition" content="season"/ : /name="asgard-edition" content="hall"/);
   }
   assert.match(await (await fetch(origin + '/play?world=swift')).text(), /name="asgard-edition" content="season"/);
@@ -55,7 +56,7 @@ test('season bookmarks reach the current client and archived campaigns keep thei
   }
   const saga = await fetch(origin + '/saga');
   assert.match(await saga.text(), /<title>Asgard Online/);
-  for (const asset of ['/menu.css', '/menu.mjs', '/menu-atlas.webp', '/menu-atlas-coast.webp', '/menu-seals.webp', '/menu-grain.webp', '/league.css', '/league.mjs', '/hover-help.css', '/hover-help.mjs', '/league-help.mjs', '/archive-help.mjs', '/season-rules.mjs', '/field-desk.mjs', '/encyclopedia.mjs', '/hall.css', '/fjord.webp', '/company.webp', '/workshops.webp']) {
+  for (const asset of ['/menu.css', '/menu.mjs', '/visit.mjs', '/menu-atlas.webp', '/menu-atlas-coast.webp', '/menu-seals.webp', '/menu-grain.webp', '/league.css', '/league.mjs', '/hover-help.css', '/hover-help.mjs', '/league-help.mjs', '/archive-help.mjs', '/season-rules.mjs', '/field-desk.mjs', '/encyclopedia.mjs', '/hall.css', '/fjord.webp', '/company.webp', '/workshops.webp']) {
     const response = await fetch(origin + asset);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-cache');

@@ -1,0 +1,650 @@
+const $ = (id) => document.getElementById(id);
+const escape = (value) =>
+  String(value ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+const num = (value) => Number(value).toLocaleString('ru-RU');
+const date = (ms) => new Date(ms).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
+const utcDay = (ms) =>
+  new Date(ms).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const types = { world: 'Правила', house: 'Дома', city: 'Города', unit: 'Отряды' };
+const places = {
+  hall: 'Главное меню',
+  classic: 'Мидгард',
+  swift: 'Биврёст',
+  training: 'Обучение',
+  archive: 'Летописи',
+};
+const variant = (f) => f.min === 0 && f.max === 1;
+const shown = (f, n) => (variant(f) ? (n ? 'Открыт' : 'Закрыт') : num(n));
+const metric = (title, value, note = '') =>
+  '<div class="metric"><span>' +
+  escape(title) +
+  '</span><strong>' +
+  escape(value) +
+  '</strong><small>' +
+  escape(note) +
+  '</small></div>';
+const box = (title, body) =>
+  '<section class="box"><div class="panel-head"><h2>' +
+  escape(title) +
+  '</h2></div>' +
+  body +
+  '</section>';
+const empty = (text) => '<p class="empty">' + escape(text) + '</p>';
+const table = (headers, rows) =>
+  '<div class="table-scroll"><table><thead><tr>' +
+  headers.map((h) => '<th scope="col">' + escape(h) + '</th>').join('') +
+  '</tr></thead><tbody>' +
+  rows.map((row) => '<tr>' + row.map((cell) => '<td>' + cell + '</td>').join('') + '</tr>').join('') +
+  '</tbody></table></div>';
+const button = (label, action, value = '', disabled = false) =>
+  '<button data-action="' +
+  action +
+  '" data-value="' +
+  escape(value) +
+  '"' +
+  (disabled ? ' disabled' : '') +
+  '>' +
+  escape(label) +
+  '</button>';
+const pager = (page, more, action) =>
+  page || more
+    ? '<div class="paging">' +
+      button('Назад', action, page - 1, page === 0) +
+      '<span>Страница ' +
+      num(page + 1) +
+      '</span>' +
+      button('Далее', action, page + 1, !more) +
+      '</div>'
+    : '';
+let user,
+  generation = 0,
+  days = 7,
+  roomPage = 0,
+  auditPages = [null],
+  worldId,
+  type = 'world',
+  item = 0,
+  query = '',
+  objectPage = 0,
+  houseFilter = null,
+  detail,
+  draft,
+  chartData;
+function notice(text = '') {
+  $('message').textContent = text;
+  $('message').hidden = !text;
+}
+function gate() {
+  generation++;
+  user = null;
+  draft = null;
+  detail = null;
+  chartData = null;
+  $('confirm').close();
+  $('view').replaceChildren();
+  $('shell').hidden = true;
+  $('gate').hidden = false;
+}
+async function api(path, data) {
+  const response = await fetch(
+    '/api/' + path,
+    data
+      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }
+      : {},
+  );
+  const result = await response.json();
+  if (!response.ok) {
+    if (response.status === 401 && path !== 'login') gate();
+    throw Error(result.error || 'Сервис временно недоступен.');
+  }
+  return result;
+}
+function header(title, crumb, controls = '') {
+  $('title').textContent = title;
+  $('crumb').textContent = crumb;
+  $('controls').innerHTML = controls + button('Обновить', 'refresh');
+}
+function worldCards(worlds) {
+  return (
+    '<div class="worlds">' +
+    worlds
+      .map(
+        (w) =>
+          '<article class="world"><small>Сезон ' +
+          num(w.number) +
+          ' · ×' +
+          num(w.speed) +
+          '</small>' +
+          '<h2><a href="#world/' +
+          encodeURIComponent(w.id) +
+          '">' +
+          escape(w.title) +
+          '</a></h2><p>' +
+          num(w.count) +
+          ' / ' +
+          num(w.limit) +
+          ' домов</p><small>Финиш ' +
+          date(w.end) +
+          '</small></article>',
+      )
+      .join('') +
+    '</div>'
+  );
+}
+function drawChart() {
+  const canvas = $('chart');
+  if (!canvas || !chartData || !canvas.clientWidth) return;
+  const w = canvas.clientWidth,
+    h = canvas.clientHeight,
+    scale = window.devicePixelRatio || 1;
+  canvas.width = w * scale;
+  canvas.height = h * scale;
+  const c = canvas.getContext('2d');
+  c.scale(scale, scale);
+  const max = Math.max(1, ...chartData.map((d) => d.visits)),
+    left = 34,
+    top = 13,
+    bottom = h - 12;
+  c.font = '12px system-ui';
+  c.fillStyle = '#50665c';
+  for (const n of new Set([0, Math.ceil(max / 2), max])) {
+    const y = bottom - ((bottom - top) * n) / max;
+    c.strokeStyle = '#dce0d6';
+    c.beginPath();
+    c.moveTo(left, y);
+    c.lineTo(w, y);
+    c.stroke();
+    c.fillText(num(n), 0, y + 3);
+  }
+  const slot = (w - left) / chartData.length;
+  c.fillStyle = '#267563';
+  chartData.forEach((d, i) => {
+    const height = ((bottom - top) * d.visits) / max;
+    c.fillRect(left + (i + 0.15) * slot, bottom - height, Math.max(1, 0.7 * slot), height);
+  });
+}
+function overview(d) {
+  const total = d.series.reduce((n, r) => n + r.visits, 0),
+    peak = Math.max(0, ...d.series.map((r) => r.peak));
+  const select =
+    '<label>Период<select id="days">' +
+    [1, 7, 30, 90]
+      .map(
+        (n) => '<option value="' + n + '"' + (days === n ? ' selected' : '') + '>' + n + ' сут.</option>',
+      )
+      .join('') +
+    '</select></label>';
+  header('Обзор', 'Аналитика · обновлено ' + date(d.now), select);
+  const chart =
+    '<canvas id="chart" role="img" aria-label="Визиты по дням, значения в таблице ниже"></canvas><div class="chart-axis"><span>' +
+    utcDay(d.series[0].day) +
+    '</span><span>' +
+    utcDay(d.series.at(-1).day) +
+    '</span></div>' +
+    '<details><summary>Данные по дням · UTC</summary>' +
+    table(
+      ['День', 'Визиты', 'Браузеры', 'Пик онлайн'],
+      d.series.map((s) => [utcDay(s.day), num(s.visits), num(s.unique), num(s.peak)]),
+    ) +
+    '</details>';
+  const sources = d.sources.length
+    ? table(
+        ['Сайт перехода', 'Визиты', 'Доля'],
+        d.sources.map((s) => [
+          escape(s.source || 'Прямой / неизвестно'),
+          num(s.visits),
+          Math.round((100 * s.visits) / total) + '%',
+        ]),
+      )
+    : empty('Пока нет переходов за выбранный период.');
+  const names = Object.fromEntries(d.worlds.map((w) => [w.id, w.title]));
+  const areas = d.areas.length
+    ? table(
+        ['Где играют', 'Браузеры', 'Игроки'],
+        d.areas.map((a) => [
+          escape(names[a.area] || places[a.area] || 'Матч ' + a.area.slice(0, 8)),
+          num(a.browsers),
+          num(a.players),
+        ]),
+      )
+    : empty('Сейчас нет открытых игровых вкладок.');
+  const m = d.rooms;
+  $('view').innerHTML =
+    '<div class="metrics">' +
+    metric('Сейчас онлайн', num(d.online.browsers), 'Вошедших игроков · ' + num(d.online.players)) +
+    metric('Визиты', num(total), 'За выбранный период') +
+    metric('Уникальные браузеры', num(d.unique), 'За выбранный период') +
+    metric('Пиковый онлайн', num(peak), 'Браузеры одновременно') +
+    '</div><div class="split">' +
+    box('Визиты по дням', chart) +
+    box('Источники визитов', sources) +
+    '</div>' +
+    '<div class="split">' +
+    box(
+      'Онлайн по разделам',
+      areas + '<small>Всего зарегистрированных игроков · ' + num(d.accounts) + '</small>',
+    ) +
+    box(
+      'Матчи с друзьями',
+      table(
+        ['Показатель', 'Матчи'],
+        [
+          ['Ожидают старта', num(m.waiting)],
+          ['Идут сейчас', num(m.playing)],
+          ['Созданы за период', num(m.created)],
+          ['Начались за период', num(m.started)],
+          ['Завершились за период', num(m.finished)],
+        ],
+      ),
+    ) +
+    '</div>' +
+    '<h2>Публичные лиги</h2>' +
+    worldCards(d.worlds);
+  chartData = d.series;
+  drawChart();
+}
+function worlds(d, r) {
+  header('Миры и матчи', 'Управление');
+  const rooms = r.rooms.map((x) => {
+    const live = x.started != null,
+      end = live && x.started + x.hours * 3600000;
+    return [
+      live
+        ? '<a href="#world/' + encodeURIComponent(x.id) + '">' + escape(x.title) + '</a>'
+        : escape(x.title),
+      live ? (end <= r.now ? 'Завершён' : 'Идёт') : 'Лобби',
+      num(x.members),
+      num(x.hours) + ' ч',
+      date(x.created),
+    ];
+  });
+  $('view').innerHTML =
+    '<h2>Публичные лиги</h2>' +
+    worldCards(d.worlds) +
+    box(
+      'Матчи с друзьями',
+      (rooms.length
+        ? table(['Матч', 'Состояние', 'Участники', 'Длительность', 'Создан'], rooms)
+        : empty('Лобби появятся здесь, когда игроки создадут матчи.')) +
+        pager(roomPage, r.more, 'rooms-page'),
+    );
+}
+function worldPage(d) {
+  const s = d.season,
+    target = d.selection;
+  header(
+    s.title,
+    'Управление · сезон ' + num(s.number) + ' · ×' + num(s.speed),
+    '<a href="#worlds">Все миры</a>',
+  );
+  const tabs =
+    '<div class="tabs" aria-label="Объекты мира">' +
+    Object.entries(types)
+      .map(
+        ([k, v]) =>
+          '<button data-action="tab" data-value="' +
+          k +
+          '" class="' +
+          (k === type ? 'active' : '') +
+          '" aria-pressed="' +
+          (k === type) +
+          '">' +
+          v +
+          '</button>',
+      )
+      .join('') +
+    '</div>';
+  let html =
+    '<div class="metrics">' +
+    metric('Дома в сезоне', num(s.count), 'Лимит · ' + num(s.limit)) +
+    metric('Города', num(d.counts.cities)) +
+    metric('Отряды', num(d.counts.units)) +
+    metric('Приказы игроков', num(d.counts.orders), 'Отправителей · ' + num(d.counts.actors)) +
+    '</div>' +
+    tabs;
+  if (d.list) {
+    const rows = d.list.rows.map((r) => [
+      button(r.name, 'object', r.id),
+      '№ ' + num(r.id),
+      escape(r.house || 'Вольный дом'),
+    ]);
+    html += box(
+      types[type],
+      '<form id="search" class="filters"><label>Название или номер<input name="q" maxlength="80" value="' +
+        escape(query) +
+        '"></label><button>Найти</button></form>' +
+        (houseFilter
+          ? '<div class="actions"><span>Дом · ' +
+            escape(houseFilter.name) +
+            '</span>' +
+            button('Показать все', 'tab', type) +
+            '</div>'
+          : '') +
+        (rows.length
+          ? table(['Объект', 'Номер', 'Владелец'], rows)
+          : empty('Объектов по этому запросу нет.')) +
+        pager(objectPage, (objectPage + 1) * 25 < d.list.total, 'objects-page'),
+    );
+  }
+  if (target) {
+    const facts = table(
+      ['Параметр', 'Сейчас'],
+      target.fields.map((f) => [escape(f.label), shown(f, f.value)]),
+    );
+    const form =
+      user.role === 'owner' && !s.finished && !s.waiting
+        ? '<form id="editor" class="editor"><label>Параметр<select name="field">' +
+          target.fields
+            .map((f) => '<option value="' + escape(f.key) + '">' + escape(f.label) + '</option>')
+            .join('') +
+          '</select></label>' +
+          '<label>Новое значение<input name="value" type="number" required step="1" aria-describedby="range"></label><small id="range" class="wide"></small>' +
+          '<label class="wide">Причина изменения<textarea name="reason" rows="2" minlength="3" maxlength="240" required></textarea></label><button class="primary wide">Проверить изменение</button></form>'
+        : empty(
+            s.finished
+              ? 'Сезон завершён. Доступен просмотр итогов.'
+              : s.waiting
+                ? 'Редактирование откроется со стартом сезона.'
+                : 'У вашей роли есть доступ к просмотру.',
+          );
+    const holdings =
+      type === 'house'
+        ? '<div class="actions">' +
+          button('Города дома', 'holdings', 'city') +
+          button('Отряды дома', 'holdings', 'unit') +
+          '</div>'
+        : '';
+    html += '<div id="target-card" tabindex="-1">' + box(target.name, holdings + facts + form) + '</div>';
+  }
+  html += box(
+    'Состояние сезона',
+    table(
+      ['Показатель', 'Значение'],
+      [
+        ['Игроки онлайн', num(d.online.players)],
+        ['Открытые браузеры', num(d.online.browsers)],
+        ['Начало', date(s.realStart)],
+        ['Завершение', date(s.realEnd)],
+      ],
+    ),
+  );
+  const scores = d.leaders.map((r) => [num(r.rank), escape(r.name), num(r.total)]);
+  html += box(
+    'Лидеры сезона',
+    scores.length ? table(['Место', 'Дом', 'Очки'], scores) : empty('В сезоне ещё нет домов.'),
+  );
+  if (d.history.length)
+    html += box(
+      'Завершённые сезоны',
+      table(
+        ['Сезон', 'Дома', 'Первый в рейтинге', 'Очки'],
+        d.history.map((r) => [
+          num(r.season),
+          num(r.houses),
+          escape(r.leader || '—'),
+          r.score == null ? '—' : num(r.score),
+        ]),
+      ),
+    );
+  $('view').innerHTML = html;
+  detail = d;
+  if ($('editor')) fieldChanged();
+}
+function fieldChanged() {
+  const form = $('editor'),
+    f = detail.selection.fields.find((f) => f.key === form.elements.field.value);
+  const input = form.elements.value;
+  input.min = f.min;
+  input.max = f.max;
+  input.value = f.value;
+  $('range').textContent =
+    'Сейчас ' +
+    shown(f, f.value) +
+    '. ' +
+    (variant(f) ? '0 — закрыт, 1 — открыт.' : 'Диапазон ' + num(f.min) + ' — ' + num(f.max) + '.');
+}
+function audit(d) {
+  header('Журнал изменений', 'Управление');
+  const rows = d.rows.map((r) => [
+    date(r.at),
+    escape(r.actor),
+    escape(places[r.world] || r.world) + '<small>Сезон ' + num(r.season) + '</small>',
+    escape(r.name) +
+      (r.type === 'world' ? '' : ' № ' + num(r.id)) +
+      '<small>' +
+      escape(r.label) +
+      '</small>',
+    num(r.before) + ' → ' + num(r.value),
+    escape(r.reason),
+  ]);
+  $('view').innerHTML = box(
+    'Действия сотрудников',
+    (rows.length
+      ? table(['Время', 'Сотрудник', 'Мир', 'Объект', 'Изменение', 'Причина'], rows)
+      : empty('Зафиксированных изменений пока нет.')) +
+      '<div class="paging">' +
+      button('Новее', 'audit-prev', '', auditPages.length === 1) +
+      button('Ранее', 'audit-next', d.rows.at(-1)?.entry, !d.more) +
+      '</div>',
+  );
+}
+async function render({ reset = false, message = '' } = {}) {
+  if (!user) return;
+  const stamp = ++generation,
+    [section, id] = location.hash.slice(1).split('/');
+  const route =
+    section === 'world' && id
+      ? 'world'
+      : section === 'worlds'
+        ? 'worlds'
+        : section === 'audit'
+          ? 'audit'
+          : 'overview';
+  const first = reset || (route === 'world' && id !== worldId);
+  if (first) {
+    type = 'world';
+    item = 0;
+    query = '';
+    objectPage = 0;
+    roomPage = 0;
+    auditPages = [null];
+    detail = null;
+    houseFilter = null;
+  }
+  worldId = route === 'world' ? id : null;
+  for (const a of document.querySelectorAll('nav a')) {
+    const active = a.hash === '#' + (route === 'world' ? 'worlds' : route);
+    a.classList.toggle('active', active);
+    if (active) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+  if (first) {
+    $('view').replaceChildren();
+    header(
+      { world: 'Мир', worlds: 'Миры и матчи', overview: 'Обзор', audit: 'Журнал изменений' }[route],
+      'Асгард',
+    );
+  }
+  chartData = null;
+  notice(message);
+  $('view').setAttribute('aria-busy', 'true');
+  try {
+    let draw;
+    if (route === 'world') {
+      const p = new URLSearchParams({ world: id, type, q: query, page: String(objectPage) });
+      if (item !== null) p.set('id', item);
+      if (houseFilter) p.set('house', houseFilter.id);
+      const data = await api('world?' + p);
+      draw = () => worldPage(data);
+    } else if (route === 'worlds') {
+      const [data, rooms] = await Promise.all([api('overview?days=1'), api('rooms?page=' + roomPage)]);
+      draw = () => worlds(data, rooms);
+    } else if (route === 'audit') {
+      const data = await api('audit' + (auditPages.at(-1) ? '?before=' + auditPages.at(-1) : ''));
+      draw = () => audit(data);
+    } else {
+      const data = await api('overview?days=' + days);
+      draw = () => overview(data);
+    }
+    if (stamp === generation) draw();
+  } catch (e) {
+    if (stamp === generation) {
+      detail = null;
+      $('view').replaceChildren();
+      notice(e.message);
+    }
+  } finally {
+    if (stamp === generation) $('view').setAttribute('aria-busy', 'false');
+  }
+}
+async function enter() {
+  user = await api('me');
+  $('gate').hidden = true;
+  $('shell').hidden = false;
+  $('who').textContent = user.login;
+  $('role').textContent = user.role === 'owner' ? 'Владелец' : 'Аналитик';
+  await render({ reset: true });
+}
+$('login').onsubmit = async (e) => {
+  e.preventDefault();
+  const form = e.currentTarget,
+    submit = form.querySelector('button');
+  submit.disabled = true;
+  try {
+    await api('login', Object.fromEntries(new FormData(form)));
+    form.reset();
+    $('login-error').textContent = '';
+    await enter();
+  } catch (err) {
+    $('login-error').textContent = err.message;
+  } finally {
+    submit.disabled = false;
+  }
+};
+$('logout').onclick = async () => {
+  try {
+    await api('logout', {});
+    gate();
+  } catch (e) {
+    notice(e.message);
+  }
+};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-action]');
+  if (!b || b.disabled) return;
+  const val = b.dataset.value;
+  switch (b.dataset.action) {
+    case 'holdings':
+    case 'tab':
+      houseFilter =
+        b.dataset.action === 'holdings' ? { id: detail.selection.id, name: detail.selection.name } : null;
+      type = val;
+      item = type === 'world' ? 0 : null;
+      query = '';
+      objectPage = 0;
+      break;
+    case 'object':
+      item = Number(val);
+      render().then(() => {
+        const card = $('target-card');
+        if (card) {
+          card.focus({ preventScroll: true });
+          card.scrollIntoView({ block: 'start' });
+        }
+      });
+      return;
+    case 'objects-page':
+      objectPage = Number(val);
+      item = null;
+      break;
+    case 'rooms-page':
+      roomPage = Number(val);
+      break;
+    case 'audit-prev':
+      if (auditPages.length > 1) auditPages.pop();
+      break;
+    case 'audit-next':
+      auditPages.push(val);
+      break;
+    case 'refresh':
+      break;
+    default:
+      return;
+  }
+  render();
+});
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'days') {
+    days = +e.target.value;
+    render();
+  }
+  if (e.target.name === 'field') fieldChanged();
+});
+document.addEventListener('submit', (e) => {
+  if (e.target.id === 'search') {
+    e.preventDefault();
+    query = e.target.elements.q.value.trim();
+    objectPage = 0;
+    item = null;
+    render();
+  }
+  if (e.target.id !== 'editor') return;
+  e.preventDefault();
+  if ($('view').getAttribute('aria-busy') === 'true') return;
+  const form = e.target,
+    target = detail.selection,
+    f = target.fields.find((x) => x.key === form.elements.field.value);
+  const value = form.elements.value.valueAsNumber,
+    reason = form.elements.reason.value.trim();
+  if (value === f.value || reason.length < 3) {
+    notice(value === f.value ? 'Новое значение совпадает с текущим.' : 'Укажите причину изменения.');
+    return;
+  }
+  draft = {
+    world: worldId,
+    season: detail.season.number,
+    type: target.type,
+    id: target.id,
+    owner: target.owner,
+    field: f.key,
+    before: f.value,
+    value,
+    reason,
+    request: crypto.randomUUID(),
+  };
+  $('review').textContent = [
+    detail.season.title + ' · сезон ' + draft.season,
+    target.name + ' · ' + f.label,
+    shown(f, f.value) + ' → ' + shown(f, value),
+    reason,
+  ].join('\n');
+  $('confirm').showModal();
+});
+$('cancel').onclick = () => $('confirm').close();
+$('apply').onclick = async () => {
+  if (!draft) return;
+  $('apply').disabled = true;
+  try {
+    await api('edit', draft);
+    draft = null;
+    $('confirm').close();
+    await render({ message: 'Изменение применено и записано в журнал.' });
+  } catch (e) {
+    if ($('confirm').open)
+      $('review').textContent = e.message + '\nВернитесь к карточке для сверки или повторите запрос.';
+  } finally {
+    $('apply').disabled = false;
+  }
+};
+window.addEventListener('hashchange', () => render({ reset: true }));
+window.addEventListener('resize', drawChart);
+setInterval(() => {
+  if (user && !document.hidden && ['', '#overview'].includes(location.hash)) render();
+}, 45000);
+enter().catch((e) => {
+  gate();
+  if (e.message !== 'Войдите в CRM.') $('login-error').textContent = e.message;
+});

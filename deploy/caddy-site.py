@@ -12,6 +12,9 @@ import time
 
 DOMAIN = "attackdefence.online"
 UPSTREAM = "asgard-online-game:3000"
+CRM_DOMAIN = "admin.attackdefence.online"
+CRM_UPSTREAM = "asgard-online-game:3102"
+CRM_BLOCK = f"\n# Asgard CRM\n{CRM_DOMAIN} {{\n\treverse_proxy {CRM_UPSTREAM}\n}}\n".encode()
 CONFIG = "/etc/caddy/Caddyfile"
 SNAPSHOT = "/config/caddy/autosave.json"
 GAME_SITE = f"{DOMAIN} {{\n\treverse_proxy {UPSTREAM}\n}}".encode()
@@ -41,10 +44,11 @@ def docker(*args, capture=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["add", "remove", "game-only"])
+    parser.add_argument("action", choices=["add", "remove", "game-only", "crm-add", "crm-remove"])
     parser.add_argument("--container", default="praktika-caddy-1")
     args = parser.parse_args()
     proxy = args.container
+    domain = CRM_DOMAIN if args.action.startswith("crm-") else DOMAIN
 
     def caddy(*command, capture=False):
         return docker("exec", proxy, *command, capture=capture)
@@ -105,7 +109,22 @@ def main():
 
         if active != adapted:
             sys.exit("Файл отличается от активной конфигурации Caddy. Требуется сверка администратором.")
-        if args.action == "game-only":
+        if args.action == "crm-add":
+            html = caddy("wget", "-Y", "off", "-qO-", "--header", f"Host: {CRM_DOMAIN}",
+                         f"http://{CRM_UPSTREAM}/", capture=True)
+            if b'name="asgard-edition" content="crm"' not in html:
+                sys.exit("Caddy не получил страницу CRM из контейнера Asgard.")
+            if old.count(CRM_BLOCK) == 1:
+                print("Домен CRM уже подключён.")
+                return
+            if f'"{CRM_DOMAIN}"' in json.dumps(active):
+                sys.exit("Домен CRM уже есть в конфигурации Caddy. Проверьте существующий маршрут.")
+            new = old + CRM_BLOCK
+        elif args.action == "crm-remove":
+            if old.count(CRM_BLOCK) != 1:
+                sys.exit("Не найден единственный блок CRM, созданный установщиком.")
+            new = old.replace(CRM_BLOCK, b"", 1)
+        elif args.action == "game-only":
             if RETIRED_SITE in old and old.count(RETIRED_SITE) == 1:
                 new = old.replace(RETIRED_SITE, GAME_SITE, 1)
             elif "asgard-online-game:3101" in json.dumps(active):
@@ -162,7 +181,7 @@ def main():
                 reload_config(active)
             raise
         method = "SIGUSR1" if signal_mode else "caddy reload"
-        print(f"Изменение применено через {method}: {DOMAIN}.")
+        print(f"Изменение применено через {method}: {domain}.")
 
 
 if __name__ == "__main__":

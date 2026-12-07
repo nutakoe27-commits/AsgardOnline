@@ -1,0 +1,176 @@
+import http from 'node:http';
+import { readFileSync } from 'node:fs';
+import { access, fail } from './access.mjs';
+
+const staticFiles = new Map([
+  ['/', ['desk.html', 'text/html']],
+  ['/desk.css', ['desk.css', 'text/css']],
+  ['/desk.mjs', ['desk.mjs', 'text/javascript']],
+]);
+const cookieName = '__Host-asgard_crm';
+function number(value, min, max) {
+  if (
+    value === null ||
+    value === '' ||
+    !Number.isSafeInteger(Number(value)) ||
+    +value < min ||
+    +value > max
+  )
+    throw fail(400, 'Некорректное число.');
+  return +value;
+}
+export function startCRM({ db, hall, traffic, body, host, bind = '0.0.0.0', port = 3102 }) {
+  const auth = access(db);
+  const seen = db.prepare('SELECT change,world,season FROM crm_audit WHERE actor=? AND request=?');
+  const insert = db.prepare(
+    'INSERT INTO crm_audit(at,actor,world,season,request,change,detail) VALUES(?,?,?,?,?,?,?)',
+  );
+  const reply = (res, status, data) => {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify(data));
+  };
+  const getWorld = (q) => hall.crmRealm(q.get('world') || 'classic');
+  const origin = 'https://' + host;
+  const srv = http.createServer(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'",
+    );
+    try {
+      if (req.headers.host !== host) throw fail(404, 'Неизвестный узел.');
+      const { pathname, searchParams: q } = new URL(req.url, origin);
+      if (req.method === 'GET' && staticFiles.has(pathname)) {
+        const [name, type] = staticFiles.get(pathname);
+        res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' });
+        res.end(readFileSync(new URL(name, import.meta.url)));
+        return;
+      }
+      const token = /(?:^|;\s*)__Host-asgard_crm=([0-9a-f]{64})(?:;|$)/.exec(
+        req.headers.cookie || '',
+      )?.[1];
+      if (req.method === 'POST') {
+        if (
+          req.headers.origin !== origin ||
+          req.headers['content-type']?.split(';')[0] !== 'application/json'
+        )
+          throw fail(403, 'Запрос должен прийти из панели.');
+        const input = await body(req);
+        const setCookie = (value, age) =>
+          res.setHeader(
+            'Set-Cookie',
+            cookieName + '=' + value + '; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + age,
+          );
+        if (pathname === '/api/login') {
+          setCookie(auth.login(input), 28800);
+          reply(res, 200, { ok: true });
+          return;
+        }
+        const user = auth.session(token);
+        if (!user) throw fail(401, 'Войдите в CRM.');
+        if (pathname === '/api/logout') {
+          auth.logout(token);
+          setCookie('', 0);
+          reply(res, 200, { ok: true });
+          return;
+        }
+        if (pathname !== '/api/edit') throw fail(404, 'Страница не найдена.');
+        if (user.role !== 'owner') throw fail(403, 'Для изменений нужна роль владельца.');
+        const { world, season, request, type, id, field, owner, before, value } = input;
+        const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+        if (
+          typeof request !== 'string' ||
+          !/^[a-z0-9-]{12,64}$/i.test(request) ||
+          typeof world !== 'string' ||
+          !Number.isSafeInteger(season) ||
+          reason.length < 3 ||
+          reason.length > 240
+        )
+          throw fail(400, 'Укажите мир, сезон и причину изменения.');
+        const change = JSON.stringify({ type, id, field, owner, before, value, reason });
+        const prior = seen.get(user.login, request);
+        if (prior && (prior.change !== change || prior.world !== world || prior.season !== season))
+          throw fail(409, 'Номер операции уже занят.');
+        if (!prior)
+          hall.crmRealm(world).crmEdit({ ...input, request: user.login + ':' + request }, (detail) => {
+            insert.run(Date.now(), user.login, world, season, request, change, JSON.stringify(detail));
+          });
+        reply(res, 200, { ok: true });
+        return;
+      }
+      if (req.method !== 'GET') throw fail(405, 'Неизвестный метод.');
+      const user = auth.session(token);
+      if (!user) throw fail(401, 'Войдите в CRM.');
+      let data;
+      if (pathname === '/api/me') data = user;
+      else if (pathname === '/api/overview') {
+        const days = number(q.get('days') || 7, 1, 90);
+        const report = traffic.report(days),
+          since = report.series[0].day;
+        const rooms = db
+          .prepare(
+            `SELECT count(*) total,count(CASE WHEN started IS NULL THEN 1 END) waiting,
+          count(CASE WHEN started+hours*3600000>? THEN 1 END) playing,
+          count(CASE WHEN created>=? THEN 1 END) created,
+          count(CASE WHEN started>=? THEN 1 END) started,
+          count(CASE WHEN started+hours*3600000 BETWEEN ? AND ? THEN 1 END) finished FROM matches`,
+          )
+          .get(report.now, since, since, since, report.now);
+        const worlds = hall.directory(null).worlds;
+        data = {
+          ...report,
+          rooms,
+          worlds,
+          accounts: db.prepare('SELECT count(*) n FROM accounts').get().n,
+        };
+      } else if (pathname === '/api/rooms') {
+        const page = number(q.get('page') || 0, 0, 1000000);
+        const rooms = db
+          .prepare(
+            `SELECT id,title,hours,started,created,(SELECT count(*) FROM match_members AS m WHERE m.match=r.id) members
+          FROM matches AS r ORDER BY created DESC,id LIMIT 26 OFFSET ?`,
+          )
+          .all(page * 25);
+        data = { rooms: rooms.slice(0, 25), more: rooms.length > 25, now: Date.now() };
+      } else if (pathname === '/api/world') {
+        const type = q.get('type') || 'world';
+        if (!['world', 'house', 'city', 'unit'].includes(type)) throw fail(400, 'Неизвестный тип.');
+        const id = q.has('id') ? number(q.get('id'), 0, 1e12) : type === 'world' ? 0 : null;
+        data = getWorld(q).crmView(
+          type,
+          id,
+          (q.get('q') || '').trim().toLowerCase().slice(0, 80),
+          number(q.get('page') || 0, 0, 1e6),
+          number(q.get('house') || 0, 0, 1000),
+        );
+        data.online = traffic.onlineIn(q.get('world') || 'classic');
+      } else if (pathname === '/api/audit') {
+        const cursor = number(q.get('before') || Number.MAX_SAFE_INTEGER, 1, Number.MAX_SAFE_INTEGER);
+        const rows = db
+          .prepare('SELECT * FROM crm_audit WHERE id<? ORDER BY id DESC LIMIT 51')
+          .all(cursor);
+        data = {
+          more: rows.length > 50,
+          rows: rows
+            .slice(0, 50)
+            .map(({ change, detail, ...row }) => ({
+              ...row,
+              ...JSON.parse(change),
+              ...JSON.parse(detail),
+              entry: row.id,
+            })),
+        };
+      } else throw fail(404, 'Страница не найдена.');
+      reply(res, 200, data);
+    } catch (e) {
+      if (e.code?.startsWith('ERR_SQLITE')) {
+        console.error('CRM database error', e.code);
+        reply(res, 503, { error: 'База временно недоступна. Повторите операцию позже.' });
+      } else reply(res, e.status || 400, { error: e.message });
+    }
+  });
+  srv.listen(port, bind);
+  return srv;
+}

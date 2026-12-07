@@ -59,6 +59,7 @@ for (const art of ['fjord', 'company', 'workshops', 'menu-atlas-coast', 'menu-se
 }
 const icon = await read('public/favicon.svg');
 const html = (await read('public/league.html'))
+  .replace('<script type="module" src="/visit.mjs"></script>', '')
   .replace('<html lang="ru">', '<html lang="ru" data-training="true" data-scenario="' + scenario + '">')
   .replace(/<link rel="stylesheet"[^>]+>/, () => '<style>' + css + '</style>')
   .replace(/<link rel="stylesheet" href="\/hall.css"\s*\/?>/, '')

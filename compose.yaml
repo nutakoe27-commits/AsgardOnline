@@ -5,6 +5,7 @@ services:
     restart: unless-stopped
     environment:
       ASGARD_SEASON_START: ${ASGARD_SEASON_START:-}
+      ASGARD_CRM_HOST: admin.attackdefence.online
       ASGARD_SECURE_COOKIE: "1"
     volumes:
       - world:/var/lib/asgard

@@ -97,7 +97,10 @@ export function hallStore(db, classic, clock = Date.now) {
   function realm(id, player) {
     if (id === 'classic') return classic;
     if (id === 'swift') return swift;
-    const room = ownedRoom(id, player);
+    return roomRealm(ownedRoom(id, player));
+  }
+  function roomRealm(room) {
+    const id = room.id;
     if (room.started == null) throw problem(409, 'Хозяин ещё не начал матч.');
     let game = privateWorlds.get(id);
     if (!game) {
@@ -206,6 +209,13 @@ export function hallStore(db, classic, clock = Date.now) {
     return describeRoom(lookup.get(room.id), player);
   }
   return {
+    crmRealm(id) {
+      if (id === 'classic') return classic;
+      if (id === 'swift') return swift;
+      const room = lookup.get(id);
+      if (!room) throw problem(404, 'Мир не найден.');
+      return roomRealm(room);
+    },
     leaders(id) {
       if (!['classic', 'swift'].includes(id)) throw problem(400, 'Неизвестная лига.');
       const w = (id === 'classic' ? classic : swift).tick();

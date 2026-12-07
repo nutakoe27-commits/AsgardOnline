@@ -1,3 +1,5 @@
+import {startCRM} from './crm/server.mjs';
+import {trafficStore} from './crm/traffic.mjs';
 import http from 'node:http';
 import {sheetNames} from './public/map-art.mjs';
 import {hallStore, problem} from './hall-store.mjs';
@@ -17,6 +19,7 @@ const db=new DatabaseSync(join(dir,'world.sqlite'));
 db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS world (id INTEGER PRIMARY KEY, state TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, player TEXT NOT NULL)');
 db.exec('CREATE TABLE IF NOT EXISTS campaigns (id TEXT PRIMARY KEY, state TEXT NOT NULL)');
 const hall=hallStore(db,seasonService(db));
+const traffic=trafficStore(db);
 const readCampaign=db.prepare('SELECT state FROM campaigns WHERE id=?');
 const writeCampaign=db.prepare('INSERT OR REPLACE INTO campaigns VALUES(?,?)');
 db.exec('CREATE TABLE IF NOT EXISTS league_recovery (player TEXT PRIMARY KEY, proof TEXT UNIQUE NOT NULL)');
@@ -51,7 +54,7 @@ for (const name of ['land', ...sheetNames]) pages.set('/art/'+name+'.webp',['art
 pages.set('/workshops.webp',['workshops.webp','image/webp']);
 pages.set('/company.webp',['company.webp','image/webp']);
 pages.set('/fjord.webp',['fjord.webp','image/webp']);
-for (const n of ['planning','orders-desk']) pages.set('/'+n+'.mjs',[n+'.mjs','text/javascript']);
+for (const n of ['planning','orders-desk','visit']) pages.set('/'+n+'.mjs',[n+'.mjs','text/javascript']);
 pages.set('/house-council.mjs',['house-council.mjs','text/javascript']);
 pages.set('/menu-grain.webp',['menu-grain.webp','image/webp']);
 for (const name of ['menu-atlas', 'menu-atlas-coast', 'menu-seals']) pages.set('/'+name+'.webp',[name+'.webp','image/webp']);
@@ -77,6 +80,21 @@ async function body(req) {
 const server=http.createServer(async(req,res)=>{
   try {
     const u=new URL(req.url,'http://localhost');
+    if(u.pathname==='/api/visit'){
+      if(req.method!=='POST' || req.headers['content-type']?.split(';')[0]!=='application/json' ||
+        !req.headers.origin || new URL(req.headers.origin).host!==req.headers.host) throw problem(403,'Запрос с другого сайта.');
+      const visitor=traffic.visitor(req.headers.cookie);
+      if(visitor){
+        const input=await body(req);
+        const token=(req.headers.cookie||'').match(/(?:^|; *)asgard=([a-f0-9]{64})(?:;|$)/)?.[1];
+        const actor=token && db.prepare('SELECT player FROM sessions JOIN accounts USING(player) WHERE token=?').get(digest(token))?.player;
+        let area=input.area;
+        if(!['hall','archive','training','classic','swift'].includes(area) &&
+            !(actor && typeof area==='string' && area.length===36 && db.prepare('SELECT 1 FROM match_members WHERE match=? AND player=?').get(area,actor))) area='hall';
+        traffic.record(visitor,input.source,area,actor || null,new URL(req.headers.origin).hostname);
+      }
+      res.writeHead(204,{'Cache-Control':'no-store'});res.end();return;
+    }
     if(req.method==='GET'&&u.pathname==='/rules-notices.txt'){
       const notices = ['NOTICE.txt', 'emblem-credits.txt', 'MPL-2.0.txt'];
       res.writeHead(200, {'Content-Type': 'text/plain; charset=utf-8'});
@@ -93,7 +111,9 @@ const server=http.createServer(async(req,res)=>{
         return;
       }
       const [file,type]=u.pathname==='/' && (u.searchParams.has('training') || u.searchParams.get('view')==='encyclopedia') ? pages.get('/play') : pages.get(u.pathname);
-      res.writeHead(200,{'Content-Type':type.startsWith('text/') ? type+'; charset=utf-8' : type,'Cache-Control':'no-cache'});
+      if(type==='text/html' && !traffic.visitor(req.headers.cookie))
+        res.setHeader('Set-Cookie',traffic.cookie()+(process.env.ASGARD_SECURE_COOKIE==='1'?'; Secure':''));
+      res.writeHead(200,{'Content-Type':type.startsWith('text/') ? type+'; charset=utf-8' : type,'Cache-Control':type==='text/html'?'private, no-store':'no-cache'});
       res.end(readFileSync(new URL('./public/'+file,import.meta.url)));return;
     }
     const campaignAPI=['/api/campaign/session','/api/campaign/state','/api/campaign/order'].includes(u.pathname);
@@ -251,7 +271,9 @@ const server=http.createServer(async(req,res)=>{
     json(res,200,view(w,me,rx,ry,radius,focus));
   }catch(e){json(res,e.status || 400,{error:e instanceof SyntaxError?'Некорректные данные.':e.message});}
 });
-const timer=setInterval(()=>{advance(w,Date.now());save();hall.maintain();},5000);
+const crm=process.env.ASGARD_CRM_HOST ? startCRM({db,hall,traffic,body,host:process.env.ASGARD_CRM_HOST,
+  port:Number(process.env.ASGARD_CRM_PORT || 3102), bind:process.env.HOST || '0.0.0.0'}) : null;
+const timer=setInterval(()=>{advance(w,Date.now());save();hall.maintain();traffic.maintain();},5000);
 server.listen(Number(process.env.PORT||3000),process.env.HOST||'0.0.0.0',()=>console.log('Asgard Online on port '+server.address().port));
 let closing=false;
 function shutdown() {
@@ -261,8 +283,9 @@ function shutdown() {
   hall.checkpoint();
   advance(w,Date.now());
   save();
+  crm?.close();
   server.close();
   // Browsers can keep an unused preconnected socket open during a deployment.
-  setTimeout(()=>server.closeAllConnections(),1800).unref();
+  setTimeout(()=>{server.closeAllConnections();crm?.closeAllConnections();},1800).unref();
 }
 for(const sig of ['SIGINT','SIGTERM']) process.on(sig,shutdown);
