@@ -9,7 +9,6 @@ import {
   citySymbol,
   groundSymbol,
   inlayColour,
-  materialSlot,
   reliefFor
 } from '../public/plot-materials.mjs';
 import { neighbours, tile, col, row } from '../public/league-map.mjs';
@@ -121,7 +120,7 @@ test('resource, improvement and city layers use one readable mark and the matchi
   const wheat = { v: true, n: 'Wheat', work: { improvement: 'Farm' } };
   const copper = { v: true, n: 'Copper', work: { improvement: 'Mine' } };
   const plots = [timber, wheat, pasture, copper];
-  assert.equal(new Set(plots.map((t) => materialSlot(reliefFor(t)))).size, plots.length);
+  assert.equal(new Set(plots.map((t) => inlayColour(reliefFor(t)))).size, plots.length);
   for (const name of [citySymbol(false, true), citySymbol(false, false), citySymbol(true, true)]) {
     assert.ok(artCell('sites', name));
   }

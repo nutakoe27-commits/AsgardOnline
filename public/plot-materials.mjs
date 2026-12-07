@@ -1,16 +1,16 @@
-// Fallback face colours, edge lighting and fixed slots in the 4 × 3 surface atlas.
+// Matte surfaces keep the painted miniatures in focus on both maps.
 const finishes = {
-  timber: ['#c58c53', '#81502f', '#3d2b29', '#f1b975', 0],
-  palisade: ['#ba6350', '#823c3a', '#3c242d', '#efa58a', 1],
-  grain: ['#d8ae50', '#a17a32', '#513e28', '#ffe4a0', 2],
-  pasture: ['#9cac65', '#607a4a', '#2d493e', '#cdd692', 3],
-  copper: ['#cb805a', '#8b4d43', '#442d36', '#f9b486', 4],
-  iron: ['#8c9bae', '#536579', '#283849', '#c3dded', 5],
-  amber: ['#e8a33f', '#a25e24', '#583427', '#ffe3a1', 6],
-  jewel: ['#a78dbe', '#715780', '#3b354f', '#e7c3ed', 7],
-  tide: ['#68bcb7', '#337784', '#203b52', '#b7e8d6', 8],
-  shrine: ['#9ca5c2', '#606380', '#35364f', '#e1d7ef', 9],
-  orchard: ['#abad63', '#798342', '#434725', '#eadca1', 10]
+  timber: '#8b7969',
+  palisade: '#927770',
+  grain: '#a39470',
+  pasture: '#808974',
+  copper: '#a28472',
+  iron: '#78838a',
+  amber: '#a48d70',
+  jewel: '#8b8191',
+  tide: '#738e8e',
+  shrine: '#858798',
+  orchard: '#929478'
 };
 
 const resourceFinish = new Map();
@@ -58,8 +58,7 @@ export function citySymbol(sieged, capital) {
   if (sieged) return 'Besieged walls';
   return capital ? 'Viking royal capital' : 'Fortified independent market town';
 }
-export const materialSlot = (kind) => finishes[kind][4];
-export const inlayColour = (kind) => finishes[kind][1];
+export const inlayColour = (kind) => finishes[kind];
 const corner = Array.from({ length: 6 }, (_, i) => [
   Math.sin((i * Math.PI) / 3),
   -Math.cos((i * Math.PI) / 3)
@@ -75,75 +74,37 @@ function polygon(ctx, points, colour) {
 }
 const ring = (r, top = 0) => corner.map(([x, y]) => [x * r, y * r + top]);
 const stamps = new Map();
-function makeStamp(kind, variant, atlas) {
-  const [light, base, deep, rim, slot] = finishes[kind];
+function makeStamp(kind) {
+  const base = inlayColour(kind);
   const c = document.createElement('canvas');
   c.width = 192;
   c.height = 208;
   const a = c.getContext('2d');
   a.translate(96, 104);
-  const r = 77,
-    top = -7,
-    depth = 12,
-    outer = ring(r, top),
-    foot = ring(r, top + depth);
-  a.shadowColor = '#132428c9';
-  a.shadowBlur = 5;
-  a.shadowOffsetX = 2.5;
-  a.shadowOffsetY = 4;
-  polygon(a, foot, deep);
+  const r = 77, top = -7;
+  const outer = ring(r, top), foot = ring(r, top + 10);
+
+  a.shadowColor = '#20292952';
+  a.shadowBlur = 4;
+  a.shadowOffsetX = 1.5;
+  a.shadowOffsetY = 3;
+  polygon(a, foot, base);
   a.shadowColor = 'transparent';
-  for (const i of [1, 2, 3]) {
+  const sideShades = ['#2029282e', '#20292838', '#20292822'];
+  for (let i = 1; i <= 3; i++) {
     const j = (i + 1) % 6;
-    polygon(a, [outer[i], outer[j], foot[j], foot[i]], deep);
-    polygon(a, [outer[i], outer[j], foot[j], foot[i]], ['', '#ffffff09', '#030c122e', '#ffd68831'][i]);
+    polygon(a, [outer[i], outer[j], foot[j], foot[i]], sideShades[i - 1]);
   }
-  a.translate(0, top);
-  const lip = a.createLinearGradient(-55, -70, 56, 68);
-  lip.addColorStop(0, '#fff0c6');
-  lip.addColorStop(0.19, rim);
-  lip.addColorStop(0.57, base);
-  lip.addColorStop(1, deep);
-  polygon(a, ring(r), lip);
-  polygon(a, ring(r - 3.0), deep);
-  const face = a.createLinearGradient(-42, -70, 38, 72);
-  face.addColorStop(0, light);
-  face.addColorStop(0.55, base);
-  face.addColorStop(1, deep);
-  polygon(a, ring(r - 4.6), face);
-  if (atlas) {
-    a.save();
-    a.clip();
-    const size = atlas.naturalWidth / 4;
-    const crop = size * (0.82 + variant * 0.045);
-    const offsets = [
-      [0.18, 0.62],
-      [0.77, 0.14],
-      [0.45, 0.43]
-    ];
-    const [u, v] = offsets[variant];
-    const left = (slot % 4) * size + (size - crop) * u;
-    const top = Math.floor(slot / 4) * size + (size - crop) * v;
-    // A stained playing surface leaves the brightest values to the movable pieces.
-    a.globalAlpha = 0.68;
-    a.drawImage(atlas, left, top, crop, crop, -r, -r, 2 * r, 2 * r);
-    a.globalAlpha = 1;
-    const stain = a.createRadialGradient(0, 4, 4, 0, 0, r);
-    stain.addColorStop(0, '#2820196b');
-    stain.addColorStop(0.72, '#38282042');
-    stain.addColorStop(1, '#3828200a');
-    a.fillStyle = stain;
-    a.fillRect(-r, -r, r * 2, r * 2);
-    a.restore();
-  }
+  polygon(a, outer, base);
+  a.strokeStyle = '#f4eddb2e';
+  a.lineWidth = 1;
+  a.stroke();
   return c;
 }
 
-export function raisedPlot(ctx, x, y, z, kind, grain, atlas) {
-  const variant = grain % 3,
-    key = kind + (atlas ? variant : '-base');
-  if (!stamps.has(key)) stamps.set(key, makeStamp(kind, variant, atlas));
+export function raisedPlot(ctx, x, y, z, kind) {
+  if (!stamps.has(kind)) stamps.set(kind, makeStamp(kind));
   const scale = z / 86;
-  ctx.drawImage(stamps.get(key), x - 96 * scale, y - 104 * scale, 192 * scale, 208 * scale);
+  ctx.drawImage(stamps.get(kind), x - 96 * scale, y - 104 * scale, 192 * scale, 208 * scale);
   return 7 * scale;
 }

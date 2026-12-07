@@ -4,7 +4,7 @@ import { availableProjects, portraitClass } from './field-desk.mjs';
 import { rules as R } from './season-rules.mjs';
 import { around, col, row as latitude, ground, resource, river, landmark, hash } from './league-map.mjs';
 import { landSlot } from './map-art.mjs';
-import { citySymbol, groundSymbol, reliefFor, inlayColour, materialSlot } from './plot-materials.mjs';
+import { citySymbol, groundSymbol, reliefFor, inlayColour } from './plot-materials.mjs';
 import { colors } from './league-board.mjs';
 import {
   button,
@@ -165,10 +165,7 @@ export function cityScreen(s, c, k, tab = 'land') {
         ['resources', t.n],
         ['improvements', t.work?.improvement]
       ].filter(([, name]) => name);
-      const surface = relief ? materialSlot(relief) : null;
-      const materialStyle = relief
-        ? `--inlay:${inlayColour(relief)};--surface-x:${(surface % 4) * 100 / 3}%;--surface-y:${Math.floor(surface / 4) * 50}%`
-        : '';
+      const materialStyle = relief ? '--inlay:' + inlayColour(relief) : '';
       const mark = n === c.k
         ? ['sites', citySymbol(c.siege, c.capital || c.buildings.includes('Palace'))]
         : groundSymbol(t, false);

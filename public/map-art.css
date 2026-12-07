@@ -1,5 +1,4 @@
 :root {
-  --art-materials: url('/art/materials.webp');
   --art-land: url('/art/land.webp');
   --art-seals-0: url('/art/seals-0.webp');
   --art-seals-1: url('/art/seals-1.webp');
@@ -70,10 +69,14 @@
   z-index: -1;
   pointer-events: none;
   clip-path: inherit;
-  background:
-    radial-gradient(ellipse, #28201980 4%, #38282048 70%, #38282015),
-    var(--inlay) var(--art-materials) var(--surface-x) var(--surface-y) / 400% 300% no-repeat;
-  box-shadow: inset 0 2px 2px #ffeacc77, inset 0 -3px 2px #263632;
+  background: linear-gradient(#20292830, #20292830), var(--inlay);
+}
+.city-hex .plot-surface::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 5%;
+  clip-path: inherit;
+  background: var(--inlay);
 }
 .city-hex.outer .plot-surface {
   filter: brightness(.74);

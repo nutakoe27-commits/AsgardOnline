@@ -697,7 +697,6 @@ export class Chart {
         a.fill();
       }
     this.art.landscape(a, lands, z, ...px(0, 0));
-    const materials = lands.length ? this.art.source('materials') : null;
     for (const { x, y, k, t, g, sx, sy, grain } of lands) {
       outline(a, sx, sy, z);
       if (t?.v && t.owner) {
@@ -729,7 +728,7 @@ export class Chart {
       const displayTile =
         t || (this.preview && freeTown(k) ? { k, v: true, c: { owner: 0, name: 'Бирка' } } : null);
       const relief = reliefFor(displayTile);
-      const lift = relief ? raisedPlot(a, sx, sy, z, relief, grain, materials) : 0;
+      const lift = relief ? raisedPlot(a, sx, sy, z, relief) : 0;
       if (z >= 22 && t?.v && !this.preview && !relief && !t.units?.length && !t.raider && !t.work?.road)
         habitat.set(k, { k, sx, sy, g, grain });
       if (t?.v && t.work?.road) {
