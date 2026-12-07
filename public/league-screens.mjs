@@ -365,11 +365,17 @@ export function scienceScreen(h, choice, now = h.joined) {
   const line = [h.target, ...(h.researchQueue || [])].filter(Boolean);
   const path = researchPath(h, selected.name);
   const times = researchTimes(h, now, [...line, ...path]);
+  const knownOrQueued = new Set([...h.tech, ...line]);
+  const nextChoices = researchList.filter(t => !knownOrQueued.has(t.name) &&
+    (t.prerequisites || []).every(n => knownOrQueued.has(n))).sort((a,b) => a.cost - b.cost);
+  const nextStudy = line.includes(selected.name) && nextChoices.length
+    ? '<div class="research-follow"><small>Следующее исследование</small>' +
+      nextChoices.slice(0, 3).map(t => button(titleOf(t.name), 'nextResearch', {name:t.name})).join('') + '</div>' : '';
   const schedule = line.length ? '<details class="science-queue"><summary>План исследований · ' +
     line.length + (times[0] ? ' · ближайшее ≈ ' + timeTag(times[0]) : '') + '</summary><ol>' +
     line.map((n, i) => '<li>' + button(titleOf(n),'techPick',{name:n}) +
       '<small>≈ ' + timeTag(times[i]) + '</small>' +
-      button('Убрать отсюда','order',{action:'trimResearch',name:n}) + '</li>').join('') + '</ol></details>' : '';
+      button(i === line.length - 1 ? 'Убрать' : 'Убрать это и следующие','order',{action:'trimResearch',name:n}) + '</li>').join('') + '</ol></details>' : '';
   const eras = [];
   for (const t of researchList) {
     const last = eras.at(-1);
@@ -455,7 +461,7 @@ export function scienceScreen(h, choice, now = h.joined) {
     '<canvas id="tech-links" width="3580" height="490"></canvas>' +
     nodes +
     '</div></div>' +
-    bottom +
+    bottom + nextStudy +
     '</div>'
   );
 }

@@ -37,9 +37,9 @@ export const row = (key, value) =>
   '</span><strong>' +
   esc(value) +
   '</strong></div>';
-export function button(text, action, args = {}, cls = '') {
+export function button(text, action, args = {}, cls = '', pressed) {
   return (
-    '<button type="button" class="' +
+    '<button type="button"' + (pressed === undefined ? '' : ' aria-pressed="' + Boolean(pressed) + '"') + ' class="' +
     esc(cls) +
     '" data-act="' +
     esc(action) +

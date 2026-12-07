@@ -3349,3 +3349,27 @@ button.council-tile:hover, button.council-tile:focus-visible { background: #3150
   .task-choice.guided-task .primary { width:100%; margin-top:5px; }
   .route-order footer > button { font-size:.85rem; padding-inline:12px; }
 }
+
+.province-switch button[aria-pressed="true"], .task-picker .active {
+  border-color: #c8ad76;
+  color: #ffdf9c;
+  background: #34434a;
+}
+#ground-card h3 { margin: 5px 0 2px; }
+.task-picker, .research-follow { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.research-follow { padding: 5px 10px; background: #20323b; }
+.research-follow small { color: var(--cream); }
+#review-bar:not([hidden]) {
+  display: flex; gap: 8px; justify-content: space-between; align-items: center;
+  padding: 5px 10px; background: #263f46; border-bottom: 1px solid #627773;
+}
+#review-reason { font-size: .83rem; }
+#review-next { flex: none; }
+#march-queue li button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width:959px), (max-height:519px) {
+  #stack-switch:not(:empty) { display:flex; flex-wrap:nowrap; overflow:auto; }
+  #stack-switch button { flex: none; min-height:36px; }
+  .task-picker button, .research-follow button { min-height:36px; }
+  #next-action.reviewing small { display:block; }
+  #review-reason { min-width:0; }
+}

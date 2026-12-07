@@ -1,6 +1,6 @@
 import { baseForPiece, citySymbol, groundSymbol } from './plot-materials.mjs';
 import { taskName } from './orders-desk.mjs';
-import { taskTimeline } from './planning.mjs';
+import { unitSchedule } from './planning.mjs';
 import { plotYields, addStats } from './plot-yields.mjs';
 import { rules as R } from './season-rules.mjs';
 import {
@@ -152,7 +152,7 @@ export class Chart {
           (b) => Math.abs(p[0] - b.x) <= b.w / 2 && Math.abs(p[1] - b.y) <= 9
         );
         const k = label?.k ?? this.hit(...p);
-        if (k >= 0) onPick(k, !!label && e.pointerType !== 'touch');
+        if (k >= 0) onPick(k);
       } else if (!this.pointers.size) this.shifted();
     };
     canvas.onpointercancel = (e) => {
@@ -229,7 +229,7 @@ export class Chart {
       this.s?.me?.seat === s.me?.seat;
     this.practice = practice;
     this.speed = practice ? 60 : s.season.speed || 1;
-    this.hasMarches = !!s.me?.units.some((u) => u.itinerary?.length || (u.id === this.unit && u.agenda?.length));
+    this.hasMarches = !!s.me?.units.some((u) => u.itinerary?.length || (u.id === this.unit && (u.agenda?.length || u.runningTask)));
     this.preview = !s.me;
     if (!sameWorld) {
       this.trails = [];
@@ -373,16 +373,17 @@ export class Chart {
     }
     let from = selected?.k;
     for (const [i, leg] of (selected?.itinerary || []).entries()) {
-      drawLeg(from, leg, i, true, false, selected);
+      drawLeg(from, { ...leg, arrival:null }, i, true, false, selected);
       from = leg.path.at(-1);
     }
-    if (selected?.agenda?.length) {
-      for (const [i, step] of taskTimeline(selected, this.s.season.now).entries()) {
-        const [x,y] = point(step.k);
-        if (x < 0 || x > w || y < 0 || y > h) continue;
-        labels.push({x, y, color:'#e8bf77',
-          label:(i+1) + ' · ' + taskName(step) + ' · ' + marchTime(step.at-now,this.speed)});
-      }
+    const schedule = unitSchedule(selected, this.s.season.now);
+    for (const [i, step] of schedule.entries()) {
+      const [x, y] = point(step.k);
+      if (!step.active && step.path?.length && step.from === from && from !== step.k)
+        drawLeg(from, { path:step.path }, i, true, false, selected);
+      from = step.k;
+      if (x < 0 || x > w || y < 0 || y > h) continue;
+      labels.push({x, y, color:'#e8bf77', label:(i+1) + ' · ' + taskName(step) + ' · ' + marchTime(step.at-now,this.speed)});
     }
     for (const [i, leg] of (this.draftLegs || []).entries()) {
       drawLeg(leg.from, { ...leg, kind: 'move' }, i, true, true, selected);
@@ -902,6 +903,21 @@ export class Chart {
           unitMark(u.type),
           eraFor(u.owner)
         ));
+        if (u.id === this.unit) {
+          const radius = Math.max(8, r + 2), arm = radius * .43;
+          const corners = new Path2D();
+          for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+            const cx = x + dx * radius, cy = y + dy * radius;
+            corners.moveTo(cx - dx * arm, cy);
+            corners.lineTo(cx, cy);
+            corners.lineTo(cx, cy - dy * arm);
+          }
+          a.save();
+          a.lineJoin = 'round';
+          a.strokeStyle = '#18302f'; a.lineWidth = 4; a.stroke(corners);
+          a.strokeStyle = '#ffedb1'; a.lineWidth = 2; a.stroke(corners);
+          a.restore();
+        }
         if (u.reloadUntil) {
           const fraction = (this.s.season.now - u.reloadStart) / (u.reloadUntil - u.reloadStart);
           const arc = new Path2D();
@@ -1018,6 +1034,20 @@ export class Chart {
           left += widths[i] + 4;
         }
       }
+      a.restore();
+    }
+    for (const k of new Set((this.s?.me?.units || []).filter(u => u.hold || u.orderIssue || u.trip?.paused).map(u => u.k))) {
+      if (!this.data.get(k)?.v) continue;
+      const [sx, sy] = px(col(k), row(k)), x = sx - z * .53, y = sy - z * .45;
+      if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue;
+      a.save();
+      const alert = new Path2D();
+      alert.arc(x, y, 8, 0, Math.PI * 2);
+      badges.addPath(alert);
+      a.fillStyle = '#803527'; a.fill(alert);
+      a.strokeStyle = '#ffdc8b'; a.lineWidth = 1.5; a.stroke(alert);
+      a.fillStyle = '#fff2d1'; a.font = 'bold 13px system-ui'; a.textAlign = 'center'; a.textBaseline = 'middle';
+      a.fillText('!', x, y);
       a.restore();
     }
     for (const [index, k] of (this.suggestions || []).entries()) {

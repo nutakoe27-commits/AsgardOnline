@@ -1142,6 +1142,7 @@ function stop(u, preservePlan = false) {
   if (!preservePlan) delete u.agenda;
   delete u.runningTask;
   delete u.hold;
+  delete u.orderIssue;
   delete u.plannedMarch;
   if (u.trip) u.trip.paused = true;
   u.path = [];
@@ -1646,6 +1647,14 @@ function movement(w, u, n) {
   }
   occupyHex(w, u, n);
 }
+function interruptOrder(w, u, reason) {
+  stop(u);
+  u.orderIssue = reason;
+  const h = w.houses[u.owner - 1];
+  const text = R.units[u.type].ru + ' · ' + reason;
+  notice(h, text);
+  dispatch(w, h, 'blocked', u.k, text, u.id);
+}
 function occupyHex(w, u, n) {
   const h = w.houses[u.owner - 1];
   if (
@@ -1670,8 +1679,8 @@ function occupyHex(w, u, n) {
     !atWar(w, h.seat, owner) &&
     !w.relations[keyPair(h.seat, owner)]?.open
   ) {
-    stop(u);
-    notice(h, 'Марш остановлен у закрытой границы');
+    if (u.plannedMarch || u.agenda?.length) stop(u);
+    else interruptOrder(w, u, 'Граница закрыта');
     return;
   }
   for (const v of foreign) {
@@ -1681,8 +1690,8 @@ function occupyHex(w, u, n) {
     v.impact = u.impact;
   }
   if (!freeSlot(w, h, u.type, n)) {
-    stop(u);
-    notice(h, 'Марш остановлен: гекс занят или непроходим');
+    if (u.plannedMarch || u.agenda?.length) stop(u);
+    else interruptOrder(w, u, 'Гекс занят или непроходим');
     return;
   }
   const previous = u.k;
@@ -1697,12 +1706,11 @@ function occupyHex(w, u, n) {
     notice(h, 'Исследованы руины: 25 золота и 5 опыта');
   }
 }
-function route(w, h, u, target) {
+function route(w, h, u, target, visible = sight(w, h)) {
   demand(
     valid(target) && distance(u.k, target) <= 18 && target !== u.k,
     'Выберите цель в пределах 18 гексов.'
   );
-  const visible = sight(w, h);
   const seen = new Map([[u.k, -1]]),
     queue = [u.k];
   for (let i = 0; i < queue.length; i++) {
@@ -1928,7 +1936,7 @@ function availableTasks(w, h, u, from, k, visible = sight(w, h), continuingRecov
         'Выберите свой аэродром.'
       );
       path = [k];
-    } else path = route(w, h, { ...u, k: from }, k);
+    } else path = route(w, h, { ...u, k: from }, k, visible);
   }
   const travel = path.reduce((ms, n, i) => ms + estimatedStep(w, h, u, i ? path[i - 1] : from, n), 0);
   if (moving) choices.push({ kind: 'move', ms: travel });
@@ -1956,7 +1964,7 @@ function availableTasks(w, h, u, from, k, visible = sight(w, h), continuingRecov
   return { from, k, path, choices, ms: travel };
 }
 
-function taskPreview(w, h, u, k) {
+function taskOrigin(w, h, u) {
   demand(!u.hold, 'Сначала возобновите или снимите приостановленный план.');
   const line = u.agenda || [],
     last = line.at(-1);
@@ -1975,11 +1983,15 @@ function taskPreview(w, h, u, k) {
     u.job === 'recover' ? harvestAt(h, w.now, 100 - u.hp, healRate(w, h, u, u.k, true)) + 1 : u.due;
   const tail = taskTimeline({ ...u, ready }, w.now, legs).at(-1);
   const departure = Math.max(w.now, tail?.at || legs.at(-1)?.arrival || ready || 0);
-  const plan = availableTasks(w, h, u, last?.k ?? legs.at(-1)?.path.at(-1) ?? u.k, k);
+  return { from:last?.k ?? legs.at(-1)?.path.at(-1) ?? u.k, departure };
+}
+function taskPreview(w, h, u, k, visible, origin = taskOrigin(w, h, u)) {
+  const { from, departure } = origin;
+  const plan = availableTasks(w, h, u, from, k, visible);
   const workSlot = (n) => n === 'Road' || n === 'Railroad' ? 'road' : 'improvement';
   const planned = {};
   if (u.k === k && R.improvements[u.job]) planned[workSlot(u.job)] = u.job;
-  for (const task of line)
+  for (const task of u.agenda || [])
     if (task.kind === 'work' && task.k === k) planned[workSlot(task.name)] = task.name;
   plan.choices = plan.choices.filter((t) => t.kind !== 'work' || planned[workSlot(t.name)] !== t.name);
   demand(plan.choices.length, 'Все доступные поручения на этом гексе уже запланированы.');
@@ -2049,33 +2061,35 @@ function runAgenda(w, h, u) {
 
 function firstTargets(w, h, u) {
   demand(
-    !u.due && !engaged(u) && ['Worker', 'Scout'].includes(u.type),
-    'Нужен свободный рабочий или разведчик.'
+    !u.hold && !engaged(u) && !u.trip && !u.escortFor && ['Worker', 'Work Boats', 'Scout'].includes(u.type),
+    'Выберите рабочего, рыбацкие лодки или разведчика с доступным планом.'
   );
   const visible = sight(w, h),
-    worker = u.type === 'Worker';
+    worker = u.type !== 'Scout',
+    origin = taskOrigin(w, h, u),
+    from = origin.from;
   const fringe = (k) => neighbours(k).filter((n) => !h.seen[n]).length;
-  const candidates = around(u.k, worker ? 5 : 18).filter(
+  const candidates = around(from, worker ? 5 : 18).filter(
     (k) =>
-      k !== u.k &&
+      (k !== from || worker) &&
       (worker
         ? visible.has(k) && ownerAt(w, k) === h.seat && !w.works[k]?.improvement
         : h.seen[k] && fringe(k) > 0)
   );
   candidates.sort(
-    (a, b) => (worker ? 0 : fringe(b) - fringe(a)) || distance(a, u.k) - distance(b, u.k) || a - b
+    (a, b) => (worker ? 0 : fringe(b) - fringe(a)) || distance(a, from) - distance(b, from) || a - b
   );
   const options = [];
   const benefit = (v) => Object.values(v.city?.delta || {}).reduce((total, n) => total + n, 0);
   for (const k of candidates) {
     try {
-      const p = availableTasks(w, h, u, u.k, k, visible);
+      const p = taskPreview(w, h, u, k, visible, origin);
       if (worker) forecastWork(w, h, k, p.choices);
       const moves = p.choices.filter((v) =>
         worker ? v.kind === 'work' && Object.values(v.gain).some((n) => n > 0) : v.kind === 'move'
       );
       moves.sort((a, b) => benefit(b) - benefit(a) || a.ms - b.ms);
-      if (moves.length) options.push({ ...moves[0], k, from: u.k });
+      if (moves.length) options.push({ ...moves[0], k, from });
     } catch {
       /* Another unit or a border can block a suggested destination. */
     }
@@ -2107,8 +2121,7 @@ function unitEvent(w, u) {
       } else if (u.plannedMarch || u.agenda?.length) {
         planFailure(w, u, 'Аэродром недоступен');
       } else {
-        if (u.marches?.length) notice(w.houses[u.owner - 1], 'Марш остановлен · аэродром недоступен');
-        stop(u);
+        interruptOrder(w, u, 'Аэродром недоступен');
       }
       return;
     } else if (j === 'shot') {
@@ -2133,6 +2146,7 @@ function unitEvent(w, u) {
       return;
     }
     if (u.runningTask || u.agenda?.length) planFailure(w, u, 'Текущий приказ прерван');
+    else if (R.improvements[j]) interruptOrder(w, u, 'Строительство больше недоступно');
     else stop(u);
     return;
   }
@@ -2145,6 +2159,7 @@ function unitEvent(w, u) {
   const planned = u.plannedMarch || u.agenda?.length;
   const remaining = planned ? remainingTasks(u) : null;
   if (u.path.length) movement(w, u, u.path.shift());
+  if (u.orderIssue) return;
   if (planned && w.units[u.id] && u.k !== dest) {
     if (!engaged(u) && !u.assault) planFailure(w, u, 'Маршрут прерван',remaining);
     return;
@@ -2385,6 +2400,7 @@ export function command(w, h, order) {
       demand(Number.isInteger(order.unit) && guard?.owner === h.seat && guard.k === c.k &&
         canGarrison(guard), 'Нужен свободный сухопутный боевой отряд на гексе города.');
       demand(!h.guard, 'Сначала освободите гарнизонный отряд в другом назначении.');
+      delete guard.orderIssue;
       h.guard = { city: c.k, unit: guard.id, wasFortified: guard.fort };
       guard.fort = true;
       break;
@@ -2598,6 +2614,8 @@ export function command(w, h, order) {
         mark: choice.mark,
         ms: choice.ms,
         travel: p.ms || 0,
+        from: p.from,
+        path: p.path,
         serial: (u.taskSerial || 0) + 1
       };
       u.taskSerial = step.serial;
@@ -3107,6 +3125,7 @@ export function command(w, h, order) {
     default:
       throw Error('Неизвестный приказ.');
   }
+  if (givenUnitOrder && !u.hold) delete u.orderIssue;
   if (givenUnitOrder && !['resumeTasks','queueTask'].includes(action)) delete u.hold;
   if (givenUnitOrder && h.guard?.unit === u.id) delete h.guard;
 }
@@ -3364,6 +3383,11 @@ export function previewMove(w, identity, id, k, kind, via = [], escort = 0) {
     if (kind === 'suggest') return firstTargets(w, h, u);
     const plan = taskPreview(w, h, u, k);
     forecastWork(w, h, k, plan.choices);
+    if (plan.choices.some(v => v.mark)) {
+      const foe = defendingUnit(w, h.seat, k);
+      plan.opponent = foe ? R.units[foe.type].ru : raiderAt(w, k) ? 'Варвары' : w.cities[k]?.name || (neutral(w,k) ? 'Вольный город' : 'Лагерь варваров');
+      plan.prisoner = canTakePrisoner(w, u, foe);
+    }
     return plan;
   }
   if (logisticsKinds.includes(kind)) return commerce.preview(w, h, w.units[id], k, kind, escort);
@@ -3554,6 +3578,7 @@ function previewOrder(w, h, id, k, kind, previousLeg) {
     totalMs: departure + ms - w.now,
     combat,
     battle,
+    fieldDuel: !!(combat && w.fieldCombat && (enemy && !citizen(enemy) || raiderAt(w, k)) && !capture),
     orderLabel: capture
       ? 'Взять в плен'
       : occupying && !enemy

@@ -1,5 +1,5 @@
 import { rules as R } from './season-rules.mjs';
-import { HOUR } from './league-map.mjs';
+import { HOUR, MAX_WAYPOINTS } from './league-map.mjs';
 
 // A technology is inserted once, after all its missing prerequisites.
 export function researchPath(h, name) {
@@ -60,6 +60,33 @@ export function taskTimeline(unit, now, itinerary = unit.itinerary || []) {
     at += step.ms - (alreadyTravelling ? step.travel : 0);
     return { ...step, at };
   });
+}
+
+export function followingOrder(u) {
+  const tail = u.agenda?.at(-1) || u.runningTask;
+  if (['fort', 'attack', 'assault', 'found'].includes(tail?.kind) || u.job === 'shot' ||
+      (u.type === 'Work Boats' && (tail?.kind === 'work' || R.improvements[u.job])) ||
+      u.agenda?.length >= MAX_WAYPOINTS) return null;
+  const project = tail?.kind === 'work' ? tail.name : !tail && u.job;
+  if (project === 'Farm') return 'После фермы…';
+  if (project === 'Mine') return 'После рудника…';
+  if (project && R.improvements[project]) return 'После строительства…';
+  if (tail?.kind === 'move' || u.itinerary?.length) return u.type === 'Scout' ? 'После разведки…' : 'После перехода…';
+  return 'Следующее поручение…';
+}
+
+// Group a journey to a work site and the work itself under one order number.
+export function unitSchedule(unit, now) {
+  if (!unit || unit.combat || unit.assault || unit.trip) return [];
+  const legs = unit.itinerary || [];
+  const upcoming = taskTimeline(unit, now, legs);
+  if (unit.plannedMarch && !unit.runningTask && upcoming[0]?.k === legs.at(-1)?.path.at(-1))
+    return upcoming;
+  const current = unit.runningTask ||
+    (R.improvements[unit.job] && { kind:'work', name:unit.job, k:unit.k }) ||
+    (unit.job === 'recover' && { kind:'recover', k:unit.k });
+  if (current) return [{ ...current, at:legs.at(-1)?.arrival ?? unit.ready ?? unit.due, active:true }, ...upcoming];
+  return [...legs.map(leg => ({kind:'move', k:leg.path.at(-1), at:leg.arrival, active:true})), ...upcoming];
 }
 
 export function projectAt(h, c, now, name, append) {

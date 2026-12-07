@@ -1,6 +1,6 @@
 import { button, esc, fmt, statName, titleOf } from './league-council.mjs';
 import { col, row } from './league-map.mjs';
-import { taskTimeline, productionRate, harvestAt } from './planning.mjs';
+import { taskTimeline, followingOrder, productionRate, harvestAt } from './planning.mjs';
 import { rules as R } from './season-rules.mjs';
 
 export const position = (k) => col(k) + ' / ' + row(k);
@@ -18,78 +18,43 @@ export const taskName = (t) =>
         found: 'Основать город'
       }[t.kind];
 
+const yieldNames = {food:'к пище', production:'к производству', science:'к науке', gold:'к золоту', culture:'к культуре', faith:'к вере', happiness:'к счастью'};
 function yieldChange(delta = {}) {
   return Object.entries(delta)
-    .map(([name, value]) => (value > 0 ? '+' : '') + fmt(value) + ' ' + statName[name].toLowerCase())
+    .map(([name, value]) => (value > 0 ? '+' : '') + fmt(value) + ' ' + (yieldNames[name] || statName[name]))
     .join(', ');
 }
-export function choicePanel(plan, id, duration, guided, suggestion) {
-  const recommended =
-    suggestion && plan.choices.find((t) => t.kind === suggestion.kind && t.name === suggestion.name);
-  const choices = recommended ? [recommended] : plan.choices;
-  const body = choices
-    .map((t) => {
-      const order = { id, k: plan.k, from: plan.from, name: t.name, kind: t.kind, mark: t.mark };
-      const arrival =
-        '<time data-arrival="' +
-        (plan.departure + t.ms) +
-        '" data-depart="' +
-        plan.departure +
-        '" data-delay="' +
-        t.ms +
-        '"></time>';
-      const tileGain = yieldChange(t.gain);
-      const cityGain = yieldChange(t.city?.delta);
-      const lines = [];
-      if (t.kind === 'work') {
-        if (t.city) {
-          const impact = cityGain
-            ? cityGain + ' за сбор'
-            : t.city.worked
-              ? 'текущий доход прежний'
-              : 'участок пока без горожанина';
-          lines.push('<b>' + esc(t.city.name) + '</b> · ' + esc(impact));
-        }
-        if (tileGain) lines.push(esc(tileGain) + ' на гексе');
-        lines.push('Дорога · ' + duration(plan.ms) + ' / Работа · ' + duration(t.ms - plan.ms));
-      } else if (recommended && t.kind === 'move') lines.push('Разведка у границы тумана');
-      const timing =
-        (['attack', 'assault'].includes(t.kind)
-          ? 'Начало боя'
-          : t.kind === 'move'
-            ? 'Прибытие'
-            : 'Завершение') +
-        ' ≈ ' +
-        arrival;
-      return (
-        '<div class="task-choice' +
-        (recommended ? ' guided-task' : '') +
-        '"><div>' +
-        (recommended ? '<strong>' + esc(taskName(t)) + '</strong>' : '') +
-        lines.map((line) => '<small>' + line + '</small>').join('') +
-        '<small>' +
-        timing +
-        '</small></div>' +
-        button(
-          recommended ? (t.kind === 'work' ? 'Строить' : 'Отправить разведчика') : taskName(t),
-          'issueTask',
-          order,
-          recommended ? 'primary' : ''
-        ) +
-        '</div>'
-      );
-    })
-    .join('');
-  return (
-    '<strong>Поручение · ' +
-    position(plan.k) +
-    '</strong><div class="task-choices">' +
-    body +
-    '</div>' +
-    (guided
-      ? button('Другой участок', 'firstChoices') + button('Пропустить', 'cancelTarget')
-      : button('Назад к плану', 'taskDesk', { id }) + button('К карте', 'cancelTarget'))
-  );
+export const fieldBattleHint = 'Бой продолжается до гибели отряда, отмены атаки или отхода защитника.';
+export function choicePanel(plan, id, duration, guided, suggestion, intent) {
+  const choices = plan.choices;
+  const suggested = suggestion && choices.find(t => t.kind === suggestion.kind && t.name === suggestion.name);
+  const pick = choices[plan.choice] || suggested || choices.find(t => t.kind === intent) || choices[0];
+  const combat = ['attack', 'assault'].includes(pick.kind);
+  const label = taskName(pick);
+  const gain = yieldChange(pick.gain);
+  const lines = [];
+  if (pick.kind === 'work') {
+    if (gain) lines.push(gain + ' на гексе при обработке.');
+    if (pick.city) {
+      const cityGain = yieldChange(pick.city.delta);
+      lines.push(pick.city.name + ' · ' + (cityGain ? cityGain + ' за сбор' :
+        pick.city.worked ? 'доход прежний' : 'участок пока без горожанина'));
+    }
+    lines.push('Дорога ' + duration(plan.ms) + ' · работа ' + duration(pick.ms - plan.ms));
+  } else if (combat) {
+    lines.push('Цель · ' + plan.opponent);
+    if (pick.kind === 'assault' && plan.prisoner) lines.push('Отряд возьмёт гражданского в плен.');
+    else lines.push(pick.mark?.startsWith('site/') ? 'Атака укрепления продолжится автоматически.' : fieldBattleHint);
+  } else if (intent === 'move' && pick.kind === 'move') lines.push('Разведчик откроет местность по пути.');
+  const order = { id, k:plan.k, from:plan.from, kind:pick.kind, name:pick.name, mark:pick.mark };
+  return '<div class="route-order"><header><strong>' + esc(label) + ' · ' + position(plan.k) +
+    '</strong><small>' + (combat ? 'Начало атаки' : pick.kind === 'move' ? 'Прибытие' : 'Завершение') +
+    ' ≈ ' + ('<time data-arrival="' + (plan.departure + pick.ms) + '" data-depart="' + plan.departure + '" data-delay="' + pick.ms + '"></time>') + '</small></header><div class="route-details">' +
+    (choices.length > 1 ? '<div class="task-picker" aria-label="Действие на гексе">' +
+      choices.map((t, i) => button(taskName(t), 'chooseTask', {i}, t === pick ? 'active' : '', t === pick)).join('') + '</div>' : '') +
+    lines.map(text => '<p>' + esc(text) + '</p>').join('') + '</div><footer>' +
+    button('В очередь', 'issueTask', order, 'primary') + (guided ? button('Другой участок', 'firstChoices') : '') + button(guided ? 'Пропустить' : 'Отмена', 'cancelTarget') +
+    '</footer></div>';
 }
 
 export function taskDesk(u, now) {
@@ -137,7 +102,7 @@ export function taskDesk(u, now) {
               '</b><small>≈ ' +
               timeTag(t.at) +
               '</small></div>' +
-              button(i === line.length - 1 ? 'Убрать' : 'Убрать отсюда', 'order', {
+              button(i === line.length - 1 ? 'Убрать' : 'Убрать эту и следующие', 'order', {
                 action: 'trimTasks',
                 id: u.id,
                 serial: t.serial
@@ -147,7 +112,7 @@ export function taskDesk(u, now) {
           .join('') +
         '</ol>'
       : '') +
-    button('Добавить поручение на карте', 'target', { kind: 'task', id: u.id }, 'primary wide') +
+    (followingOrder(u) ? button('Добавить поручение на карте', 'target', { kind: 'task', id: u.id }, 'primary wide') : '') +
     (u.due ? button('Отменить приказ и план', 'order', { action: 'stop', id: u.id }, 'wide') : '') +
     '<p class="plan-note">Выберите гекс, затем действие. Рабочий сам дойдёт до места. Бой, основание города и оборона завершают план.</p>'
   );

@@ -21,21 +21,22 @@ function tile(label, detail, action, args, stamp) {
     <span><strong>${esc(label)}</strong><small>${esc(detail)}</small></span></button>`;
 }
 
-export function councilMenu(state, practice, scenario, decision, missed = []) {
+export function councilMenu(state, practice, scenario, decisions, missed = []) {
   const h = state?.me;
   const active = h && !h.defeated && !state.season.finished;
   const cities = h?.cities || [];
   const city = cities[0];
   const agenda =
-    active && decision && decision.kind !== 'events'
-      ? button(decision.text, 'councilNext', {}, 'council-next')
+    active && decisions.length
+      ? button('Требуют решения · ' + decisions.length, 'councilNext', {}, 'council-next') +
+        '<small>' + esc(decisions[0].text) + '</small>'
       : '';
   return `<div class="house-council">
     <div class="council-voyage"><div><small>${esc(practice ? 'Учебный атлас' : state?.season.title || 'Северный атлас')}</small>
       <strong>${esc(h?.name || 'Северные земли')}</strong>
       ${h ? `<span>Городов&nbsp;·&nbsp;${cities.length} &nbsp;/&nbsp; Очков&nbsp;·&nbsp;${fmt(h.score.total)}</span>` : ''}</div>
       ${button('К карте', 'resumeMap', {}, 'return-chart')}</div>
-    ${agenda ? '<div class="council-agenda"><small>Ближайшее решение</small>' + agenda + '</div>' : ''}
+    ${agenda ? '<div class="council-agenda">' + agenda + '</div>' : active ? '<p>Все дела дома разобраны.</p>' : ''}
     ${returnReport(missed)}
     <nav class="council-grid" aria-label="Дела дома">
     ${active && city ? tile('Города и наместники', 'Назначения и гарнизон', 'governors', {}, 75) : ''}

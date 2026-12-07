@@ -1,6 +1,6 @@
 import { citySymbol } from './plot-materials.mjs';
-import { taskDesk, choicePanel, position, timeTag, toolsForecast, visitRecord } from './orders-desk.mjs';
-import { cityAttention } from './planning.mjs';
+import { taskDesk, choicePanel, fieldBattleHint, taskName, position, timeTag, toolsForecast, visitRecord } from './orders-desk.mjs';
+import { cityAttention, unitSchedule } from './planning.mjs';
 import { councilMenu, governorRoster, governorDesk, expeditionDesk } from './house-council.mjs';
 import { boosters, landingSupplies, seasonDayAt, expeditionWindow, supplyTasks } from './booster-rules.mjs';
 import { logisticsKinds } from './commerce.mjs';
@@ -34,7 +34,7 @@ import {
   diplomacyScreen
 } from './league-screens.mjs';
 import {
-  nextDecision,
+  houseDecisions,
   unitOrders,
   unitMark,
   tilePanel,
@@ -127,6 +127,8 @@ let saved = null,
   s = null,
   selected = null,
   inspecting = false,
+  inspectedPiece = null,
+  review = null,
   unit = null,
   target = null,
   center = null,
@@ -236,7 +238,7 @@ function councilState(view) {
       h.cities.length,
       h.defeated,
       view.season.finished,
-      nextDecision(h, unit)
+      houseDecisions(h)
     ]);
   if (modal === 'empire') return JSON.stringify(h.cities.map(c => [c.k, cityAttention(c)]));
   if (!['governors', 'outfit', 'governor'].includes(modal)) return '';
@@ -273,6 +275,7 @@ async function refresh(session = false) {
     receivedAt = performance.now();
     if (old && old.season.number !== s.season.number) {
       selected = null;
+      review = null;
       unit = null;
       target = null;
       modal = '';
@@ -280,6 +283,7 @@ async function refresh(session = false) {
       toast('Открыт новый сезон');
     }
     if (s.me && (!old?.me || !!s.me.relanded !== !!old.me.relanded)) {
+      review = null;
       target = preview = null;
       const k = s.me.cities[0]?.k ?? s.me.units[0]?.k ?? s.me.home;
       selected = k;
@@ -348,7 +352,9 @@ async function refresh(session = false) {
 async function destination(k) {
   const token = ++previewToken,
     { kind, id } = target;
+  target.picking = true;
   preview = null;
+  render();
   if (['task', 'move', 'queueMove', 'shot', 'bombard', 'retreat', ...logisticsKinds].includes(kind)) {
     try {
       if (practice) advanceLeague(saved.w, simNow());
@@ -367,6 +373,7 @@ async function destination(k) {
               via.map((v) => '&via=' + v).join('')
           );
       if (token !== previewToken || !target) return;
+      if (target.combatOnly && !plan.combat) throw Error('Выберите противника или вражеское укрепление.');
       delete target.fallback;
       preview = { ...plan, k };
     } catch (e) {
@@ -378,10 +385,6 @@ async function destination(k) {
           delete target.fallback;
         }
         toast(e.message);
-        if (kind === 'move' && !target?.legs?.length) {
-          selected = k;
-          target = null;
-        }
       }
       render();
       return;
@@ -390,7 +393,7 @@ async function destination(k) {
   chart.focus = k;
   render();
 }
-function select(k, banner = false) {
+function select(k) {
   if (!s?.me) return;
   if (target) {
     destination(k);
@@ -400,16 +403,13 @@ function select(k, banner = false) {
   chart.focus = k;
   unit = null;
   inspecting = true;
-  if (banner && wideDesk.matches && s.me.cities.some(c => c.k === k)) {
-    inspecting = false;
-    cityPlot = k;
-    open('city', k);
-  }
+  inspectedPiece = null;
   moreOrders = false;
   render();
 }
 function fly(k, id = null, province = false) {
   inspecting = province;
+  inspectedPiece = null;
   selected = k;
   unit = id;
   target = null;
@@ -614,9 +614,15 @@ function render(updateDialog = false) {
     stack = h.units.filter((u) => u.k === selected),
     u = h.units.find((v) => v.id === unit);
   renderDesk(h);
-  const decision = nextDecision(h, unit);
-  $('next-action').querySelector('span').textContent = decision.text;
-  $('next-action').classList.toggle('quiet', decision.kind === 'events');
+  const decisions = houseDecisions(h);
+  const next = decisions.find(d => !review?.visited.has(d.key));
+  $('next-action').classList.toggle('reviewing', Boolean(review));
+  $('next-action').querySelector('small').textContent = review ? (next ? 'К следующему' : 'Совет дома') : 'Требуют решения · ' + decisions.length;
+  const current = review && decisions.find(d => d.key === review.current);
+  if (review) review.text = current?.text || 'Решение принято';
+  $('next-action').querySelector('span').textContent = review ? review.text : (next?.text || 'Приказы назначены');
+  $('next-action').classList.toggle('quiet', !next);
+  updateReviewButton(next);
   $('research-name').textContent = h.target ? titleOf(h.target) : 'Выбрать исследование';
   $('research-line').style.setProperty(
     '--fill',
@@ -630,14 +636,29 @@ function render(updateDialog = false) {
   $('selection').hidden = !u && !city && !inspectGround;
   $('actor-card').hidden = inspectGround || (!u && !city);
   $('ground-card').hidden = !inspectGround;
+  const otherUnits = t?.v ? (t.units || []).filter(v => v.owner !== h.seat) : [];
+  const observed = inspectGround && otherUnits.find(v => v.id === inspectedPiece);
+  const otherCity = inspectGround && inspectedPiece === 'city' && t?.v && t.c && !city;
+  const band = inspectGround && inspectedPiece === 'band' && t?.v && t.raider;
+  const tab = (label, act, args, active) => button(label, act, args, active ? 'active' : '', Boolean(active));
+  const tabs = [
+    tab('Гекс', 'pickGround', {}, inspectGround && !observed && !otherCity && !band),
+    ...(city ? [tab(city.name, 'pickCity', {k:city.k}, !inspectGround && !u)] :
+       t?.v && t.c ? [tab(t.c.name, 'observePiece', {key:'city'}, otherCity)] : []),
+    ...stack.map(v => tab(titleOf(v.type), 'pickUnit', {id:v.id}, v.id === unit)),
+    ...otherUnits.map(v => tab(titleOf(v.type), 'observePiece', {key:v.id}, observed?.id === v.id)),
+    ...(t?.v && t.raider ? [tab('Варвары', 'observePiece', {key:'band'}, band)] : [])
+  ].join('');
   if (inspectGround) {
-    const info = tileHelp(t, selected, s.me.tech, s.eras);
-    setDeskHtml(
-      $('ground-card'),
-      '<h3>' + esc(info.name) + '</h3><div class="province-switch">' + button('Осмотреть гекс', 'tile') +
-        (city ? button(city.name, 'pickCity', { k: city.k }) : '') +
-        stack.map(v => button(titleOf(v.type), 'pickUnit', {id:v.id})).join('') + '</div><p class="province-detail">' + esc(info.text) + '</p>'
-    );
+    const info = tileHelp(t, selected, h.tech, s.eras);
+    const name = observed ? titleOf(observed.type) : otherCity ? t.c.name : band ? 'Варвары' : info.name;
+    const detail = observed ? 'Дом №' + observed.owner + ' · здоровье ' + observed.hp :
+      otherCity ? (t.c.owner ? 'Дом №' + t.c.owner : 'Вольный город') + ' · защита ' + t.c.hp :
+      band ? 'Здоровье · ' + t.raider : info.text;
+    setDeskHtml($('ground-card'), '<div class="province-switch" role="group" aria-label="На гексе">' +
+      tabs + '</div><h3>' + esc(name) + '</h3>' +
+      (observed || otherCity || band ? '<small>' + esc(detail) + '</small>' : '<p class="province-detail">' + esc(detail) + '</p>') +
+      button('Подробнее о гексе', 'tile'));
   }
   const portrait = u
     ? portraitClass('units', u.type)
@@ -657,10 +678,10 @@ function render(updateDialog = false) {
             : [])
         ]
       : [];
-  $('panel').innerHTML = target
+  setDeskHtml($('panel'), target
     ? ''
     : options.slice(0, moreOrders ? options.length : 3).join('') +
-      (options.length > 3 ? button(moreOrders ? 'Свернуть' : 'Ещё приказы', 'more') : '');
+      (options.length > 3 ? button(moreOrders ? 'Свернуть' : 'Ещё приказы', 'more') : ''));
   $('unit-status').innerHTML = u
     ? '<span tabindex="0" data-name="Здоровье" data-help="Раненый отряд сражается слабее. При нуле здоровья он погибает.">♥ ' +
       u.hp +
@@ -693,28 +714,19 @@ function render(updateDialog = false) {
         '</span>'
       : '';
   const queue = $('march-queue');
-  queue.hidden = !u?.itinerary?.length;
-  const queueHTML = (u?.itinerary || [])
-    .map(({ path, arrival }, i) => {
-      const k = path.at(-1);
-      return (
-        '<li><b>' +
-        (i + 1) +
-        '</b>' +
-        button(col(k) + ' / ' + latitude(k), 'showWaypoint', { k }) +
-        '<time data-arrival="' +
-        arrival +
-        '"></time></li>'
-      );
-    })
-    .join('');
+  const schedule = unitSchedule(u, world.now);
+  queue.hidden = !schedule.length;
+  const queueHTML = schedule.map((step, i) => '<li><b>' + (i + 1) + '</b>' +
+    button(taskName(step) + ' · ' + position(step.k), 'showWaypoint', {k:step.k}) +
+    timeTag(step.at) + '</li>').join('');
   if (queue.dataset.route !== queueHTML) {
     queue.dataset.route = queueHTML;
     queue.innerHTML = queueHTML;
   }
   const weapon = $('weapon-status');
   let status = '';
-  if (u?.trip) {
+  if (u?.hold || u?.orderIssue) status = '<strong class="plan-blocked">! Приказ прерван</strong><small>' + esc(u.hold?.reason || u.orderIssue) + '</small>';
+  else if (u?.trip) {
     const j = u.trip,
       k = j.returning ? j.source : j.goal;
     status =
@@ -783,26 +795,20 @@ function render(updateDialog = false) {
       (b.exits && !b.exits.length ? '<small>Отход недоступен</small>' : '');
   }
   weapon.innerHTML = status;
-  $('stack-switch').innerHTML =
-    (valid(selected) && !inspectGround && !target ? button('Гекс', 'pickGround') : '') +
-    (city && stack.length ? button(city.name, 'pickCity', { k: city.k }, u ? '' : 'active') : '') +
-    (city || stack.length > 1
-      ? stack
-          .map((v) => button(titleOf(v.type), 'pickUnit', { id: v.id }, v.id === unit ? 'active' : ''))
-          .join('')
-      : '');
+  setDeskHtml($('stack-switch'), !inspectGround && !target && valid(selected) ? tabs : '');
   $('tile-name').textContent = t
     ? (t.c?.name || (t.village ? 'Рудничный посёлок' : titleOf(t.g))) + (t.n ? ' · ' + titleOf(t.n) : '')
     : 'Неизведанная земля';
   $('tile-symbol').textContent = t?.c ? '♜' : t?.village ? '⚒' : t?.g === 'Forest' ? '♠' : '⬡';
   $('target-panel').hidden = !target;
+  let targetContent = '';
   if (target?.kind === 'task') {
-    $('target-panel').innerHTML = preview ? choicePanel(preview, target.id, ms => marchTime(ms, gameSpeed()),
-      target.guided, target.suggestions?.find((v) => v.k === preview.k)) :
-      '<strong>' + (target.guided ? 'Первое поручение' : 'Следующее поручение') + '</strong><p>' +
+    targetContent = preview ? choicePanel(preview, target.id, ms => marchTime(ms, gameSpeed()),
+      target.guided, target.suggestions?.find((v) => v.k === preview.k), target.intent) :
+      '<strong>' + (target.guided ? 'Первое поручение' : target.intent === 'work' ? 'Улучшить гекс' : target.intent === 'move' ? 'Разведать местность' : 'Следующее поручение') + '</strong><p>' +
       (target.suggestions?.length ? 'Выберите подсвеченный гекс или нажмите на цель ниже.' :
-       target.guided && !target.suggestions ? 'Ищем подходящие участки…' :
-       target.guided ? 'Поблизости нет подходящей цели. Можно выбрать гекс самостоятельно.' :
+       target.intent && !target.suggestions ? 'Ищем подходящие участки…' :
+       target.intent ? 'Поблизости нет подходящей цели. Можно выбрать гекс самостоятельно.' :
        'Выберите на карте гекс для следующего действия.') + '</p>' +
       (target.suggestions || []).map((v,i) => button((i+1) + ' · ' + (v.name ? titleOf(v.name) : 'Разведать границу') +
         ' · '+position(v.k),'pickTaskHex',{k:v.k})).join(' ') + ' '+button(target.guided?'Пропустить':'Отмена','cancelTarget');
@@ -811,7 +817,7 @@ function render(updateDialog = false) {
       tract: 'Строительство тракта',
       caravan: 'Самый быстрый путь',
       freeCaravan: 'Обход транзитных пошлин',
-      move: 'Маршрут отряда',
+      move: target.combatOnly ? 'Атака' : 'Маршрут отряда',
       queueMove: 'Следующая точка маршрута',
       shot: 'Дальний бой',
       retreat: 'Отход отряда',
@@ -843,6 +849,7 @@ function render(updateDialog = false) {
           .replace(/осада на (\d+) ч/, (_, hours) => 'осада на ' + marchTime(Number(hours) * HOUR, gameSpeed()));
       details = '<p>' + esc(message) + '</p>';
       if (target.legs?.length) details += '<p>Весь маршрут · ' + (target.legs.length + 1) + ' точек</p>';
+      if (preview.fieldDuel) details += '<p>' + fieldBattleHint + '</p>';
       if (preview.battle) {
         const b = preview.battle;
         details += '<div class="combat-odds"><span>⚔ ' + b.attack + ' атака</span><span>⛨ ' + b.defend +
@@ -856,11 +863,12 @@ function render(updateDialog = false) {
     } else if (target.kind === 'retreat') {
       details = '<p>Выберите подсвеченный соседний гекс</p><div class="retreat-exits">' +
         (u?.combat?.exits || []).map((k) => button(position(k), 'exitHex', { k })).join('') + '</div>';
-    } else details = '<p>' + (leg ? 'Выберите следующую точку или отправьте маршрут' : 'Выберите гекс на карте') + '</p>';
-    $('target-panel').innerHTML = '<div class="route-order"><header><strong>' + heading + '</strong>' +
+    } else details = '<p>' + (leg ? 'Выберите следующую точку или отправьте маршрут' : target.combatOnly || target.kind === 'shot' ? 'Выберите противника или вражеское укрепление' : 'Выберите гекс на карте') + '</p>';
+    targetContent = '<div class="route-order"><header><strong>' + heading + '</strong>' +
       arrival + '</header><div class="route-details">' + details + extras.join(' ') + '</div><footer>' +
       confirm + button('Отмена', 'cancelTarget') + '</footer></div>';
   }
+  setDeskHtml($('target-panel'), targetContent);
   if (
     updateDialog &&
     dlg.open &&
@@ -871,10 +879,17 @@ function render(updateDialog = false) {
   if (dlg.open && modal === 'tile' && t?.c) open('tile');
   updateCombatTimers();
 }
-async function suggestFirst(u) {
-  const plan = (target = { kind: 'task', id: u.id, guided: true });
+async function beginTask(u, guided = false) {
+  const intent = ['Worker', 'Work Boats'].includes(u.type) ? 'work' : u.type === 'Scout' ? 'move' : null;
+  const plan = (target = { kind: 'task', id: u.id, guided, intent });
+  const origin = u.agenda?.at(-1)?.k ?? u.itinerary?.at(-1)?.path.at(-1) ?? u.k;
+  unit = u.id;
+  selected = u.k;
+  chart.go(origin);
+  ++previewToken;
   preview = null;
   render();
+  if (!intent) return;
   try {
     const advice = practice
       ? previewMove(saved.w, 'practice', u.id, u.k, 'suggest')
@@ -882,7 +897,7 @@ async function suggestFirst(u) {
     if (target !== plan) return;
     plan.suggestions = advice.options;
     render();
-    if (advice.options.length) chart.frameExpedition(u.k, advice.options.map((v) => v.k), $('target-panel'));
+    if (!plan.picking && advice.options.length) chart.frameExpedition(origin, advice.options.map((v) => v.k), $('target-panel'));
   } catch (err) {
     if (target === plan) { plan.suggestions = []; render(); toast(err.message); }
   }
@@ -988,6 +1003,7 @@ $('city-supply').onclick = () => cityStores(modalId);
 async function send(body) {
   if (pending || !s) return;
   pending = true;
+  const submittedTarget = target;
   ++pollToken;
   refreshing = false;
   const input = { ...body, request: requestId(), season: s.season.number, radius: viewRadius(), center };
@@ -1008,6 +1024,10 @@ async function send(body) {
     receivedAt = performance.now();
     trackVisit();
     citySupplyCache = null;
+    if (body.action === 'queueTask' && target === submittedTarget) {
+      target = preview = null;
+      ++previewToken;
+    }
     if (body.action === 'join' || body.action === 'reland') {
       if (body.action === 'reland') {
         dlg.close();
@@ -1035,7 +1055,7 @@ async function send(body) {
       if (!recruit) return;
       dlg.close();
       fly(recruit.k, recruit.id);
-      suggestFirst(recruit);
+      beginTask(recruit, true);
     }
     if (body.action === 'supply' && modal === 'supplies' && modalId === body.id && dlg.open) await cityStores(body.id);
     toast(
@@ -1280,10 +1300,12 @@ async function open(kind, id = null) {
     return;
   }
   if (kind === 'menu') {
-    const decision = h && !h.defeated ? nextDecision(h, unit) : null;
+    if (review) { review = null; render(); }
+    updateReviewButton(null);
+    const decisions = h && !h.defeated ? houseDecisions(h) : [];
     const expanded = dlg.open && modal === 'menu'
       ? [...dlg.querySelectorAll('details')].map(el => el.open) : [];
-    sheet('menu', 'Совет дома', 'Асгард', councilMenu(s, practice, scenario, decision,visits.missed));
+    sheet('menu', 'Совет дома', 'Асгард', councilMenu(s, practice, scenario, decisions, visits.missed));
     dlg.querySelectorAll('details').forEach((el, i) => { el.open = Boolean(expanded[i]); });
     return;
   }
@@ -1435,10 +1457,12 @@ async function open(kind, id = null) {
     return;
   }
   if (kind === 'science') {
+    const queueOpen = dlg.open && modal === kind && dlg.querySelector('.science-queue')?.open;
     const old = dlg.open && modal === kind ? document.querySelector('.tree-scroll') : null,
       pos = old ? [old.scrollLeft, old.scrollTop] : null;
     if (!old) techChoice = h.target || h.research[0] || h.tech.at(-1);
     sheet(kind, 'Древо технологий', 'Наука · ' + fmt(h.science), scienceScreen(h, techChoice, s.season.now));
+    if (queueOpen && dlg.querySelector('.science-queue')) dlg.querySelector('.science-queue').open = true;
     drawTechLinks($('tech-links'), h);
     if (pos) document.querySelector('.tree-scroll').scrollTo(...pos);
     else
@@ -1539,19 +1563,47 @@ function readArticle(type, name, reading = true) {
   dlg.classList.toggle('reading-article', reading);
   if (reading) $('article').focus({ preventScroll: true });
 }
-function nextOrder() {
-  const d = nextDecision(s.me, unit);
-  if (d.kind === 'front') return drawFronts(d.id);
-  if (d.kind === 'taskDesk') return open('taskDesk',d.id);
-  if (d.kind === 'outfit') return open('outfit', d.id);
-  if (d.kind === 'city') {
-    cityPlot = d.id;
-    fly(d.id);
-    return open('city', d.id);
+function updateReviewButton(next) {
+  const button = $('review-next');
+  button.hidden = !review;
+  if (review) {
+    button.textContent = next ? 'К следующему →' : 'Завершить обход';
+    $('review-reason').textContent = review.text;
   }
-  if (d.kind === 'settler' || d.kind === 'unit') {
-    const u = s.me.units.find((v) => v.id === d.id);
+  $('review-bar').hidden = !review;
+}
+function nextOrder() {
+  if (!s?.me || s.me.defeated || s.season.finished) return;
+  const list = houseDecisions(s.me);
+  const d = list.find(item => !review?.visited.has(item.key));
+  if (!d) {
+    review = null;
+    if (dlg.open) dlg.close();
+    render();
+    return open('menu');
+  }
+  review ??= { visited:new Set() };
+  review.visited.add(d.key);
+  review.current = d.key;
+  review.text = d.text;
+  if (dlg.open) dlg.close();
+  target = preview = null;
+  ++previewToken;
+  render();
+  if (d.kind === 'front') { fly(d.id); return drawFronts(d.id); }
+  if (d.kind === 'outfit' || d.kind === 'city') {
+    fly(d.id);
+    open(d.kind, d.id);
+    return;
+  }
+  if (d.kind === 'threat') {
+    const threat = s.me.cities.find(c => c.k === d.id)?.threat;
+    return fly(threat?.k ?? d.id, null, true);
+  }
+  if (['taskDesk', 'settler', 'unit'].includes(d.kind)) {
+    const u = s.me.units.find(v => v.id === d.id);
     fly(u.k, u.id);
+    if (d.kind === 'taskDesk') open('taskDesk', u.id);
     if (d.kind === 'settler') openFound(u.id);
     return;
   }
@@ -1567,7 +1619,7 @@ document.addEventListener('click', (e) => {
     if (actor) {
       dlg.close();
       fly(actor.k, actor.id);
-      suggestFirst(actor);
+      beginTask(actor, true);
     }
     return;
   }
@@ -1600,6 +1652,19 @@ document.addEventListener('click', (e) => {
     urgentOnly = a.only;
     return open('governors');
   }
+  if (kind === 'chooseTask' && target?.kind === 'task' && preview?.choices[a.i]) {
+    preview.choice = a.i;
+    render();
+    if (e.detail === 0) $('target-panel').querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+    return;
+  }
+  if (kind === 'observePiece') {
+    unit = null;
+    inspecting = true;
+    inspectedPiece = a.key;
+    render();
+    return;
+  }
   if (kind === 'firstChoices' && target?.guided) {
     preview = null;
     ++previewToken;
@@ -1609,9 +1674,6 @@ document.addEventListener('click', (e) => {
   if (kind === 'pickTaskHex' && target?.kind === 'task') return destination(a.k);
   if (kind === 'issueTask' && target?.id === a.id && preview?.k === a.k) {
     if (pending) return;
-    target = preview = null;
-    ++previewToken;
-    render();
     return send({ ...a, action: 'queueTask' });
   }
   if (kind === 'exitHex' && target?.kind === 'retreat') return destination(a.k);
@@ -1647,7 +1709,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (kind === 'resumeMap') return dlg.close();
-  if (kind === 'councilNext') { dlg.close(); return nextOrder(); }
+  if (kind === 'councilNext') { review = null; return nextOrder(); }
   if (kind === 'hall') {
     location.assign(document.documentElement.dataset.training || location.protocol === 'file:' ? 'https://attackdefence.online/' : '/');
     return;
@@ -1793,6 +1855,12 @@ document.addEventListener('click', (e) => {
     diplomacyTab = 'talk';
     tradeGood = null;
   }
+  if (kind === 'nextResearch') {
+    techChoice = a.name;
+    open('science');
+    dlg.querySelector('.tree-node.selected')?.scrollIntoView({block:'nearest', inline:'center'});
+    return;
+  }
   if (kind === 'techPick') {
     techChoice = a.name;
     return open('science');
@@ -1863,12 +1931,13 @@ document.addEventListener('click', (e) => {
   }
   if (kind === 'target') {
     dlg.close();
-    target = a;
     if (a.kind === 'task') {
-      unit = a.id;
-      const actor = s.me.units.find(u=>u.id===unit);
-      if (actor) chart.go(actor.agenda?.at(-1)?.k ?? actor.itinerary?.at(-1)?.path.at(-1) ?? actor.k);
+      const actor = s.me.units.find(u => u.id === a.id);
+      if (actor) beginTask(actor);
+      $('map').focus({ preventScroll:true });
+      return;
     }
+    target = a;
     if (a.kind === 'queueMove') {
       const tail = s.me.units
         .find((v) => v.id === a.id)
@@ -1905,6 +1974,7 @@ document.addEventListener('click', (e) => {
   }
   if (kind === 'pickGround') return select(selected);
   if (kind === 'pickCity') {
+    inspectedPiece = null;
     inspecting = false;
     unit = null;
     render();
@@ -1946,6 +2016,7 @@ for (const [id, kind] of [
 ])
   $(id).onclick = () => open(kind);
 $('next-action').onclick = nextOrder;
+$('review-next').onclick = nextOrder;
 for (const [id, delta] of [
   ['prev-unit', -1],
   ['next-unit', 1]

@@ -80,15 +80,15 @@
       <section class="selection hud" id="selection" aria-live="polite">
         <div id="ground-card" class="unit-card plate" hidden></div>
         <div id="actor-card" class="unit-card plate">
+          <div class="stack-switch" id="stack-switch" role="group" aria-label="На гексе"></div>
           <div class="unit-title">
             <button id="prev-unit" title="Предыдущий отряд" aria-label="Предыдущий отряд">‹</button
             ><span id="unit-icon" class="token">⚑</span><strong id="title" tabindex="0"></strong
             ><button id="next-unit" title="Следующий отряд" aria-label="Следующий отряд">›</button>
           </div>
           <div id="unit-status"></div>
-          <ol id="march-queue" aria-label="Точки маршрута" hidden></ol>
+          <ol id="march-queue" aria-label="Очередь приказов отряда" hidden></ol>
           <div id="weapon-status"></div>
-          <div class="stack-switch" id="stack-switch"></div>
           <div id="panel" class="unit-orders"></div>
         </div>
       </section>
@@ -169,6 +169,7 @@
         <button type="button" id="city-supply" data-help="Посмотреть запасы и применить бустер к этому городу." hidden>Снабжение</button>
         <button id="close" aria-label="Закрыть">×</button>
       </div>
+      <div id="review-bar" hidden><span id="review-reason"></span><button type="button" id="review-next">К следующему →</button></div>
       <div id="sheet-body"></div>
       <div id="sheet-feedback" role="status" hidden></div>
     </dialog>

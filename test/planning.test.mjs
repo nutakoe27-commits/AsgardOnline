@@ -10,10 +10,10 @@ import {
   trainingRealm, snapshotLeague, cityIncome
 } from '../public/league-engine.mjs';
 import { HOUR, neighbours } from '../public/league-map.mjs';
-import { productionTimes, researchTimes, researchPath, harvestAt, productionRate, cityAttention } from '../public/planning.mjs';
+import { productionTimes, researchTimes, researchPath, harvestAt, productionRate, cityAttention, unitSchedule } from '../public/planning.mjs';
 import { returnReport, toolsForecast, visitRecord } from '../public/orders-desk.mjs';
 import { rules as R } from '../public/season-rules.mjs';
-import { marchTime } from '../public/league-world.mjs';
+import { marchTime, houseDecisions } from '../public/league-world.mjs';
 import { seasonService } from '../league-store.mjs';
 
 function landed(type = 'Worker') {
@@ -324,4 +324,57 @@ test('first scout orders point to two reachable frontier hexes and leave the sco
     assert.ok(plan.choices.some((choice) => choice.kind === 'move'));
   }
   assert.equal(u.due, 0);
+});
+
+test('follow-up advice starts at the end of the queue and a journey and its job share one number', () => {
+  const { w, h, u, suggestions: [a] } = landed();
+  const schedule = () => unitSchedule(snapshotLeague(w, 'me').me.units.find(v => v.id === u.id), w.now);
+  queue(w, h, u, a.k, 'work', a.name);
+  const before = structuredClone(w);
+  const picks = previewMove(w, 'me', u.id, u.k, 'suggest').options;
+  assert.deepEqual(w, before);
+  assert.ok(picks.length);
+  assert.ok(picks.every(v => v.from === a.k && (v.k !== a.k || v.name !== a.name)));
+  const b = picks[0];
+  queue(w, h, u, b.k, 'work', b.name);
+  const check = () => assert.deepEqual(schedule().map(v => [v.kind, v.k]), [['work', a.k], ['work', b.k]]);
+  check();
+  while (!u.job) advanceLeague(w, u.due);
+  check();
+  command(w, h, { action:'trimTasks', id:u.id, serial:u.agenda[0].serial });
+  assert.deepEqual(schedule().map(v => v.k), [a.k]);
+  advanceLeague(w, u.due);
+  assert.equal(w.works[a.k].improvement, a.name);
+  assert.deepEqual(schedule(), []);
+});
+
+test('the house council prioritizes a siege and a stalled order and skips a working governor and guard', () => {
+  const h = {
+    cities:[{k:1, name:'Рибе', queue:[]}, {k:2, name:'Ладога', siege:{}, queue:[]},
+      {k:3, name:'Хедебю', governor:'food', queue:['Granary']},
+      {k:4, name:'Бирка', governor:'food', queue:[], governorHasProject:false}],
+    units:[{id:1,type:'Worker',hold:{reason:'Гекс занят'}},{id:2,type:'Warrior'}], guard:{unit:2},
+    research:[], policiesAvailable:[]
+  };
+  const tasks = houseDecisions(h);
+  assert.deepEqual(tasks.map(v=>v.key), ['front/2','taskDesk/1','city/1','city/4']);
+  assert.match(tasks[1].text, /Гекс занят/);
+  h.cities[0].queue.push('Library');
+  assert.deepEqual(houseDecisions(h).map(v=>v.key), ['front/2','taskDesk/1','city/4']);
+});
+
+test('an interrupted ordinary march shows its reason until the player gives a fresh order', () => {
+  const { w, h, u, suggestions:[a] } = landed();
+  command(w, h, { action:'move', id:u.id, k:a.k });
+  const k = u.path[0];
+  const other = Object.values(w.units).find(v => v.id !== u.id && v.owner === h.seat);
+  w.stack[other.k] = w.stack[other.k].filter(id => id !== other.id);
+  other.type = 'Worker';
+  other.k = k;
+  (w.stack[k] ??= []).push(other.id);
+  advanceLeague(w, u.due);
+  assert.equal(u.orderIssue, 'Гекс занят или непроходим');
+  assert.ok(houseDecisions(snapshotLeague(w, 'me').me).some(d => d.kind === 'unit' && d.id === u.id && d.text.includes(u.orderIssue)));
+  command(w, h, { action:'fort', id:u.id });
+  assert.equal(u.orderIssue, undefined);
 });

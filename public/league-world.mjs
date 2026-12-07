@@ -1,3 +1,4 @@
+import { cityAttention, followingOrder } from './planning.mjs';
 import { rules as R } from './season-rules.mjs';
 import { esc, button, fmt, group, row, titleOf, yieldDetails } from './league-council.mjs';
 import { col, row as latitude, MAX_WAYPOINTS } from './league-map.mjs';
@@ -19,38 +20,33 @@ export const unitMark = (t) =>
     Missionary: '✦',
     Inquisitor: '✧'
   })[t] || (R.units[t]?.unitType.includes('Water') ? '⚓' : '⚔');
-export function nextDecision(h, last) {
-  const siege = h.cities.find(c=>c.siege);
-  if (siege) return {text:'Оборона · '+siege.name,kind:'front',id:siege.k};
-  const defender = h.units.find((u) => u.combat && !u.combat.attacking);
-  const fighter = defender || h.units.find((u) => u.combat);
-  if (fighter)
-    return {
-      text: (defender ? 'Под атакой · ' : 'В бою · ') + titleOf(fighter.type),
-      kind: 'unit',
-      id: fighter.id
-    };
-  const blocked = h.units.find(u=>u.hold);
-  if (blocked) return {text:'План остановлен · '+titleOf(blocked.type),kind:'taskDesk',id:blocked.id};
-  const settler = h.units.find((u) => u.type === 'Settler' && !u.due && !u.fort && !u.combat);
-  if (settler) return { text: 'Основать город', kind: 'settler', id: settler.id };
-  const landing = h.cities.find(c => c.outfits?.length);
-  if (landing) return { text: 'Снарядить экспедицию', kind: 'outfit', id: landing.k };
-  const city = h.cities.find((c) => !c.queue.length && (!c.governor || c.governorHasProject === false));
-  if (city) return { text: 'Выбрать производство', kind: 'city', id: city.k };
-  if (!h.target && h.research.length) return { text: 'Выбрать технологию', kind: 'science' };
-  if (h.policiesAvailable.length && h.culture >= h.policyCost)
-    return { text: 'Принять институт', kind: 'policy' };
-  if (!h.religion && h.faith >= 10) return { text: 'Основать пантеон', kind: 'faith' };
-  const idle = h.units.filter((u) => !u.due && !u.fort && !u.combat);
-  if (idle.length)
-    return {
-      text: 'Приказы отряду',
-      kind: 'unit',
-      id: idle[(idle.findIndex((u) => u.id === last) + 1) % idle.length].id
-    };
-  return { text: 'Приказы назначены', kind: 'events' };
+export function houseDecisions(h) {
+  const results = [];
+  const add = (priority, kind, id, text) => results.push({ priority, kind, id, key: kind + '/' + (id ?? ''), text });
+  for (const c of h.cities) {
+    const reason = cityAttention(c);
+    if (!reason) continue;
+    if (c.siege) add(0, 'front', c.k, c.name + ' под осадой');
+    else if (c.threat) add(2, 'threat', c.k, c.name + ' · ' + reason);
+    else add(5, c.outfits?.length && !c.governor ? 'outfit' : 'city', c.k, c.name + ' · ' + reason);
+  }
+  for (const u of h.units) {
+    const name = titleOf(u.type);
+    if (u.hold) add(3, 'taskDesk', u.id, name + ' · ' + u.hold.reason);
+    else if (u.orderIssue && h.guard?.unit !== u.id) add(3, 'unit', u.id, name + ' · ' + u.orderIssue);
+    else if (u.trip?.paused) add(3, 'unit', u.id, name + ' · рейс приостановлен');
+    else if (u.combat && !u.combat.attacking) add(1, 'unit', u.id, name + ' под атакой');
+    else if (!u.due && !u.fort && !u.combat && !u.trip && !u.assault && !u.escortFor && h.guard?.unit !== u.id) {
+      if (u.type === 'Settler') add(4, 'settler', u.id, name + ' · выбрать место для города');
+      else add(8, 'unit', u.id, name + ' · ожидает приказа');
+    }
+  }
+  if (!h.target && h.research.length) add(6, 'science', null, 'Выбрать исследование');
+  if (h.policiesAvailable.length && h.culture >= h.policyCost) add(7, 'policy', null, 'Принять институт');
+  if (!h.religion && h.faith >= 10) add(7, 'faith', null, 'Основать пантеон');
+  return results.sort((a, b) => a.priority - b.priority);
 }
+
 export function unitOrders(h, u, t, now, speed = 1) {
   const orders = [],
     add = (label, act, args, primary = false) =>
@@ -77,7 +73,14 @@ export function unitOrders(h, u, t, now, speed = 1) {
     add('Отозвать охрану', 'order', { action: 'stop', id: u.id });
     return orders;
   }
+  if (u.hold) {
+    add('Разобрать остановку', 'taskDesk', { id:u.id }, true);
+    return orders;
+  }
+  const taskButton = (label) => add(label, 'target', { kind:'task', id:u.id }, true);
   if (u.due) {
+    const follow = followingOrder(u);
+    if (follow) taskButton(follow);
     if (u.job !== 'shot') add('План поручений', 'taskDesk', {id:u.id});
     if (u.itinerary?.length) {
       if (!u.agenda?.length && u.itinerary.length < MAX_WAYPOINTS)
@@ -92,15 +95,20 @@ export function unitOrders(h, u, t, now, speed = 1) {
     } else add('Отменить приказ', 'order', { action: 'stop', id: u.id });
     return orders;
   }
+  if (u.type === 'Worker' || u.type === 'Work Boats') taskButton('Улучшить гекс');
+  if (u.type === 'Scout') taskButton('Разведать местность');
   if (u.type === 'Caravan' && h.cities.some((c) => c.k === u.k))
     add('Отправить груз', 'freight', { id: u.id }, true);
   if (u.type === 'Worker' && h.tech.includes('The Wheel'))
     add('Проложить тракт', 'target', { kind: 'tract', id: u.id }, true);
   if (u.type === 'Settler') add('Основать город', 'found', { id: u.id }, true);
-  add('Проложить маршрут', 'target', { kind: 'move', id: u.id }, u.type !== 'Settler');
+  const weapon = R.units[u.type];
+  if (weapon.rangedStrength && !(u.reloadUntil > now))
+    add('Обстрелять гекс', 'target', { kind:'shot', id:u.id }, !orders.length);
+  else if (!weapon.rangedStrength && weapon.strength && !weapon.unitType.includes('Civilian'))
+    add('Атаковать', 'target', { kind:'move', combatOnly:true, id:u.id }, !orders.length);
+  add('Проложить маршрут', 'target', { kind: 'move', id: u.id }, !orders.length);
   add('План поручений', 'taskDesk', {id:u.id});
-  if (R.units[u.type].rangedStrength && !(u.reloadUntil > now))
-    add('Обстрелять гекс', 'target', { kind: 'shot', id: u.id });
   for (const n of u.projects)
     add(titleOf(n) + ' · ' + marchTime((R.improvements[n].turnsToBuild || 3) * 300000, speed), 'order', {
       action: 'work',
