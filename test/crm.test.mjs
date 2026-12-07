@@ -3,7 +3,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { once } from 'node:events';
 import { request as httpRequest } from 'node:http';
 import test from 'node:test';
-import { provision, otp } from '../crm/access.mjs';
+import { createHash } from 'node:crypto';
+import { access, provision, resetPassword } from '../crm/access.mjs';
 import { trafficStore } from '../crm/traffic.mjs';
 import { startCRM } from '../crm/server.mjs';
 import { seasonService } from '../league-store.mjs';
@@ -180,18 +181,29 @@ test('CRM authenticates staff on its own host, checks roles and origin, and audi
   }
   assert.equal((await call('/api/world')).code, 401);
   assert.equal((await call('/api/me', { hostname: 'attackdefence.online' })).code, 404);
-  async function signIn(login, role) {
-    const { password } = provision(db, login, role);
-    const secret = db.prepare('SELECT secret FROM crm_staff WHERE login=?').get(login).secret;
-    const input = { login, password, code: otp(secret, Math.floor(Date.now() / 30000)) };
-    const result = await call('/api/login', { input });
+  async function signIn(login, password) {
+    const result = await call('/api/login', { input: { login, password } });
     assert.equal(result.code, 200);
     assert.match(result.cookie, /^__Host-asgard_crm=.*; Secure; HttpOnly; SameSite=Strict/);
-    assert.equal((await call('/api/login', { input })).code, 401);
     return result.cookie.split(';')[0];
   }
-  const viewer = await signIn('analyst', 'viewer'),
-    owner = await signIn('chief', 'owner');
+  const first = await provision(db, 'chief', 'owner');
+  const owner = await signIn(first.login, first.password);
+  const employee = { login: 'analyst', role: 'viewer', password: 'a long new staff password' };
+  const add = (input, cookie, origin) => call('/api/staff', { input, cookie, origin });
+  assert.equal((await add(employee)).code, 401);
+  assert.equal((await add(employee, owner, 'https://attackdefence.online')).code, 403);
+  assert.equal((await add({ ...employee, role: 'other' }, owner)).code, 400);
+  assert.equal((await add({ ...employee, password: 'tiny' }, owner)).code, 400);
+  assert.equal((await add(employee, owner)).code, 201);
+  assert.equal((await add({ ...employee, role: 'owner' }, owner)).code, 409);
+  const viewer = await signIn(employee.login, employee.password);
+  assert.equal((await add({ ...employee, login: 'other' }, viewer)).code, 403);
+  assert.equal((await call('/api/staff', { cookie: viewer })).code, 403);
+  assert.deepEqual((await call('/api/staff', { cookie: owner })).body.staff, [
+    { login: 'analyst', role: 'viewer' },
+    { login: 'chief', role: 'owner' },
+  ]);
   const w = await call('/api/world?world=classic', { cookie: viewer });
   assert.equal(w.code, 200);
   const edit = {
@@ -229,8 +241,113 @@ test('CRM authenticates staff on its own host, checks roles and origin, and audi
   assert.equal(log.body.rows[0].reason, edit.reason);
   assert.equal((await call('/api/overview?days=7', { cookie: owner })).body.worlds.length, 2);
   assert.equal((await call('/api/rooms', { cookie: owner })).code, 200);
-  await call('/api/logout', { input: {}, cookie: owner });
+  const otherDevice = await signIn(first.login, first.password);
+  const change = { currentPassword: first.password, newPassword: 'a new long owner password' };
+  assert.equal(
+    (await call('/api/password', { cookie: owner, input: { ...change, currentPassword: 'wrong' } })).code,
+    403,
+  );
+  assert.equal(
+    (await call('/api/password', { cookie: owner, input: change, origin: 'https://example.com' })).code,
+    403,
+  );
+  assert.equal(
+    (await call('/api/password', { cookie: owner, input: { ...change, newPassword: first.password } }))
+      .code,
+    400,
+  );
+  const changed = await call('/api/password', { cookie: owner, input: change });
+  assert.equal(changed.code, 200);
+  const rotated = changed.cookie.split(';')[0];
+  assert.notEqual(rotated, owner);
+  assert.equal((await call('/api/me', { cookie: rotated })).body.login, 'chief');
+  assert.equal((await call('/api/me', { cookie: otherDevice })).code, 401);
   assert.equal((await call('/api/me', { cookie: owner })).code, 401);
+  assert.equal(
+    (await call('/api/login', { input: { login: first.login, password: first.password } })).code,
+    401,
+  );
+  assert.ok(await signIn(first.login, change.newPassword));
+  const staffChange = await call('/api/password', {
+    cookie: viewer,
+    input: {
+      login: 'chief',
+      currentPassword: employee.password,
+      newPassword: 'the analyst new password',
+    },
+  });
+  assert.equal(staffChange.code, 200);
+  assert.ok(await signIn('chief', change.newPassword));
+  assert.ok(await signIn('analyst', 'the analyst new password'));
+  await call('/api/logout', { input: {}, cookie: rotated });
+  assert.equal((await call('/api/me', { cookie: rotated })).code, 401);
+});
+
+test('a signed-out owner cannot finish adding staff and password login limits repeated failures', async () => {
+  const db = new DatabaseSync(':memory:');
+  const owner = await provision(db, 'owner', 'owner');
+  let now = 0;
+  const auth = access(db, () => now);
+  const token = await auth.login(owner);
+  const adding = auth.createStaff(token, {
+    login: 'helper',
+    role: 'owner',
+    password: 'new helper password',
+  });
+  auth.logout(token);
+  await assert.rejects(adding, (e) => e.status === 401);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM crm_staff').get().n, 1);
+  for (let i = 0; i < 10; i++)
+    await assert.rejects(auth.login({ login: 'owner', password: 'wrong' }), (e) => e.status === 401);
+  await assert.rejects(auth.login(owner), (e) => e.status === 429);
+  now += 60000;
+  assert.equal(auth.session(await auth.login(owner)).role, 'owner');
+  db.close();
+});
+
+test('an installed CRM upgrades to password login and preserves staff, sessions and the owner identity', async () => {
+  const db = new DatabaseSync(':memory:');
+  const password = 'old installer generated this password';
+  const token = 'a'.repeat(64);
+  const digest = (value) => createHash('sha256').update(value).digest('hex');
+  db.exec(`CREATE TABLE crm_staff(login TEXT PRIMARY KEY,role TEXT NOT NULL,proof TEXT NOT NULL,secret TEXT NOT NULL,used INTEGER NOT NULL DEFAULT -1);
+    CREATE TABLE crm_sessions(token TEXT PRIMARY KEY,login TEXT NOT NULL,expires INTEGER NOT NULL);`);
+  db.prepare('INSERT INTO crm_staff VALUES(?,?,?,?,?)').run(
+    'owner',
+    'owner',
+    digest(password),
+    'old-test-secret',
+    42,
+  );
+  db.prepare('INSERT INTO crm_sessions VALUES(?,?,?)').run(digest(token), 'owner', Date.now() + 60000);
+  const auth = access(db);
+  assert.deepEqual(
+    db
+      .prepare('PRAGMA table_info(crm_staff)')
+      .all()
+      .map((c) => c.name),
+    ['login', 'role', 'proof'],
+  );
+  assert.equal(await provision(db, 'owner', 'owner'), null);
+  assert.equal(auth.session(token).login, 'owner');
+  const signed = await auth.login({ login: 'owner', password });
+  const change = { currentPassword: password, newPassword: 'new personal password' };
+  db.exec(
+    "CREATE TRIGGER block_session BEFORE INSERT ON crm_sessions BEGIN SELECT RAISE(ABORT,'session unavailable'); END",
+  );
+  await assert.rejects(auth.changePassword(signed, change), /session unavailable/);
+  assert.equal(auth.session(signed).role, 'owner');
+  db.exec('DROP TRIGGER block_session');
+  const changed = await auth.changePassword(signed, change);
+  assert.equal(auth.session(token), undefined);
+  assert.match(db.prepare("SELECT proof FROM crm_staff WHERE login='owner'").get().proof, /^scrypt\$/);
+  const reopened = access(db);
+  assert.equal(reopened.session(changed).login, 'owner');
+  await assert.rejects(reopened.login({ login: 'owner', password }), (e) => e.status === 401);
+  const reset = await resetPassword(db, 'owner');
+  assert.equal(reopened.session(changed), undefined);
+  assert.equal(reopened.session(await reopened.login({ login: 'owner', password: reset })).role, 'owner');
+  db.close();
 });
 
 test('staff manage the same private simulation as participants, with immutable finished results', () => {

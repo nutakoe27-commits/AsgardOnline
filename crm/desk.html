@@ -19,15 +19,6 @@
         <label
           >Пароль<input type="password" name="password" required autocomplete="current-password"
         /></label>
-        <label
-          >Код аутентификатора<input
-            name="code"
-            inputmode="numeric"
-            pattern="[0-9]{6}"
-            maxlength="6"
-            required
-            autocomplete="one-time-code"
-        /></label>
         <button class="primary">Войти</button>
         <p id="login-error" role="alert"></p>
       </form>
@@ -40,6 +31,7 @@
         <nav aria-label="Разделы CRM">
           <a href="#overview"><i>◒</i> Обзор</a><a href="#worlds"><i>⬡</i> Миры и матчи</a
           ><a href="#audit"><i>≡</i> Журнал</a>
+          <a href="#access" id="access-link">Учётная запись</a>
         </nav>
         <div class="account">
           <b id="who"></b><small id="role"></small><button id="logout">Выйти</button>

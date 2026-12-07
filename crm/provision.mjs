@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
-import { accessTables, provision } from './access.mjs';
+import { accessTables, provision, resetPassword } from './access.mjs';
 const db = new DatabaseSync(join(process.env.ASGARD_DATA || 'data', 'world.sqlite'));
 db.exec('PRAGMA busy_timeout=5000');
 try {
@@ -13,16 +13,18 @@ try {
     const result = db.prepare('DELETE FROM crm_staff WHERE login=?').run(login);
     db.exec('COMMIT');
     console.log(result.changes ? 'Доступ отозван, сессии завершены.' : 'Сотрудник не найден.');
+  } else if (process.argv[2] === '--reset-password') {
+    const login = process.argv[3];
+    const password = await resetPassword(db, login);
+    console.log('Пароль изменён. Сессии завершены.\nЛогин:', login, '\nНовый пароль:', password);
   } else {
-    const user = provision(db, process.argv[2] || 'owner', process.argv[3] || 'owner');
+    const user = await provision(db, process.argv[2] || 'owner', process.argv[3] || 'owner');
     if (user)
       console.log(
         'Доступ в CRM создан. Сохраните эти данные.\nЛогин:',
         user.login,
         '\nПароль:',
         user.password,
-        '\nКлюч для аутентификатора (TOTP, SHA-1, 6 цифр, 30 секунд):',
-        user.secret,
       );
     else console.log('Сотрудник уже существует. Действующие данные входа сохранены.');
   }

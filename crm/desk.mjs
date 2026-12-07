@@ -431,6 +431,86 @@ function audit(d) {
       '</div>',
   );
 }
+const roleName = (role) => (role === 'owner' ? 'Владелец' : 'Аналитик');
+const accessTitle = () => (user.role === 'owner' ? 'Сотрудники и доступ' : 'Учётная запись');
+
+function accessPage(staff) {
+  header(accessTitle(), user.login);
+  const sections = [];
+  if (staff) {
+    sections.push(
+      box(
+        'Сотрудники',
+        table(
+          ['Логин', 'Роль'],
+          staff.map((account) => [escape(account.login), roleName(account.role)]),
+        ),
+      ),
+    );
+    sections.push(
+      box(
+        'Добавить сотрудника',
+        `
+      <form class="editor" id="create-staff">
+        <label>Логин сотрудника<input name="login" required minlength="3" maxlength="32" pattern="[a-z][a-z0-9_\\-]{2,31}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="login-format"></label>
+        <label>Роль<select name="role"><option value="viewer">Аналитик · просмотр</option><option value="owner">Владелец · полный доступ</option></select></label>
+        <small id="login-format" class="wide">От 3 до 32 символов. Начните со строчной латинской буквы. Можно использовать цифры, дефис и подчёркивание.</small>
+        <label class="wide">Начальный пароль<input type="password" name="password" required minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="initial-length"></label>
+        <small id="initial-length" class="wide">От 12 до 128 символов. Передайте пароль сотруднику для первого входа.</small>
+        <p class="form-error wide" role="alert"></p>
+        <button class="primary wide">Добавить сотрудника</button>
+      </form>`,
+      ),
+    );
+  }
+  sections.push(
+    box(
+      'Мой пароль',
+      `
+    <form class="editor" id="change-password">
+      <input name="username" type="text" autocomplete="username" value="${escape(user.login)}" hidden>
+      <label class="wide">Текущий пароль<input type="password" name="currentPassword" required autocomplete="current-password" maxlength="128"></label>
+      <label>Новый пароль<input type="password" name="newPassword" required minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="password-length"></label>
+      <label>Повторите новый пароль<input type="password" name="repeat" required maxlength="128" autocomplete="new-password"></label>
+      <small id="password-length" class="wide">От 12 до 128 символов. После смены пароля на других устройствах потребуется войти снова.</small>
+      <p class="form-error wide" role="alert"></p>
+      <button class="primary wide">Сменить пароль</button>
+    </form>`,
+    ),
+  );
+  $('view').innerHTML = sections.join('');
+}
+async function saveAccessForm(form) {
+  const submit = form.querySelector('button');
+  if (submit.disabled) return;
+  const values = Object.fromEntries(new FormData(form));
+  const creating = form.id === 'create-staff';
+  const error = form.querySelector('[role="alert"]');
+  error.textContent = '';
+  if (!creating && values.newPassword !== values.repeat) {
+    form.elements.repeat.setCustomValidity('Пароли должны совпадать.');
+    form.elements.repeat.reportValidity();
+    form.elements.repeat.setCustomValidity('');
+    return;
+  }
+  submit.disabled = true;
+  try {
+    if (creating) await api('staff', values);
+    else
+      await api('password', { currentPassword: values.currentPassword, newPassword: values.newPassword });
+    form.reset();
+    if (form.isConnected)
+      await render({
+        message: creating
+          ? 'Сотрудник ' + values.login + ' добавлен.'
+          : 'Пароль изменён. Другие сессии завершены.',
+      });
+  } catch (e) {
+    if (form.isConnected) error.textContent = e.message;
+  } finally {
+    submit.disabled = false;
+  }
+}
 async function render({ reset = false, message = '' } = {}) {
   if (!user) return;
   const stamp = ++generation,
@@ -438,11 +518,9 @@ async function render({ reset = false, message = '' } = {}) {
   const route =
     section === 'world' && id
       ? 'world'
-      : section === 'worlds'
-        ? 'worlds'
-        : section === 'audit'
-          ? 'audit'
-          : 'overview';
+      : ['worlds', 'audit', 'access'].includes(section)
+        ? section
+        : 'overview';
   const first = reset || (route === 'world' && id !== worldId);
   if (first) {
     type = 'world';
@@ -464,7 +542,13 @@ async function render({ reset = false, message = '' } = {}) {
   if (first) {
     $('view').replaceChildren();
     header(
-      { world: 'Мир', worlds: 'Миры и матчи', overview: 'Обзор', audit: 'Журнал изменений' }[route],
+      {
+        world: 'Мир',
+        worlds: 'Миры и матчи',
+        overview: 'Обзор',
+        audit: 'Журнал изменений',
+        access: accessTitle(),
+      }[route],
       'Асгард',
     );
   }
@@ -482,6 +566,9 @@ async function render({ reset = false, message = '' } = {}) {
     } else if (route === 'worlds') {
       const [data, rooms] = await Promise.all([api('overview?days=1'), api('rooms?page=' + roomPage)]);
       draw = () => worlds(data, rooms);
+    } else if (route === 'access') {
+      const staff = user.role === 'owner' ? (await api('staff')).staff : null;
+      draw = () => accessPage(staff);
     } else if (route === 'audit') {
       const data = await api('audit' + (auditPages.at(-1) ? '?before=' + auditPages.at(-1) : ''));
       draw = () => audit(data);
@@ -505,7 +592,8 @@ async function enter() {
   $('gate').hidden = true;
   $('shell').hidden = false;
   $('who').textContent = user.login;
-  $('role').textContent = user.role === 'owner' ? 'Владелец' : 'Аналитик';
+  $('role').textContent = roleName(user.role);
+  $('access-link').textContent = user.role === 'owner' ? 'Сотрудники' : 'Мой пароль';
   await render({ reset: true });
 }
 $('login').onsubmit = async (e) => {
@@ -584,6 +672,11 @@ document.addEventListener('change', (e) => {
   if (e.target.name === 'field') fieldChanged();
 });
 document.addEventListener('submit', (e) => {
+  if (['create-staff', 'change-password'].includes(e.target.id)) {
+    e.preventDefault();
+    saveAccessForm(e.target);
+    return;
+  }
   if (e.target.id === 'search') {
     e.preventDefault();
     query = e.target.elements.q.value.trim();

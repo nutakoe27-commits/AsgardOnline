@@ -64,7 +64,7 @@ export function startCRM({ db, hall, traffic, body, host, bind = '0.0.0.0', port
             cookieName + '=' + value + '; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + age,
           );
         if (pathname === '/api/login') {
-          setCookie(auth.login(input), 28800);
+          setCookie(await auth.login(input), 28800);
           reply(res, 200, { ok: true });
           return;
         }
@@ -74,6 +74,16 @@ export function startCRM({ db, hall, traffic, body, host, bind = '0.0.0.0', port
           auth.logout(token);
           setCookie('', 0);
           reply(res, 200, { ok: true });
+          return;
+        }
+        if (pathname === '/api/password') {
+          setCookie(await auth.changePassword(token, input), 28800);
+          reply(res, 200, { ok: true });
+          return;
+        }
+        if (pathname === '/api/staff') {
+          await auth.createStaff(token, input);
+          reply(res, 201, { ok: true });
           return;
         }
         if (pathname !== '/api/edit') throw fail(404, 'Страница не найдена.');
@@ -105,6 +115,7 @@ export function startCRM({ db, hall, traffic, body, host, bind = '0.0.0.0', port
       if (!user) throw fail(401, 'Войдите в CRM.');
       let data;
       if (pathname === '/api/me') data = user;
+      else if (pathname === '/api/staff') data = { staff: auth.staff(token) };
       else if (pathname === '/api/overview') {
         const days = number(q.get('days') || 7, 1, 90);
         const report = traffic.report(days),

@@ -316,8 +316,17 @@ select {
 }
 .editor {
   display: grid;
-  grid-template-columns: minmax(160px, 1.3fr) 1fr;
+  grid-template-columns: minmax(160px, 1.3fr) minmax(0, 1fr);
   gap: 12px;
+}
+.editor > label {
+  min-width: 0;
+}
+.form-error:empty {
+  display: none;
+}
+.form-error {
+  color: #89391f;
 }
 .editor .wide {
   grid-column: 1/-1;
@@ -439,6 +448,10 @@ dialog p {
     align-items: center;
     gap: 8px;
   }
+  .account b {
+    max-width: 32vw;
+    overflow-wrap: anywhere;
+  }
   .account small {
     display: none;
   }
@@ -450,6 +463,7 @@ dialog p {
     grid-column: 1/-1;
     grid-row: 2;
     display: flex;
+    flex-wrap: wrap;
     gap: 2px;
   }
   nav a {
@@ -474,7 +488,7 @@ dialog p {
     gap: 9px;
   }
   .editor {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .box h2 {
     font-size: 22px;
