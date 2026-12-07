@@ -5,12 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { rules } from '../public/season-rules.mjs';
 import { artCell, sheetNames, sheetColumns, sheetRows, unitStandards } from '../public/map-art.mjs';
 import { collectFrontier, edgeNeighbour, houseInk } from '../public/world-paint.mjs';
-import {
-  citySymbol,
-  groundSymbol,
-  inlayColour,
-  reliefFor
-} from '../public/plot-materials.mjs';
+import { citySymbol, groundSymbol } from '../public/plot-materials.mjs';
 import { neighbours, tile, col, row } from '../public/league-map.mjs';
 
 test('each unit, building, improvement and resource has a distinct atlas cell', async () => {
@@ -91,22 +86,15 @@ test('the frontier follows visible holdings and omits shared internal edges', ()
   assert.equal(edges, 1);
 });
 
-test('plot materials distinguish resources and respect visible changes and fog', () => {
-  const material = (data) => reliefFor({ v: true, ...data });
-  for (const n of Object.keys(rules.resources))
-    assert.match(inlayColour(material({ n })), /^#[0-9a-f]{6}$/);
-  const samples = ['Wheat', 'Cattle', 'Copper', 'Iron', 'Gold Ore', 'Gems', 'Fish'];
-  assert.equal(new Set(samples.map((n) => inlayColour(material({ n })))).size, samples.length);
-  assert.equal(material({ c: {}, n: 'Wheat' }), 'timber');
-  assert.equal(material({ c: { siege: {} }, n: 'Iron' }), 'palisade');
-  assert.equal(material({ work: { improvement: 'Farm' } }), 'grain');
-  assert.equal(material({ work: { road: 'Road' }, units: [{}] }), null);
-  assert.equal(material({ v: false, c: {}, camp: true, work: { improvement: 'Mine' } }), null);
-  assert.equal(material({ v: false, n: 'Fish' }), 'tide');
-  assert.equal(reliefFor(null), null);
+test('known deposits keep their resource miniature on visible and remembered terrain', () => {
+  for (const name of Object.keys(rules.resources)) {
+    for (const v of [true, false]) {
+      assert.deepEqual(groundSymbol({ v, n: name }, false), ['resources', name]);
+    }
+  }
 });
 
-test('resource, improvement and city layers use one readable mark and the matching surface', () => {
+test('resource, improvement and city layers use one readable miniature per plot', () => {
   const pasture = { v: true, n: 'Cattle', work: { improvement: 'Pasture' } };
   assert.deepEqual(groundSymbol(pasture, false), ['resources', 'Cattle']);
   assert.equal(groundSymbol(pasture, true), null);
@@ -116,11 +104,6 @@ test('resource, improvement and city layers use one readable mark and the matchi
   ]);
   assert.equal(groundSymbol({ v: false, work: { improvement: 'Mine' }, ruin: true }, false), null);
   assert.deepEqual(groundSymbol({ v: false, n: 'Fish' }, false), ['resources', 'Fish']);
-  const timber = { ...pasture, v: true, c: {} };
-  const wheat = { v: true, n: 'Wheat', work: { improvement: 'Farm' } };
-  const copper = { v: true, n: 'Copper', work: { improvement: 'Mine' } };
-  const plots = [timber, wheat, pasture, copper];
-  assert.equal(new Set(plots.map((t) => inlayColour(reliefFor(t)))).size, plots.length);
   for (const name of [citySymbol(false, true), citySymbol(false, false), citySymbol(true, true)]) {
     assert.ok(artCell('sites', name));
   }

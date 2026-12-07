@@ -13,8 +13,6 @@ import {
   paintUnitGlows,
   paintSelection,
   paintVeil,
-  reliefFor,
-  raisedPlot,
   edgeNeighbour,
   paintShore,
   paintRiver
@@ -732,9 +730,10 @@ export class Chart {
       }
       const displayTile =
         t || (this.preview && freeTown(k) ? { k, v: true, c: { owner: 0, name: 'Бирка' } } : null);
-      const relief = reliefFor(displayTile);
-      const lift = relief ? raisedPlot(a, sx, sy, z, relief) : 0;
-      if (z >= 22 && t?.v && !this.preview && !relief && !t.units?.length && !t.raider && !t.work?.road)
+      const site = displayTile?.v && (displayTile.c || displayTile.camp || displayTile.village);
+      const symbol = displayTile && groundSymbol(displayTile, site);
+      const clearGround = t?.v && !site && !symbol && !t.units?.length;
+      if (z >= 22 && clearGround && !this.preview && !t.raider && !t.work?.road)
         habitat.set(k, { k, sx, sy, g, grain });
       if (t?.v && t.work?.road) {
         const road = new Path2D();
@@ -763,14 +762,13 @@ export class Chart {
       }
       if (t?.v && (g === 'Coast' || g === 'Ocean') && grain % 3 === 0)
         particles('water', sx - z * 0.16, sy + z * 0.27, grain);
-      if (t?.v && !relief && !t.units?.length && (g === 'Plains' || g === 'Grassland') && grain % 17 === 0)
+      if (clearGround && (g === 'Plains' || g === 'Grassland') && grain % 17 === 0)
         particles('breeze', sx + z * 0.05, sy + z * 0.19, grain);
-      if (displayTile) objects.push({ t: displayTile, sx, sy: sy - lift, grain, lift });
+      if (displayTile) objects.push({ t: displayTile, sx, sy, grain, symbol });
     }
     paintFrontier(a, borders, self, z);
-    for (const { t, sx, sy, grain, lift } of objects) {
+    for (const { t, sx, sy, grain, symbol } of objects) {
       this.art.era = eraFor(t.owner);
-      const symbol = groundSymbol(t, t.v && (t.c || t.camp || t.village));
       if (symbol) {
         const [group, name] = symbol;
         const shared = t.v && (t.units?.length || t.raider);
@@ -781,7 +779,7 @@ export class Chart {
           particles('gleam', x + r * 0.44, sy - r * 0.55, grain);
       }
       if (!t.v) {
-        outline(a, sx, sy + lift, z);
+        outline(a, sx, sy, z);
         a.fillStyle = '#13283591';
         a.fill();
       }
@@ -821,7 +819,7 @@ export class Chart {
       a.fillText(mark, (x + tx) / 2, (y + ty) / 2);
       a.restore();
     }
-    for (const { t, sx, sy, grain } of objects) {
+    for (const { t, sx, sy, grain, symbol } of objects) {
       this.art.era = eraFor(t.c?.owner ?? t.owner);
       if (!t.v) continue;
       const c = t.c,
@@ -832,7 +830,7 @@ export class Chart {
         t.units?.[0];
       const ink = houseInk(c?.owner ?? u?.owner ?? t.owner, self);
       const settled = c || t.village || t.camp;
-      const shared = settled || ((u || t.raider) && groundSymbol(t, false));
+      const shared = settled || ((u || t.raider) && symbol);
       const r = z * (settled ? 0.32 : shared ? 0.44 : 0.62);
       if (c) {
         const capital = town?.capital || town?.buildings?.includes('Palace');

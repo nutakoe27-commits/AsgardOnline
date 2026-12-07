@@ -63,24 +63,6 @@
   z-index: -2;
   pointer-events: none;
 }
-.city-hex .plot-surface {
-  position: absolute;
-  inset: 7% 8% 11%;
-  z-index: -1;
-  pointer-events: none;
-  clip-path: inherit;
-  background: linear-gradient(#20292830, #20292830), var(--inlay);
-}
-.city-hex .plot-surface::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 5%;
-  clip-path: inherit;
-  background: var(--inlay);
-}
-.city-hex.outer .plot-surface {
-  filter: brightness(.74);
-}
 .city-hex .desk-icon.plot-mark {
   flex: none;
   width: 69%;

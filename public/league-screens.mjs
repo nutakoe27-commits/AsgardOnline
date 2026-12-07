@@ -4,7 +4,7 @@ import { availableProjects, portraitClass } from './field-desk.mjs';
 import { rules as R } from './season-rules.mjs';
 import { around, col, row as latitude, ground, resource, river, landmark, hash } from './league-map.mjs';
 import { landSlot } from './map-art.mjs';
-import { citySymbol, groundSymbol, reliefFor, inlayColour } from './plot-materials.mjs';
+import { citySymbol, groundSymbol } from './plot-materials.mjs';
 import { colors } from './league-board.mjs';
 import {
   button,
@@ -160,12 +160,10 @@ export function cityScreen(s, c, k, tab = 'land') {
         y = latitude(n) - latitude(c.k);
       const a = { k: n, id: c.k };
       const slot = landSlot(t.g, hash(col(n), latitude(n), 1));
-      const relief = n === c.k ? reliefFor({ v: true, c }) : reliefFor(t);
       const features = [
         ['resources', t.n],
         ['improvements', t.work?.improvement]
       ].filter(([, name]) => name);
-      const materialStyle = relief ? '--inlay:' + inlayColour(relief) : '';
       const mark = n === c.k
         ? ['sites', citySymbol(c.siege, c.capital || c.buildings.includes('Palace'))]
         : groundSymbol(t, false);
@@ -177,7 +175,6 @@ export function cityScreen(s, c, k, tab = 'land') {
         '<button class="city-hex ' +
         (own ? 'owned' : 'outer') +
         (slot >= 0 ? ' painted-land slot-' + slot : '') +
-        (relief ? ' relief' : '') +
         (t.v || n === c.k ? ' in-view' : '') +
         (worked ? ' worked' : '') +
         (n === sel ? ' chosen' : '') +
@@ -187,7 +184,6 @@ export function cityScreen(s, c, k, tab = 'land') {
         y +
         ';--land:' +
         colors[t.g] +
-        ';' + materialStyle +
         '" data-act="cityPlot" data-args="' +
         esc(JSON.stringify(a)) +
         '" aria-label="' +
@@ -198,7 +194,7 @@ export function cityScreen(s, c, k, tab = 'land') {
           ].filter(Boolean).join(' · ')
         ) +
         '">' +
-        (relief ? '<i class="plot-surface" aria-hidden="true"></i>' : '') + markArt +
+        markArt +
         (status ? '<span class="plot-status" aria-hidden="true">' + (locked ? '◆' : '●') + '</span>' : '') +
         (n === c.k ? '<small>' + esc(c.name) + '</small>' : '') +
         '</button>'

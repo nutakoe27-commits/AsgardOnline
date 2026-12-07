@@ -61,7 +61,6 @@ export function paintFrontier(ctx, paths, self, z) {
   ctx.restore();
 }
 
-export { reliefFor, raisedPlot } from './plot-materials.mjs';
 export class WorldPaint {
   constructor(redraw) {
     this.redraw = redraw;

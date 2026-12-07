@@ -14,7 +14,6 @@ import {
 import { plotYields } from '../public/plot-yields.mjs';
 import { seasonService } from '../league-store.mjs';
 import { artCell } from '../public/map-art.mjs';
-import { reliefFor } from '../public/world-paint.mjs';
 
 test('base resource, matched improvement and research give distinct yields', () => {
   const cows = { g: 'Grassland', n: 'Cattle' };
@@ -122,7 +121,7 @@ test('an old checkpoint retains its past harvests and converts once across resta
   }
 });
 
-test('visible rivals wear their own era; only developed or resource hexes rise', () => {
+test('visible rivals wear their own era on the map', () => {
   const w = trainingRealm(0),
     [self, rival] = w.houses;
   self.tech.push('Future Tech');
@@ -141,17 +140,4 @@ test('visible rivals wear their own era; only developed or resource hexes rise',
       9
     );
   }
-  for (const t of [
-    { v: true },
-    { v: true, units: [{ type: 'Warrior' }] },
-    { v: true, work: { road: 'Road' } },
-    { v: false, work: { improvement: 'Mine' } }
-  ])
-    assert.equal(reliefFor(t), null);
-  for (const t of [
-    { v: true, c: { owner: 1 } },
-    { v: true, work: { improvement: 'Farm' } },
-    { v: false, n: 'Iron' }
-  ])
-    assert.ok(reliefFor(t));
 });
