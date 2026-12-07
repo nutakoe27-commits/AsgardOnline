@@ -3,17 +3,6 @@ import { edgeNeighbour, hash } from './league-map.mjs';
 import { Wildlife } from './map-wildlife.mjs';
 export { edgeNeighbour } from './league-map.mjs';
 
-const pigments = [
-  '#382514',
-  '#362819',
-  '#2d3031',
-  '#45261d',
-  '#392b24',
-  '#303126',
-  '#193733',
-  '#293944',
-  '#332638'
-];
 const root3 = Math.sqrt(3);
 const openLand = new Set(['Ocean', 'Coast', 'Grassland', 'Plains', 'Desert']);
 const corners = Array.from({ length: 6 }, (_, i) => {
@@ -79,7 +68,6 @@ export class WorldPaint {
     this.images = new Map();
     this.stamps = new Map();
     this.fields = new Map();
-    this.seals = new Map();
     this.unitOutlines = unitStandards.map(({ outline }) => new Path2D(outline));
     this.style = getComputedStyle(document.documentElement);
   }
@@ -196,57 +184,33 @@ export class WorldPaint {
     ctx.drawImage(this.stamps.get(key), x - (size * root3) / 2, y - size, size * root3, 2 * size);
     return true;
   }
-  stamp(art, era) {
-    if (!art || !this.source(art.sheet)) return null;
-    const key = art.sheet + '/' + art.slot;
-    if (this.seals.has(key)) return this.seals.get(key);
-    const stamp = document.createElement('canvas');
-    stamp.width = stamp.height = 96;
-    const a = stamp.getContext('2d');
-    this.cell(a, art.sheet, art.slot, 0, 0, 96, 96);
-    a.globalCompositeOperation = 'source-in';
-    a.fillStyle = pigments[era] || pigments[0];
-    a.fillRect(0, 0, 96, 96);
-    // Bake the contrasting edge once. Camera pans then need only one image blit per mark.
-    const edged = document.createElement('canvas');
-    edged.width = edged.height = 96;
-    const edge = edged.getContext('2d');
-    edge.shadowColor = '#fff0c9';
-    edge.shadowOffsetY = 1.3;
-    edge.shadowBlur = 2.4;
-    edge.drawImage(stamp, 0, 0);
-    if (this.seals.size >= 192) this.seals.delete(this.seals.keys().next().value);
-    this.seals.set(key, edged);
-    return edged;
-  }
   token(ctx, group, name, x, y, r, ink, fallback, era = this.era) {
     const art = artCell(group, name, era);
     const unit = group === 'units' || name === 'Raider warband';
     ctx.save();
     ctx.translate(x - r, y - r);
     ctx.scale(r / 50, r / 50);
-    let drawn = false;
-    if (unit) {
-      const outline = this.unitOutlines[era] || this.unitOutlines[0];
+    const outline = unit && (this.unitOutlines[era] || this.unitOutlines[0]);
+    if (outline) {
       ctx.fillStyle = '#26383a';
       ctx.fill(outline);
-      drawn = art && this.cell(ctx, art.sheet, art.slot, 0, 0, 100, 100, 0);
+    }
+    const drawn = art && this.cell(ctx, art.sheet, art.slot, 0, 0, 100, 100, unit ? 0 : 2);
+    if (outline) {
       ctx.lineJoin = 'round';
       ctx.strokeStyle = ink;
       ctx.lineWidth = Math.max(3, 52 / r);
       ctx.stroke(outline);
-    } else {
-      const stamp = this.stamp(art, era);
-      if (stamp) {
-        ctx.drawImage(stamp, 0, 0, 100, 100);
-        drawn = true;
-      }
     }
     if (!drawn) {
-      ctx.fillStyle = unit ? ink : '#39291c';
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#243039';
+      ctx.lineWidth = 5;
+      ctx.lineJoin = 'round';
       ctx.font = 'bold 50px Georgia';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      ctx.strokeText(fallback, 50, 50);
       ctx.fillText(fallback, 50, 50);
     }
     ctx.restore();

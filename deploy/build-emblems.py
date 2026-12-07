@@ -92,13 +92,26 @@ def seal(entry, glyph, era, standard, inks, field):
     group, name = entry['group'], entry['name']
     metal = METALS[era]
     if group != 'units' and name != 'Raider warband':
-        return stamp(glyph, 4, 4, 92, metal)
+        return stamp(glyph, 4, 4, 92, '#ffffff')
     # The sign is constant across eras. Only the outline and its metal change.
     outline = standard['outline']
     plate = f'<path d="{outline}" fill="#26383a" stroke="{metal}" stroke-width="2" stroke-linejoin="round"/>'
     # Centre by optical mass: the shield and banner sit high and the delta sits low.
     x, y, size = unit_position(inks[glyph], field, standard)
-    return plate + stamp(glyph, x, y, size, '#fff0ce')
+    return plate + stamp(glyph, x, y, size, '#ffffff')
+
+def outline_plot_marks(sheet, catalogue):
+    # Isolate each silhouette before expanding its alpha so neighbouring cells stay transparent.
+    size = sheet.width // 16
+    for slot, entry in enumerate(catalogue):
+        if entry['group'] == 'units' or entry['name'] == 'Raider warband':
+            continue
+        x, y = slot % 16 * size, slot // 16 * size
+        mark = sheet.crop((x, y, x + size, y + size))
+        edge = Image.new('RGBA', mark.size, '#243039')
+        edge.putalpha(mark.getchannel('A').filter(ImageFilter.MaxFilter(7)))
+        edge.alpha_composite(mark)
+        sheet.paste(edge, (x, y))
 
 def main():
     catalogue,standards=load_catalogue()
@@ -137,7 +150,9 @@ def main():
             src=tmp/'sheet.svg'; png=tmp/'sheet.png'
             src.write_text(''.join(svg)+'</svg>')
             subprocess.run(['inkscape',str(src),'--export-filename='+str(png)],check=True,capture_output=True)
-            Image.open(png).convert('RGBA').save(OUT/f'seals-{era}.webp', lossless=True,method=5)
+            sheet = Image.open(png).convert('RGBA')
+            outline_plot_marks(sheet, catalogue)
+            sheet.save(OUT/f'seals-{era}.webp', lossless=True, method=5)
     credits=['Эмблемы Асгарда','Icons made by '+', '.join(sorted(authors))+'.','Source: https://github.com/game-icons/icons/tree/82d948812bfe3f269ef8f731dcdb07b08160edc4',
         'Licence: Creative Commons Attribution 3.0 Unported (except upstream CC0 assets).','https://creativecommons.org/licenses/by/3.0/',
         'Adaptations: isolated silhouettes, period colours, unit standards and layout. The asgard-prefixed marks and the nine period outlines are original to Asgard.','']

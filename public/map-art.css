@@ -84,7 +84,6 @@
   border-radius: 0;
   background-color: transparent;
   box-shadow: none;
-  filter: brightness(.20) drop-shadow(0 1px 1px #fff2d5);
 }
 .city-hex .plot-status {
   position: absolute;
