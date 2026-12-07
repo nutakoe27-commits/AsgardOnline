@@ -4,7 +4,7 @@ import { availableProjects, portraitClass } from './field-desk.mjs';
 import { rules as R } from './season-rules.mjs';
 import { around, col, row as latitude, ground, resource, river, landmark, hash } from './league-map.mjs';
 import { landSlot } from './map-art.mjs';
-import { citySymbol, groundSymbol } from './plot-materials.mjs';
+import { baseForPiece, citySymbol, groundSymbol } from './plot-materials.mjs';
 import { colors } from './league-board.mjs';
 import {
   button,
@@ -167,6 +167,9 @@ export function cityScreen(s, c, k, tab = 'land') {
       const mark = n === c.k
         ? ['sites', citySymbol(c.siege, c.capital || c.buildings.includes('Palace'))]
         : groundSymbol(t, false);
+      const base = baseForPiece(mark);
+      const baseArt = base === null ? '' :
+        `<i class="piece-base" aria-hidden="true" style="background-position:${(base % 3) * 50}% ${Math.floor(base / 3) * 100}%"></i>`;
       const markArt = mark
         ? '<i class="desk-icon plot-mark ' + portraitClass(...mark) + '" aria-hidden="true"></i>'
         : '';
@@ -194,7 +197,7 @@ export function cityScreen(s, c, k, tab = 'land') {
           ].filter(Boolean).join(' · ')
         ) +
         '">' +
-        markArt +
+        baseArt + markArt +
         (status ? '<span class="plot-status" aria-hidden="true">' + (locked ? '◆' : '●') + '</span>' : '') +
         (n === c.k ? '<small>' + esc(c.name) + '</small>' : '') +
         '</button>'

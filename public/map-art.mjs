@@ -115,8 +115,8 @@ export const unitStandards = [
 export const emblemInk = '#e6c996';
 export const sheetNames = unitStandards.map((_, i) => 'seals-' + i);
 const slots = new Map(emblems.map(({ group, name }, slot) => [group + '/' + name, slot]));
-export const sheetColumns = sheet => sheet === 'land' ? 4 : 16;
-export const sheetRows = sheet => sheet === 'land' ? 4 : Math.ceil(emblems.length / 16);
+export const sheetColumns = sheet => sheet === 'piece-bases' ? 3 : sheet === 'land' ? 4 : 16;
+export const sheetRows = sheet => sheet === 'piece-bases' ? 2 : sheet === 'land' ? 4 : Math.ceil(emblems.length / 16);
 export function artCell(group, name, era = 0) {
   const slot = slots.get(group + '/' + name);
   return slot === undefined ? null : { sheet: sheetNames[era] || sheetNames[0], slot };

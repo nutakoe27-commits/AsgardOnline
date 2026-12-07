@@ -1,4 +1,5 @@
 :root {
+  --art-piece-bases: url('/art/piece-bases.webp');
   --art-land: url('/art/land.webp');
   --art-seals-0: url('/art/seals-0.webp');
   --art-seals-1: url('/art/seals-1.webp');
@@ -62,6 +63,15 @@
   background: rgba(249, 253, 255, .20);
   z-index: -2;
   pointer-events: none;
+}
+.city-hex .piece-base {
+  position: absolute;
+  inset: 4%;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--art-piece-bases);
+  background-size: 300% 200%;
+  background-repeat: no-repeat;
 }
 .city-hex .desk-icon.plot-mark {
   flex: none;

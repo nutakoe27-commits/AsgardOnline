@@ -1,4 +1,4 @@
-import { citySymbol, groundSymbol } from './plot-materials.mjs';
+import { baseForPiece, citySymbol, groundSymbol } from './plot-materials.mjs';
 import { taskName } from './orders-desk.mjs';
 import { taskTimeline } from './planning.mjs';
 import { plotYields, addStats } from './plot-yields.mjs';
@@ -732,6 +732,12 @@ export class Chart {
         t || (this.preview && freeTown(k) ? { k, v: true, c: { owner: 0, name: 'Бирка' } } : null);
       const site = displayTile?.v && (displayTile.c || displayTile.camp || displayTile.village);
       const symbol = displayTile && groundSymbol(displayTile, site);
+      const unitTerrain = t?.v && (t.units?.length || t.raider) ? g : null;
+      const base = baseForPiece(site ? ['sites'] : symbol, unitTerrain);
+      if (base !== null) {
+        const r = z * .97;
+        this.art.cell(a, 'piece-bases', base, sx - SQ * r / 2, sy - r, SQ * r, 2 * r, 0);
+      }
       const clearGround = t?.v && !site && !symbol && !t.units?.length;
       if (z >= 22 && clearGround && !this.preview && !t.raider && !t.work?.road)
         habitat.set(k, { k, sx, sy, g, grain });

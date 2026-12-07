@@ -113,7 +113,9 @@ export class WorldPaint {
     for (const [g, path] of fields) {
       if (!this.fields.has(g)) this.fields.set(g, this.fieldPattern(ctx, g));
       const pattern = this.fields.get(g);
-      const scale = (z * 6.5) / 192;
+      // Keep grass tufts and stones in scale with the tabletop miniatures.
+      const span = g === 'Grassland' || g === 'Plains' ? 4.2 : 6.5;
+      const scale = (z * span) / 192;
       pattern.setTransform(new DOMMatrix().translate(ox, oy).scale(scale));
       ctx.fillStyle = pattern;
       ctx.fill(path);
