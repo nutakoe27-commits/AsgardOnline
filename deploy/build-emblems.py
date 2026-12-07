@@ -16,8 +16,6 @@ from tabletop import cast_piece, load_pieces, materials, shield_definition
 ROOT = Path(__file__).resolve().parents[1]
 SRC = Path(sys.argv[1])
 OUT = ROOT / 'public/art'
-# Metal and enamel for each period, from hammered bronze to cold electrum.
-METALS = ['#f5be76','#f4d788','#e4e3d2','#ffc17c','#e3b98e','#d6ddaa','#b8e4cf','#a2d8f4','#e7c9ff']
 # The starter company uses broad cuts that hold up at map scale.
 # These foregrounds occupy a 0–100 square, like the finished impression.
 ROLE_MARKS = {
@@ -51,8 +49,8 @@ ROLE_MARKS.update({
     'asgard-roof': 'M8 48L49 14H55L92 48L84 57L51 29L17 57Z M24 56L52 36L77 56V81H57V61H43V81H24Z'
 })
 def load_catalogue():
-    code = """import{emblems,unitStandards}from'./public/map-art.mjs';
-console.log(JSON.stringify([emblems,unitStandards]))"""
+    code = """import{emblems,unitStandards,mapUnits}from'./public/map-art.mjs';
+console.log(JSON.stringify([emblems,unitStandards,mapUnits]))"""
     return json.loads(subprocess.check_output(['node','--input-type=module','-e',code],cwd=ROOT))
 
 def path(data,colour):
@@ -110,8 +108,32 @@ def seal(entry, glyph, piece, standard, inks, field):
     face = 'tile-wood' if group == 'buildings' else 'bone'
     return cast_glyph(glyph, 5, 3, 90, face), None
 
+def write_sheet(tmp, filename, entries, defs, finish, choices, pieces, render):
+    rows = math.ceil(len(entries) / 16)
+    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1536" height="{rows*96}" viewBox="0 0 1600 {rows*100}"><defs>', *defs, finish, '</defs>']
+    overlays = []
+    for slot, entry in enumerate(entries):
+        group, name = entry['group'], entry['name']
+        piece = pieces.get(group + '/' + name)
+        drawing, position = render(entry, choices[group, name], piece)
+        svg.append(f'<g transform="translate({slot%16*100} {slot//16*100})">{drawing}</g>')
+        if position is not None:
+            overlays.append((piece, slot, position))
+    src, png = tmp/'sheet.svg', tmp/'sheet.png'
+    src.write_text(''.join(svg) + '</svg>')
+    subprocess.run(['inkscape', str(src), '--export-filename='+str(png)], check=True, capture_output=True)
+    sheet = Image.open(png).convert('RGBA')
+    for piece, slot, position in overlays:
+        cast_piece(sheet, piece, slot, position)
+    sheet.save(OUT/filename, quality=91, alpha_quality=100, method=6)
+
+def loose_piece(entry, glyph, piece):
+    if piece is not None:
+        return '', (3, 1, 94)
+    return cast_glyph(glyph, 3, 1, 94, 'steel'), None
+
 def main():
-    catalogue, standards = load_catalogue()
+    catalogue, standards, units = load_catalogue()
     pieces = load_pieces(ROOT/'deploy/tabletop-pieces.webp')
     choices = {}
     for line in (ROOT/'deploy/emblem-glyphs.txt').read_text().splitlines():
@@ -137,27 +159,13 @@ def main():
         authors[f.parent.name].append(name)
     with tempfile.TemporaryDirectory() as temp:
         tmp=Path(temp)
+        write_sheet(tmp, 'unit-pieces.webp', units, defs, materials(standards[0]['metal']), choices, pieces, loose_piece)
         marks = sorted({icon for (group, name), icon in choices.items() if group == 'units' or name == 'Raider warband'})
         inks, fields = unit_fit_masks(tmp, defs, marks, standards)
         for era, standard in enumerate(standards):
-            rows=math.ceil(len(catalogue)/16)
-            overlays = []
-            svg=[f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1536" height="{rows*96}" viewBox="0 0 1600 {rows*100}"><defs>', *defs,
-                 materials(METALS[era]), shield_definition(standard, fields[era]), '</defs>']
-            for i,entry in enumerate(catalogue):
-                glyph=choices[entry['group'],entry['name']]
-                piece = pieces.get(entry['group'] + '/' + entry['name'])
-                drawing, position = seal(entry, glyph, piece, standard, inks, fields[era])
-                svg.append(f'<g transform="translate({i%16*100} {i//16*100})">{drawing}</g>')
-                if position is not None:
-                    overlays.append((piece, i, position))
-            src=tmp/'sheet.svg'; png=tmp/'sheet.png'
-            src.write_text(''.join(svg)+'</svg>')
-            subprocess.run(['inkscape',str(src),'--export-filename='+str(png)],check=True,capture_output=True)
-            sheet = Image.open(png).convert('RGBA')
-            for piece, slot, position in overlays:
-                cast_piece(sheet, piece, slot, position)
-            sheet.save(OUT/f'seals-{era}.webp', quality=91, alpha_quality=100, method=6)
+            finish = materials(standard['metal']) + shield_definition(standard, fields[era])
+            write_sheet(tmp, f'seals-{era}.webp', catalogue, defs, finish, choices, pieces,
+                        lambda entry, glyph, piece: seal(entry, glyph, piece, standard, inks, fields[era]))
     credits=['Эмблемы Асгарда','Icons made by '+', '.join(sorted(authors))+'.','Source: https://github.com/game-icons/icons/tree/82d948812bfe3f269ef8f731dcdb07b08160edc4',
         'Licence: Creative Commons Attribution 3.0 Unported (except upstream CC0 assets).','https://creativecommons.org/licenses/by/3.0/',
         'Adaptations: cast reliefs, period shields and layout. The tabletop miniatures, asgard-prefixed marks and nine period outlines are original to Asgard.','']

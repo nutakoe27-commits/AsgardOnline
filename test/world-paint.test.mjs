@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chooseWildlifeSite } from '../public/map-wildlife.mjs';
 import { readFile } from 'node:fs/promises';
 import { rules } from '../public/season-rules.mjs';
-import { artCell, sheetNames, sheetColumns, sheetRows, unitStandards } from '../public/map-art.mjs';
+import { artCell, sheetNames, sheetColumns, sheetRows, unitPieceCell, unitStandards } from '../public/map-art.mjs';
 import { collectFrontier, edgeNeighbour, houseInk } from '../public/world-paint.mjs';
 import { baseForPiece, citySymbol, groundSymbol } from '../public/plot-materials.mjs';
 import { neighbours, tile, col, row } from '../public/league-map.mjs';
@@ -20,10 +20,26 @@ test('each unit, building, improvement and resource has a distinct atlas cell', 
       occupied.add(key);
     }
   }
-  for (const name of ['land', 'materials', 'piece-bases', ...sheetNames]) {
+  for (const name of ['land', 'materials', 'piece-bases', 'unit-pieces', ...sheetNames]) {
     const bytes = await readFile(new URL('../public/art/' + name + '.webp', import.meta.url));
     assert.equal(bytes.toString('ascii', 8, 12), 'WEBP', name);
   }
+});
+
+test('all field units have a separate map sprite, including caravans and raiders', () => {
+  const roles = Object.keys(rules.units).map(name => ['units', name]);
+  roles.push(['sites', 'Raider warband']);
+  assert.ok(roles.some(([, name]) => name === 'Caravan'));
+  const slots = new Set();
+  for (const [group, name] of roles) {
+    const cell = unitPieceCell(group, name);
+    assert.equal(cell?.sheet, 'unit-pieces', name);
+    assert.ok(cell.slot >= 0 && cell.slot < sheetRows(cell.sheet) * sheetColumns(cell.sheet));
+    slots.add(cell.slot);
+  }
+  assert.equal(slots.size, roles.length);
+  assert.equal(unitPieceCell('sites', citySymbol(false, true)), null);
+  assert.equal(unitPieceCell('resources', 'Iron'), null);
 });
 
 test('each research era has a distinct named unit outline and every unit has its own role mark', async () => {
@@ -109,19 +125,19 @@ test('resource, improvement and city layers use one readable miniature per plot'
   }
 });
 
-test('tabletop bases follow the visible piece, including stacked and seafaring units', () => {
+test('only fixed plot contents give land and water a tabletop base', () => {
   assert.equal(sheetColumns('piece-bases'), 3);
   assert.equal(sheetRows('piece-bases'), 2);
   assert.equal(baseForPiece(null), null);
   const oak = baseForPiece(['sites', citySymbol(false, true)]);
-  assert.equal(baseForPiece(null, 'Grassland'), oak);
+  assert.equal(baseForPiece(groundSymbol({ v: true, g: 'Grassland', units: [{ type: 'Worker' }] }, false)), null);
+  assert.equal(baseForPiece(groundSymbol({ v: true, g: 'Ocean', units: [{ type: 'Trireme' }] }, false)), null);
   const slate = baseForPiece(['improvements', 'Mine']);
-  assert.equal(baseForPiece(['resources', 'Iron'], 'Grassland'), slate);
+  assert.equal(baseForPiece(groundSymbol({ v: true, n: 'Iron', units: [{ type: 'Worker' }] }, false)), slate);
   const straw = baseForPiece(['improvements', 'Farm']);
   assert.equal(baseForPiece(['resources', 'Wheat']), straw);
-  const sea = baseForPiece(null, 'Ocean');
-  assert.equal(baseForPiece(['resources', 'Fish']), sea);
-  assert.equal(baseForPiece(null, 'Coast'), sea);
+  const sea = baseForPiece(['resources', 'Fish']);
+  assert.equal(baseForPiece(['improvements', 'Fishing Boats']), sea);
   const field = baseForPiece(['resources', 'Cattle']);
   const soil = baseForPiece(['improvements', 'Plantation']);
   assert.equal(new Set([oak, slate, straw, field, sea, soil]).size, 6);

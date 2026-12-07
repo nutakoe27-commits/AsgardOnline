@@ -1,9 +1,11 @@
-import { artCell, emblemInk, landSlot, sheetRows, sheetColumns, unitStandards } from './map-art.mjs';
+import { artCell, emblemInk, landSlot, sheetRows, sheetColumns, unitPieceCell, unitStandards } from './map-art.mjs';
 import { edgeNeighbour, hash } from './league-map.mjs';
 import { Wildlife } from './map-wildlife.mjs';
 export { edgeNeighbour } from './league-map.mjs';
 
 const root3 = Math.sqrt(3);
+const unitPixels = 96;
+const glowPadding = 14;
 const openLand = new Set(['Ocean', 'Coast', 'Grassland', 'Plains', 'Desert']);
 const corners = Array.from({ length: 6 }, (_, i) => {
   const angle = (i / 3 - 0.5) * Math.PI;
@@ -67,7 +69,8 @@ export class WorldPaint {
     this.images = new Map();
     this.stamps = new Map();
     this.fields = new Map();
-    this.unitOutlines = unitStandards.map(({ outline }) => new Path2D(outline));
+    this.unitSprites = new Map();
+    this.unitHalos = new Map();
     this.style = getComputedStyle(document.documentElement);
   }
   source(sheet) {
@@ -185,22 +188,49 @@ export class WorldPaint {
     ctx.drawImage(this.stamps.get(key), x - (size * root3) / 2, y - size, size * root3, 2 * size);
     return true;
   }
+  unitSprite(art) {
+    if (this.unitSprites.has(art.slot)) return this.unitSprites.get(art.slot);
+    if (!this.source(art.sheet)) return null;
+    const sprite = document.createElement('canvas');
+    sprite.width = sprite.height = unitPixels;
+    this.cell(sprite.getContext('2d'), art.sheet, art.slot, 0, 0, unitPixels, unitPixels, 0);
+    this.unitSprites.set(art.slot, sprite);
+    return sprite;
+  }
+  unitHalo(sprite, slot, ink, era) {
+    const metal = (unitStandards[era] || unitStandards[0]).metal;
+    const key = [slot, ink, metal].join('/');
+    if (this.unitHalos.has(key)) return this.unitHalos.get(key);
+    const halo = document.createElement('canvas');
+    halo.width = halo.height = unitPixels + 2 * glowPadding;
+    const brush = halo.getContext('2d');
+    brush.shadowColor = ink;
+    brush.shadowBlur = 8;
+    for (const [dx, dy] of [[-4, 0], [4, 0], [0, -4], [0, 4]]) {
+      brush.shadowOffsetX = dx;
+      brush.shadowOffsetY = dy;
+      brush.drawImage(sprite, glowPadding, glowPadding);
+    }
+    brush.shadowColor = metal;
+    brush.shadowBlur = 1;
+    brush.shadowOffsetX = brush.shadowOffsetY = -1.5;
+    brush.drawImage(sprite, glowPadding, glowPadding);
+    // Limit the cache as new houses come into view during a long session.
+    if (this.unitHalos.size >= 128) this.unitHalos.delete(this.unitHalos.keys().next().value);
+    this.unitHalos.set(key, halo);
+    return halo;
+  }
   token(ctx, group, name, x, y, r, ink, fallback, era = this.era) {
-    const art = artCell(group, name, era);
-    const unit = group === 'units' || name === 'Raider warband';
+    const unit = unitPieceCell(group, name);
+    const sprite = unit && this.unitSprite(unit);
+    if (sprite) {
+      ctx.drawImage(sprite, x - r, y - r, 2 * r, 2 * r);
+      return { x, y, r, sprite, halo: this.unitHalo(sprite, unit.slot, ink, era) };
+    }
+    const art = !unit && artCell(group, name, era);
     ctx.save();
     ctx.translate(x - r, y - r);
     ctx.scale(r / 50, r / 50);
-    const outline = unit && (this.unitOutlines[era] || this.unitOutlines[0]);
-    if (outline) {
-      // Paint the house colour behind the metal rim so both remain visible at map scale.
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = Math.max(4.5, 115 / r);
-      ctx.stroke(outline);
-      ctx.fillStyle = '#304850';
-      ctx.fill(outline);
-    }
     const drawn = art && this.cell(ctx, art.sheet, art.slot, 0, 0, 100, 100, 0);
     if (!drawn) {
       ctx.fillStyle = emblemInk;
@@ -214,17 +244,13 @@ export class WorldPaint {
       ctx.fillText(fallback, 50, 50);
     }
     ctx.restore();
-    if (outline) {
-      const path = new Path2D();
-      path.addPath(outline, new DOMMatrix([r / 50, 0, 0, r / 50, x - r, y - r]));
-      return { path, r, ink };
-    }
   }
 }
 
 // Only repaint the outlines when the board changes. CSS animates the layer's opacity.
-export function paintUnitGlows(canvas, map, dpr, shields, badges, cooldowns) {
-  canvas.hidden = !shields.length;
+export function paintUnitGlows(canvas, map, dpr, units, badges, cooldowns) {
+  const ready = units.filter(Boolean);
+  canvas.hidden = !ready.length;
   if (canvas.hidden) return;
   if (canvas.width !== map.width) canvas.width = map.width;
   if (canvas.height !== map.height) canvas.height = map.height;
@@ -232,21 +258,14 @@ export function paintUnitGlows(canvas, map, dpr, shields, badges, cooldowns) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
   ctx.save();
-  ctx.lineJoin = 'round';
-  for (const { path, r, ink } of shields) {
-    ctx.strokeStyle = ctx.shadowColor = ink;
-    ctx.shadowBlur = Math.max(4, r * .32) * dpr;
-    ctx.lineWidth = Math.max(4, r * .24);
-    ctx.stroke(path);
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = '#fff3d9';
-    ctx.lineWidth = Math.max(1.6, r * .075);
-    ctx.stroke(path);
+  for (const { x, y, r, halo } of ready) {
+    const extent = r * halo.width / unitPixels;
+    ctx.drawImage(halo, x - extent, y - extent, 2 * extent, 2 * extent);
   }
   // Cut out both faces in a stack, and keep status and timing indicators legible.
   ctx.globalCompositeOperation = 'destination-out';
   ctx.fillStyle = ctx.strokeStyle = '#000';
-  for (const { path } of shields) ctx.fill(path);
+  for (const { x, y, r, sprite } of ready) ctx.drawImage(sprite, x - r, y - r, 2 * r, 2 * r);
   ctx.fill(badges);
   ctx.lineWidth = 4;
   ctx.stroke(cooldowns);

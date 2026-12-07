@@ -670,7 +670,7 @@ export class Chart {
     ];
     this.banners = [];
     const labels = [],
-      shields = [],
+      unitGlows = [],
       badges = new Path2D(),
       cooldowns = new Path2D(),
       objects = [],
@@ -732,8 +732,7 @@ export class Chart {
         t || (this.preview && freeTown(k) ? { k, v: true, c: { owner: 0, name: 'Бирка' } } : null);
       const site = displayTile?.v && (displayTile.c || displayTile.camp || displayTile.village);
       const symbol = displayTile && groundSymbol(displayTile, site);
-      const unitTerrain = t?.v && (t.units?.length || t.raider) ? g : null;
-      const base = baseForPiece(site ? ['sites'] : symbol, unitTerrain);
+      const base = baseForPiece(site ? ['sites'] : symbol);
       if (base !== null) {
         const r = z * .97;
         this.art.cell(a, 'piece-bases', base, sx - SQ * r / 2, sy - r, SQ * r, 2 * r, 0);
@@ -878,7 +877,7 @@ export class Chart {
         particles('hearth', sx + z * 0.12, sy - z * 0.32, grain);
       }
       if (t.raider) {
-        shields.push(this.art.token(
+        unitGlows.push(this.art.token(
           a,
           'sites',
           'Raider warband',
@@ -892,7 +891,7 @@ export class Chart {
       if (u) {
         const x = shared ? sx + z * 0.38 : sx,
           y = settled ? sy - z * 0.30 : sy;
-        shields.push(this.art.token(
+        unitGlows.push(this.art.token(
           a,
           'units',
           u.type,
@@ -931,7 +930,7 @@ export class Chart {
           (['Settler', 'Worker', 'Caravan'].includes(companion.type) ||
             ['Settler', 'Worker', 'Caravan'].includes(u.type))
         ) {
-          shields.push(this.art.token(
+          unitGlows.push(this.art.token(
             a,
             'units',
             companion.type,
@@ -1039,7 +1038,7 @@ export class Chart {
       a.fillText(String(index + 1), x, y - z * 0.42);
       a.restore();
     }
-    paintUnitGlows(this.glow, el, dpr, shields, badges, cooldowns);
+    paintUnitGlows(this.glow, el, dpr, unitGlows, badges, cooldowns);
     this.atmosphere.update(ambient, z, habitat);
     this.paintRoutes();
     this.overview();

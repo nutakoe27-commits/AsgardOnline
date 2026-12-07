@@ -27,8 +27,7 @@ for (const [slot, names] of [
   for (const name of names) materials.set(name, slot);
 }
 
-export function baseForPiece(mark, unitTerrain) {
-  if (mark) return materials.get(mark[1]) ?? (mark[0] === 'terrain' ? bases.slate : bases.oak);
-  if (!unitTerrain) return null;
-  return unitTerrain === 'Ocean' || unitTerrain === 'Coast' ? bases.water : bases.oak;
+export function baseForPiece(mark) {
+  if (!mark) return null;
+  return materials.get(mark[1]) ?? (mark[0] === 'terrain' ? bases.slate : bases.oak);
 }

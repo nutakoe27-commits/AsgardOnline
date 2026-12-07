@@ -55,7 +55,7 @@ let css =
   (await read('public/hall.css')) +
   '\n' +
   (await read('public/map-art.css'));
-for (const art of ['fjord', 'company', 'workshops', 'menu-atlas-coast', 'menu-seals', ...['land', 'piece-bases', ...sheetNames].map((n) => 'art/' + n)]) {
+for (const art of ['fjord', 'company', 'workshops', 'menu-atlas-coast', 'menu-seals', ...['land', 'piece-bases', 'unit-pieces', ...sheetNames].map((n) => 'art/' + n)]) {
   const webp = await readFile(new URL('../public/' + art + '.webp', import.meta.url));
   css = css.replaceAll('/' + art + '.webp', 'data:image/webp;base64,' + webp.toString('base64'));
 }

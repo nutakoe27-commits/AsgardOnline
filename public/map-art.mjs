@@ -100,23 +100,30 @@ export const emblems = Object.entries(catalogue).flatMap(([group, names]) =>
   names.map(name => ({ group, name }))
 );
 emblems.push({ group: 'units', name: 'Caravan' });
-// Shared by the atlas builder and the map's house-colour outlines (100 × 100 space).
+export const mapUnits = emblems.filter(({ group, name }) => group === 'units' || name === 'Raider warband');
+const unitSlots = new Map(mapUnits.map(({ group, name }, slot) => [group + '/' + name, slot]));
+// The collection and unit cards display each period's full die.
 export const unitStandards = [
-  { name: 'Круглая фибула', size: 73, outline: 'M50 4A46 46 0 1 1 50 96A46 46 0 1 1 50 4Z' },
-  { name: 'Шестигранная монета', size: 72, outline: 'M27 6H73L97 50L73 94H27L3 50Z' },
-  { name: 'Щит', size: 69, offset: -4, outline: 'M8 12Q30 15 50 4Q70 15 92 12V46Q91 73 50 97Q9 73 8 46Z' },
-  { name: 'Раздвоенное знамя', size: 68, offset: -6, outline: 'M6 7H94V20H88V96L50 79L12 96V20H6Z' },
-  { name: 'Шестерня', size: 72, outline: 'M40 3H60L63 13L71 16L80 11L90 21L85 31L89 40L98 42V58L88 61L85 69L90 79L79 90L69 85L61 88L58 97H42L39 88L31 85L21 90L10 79L15 69L12 61L2 58V42L12 39L15 31L10 21L21 10L31 15L39 12Z' },
-  { name: 'Армейская бирка', size: 68, outline: 'M22 13H78Q96 13 96 31V69Q96 87 78 87H22Q4 87 4 69V31Q4 13 22 13Z' },
-  { name: 'Треугольный знак', size: 60, offset: 12, outline: 'M43 9Q50 -1 57 9L94 75Q103 91 85 92H15Q-3 91 6 75Z' },
-  { name: 'Микросхема', size: 69, outline: 'M12 12H25V4H33V12H46V4H54V12H67V4H75V12H88V25H96V33H88V46H96V54H88V67H96V75H88V88H75V96H67V88H54V96H46V88H33V96H25V88H12V75H4V67H12V54H4V46H12V33H4V25H12Z' },
-  { name: 'Кристалл', size: 65, outline: 'M50 2L75 20L98 49L74 77L50 98L26 77L2 49L25 20Z' }
+  { name: 'Круглая фибула', metal: '#f5be76', size: 73, outline: 'M50 4A46 46 0 1 1 50 96A46 46 0 1 1 50 4Z' },
+  { name: 'Шестигранная монета', metal: '#f4d788', size: 72, outline: 'M27 6H73L97 50L73 94H27L3 50Z' },
+  { name: 'Щит', metal: '#e4e3d2', size: 69, offset: -4, outline: 'M8 12Q30 15 50 4Q70 15 92 12V46Q91 73 50 97Q9 73 8 46Z' },
+  { name: 'Раздвоенное знамя', metal: '#ffc17c', size: 68, offset: -6, outline: 'M6 7H94V20H88V96L50 79L12 96V20H6Z' },
+  { name: 'Шестерня', metal: '#e3b98e', size: 72, outline: 'M40 3H60L63 13L71 16L80 11L90 21L85 31L89 40L98 42V58L88 61L85 69L90 79L79 90L69 85L61 88L58 97H42L39 88L31 85L21 90L10 79L15 69L12 61L2 58V42L12 39L15 31L10 21L21 10L31 15L39 12Z' },
+  { name: 'Армейская бирка', metal: '#d6ddaa', size: 68, outline: 'M22 13H78Q96 13 96 31V69Q96 87 78 87H22Q4 87 4 69V31Q4 13 22 13Z' },
+  { name: 'Треугольный знак', metal: '#b8e4cf', size: 60, offset: 12, outline: 'M43 9Q50 -1 57 9L94 75Q103 91 85 92H15Q-3 91 6 75Z' },
+  { name: 'Микросхема', metal: '#a2d8f4', size: 69, outline: 'M12 12H25V4H33V12H46V4H54V12H67V4H75V12H88V25H96V33H88V46H96V54H88V67H96V75H88V88H75V96H67V88H54V96H46V88H33V96H25V88H12V75H4V67H12V54H4V46H12V33H4V25H12Z' },
+  { name: 'Кристалл', metal: '#e7c9ff', size: 65, outline: 'M50 2L75 20L98 49L74 77L50 98L26 77L2 49L25 20Z' }
 ];
 export const emblemInk = '#e6c996';
 export const sheetNames = unitStandards.map((_, i) => 'seals-' + i);
 const slots = new Map(emblems.map(({ group, name }, slot) => [group + '/' + name, slot]));
 export const sheetColumns = sheet => sheet === 'piece-bases' ? 3 : sheet === 'land' ? 4 : 16;
-export const sheetRows = sheet => sheet === 'piece-bases' ? 2 : sheet === 'land' ? 4 : Math.ceil(emblems.length / 16);
+export const sheetRows = sheet => sheet === 'piece-bases' ? 2 : sheet === 'land' ? 4 :
+  Math.ceil((sheet === 'unit-pieces' ? mapUnits.length : emblems.length) / 16);
+export function unitPieceCell(group, name) {
+  const slot = unitSlots.get(group + '/' + name);
+  return slot === undefined ? null : { sheet: 'unit-pieces', slot };
+}
 export function artCell(group, name, era = 0) {
   const slot = slots.get(group + '/' + name);
   return slot === undefined ? null : { sheet: sheetNames[era] || sheetNames[0], slot };

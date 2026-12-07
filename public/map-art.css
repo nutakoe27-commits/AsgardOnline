@@ -1,5 +1,6 @@
 :root {
   --art-piece-bases: url('/art/piece-bases.webp');
+  --art-unit-pieces: url('/art/unit-pieces.webp');
   --art-land: url('/art/land.webp');
   --art-seals-0: url('/art/seals-0.webp');
   --art-seals-1: url('/art/seals-1.webp');
