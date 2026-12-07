@@ -4,14 +4,13 @@ Run: python3 deploy/build-emblems.py /path/to/icons
 """
 import json
 import math
-import random
 import subprocess
 import sys
 import tempfile
 from collections import defaultdict
 from pathlib import Path
 from xml.etree import ElementTree as ET
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = Path(sys.argv[1])
@@ -118,41 +117,7 @@ def seal(entry, glyph, era, standard, inks, field):
     x, y, size = unit_position(inks[glyph], field, standard)
     return plate + stamp(glyph, x, y, size, '#fff0ce')
 
-def make_terrain():
-    tones = [(89,117,87),(132,136,91),(60,93,80),(106,119,102),(107,125,127),(159,140,98),(60,111,115),(47,80,101)]
-    size=192
-    atlas=Image.new('RGB',(4*size,4*size))
-    for slot in range(16):
-        biome=slot//2
-        rng=random.Random(46+slot)
-        base=tones[biome]
-        def tone(n): return tuple(max(0,min(255,round(channel+n))) for channel in base)
-        im=Image.new('RGB',(size,size))
-        im.putdata([tone(4*math.sin(x/49+y/57+slot)+3*math.cos(y/35)+rng.gauss(0,1.4)) for y in range(size) for x in range(size)])
-        pen=ImageDraw.Draw(im)
-        for j in range(8):
-            x=(j%3)*68+rng.randrange(0,40); y=(j//3)*68+rng.randrange(4,51)
-            if biome==2:
-                for dx,dy,h in [(-10,2,17),(5,-7,23),(15,6,15)]:
-                    px=x+dx; py=y+dy
-                    pen.polygon([(px,py-h),(px+7,py-4),(px+4,py-4),(px+9,py+2),(px-9,py+2),(px-4,py-4),(px-7,py-4)],fill=tone(-12))
-                    pen.line([(px,py-h+2),(px-5,py-6)],fill=tone(9),width=2)
-            elif biome in (3,4):
-                h=14 if biome==3 else 25
-                pen.line([(x-22,y+6),(x,y-h),(x+24,y+6)],fill=tone(-18),width=3)
-                pen.line([(x,y-h+1),(x+1,y-h+8),(x+5,y-h+6),(x+12,y)],fill=tone(14),width=2)
-            elif biome in (5,6,7):
-                for dy in (0,7):
-                    points=[(x+i,y+dy+3*math.sin(i/9+j)) for i in range(-21,22)]
-                    pen.line(points,fill=tone(12 if dy==0 else -6),width=2)
-            else:
-                for dx in [-8,0,9]:
-                    pen.line([(x+dx-3,y-2),(x+dx,y+3),(x+dx+4,y-6)],fill=tone(-12),width=2)
-        atlas.paste(im,(slot%4*size,slot//4*size))
-    atlas.save(OUT/'land.webp',quality=84)
-
 def main():
-    make_terrain()
     catalogue,standards=load_catalogue()
     choices = {}
     for line in (ROOT/'deploy/emblem-glyphs.txt').read_text().splitlines():

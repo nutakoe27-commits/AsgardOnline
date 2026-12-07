@@ -4,7 +4,7 @@ import { availableProjects, portraitClass } from './field-desk.mjs';
 import { rules as R } from './season-rules.mjs';
 import { around, col, row as latitude, ground, resource, river, landmark, hash } from './league-map.mjs';
 import { landSlot } from './map-art.mjs';
-import { reliefFor } from './world-paint.mjs';
+import { reliefFor, inlayColour } from './plot-materials.mjs';
 import { colors } from './league-board.mjs';
 import {
   button,
@@ -169,6 +169,7 @@ export function cityScreen(s, c, k, tab = 'land') {
         y = latitude(n) - latitude(c.k);
       const a = { k: n, id: c.k };
       const slot = landSlot(t.g, hash(col(n), latitude(n), 1));
+      const relief = n === c.k ? reliefFor({ v: true, c }) : reliefFor(t);
       const features = [
         ['resources', t.n],
         ['improvements', t.work?.improvement]
@@ -183,7 +184,7 @@ export function cityScreen(s, c, k, tab = 'land') {
         '<button class="city-hex ' +
         (own ? 'owned' : 'outer') +
         (slot >= 0 ? ' painted-land slot-' + slot : '') +
-        (reliefFor(t) || n === c.k ? ' relief' : '') +
+        (relief ? ' relief' : '') +
         (worked ? ' worked' : '') +
         (n === sel ? ' chosen' : '') +
         '" style="--x:' +
@@ -192,6 +193,7 @@ export function cityScreen(s, c, k, tab = 'land') {
         y +
         ';--land:' +
         colors[t.g] +
+        (relief ? ';--inlay:' + inlayColour(relief) : '') +
         '" data-act="cityPlot" data-args="' +
         esc(JSON.stringify(a)) +
         '" aria-label="' +

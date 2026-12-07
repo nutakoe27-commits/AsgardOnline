@@ -33,6 +33,7 @@ for (const name of [
   'league-board',
   'map-art',
   'world-paint',
+  'plot-materials',
   'league-world',
   'league-screens',
   'league-council',

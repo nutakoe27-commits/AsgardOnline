@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { rules } from '../public/season-rules.mjs';
 import { artCell, sheetNames, sheetColumns, sheetRows, unitStandards } from '../public/map-art.mjs';
 import { collectFrontier, edgeNeighbour, houseInk } from '../public/world-paint.mjs';
+import { inlayColour, reliefFor } from '../public/plot-materials.mjs';
 import { neighbours, tile, col, row } from '../public/league-map.mjs';
 
 test('each unit, building, improvement and resource has a distinct atlas cell', async () => {
@@ -82,4 +83,19 @@ test('the frontier follows visible holdings and omits shared internal edges', ()
   assert.equal(edges, 1);
   draw({ v: false, owner: 3 });
   assert.equal(edges, 1);
+});
+
+test('plot materials distinguish resources and respect visible changes and fog', () => {
+  const material = (data) => reliefFor({ v: true, ...data });
+  for (const n of Object.keys(rules.resources))
+    assert.match(inlayColour(material({ n })), /^#[0-9a-f]{6}$/);
+  const samples = ['Wheat', 'Cattle', 'Copper', 'Iron', 'Gold Ore', 'Gems', 'Fish'];
+  assert.equal(new Set(samples.map((n) => inlayColour(material({ n })))).size, samples.length);
+  assert.equal(material({ c: {}, n: 'Wheat' }), 'timber');
+  assert.equal(material({ c: { siege: {} }, n: 'Iron' }), 'palisade');
+  assert.equal(material({ work: { improvement: 'Farm' } }), 'grain');
+  assert.equal(material({ work: { road: 'Road' }, units: [{}] }), null);
+  assert.equal(material({ v: false, c: {}, camp: true, work: { improvement: 'Mine' } }), null);
+  assert.equal(material({ v: false, n: 'Fish' }), 'tide');
+  assert.equal(reliefFor(null), null);
 });

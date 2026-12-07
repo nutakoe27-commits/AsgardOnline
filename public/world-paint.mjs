@@ -2,6 +2,7 @@ import { artCell, landSlot, sheetRows, sheetColumns, unitStandards } from './map
 import { tile, hash } from './league-map.mjs';
 
 const root3 = Math.sqrt(3);
+const openLand = new Set(['Ocean', 'Coast', 'Grassland', 'Plains', 'Desert']);
 const corners = Array.from({ length: 6 }, (_, i) => {
   const angle = (i / 3 - 0.5) * Math.PI;
   return [Math.cos(angle), Math.sin(angle)];
@@ -17,12 +18,15 @@ export function houseInk(owner, self) {
   const hue = (Math.imul(owner, 137) >>> 0) % 235;
   return 'hsl(' + ((hue + 222) % 360) + ' 86% 68%)';
 }
-function hex(ctx, x, y, r) {
-  ctx.beginPath();
+function appendHex(ctx, x, y, r) {
   corners.forEach(([dx, dy], i) =>
     i ? ctx.lineTo(x + dx * r, y + dy * r) : ctx.moveTo(x + dx * r, y + dy * r)
   );
   ctx.closePath();
+}
+function hex(ctx, x, y, r) {
+  ctx.beginPath();
+  appendHex(ctx, x, y, r);
 }
 export function collectFrontier(paths, data, t, x, y, sx, sy, z) {
   if (!t?.v || !t.owner) return;
@@ -44,7 +48,8 @@ export function paintFrontier(ctx, paths, self, z) {
   for (const [owner, path] of paths) {
     const colour = houseInk(owner, self);
     for (const [width, ink, alpha] of [
-      [0.22, colour, 0.18],
+      [0.3, colour, 0.11],
+      [0.19, colour, 0.29],
       [0.115, '#0e2429', 0.85],
       [0.073, colour, 1],
       [0.018, '#fffae5', 0.7]
@@ -58,57 +63,14 @@ export function paintFrontier(ctx, paths, self, z) {
   ctx.restore();
 }
 
-export function reliefFor(t) {
-  if (t?.v && (t.c || t.village || t.camp || t.ruin || t.work?.improvement)) return 'stone';
-  return t?.n ? 'deposit' : t?.landmark ? 'landmark' : null;
-}
-// Three short front faces keep the top inside its original, clickable hex.
-export function raisedPlot(ctx, x, y, z, kind, ownerInk) {
-  const r = z * 0.87,
-    depth = Math.max(2, Math.min(7, z * 0.12)),
-    top = y - depth * 0.52;
-  ctx.save();
-  hex(ctx, x + 1, top + depth + 1, r);
-  ctx.fillStyle = '#16232796';
-  ctx.fill();
-  for (const [i, shade] of [
-    [1, '#273334'],
-    [2, '#202c2d'],
-    [3, '#36423d'],
-    [4, '#435049']
-  ]) {
-    const a = corners[i],
-      b = corners[(i + 1) % 6];
-    ctx.beginPath();
-    ctx.moveTo(x + r * a[0], top + r * a[1]);
-    ctx.lineTo(x + r * b[0], top + r * b[1]);
-    ctx.lineTo(x + r * b[0], top + r * b[1] + depth);
-    ctx.lineTo(x + r * a[0], top + r * a[1] + depth);
-    ctx.closePath();
-    ctx.fillStyle = shade;
-    ctx.fill();
-  }
-  hex(ctx, x, top, r);
-  const grad = ctx.createLinearGradient(x - r, top - r, x + r, top + r);
-  grad.addColorStop(0, kind === 'deposit' ? '#4b5945' : kind === 'landmark' ? '#525664' : '#51564f');
-  grad.addColorStop(1, kind === 'deposit' ? '#29382e' : '#2c3838');
-  ctx.fillStyle = grad;
-  ctx.fill();
-  ctx.strokeStyle = ownerInk || (kind === 'deposit' ? '#9ba477' : '#aca98e');
-  ctx.lineWidth = Math.max(1, z * 0.026);
-  ctx.stroke();
-  hex(ctx, x, top, r - 2.6);
-  ctx.lineWidth = 0.8;
-  ctx.strokeStyle = '#19282a';
-  ctx.stroke();
-  ctx.restore();
-  return depth * 0.52;
-}
+export { reliefFor, raisedPlot } from './plot-materials.mjs';
 export class WorldPaint {
   constructor(redraw) {
     this.redraw = redraw;
     this.images = new Map();
     this.stamps = new Map();
+    this.fields = new Map();
+    this.seals = new Map();
     this.unitOutlines = unitStandards.map(({ outline }) => new Path2D(outline));
     this.style = getComputedStyle(document.documentElement);
   }
@@ -142,6 +104,63 @@ export class WorldPaint {
     );
     return true;
   }
+  landscape(ctx, lands, z, ox, oy) {
+    if (!this.source('land')) return;
+    const fields = new Map();
+    for (const { g, sx, sy } of lands) {
+      if (!openLand.has(g)) continue;
+      if (!fields.has(g)) fields.set(g, new Path2D());
+      appendHex(fields.get(g), sx, sy, z + 0.35);
+    }
+    ctx.save();
+    ctx.globalAlpha = 0.91;
+    for (const [g, path] of fields) {
+      if (!this.fields.has(g)) this.fields.set(g, this.fieldPattern(ctx, g));
+      const pattern = this.fields.get(g);
+      const scale = (z * 6.5) / 192;
+      pattern.setTransform(new DOMMatrix().translate(ox, oy).scale(scale));
+      ctx.fillStyle = pattern;
+      ctx.fill(path);
+    }
+    ctx.restore();
+    for (const { g, grain, sx, sy } of lands)
+      if (!openLand.has(g)) this.terrain(ctx, g, grain, sx, sy, z);
+  }
+  fieldPattern(ctx, terrain) {
+    // Crossfade the last quarter of each swatch over its neighbour on both axes.
+    const side = 256,
+      overlap = 64,
+      repeat = side - overlap;
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = side;
+    const t = tile.getContext('2d');
+    this.cell(t, 'land', landSlot(terrain, 1), 0, 0, side, side);
+    const fade = t.createLinearGradient(0, 0, side, side);
+    fade.addColorStop(0.38, 'transparent');
+    fade.addColorStop(0.62, 'white');
+    t.globalCompositeOperation = 'destination-in';
+    t.fillStyle = fade;
+    t.fillRect(0, 0, side, side);
+    t.globalCompositeOperation = 'destination-over';
+    this.cell(t, 'land', landSlot(terrain, 0), 0, 0, side, side);
+    t.globalCompositeOperation = 'destination-in';
+    for (const gradient of [
+      t.createLinearGradient(0, 0, overlap, 0),
+      t.createLinearGradient(0, 0, 0, overlap)
+    ]) {
+      gradient.addColorStop(0, 'transparent');
+      gradient.addColorStop(1, 'white');
+      t.fillStyle = gradient;
+      t.fillRect(0, 0, side, side);
+    }
+    const field = document.createElement('canvas');
+    field.width = field.height = repeat;
+    const a = field.getContext('2d');
+    for (const x of [-repeat, 0]) {
+      for (const y of [-repeat, 0]) a.drawImage(tile, x, y);
+    }
+    return ctx.createPattern(field, 'repeat');
+  }
   terrain(ctx, terrain, variant, x, y, r) {
     const slot = landSlot(terrain, variant);
     if (slot < 0 || !this.source('land')) return false;
@@ -154,8 +173,9 @@ export class WorldPaint {
       const a = stamp.getContext('2d');
       a.save();
       a.translate(112, 128);
-      if (style & 1) a.scale(-1, 1);
-      const zoom = style & 2 ? 1.27 : 1;
+      // Keep the painted sunlight facing the same way across neighbouring cells.
+      const zoom = style === 0 ? 1 : 1.24;
+      if (style) a.translate(style & 1 ? 17 : -17, style & 2 ? 19 : -19);
       this.cell(a, 'land', slot, -112 * zoom, -128 * zoom, 224 * zoom, 256 * zoom);
       a.restore();
       this.feather ||= featherMask();
@@ -166,6 +186,41 @@ export class WorldPaint {
     const size = r * 1.14;
     ctx.drawImage(this.stamps.get(key), x - (size * root3) / 2, y - size, size * root3, 2 * size);
     return true;
+  }
+  seal(art, unit) {
+    if (!art || !this.source(art.sheet)) return null;
+    const key = art.sheet + '/' + art.slot;
+    if (this.seals.has(key)) return this.seals.get(key);
+    const seal = document.createElement('canvas');
+    seal.width = seal.height = 112;
+    const g = seal.getContext('2d');
+    const mask = document.createElement('canvas');
+    mask.width = mask.height = 100;
+    const m = mask.getContext('2d');
+    this.cell(m, art.sheet, art.slot, 0, 0, 100, 100, unit ? 0 : 2);
+    m.globalCompositeOperation = 'source-in';
+    m.fillStyle = '#24232a';
+    m.fillRect(0, 0, 100, 100);
+    g.shadowColor = '#17242bcc';
+    g.shadowOffsetY = 2;
+    g.shadowBlur = 3;
+    g.drawImage(mask, 7.8, 9);
+    g.shadowColor = 'transparent';
+    m.fillStyle = '#fff3ce';
+    m.fillRect(0, 0, 100, 100);
+    g.drawImage(mask, 5.1, 4.7);
+    this.cell(g, art.sheet, art.slot, 6, 6, 100, 100, unit ? 0 : 2);
+    const light = g.createLinearGradient(14, 5, 83, 103);
+    light.addColorStop(0, '#fff3c865');
+    light.addColorStop(0.36, '#fff5db18');
+    light.addColorStop(0.54, '#ffffff00');
+    light.addColorStop(1, '#1b273d62');
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = light;
+    g.fillRect(0, 0, 112, 112);
+    if (this.seals.size >= 192) this.seals.delete(this.seals.keys().next().value);
+    this.seals.set(key, seal);
+    return seal;
   }
   token(ctx, group, name, x, y, r, ink, fallback, era = this.era) {
     const art = artCell(group, name, era);
@@ -181,18 +236,16 @@ export class WorldPaint {
       ctx.lineWidth = 10;
       ctx.stroke(outline);
       ctx.fill(outline);
-    } else {
-      ctx.shadowColor = '#112022ab';
-      ctx.shadowOffsetY = 1;
     }
-    const drawn = art && this.cell(ctx, art.sheet, art.slot, 0, 0, 100, 100, unit ? 0 : 2);
+    const seal = this.seal(art, unit);
+    if (seal) ctx.drawImage(seal, -6, -6);
     if (outline) {
       // Trace the actual edge, also for the smaller civilian in a stack.
       ctx.strokeStyle = ink;
       ctx.lineWidth = Math.max(4, 55 / r);
       ctx.stroke(outline);
     }
-    if (!drawn) {
+    if (!seal) {
       ctx.fillStyle = ink;
       ctx.font = 'bold 50px Georgia';
       ctx.textAlign = 'center';
@@ -220,6 +273,75 @@ function featherMask() {
     }
   a.putImageData(pixels, 0, 0);
   return c;
+}
+export function paintSelection(ctx, x, y, z) {
+  ctx.save();
+  const r = z - 2.7;
+  hex(ctx, x, y, r);
+  ctx.strokeStyle = '#322838';
+  ctx.lineWidth = Math.max(3.2, z * 0.085);
+  ctx.stroke();
+  ctx.shadowColor = '#ffbf6d';
+  ctx.shadowBlur = Math.min(9, z * 0.12);
+  ctx.strokeStyle = '#ffdc94';
+  ctx.lineWidth = Math.max(1.6, z * 0.044);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  // Four ivory clasps leave the centre free for figures and orders.
+  for (const i of [1, 2, 4, 5]) {
+    const [dx, dy] = corners[i];
+    ctx.save();
+    ctx.translate(x + dx * r, y + dy * r);
+    ctx.rotate(Math.atan2(dy, dx));
+    const s = Math.max(1.5, z * 0.047);
+    ctx.beginPath();
+    ctx.moveTo(s * 1.45, 0);
+    ctx.lineTo(0, -s);
+    ctx.lineTo(-s * 1.45, 0);
+    ctx.lineTo(0, s);
+    ctx.closePath();
+    ctx.fillStyle = '#fff5d9';
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function pennant(ctx, point, z, phase) {
+  const { x, y, ink } = point,
+    wave = Math.sin(phase * 2 * Math.PI);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(z, z);
+  ctx.strokeStyle = '#352d31';
+  ctx.lineWidth = 0.041;
+  ctx.beginPath();
+  ctx.moveTo(0, 0.12);
+  ctx.lineTo(0, -0.23);
+  ctx.stroke();
+  ctx.strokeStyle = '#f4d094';
+  ctx.lineWidth = 0.014;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0.012, -0.215);
+  ctx.quadraticCurveTo(0.11, -0.25 + wave * 0.035, 0.275, -0.19 - wave * 0.039);
+  ctx.lineTo(0.208, -0.13 - wave * 0.032);
+  ctx.lineTo(0.266, -0.065 - wave * 0.036);
+  ctx.quadraticCurveTo(0.12, -0.13 + wave * 0.025, 0.012, -0.075);
+  ctx.closePath();
+  ctx.fillStyle = ink;
+  ctx.fill();
+  ctx.lineWidth = 0.014;
+  ctx.strokeStyle = '#22313ad9';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0.064, -0.193);
+  ctx.lineTo(0.096, -0.157);
+  ctx.lineTo(0.065, -0.121);
+  ctx.lineWidth = 0.018;
+  ctx.strokeStyle = '#fff0c6';
+  ctx.stroke();
+  ctx.restore();
 }
 export function paintShore(ctx, x, y, r, i, seed) {
   const [dx, dy] = corners[i],
@@ -351,13 +473,35 @@ export class Atmosphere {
     const a = c.getContext('2d');
     a.setTransform(ratio, 0, 0, ratio, 0, 0);
     a.clearRect(0, 0, w, h);
-    if (this.motion.matches || document.hidden || !this.points.length) return;
+    if (document.hidden || !this.points.length) return;
+    const still = this.motion.matches;
     a.save();
     for (const p of this.points) {
       const t = (now / 1000 / p.period + p.phase) % 1,
         z = this.z;
       const envelope = Math.sin(t * Math.PI);
-      if (p.kind === 'hearth') {
+      if (p.kind === 'pennant') {
+        pennant(a, p, z, still ? 0 : t);
+        continue;
+      }
+      if (still) continue;
+      if (p.kind === 'breeze') {
+        if (t > 0.37) continue;
+        const drift = t / 0.37;
+        a.save();
+        a.translate(p.x + (drift - 0.5) * z * 0.4, p.y);
+        a.scale(z, z);
+        a.strokeStyle = 'rgba(255,245,198,' + 0.52 * Math.sin(Math.PI * drift) + ')';
+        a.lineWidth = 0.018;
+        a.lineCap = 'round';
+        a.beginPath();
+        a.moveTo(-0.19, 0.035);
+        a.bezierCurveTo(-0.09, 0.065, 0.06, -0.045, 0.18, -0.025);
+        a.moveTo(-0.06, 0.09);
+        a.quadraticCurveTo(0.01, 0.085, 0.09, 0.041);
+        a.stroke();
+        a.restore();
+      } else if (p.kind === 'hearth') {
         a.fillStyle = 'rgba(233,233,208,' + 0.24 * envelope + ')';
         a.beginPath();
         a.ellipse(
@@ -394,6 +538,6 @@ export class Atmosphere {
       }
     }
     a.restore();
-    this.timer = setTimeout(this.run, 70);
+    if (!still) this.timer = setTimeout(this.run, 80);
   }
 }

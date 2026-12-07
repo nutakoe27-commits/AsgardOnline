@@ -3302,6 +3302,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
   const currentPlots = new Set(tiles.filter((t) => t.v).map((t) => t.k));
   const cities = ownCities(w, h).map(({ impact, ...c }) => ({
     ...c,
+    defense: cityDefense(c),
     threat: cityThreat(w, h, c, visible),
     remotePlots: c.land
       .filter((k) => !currentPlots.has(k))

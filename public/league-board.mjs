@@ -9,6 +9,7 @@ import {
   houseInk,
   collectFrontier,
   paintFrontier,
+  paintSelection,
   reliefFor,
   raisedPlot,
   edgeNeighbour,
@@ -18,14 +19,14 @@ import {
 import { unitMark, marchTime } from './league-world.mjs';
 import { SIZE, tile, col, row, ground, freeTown, hash, startHex, distance } from './league-map.mjs';
 export const colors = {
-  Grassland: '#93a47b',
-  Plains: '#b5ab7a',
-  Forest: '#698c6a',
-  Hill: '#aa9c79',
-  Mountain: '#9a9785',
-  Coast: '#578784',
-  Ocean: '#386668',
-  Desert: '#b19d75'
+  Grassland: '#859d52',
+  Plains: '#cba156',
+  Forest: '#39674d',
+  Hill: '#978179',
+  Mountain: '#95aebe',
+  Coast: '#459e9f',
+  Ocean: '#2a607d',
+  Desert: '#cf955b'
 };
 // Small filled marks remain legible on a phone without relying on an emoji font.
 const yieldMarks = [
@@ -674,9 +675,10 @@ export class Chart {
     const self = this.s?.me?.seat;
     const eraFor = (owner) => this.s?.eras?.[owner] ?? this.s?.eras?.[self] ?? 0;
     const towns = new Map((this.s?.me?.cities || []).map((c) => [c.k, c]));
-    const particles = (kind, x, y, seed) => {
+    const particles = (kind, x, y, seed, ink) => {
       if (x < 0 || y < 0 || x > w || y > h || z < 22) return;
-      ambient.push({ kind, x, y, phase: (seed % 991) / 991, period: 2.4 + (seed % 27) / 10 });
+      const period = (kind === 'breeze' ? 6 : 2.4) + (seed % 27) / 10;
+      ambient.push({ kind, x, y, ink, phase: (seed % 991) / 991, period });
     };
     for (let y = Math.max(0, minY); y <= Math.min(SIZE - 1, minY + h / (z * 1.5) + 4); y++)
       for (let x = Math.max(0, minX); x <= Math.min(SIZE - 1, minX + w / (z * SQ) + 5); x++) {
@@ -691,7 +693,7 @@ export class Chart {
         a.fillStyle = colors[g] || colors.Plains;
         a.fill();
       }
-    for (const { g, grain, sx, sy } of lands) this.art.terrain(a, g, grain, sx, sy, z);
+    this.art.landscape(a, lands, z, ...px(0, 0));
     for (const { x, y, k, t, g, sx, sy, grain } of lands) {
       outline(a, sx, sy, z);
       if (t?.v && t.owner) {
@@ -722,9 +724,7 @@ export class Chart {
       const displayTile =
         t || (this.preview && freeTown(k) ? { k, v: true, c: { owner: 0, name: 'Бирка' } } : null);
       const relief = reliefFor(displayTile);
-      const lift = relief
-        ? raisedPlot(a, sx, sy, z, relief, displayTile.c?.owner && houseInk(displayTile.c.owner, self))
-        : 0;
+      const lift = relief ? raisedPlot(a, sx, sy, z, relief, grain) : 0;
       if (t?.v && t.work?.road) {
         const road = new Path2D();
         let links = 0;
@@ -752,6 +752,8 @@ export class Chart {
       }
       if (t?.v && (g === 'Coast' || g === 'Ocean') && grain % 3 === 0)
         particles('water', sx - z * 0.16, sy + z * 0.27, grain);
+      if (t?.v && !relief && !t.units?.length && (g === 'Plains' || g === 'Grassland') && grain % 17 === 0)
+        particles('breeze', sx + z * 0.05, sy + z * 0.19, grain);
       if (displayTile) objects.push({ t: displayTile, sx, sy: sy - lift, grain, lift });
     }
     paintFrontier(a, borders, self, z);
@@ -818,13 +820,7 @@ export class Chart {
     }
     if (this.focus >= 0 && !this.preview) {
       const [x, y] = px(col(this.focus), row(this.focus));
-      outline(a, x, y, z - 3);
-      a.strokeStyle = '#352d24';
-      a.lineWidth = 3.8;
-      a.stroke();
-      a.strokeStyle = '#ffe3a3';
-      a.lineWidth = 2;
-      a.stroke();
+      paintSelection(a, x, y, z);
     }
     for (const { from, to, ranged } of this.s?.engagements || []) {
       if (!this.data.get(from)?.v || !this.data.get(to)?.v) continue;
@@ -883,7 +879,10 @@ export class Chart {
               '▥'
             );
         }
-        if (c.owner) particles('hearth', sx - z * 0.14, sy - z * 0.53, grain);
+        if (c.owner) {
+          particles('pennant', sx - z * 0.42, sy - z * 0.43, grain, houseInk(c.owner, self));
+          particles('hearth', sx - z * 0.09, sy - z * 0.49, grain);
+        }
         if (c.siege) {
           const fraction = Math.min(
             1,
