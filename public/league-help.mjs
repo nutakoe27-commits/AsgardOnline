@@ -1,5 +1,5 @@
 import { unitStandards } from './map-art.mjs';
-import { plotYields, yieldText } from './plot-yields.mjs';
+import { plotYields } from './plot-yields.mjs';
 import { installHelp } from './hover-help.mjs';
 import { basicWorks } from './league-engine.mjs';
 import { rules as R } from './season-rules.mjs';
@@ -245,6 +245,11 @@ const unitRoles = {
   'Great Artist': 'Особое действие даёт 100 культуры.',
   'Great Merchant': 'Особое действие даёт 180 золота.'
 };
+function terrainEffect(key) {
+  if (key === 'Hill' || key === 'Forest') return 'Обороняющийся отряд получает +25% к защите.';
+  if (key === 'Mountain') return 'Преграждает путь наземному отряду.';
+  return '';
+}
 export function ruleHelp(type, key, nation) {
   const d = R[type]?.[key];
   if (!d) return '';
@@ -339,9 +344,10 @@ export function ruleHelp(type, key, nation) {
     }
     if (type === 'buildings' && key === 'Barracks')
       parts.push('Новые отряды этого города начинают с 15 опыта.');
-    if (type === 'terrain' && ['Hill', 'Forest'].includes(key))
-      parts.push('Обороняющийся отряд получает +25% к защите.');
-    if (type === 'terrain' && key === 'Mountain') parts.push('Преграждает путь наземному отряду.');
+    if (type === 'terrain') {
+      const effect = terrainEffect(key);
+      if (effect) parts.push(effect);
+    }
     if (type === 'improvements' && d.turnsToBuild)
       parts.push('Работа займёт ' + d.turnsToBuild * 5 + ' игровых минут.');
     const note = d.notes?.find(
@@ -444,54 +450,51 @@ const eraNames = Object.values(R.eras);
 function unitEra(era) {
   return unitStandards[era] ? eraNames[era] + ' · ' + unitStandards[era].name : '';
 }
-export function tileHelp(tile, k, tech = [], eras = {}) {
-  const coords = col(k) + ' / ' + row(k);
-  if (!tile)
-    return {
-      name: 'Неизведанная земля · ' + coords,
-      text: 'Отправьте отряд на разведку, чтобы узнать местность и обнаружить объекты.'
-    };
-  const parts = [];
-  if (!tile.v)
-    return {
-      name: titleOf(tile.g) + ' · ' + coords,
-      text:
-        'Вы уже разведали эту землю. Верните её в обзор, чтобы увидеть нынешнего владельца и отряды. ' +
-        ruleHelp('terrain', tile.g)
-    };
-  if (tile.c)
-    parts.push(
-      (tile.c.owner ? 'Город' : 'Вольный город') +
-        ' · ' +
-        tile.c.hp +
-        ' прочности. ' +
-        (tile.c.siege ? 'Идёт осада.' : '')
-    );
-  if (tile.village) parts.push('Рудничный посёлок даёт владельцу железо и очки за удержание.');
-  if (tile.camp || tile.raider) parts.push('Варвары угрожают соседним отрядам и городам.');
-  if (tile.ruin) parts.push('Первый отряд, вошедший в руины, получит золото и опыт.');
-  if (tile.units?.length)
-    parts.push(
-      tile.units
-        .map((u) => [titleOf(u.type), u.hp + ' ОЗ', unitEra(eras[u.owner])].filter(Boolean).join(' · '))
-        .join('; ') + '.'
-    );
-  if (tile.n) {
-    const { deposit, extraction } = plotYields(tile, tech);
-    const base = yieldText(deposit, true);
-    parts.push(titleOf(tile.n) + (base ? ' · ' + base : '') + '.');
-    if (yieldText(extraction)) parts.push('Освоение ресурса · ' + yieldText(extraction, true) + '.');
-  }
-  if (tile.work?.improvement)
-    parts.push('Построено улучшение «' + titleOf(tile.work.improvement) + '».');
-  if (tile.work?.road) parts.push('Дорога ускоряет переход на соседнюю землю с дорогой.');
-  if (!tile.c && !tile.units?.length) parts.push(ruleHelp('terrain', tile.g));
-  const income = yieldText(plotYields(tile, tech).total);
-  if (income) parts.push('Выработка земли за час: ' + income + '.');
-  return {
-    name: (tile.c?.name || titleOf(tile.g)) + ' · ' + coords,
-    text: parts.filter(Boolean).join(' ')
+export function landFacts(tile, tech = [], eras = {}) {
+  if (!tile) return {
+    name: 'Неизведанная земля', features: [],
+    notice: 'Отправьте отряд на разведку, чтобы узнать местность.'
   };
+  const features = [];
+  const effect = terrainEffect(tile.g);
+  if (effect) features.push([tile.g === 'Mountain' ? 'Проходимость' : 'Укрытие', effect]);
+  const values = tile.v ? plotYields(tile, tech).total : R.terrain[tile.g];
+  const income = Object.entries(names)
+    .filter(([key]) => values?.[key])
+    .map(([key, label]) => [label, values[key]]);
+  const facts = {
+    name: titleOf(tile.g), income, features,
+    incomeTitle: tile.v ? 'Выработка за игровой час' : 'Базовая выработка за игровой час'
+  };
+  if (!tile.v) {
+    facts.notice = 'Вне обзора. Верните отряд, чтобы увидеть владельца и войска.';
+    return facts;
+  }
+  if (tile.work?.road) features.push([titleOf(tile.work.road), 'Вдвое меньше времени на переход к соседней дороге.']);
+  if (tile.river) features.push(['Река']);
+  if (tile.landmark) features.push(['Чудо природы', titleOf(tile.landmark)]);
+  if (tile.n) features.push(['Ресурс', titleOf(tile.n)]);
+  if (tile.work?.improvement) features.push(['Улучшение', titleOf(tile.work.improvement)]);
+  if (tile.c) {
+    facts.name = tile.c.name;
+    features.push([tile.c.owner ? 'Город' : 'Вольный город', 'Прочность ' + tile.c.hp + (tile.c.siege ? ' · идёт осада' : '')]);
+  }
+  if (tile.village) features.push(['Рудничный посёлок', 'Приносит железо и очки за удержание.']);
+  if (tile.camp || tile.raider) features.push(['Варвары', 'Угрожают соседним отрядам и городам.']);
+  if (tile.ruin) features.push(['Руины', 'Первый вошедший отряд получит золото и опыт.']);
+  for (const u of tile.units || []) {
+    features.push([titleOf(u.type), [u.hp + ' ОЗ', unitEra(eras[u.owner])].filter(Boolean).join(' · ')]);
+  }
+  return facts;
+}
+
+export function tileHelp(tile, k, tech, eras) {
+  const { name, incomeTitle, income, features, notice } = landFacts(tile, tech, eras);
+  const lines = [];
+  if (notice) lines.push(notice);
+  if (income) lines.push(incomeTitle + ' — ' + (income.map(([label, n]) => label + ' ' + n).join(' · ') || '0'));
+  for (const feature of features) lines.push(feature.join(' · '));
+  return { name: name + ' · ' + col(k) + ' / ' + row(k), text: lines.join('\n') };
 }
 const statByLabel = Object.fromEntries(Object.entries(statName).map(([k, label]) => [label, k]));
 export function installLeagueHelp(context) {
@@ -555,7 +558,7 @@ export function installLeagueHelp(context) {
       return answer(ids[id] + ' ' + ruleHelp('tech', h.target, h.nation), titleOf(h.target));
     if (id === 'tile-info' && valid(selected)) {
       const tile = tileHelp(chart.data.get(selected), selected, h?.tech, s?.eras);
-      return answer(tile.text + ' Нажмите, чтобы открыть подробности.', tile.name);
+      return answer(tile.text + '\nНажмите, чтобы открыть подробности.', tile.name);
     }
     if (id === 'clock' && practice)
       return answer(

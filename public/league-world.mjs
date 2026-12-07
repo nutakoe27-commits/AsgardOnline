@@ -134,6 +134,22 @@ export function unitOrders(h, u, t, now, speed = 1) {
     add('Разграбить улучшение', 'order', { action: 'pillage', id: u.id });
   return orders;
 }
+export function landSummary({ incomeTitle, income, features, notice }) {
+  const sections = [];
+  if (income) {
+    const amounts = income.map(([label, value]) =>
+      '<div><dt>' + esc(label) + '</dt><dd>' + (value > 0 ? '+' : '') + esc(value) + '</dd></div>');
+    sections.push('<section><h4>' + esc(incomeTitle) + '</h4>' + (amounts.length
+      ? '<dl class="land-income">' + amounts.join('') + '</dl>'
+      : '<span>Нет выработки</span>') + '</section>');
+  }
+  if (features.length) sections.push('<section><h4>Особенности</h4><ul class="land-features">' +
+    features.map(([name, detail]) => '<li><b>' + esc(name) + '</b>' +
+      (detail ? '<span>' + esc(detail) + '</span>' : '') + '</li>').join('') + '</ul></section>');
+  return '<div class="land-summary" role="region" aria-label="Сведения о земле" tabindex="0">' + (notice ? '<p>' + esc(notice) + '</p>' : '') +
+    (sections.length ? '<div class="land-columns">' + sections.join('') + '</div>' : '') + '</div>';
+}
+
 export function tilePanel(h, t, wallDate = at => at) {
   if (!t) return '<p>Эта земля скрыта туманом. Отправьте отряд на разведку.</p>';
   let body = row('Координаты', col(t.k) + ' / ' + latitude(t.k)) + row('Местность', titleOf(t.g));

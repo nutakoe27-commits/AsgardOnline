@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ruleHelp, tileHelp } from '../public/league-help.mjs';
+import { landFacts, ruleHelp, tileHelp } from '../public/league-help.mjs';
 import { rules as R } from '../public/season-rules.mjs';
 
 test('a construction or research hint explains the benefit using season rules', () => {
@@ -28,4 +28,19 @@ test('map inspection reveals live objects only inside current vision', () => {
   assert.doesNotMatch(JSON.stringify(hidden), /Скрытый|Лучник|70|80|Средневековье/);
   assert.match(tileHelp(null, t.k).name, /Неизведанная земля/);
   assert.match(tileHelp({ ...t, v: true }, t.k, [], eras).text, /Лучник · 70 ОЗ · Средневековье · Щит/);
+});
+
+test('a road tile shows one hourly total and keeps travel information separate', () => {
+  const tile = { k: 1025, v: true, g: 'Plains', work: { road: 'Road' } };
+  const facts = landFacts(tile);
+  assert.deepEqual(facts.income, [['пища', 1], ['производство', 1]]);
+  assert.equal(facts.features[0][0], 'Дорога');
+  const hint = tileHelp(tile, tile.k).text;
+  assert.equal(hint.match(/производство/gi)?.length, 1);
+  assert.match(hint, /\nДорога/);
+
+  const remembered = landFacts({ ...tile, v: false, localBonuses: { Mill: { food: 5 } } });
+  assert.deepEqual(remembered.income, facts.income);
+  assert.deepEqual(remembered.features, []);
+  assert.match(remembered.incomeTitle, /Базовая/);
 });

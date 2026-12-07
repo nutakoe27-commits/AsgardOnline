@@ -2919,13 +2919,6 @@ progress {
   grid-row: 1/3;
   min-height: 35px;
 }
-#ground-card h3 {
-  color: #f4e5c2;
-}
-#ground-card p {
-  max-height: 5em;
-  overflow: auto;
-}
 .study-progress {
   display: flex;
   justify-content: center;
@@ -3315,7 +3308,6 @@ button.council-tile:hover, button.council-tile:focus-visible { background: #3150
 .return-report button { text-align:left; }
 .return-report details button { display:block; margin-bottom:3px; }
 @media (max-width:700px) {
-  #ground-card .province-detail { display:none; }
   #ground-card .province-switch button { min-height:40px; }
   .target-panel { padding-bottom:max(8px,env(safe-area-inset-bottom)); }
   .target-panel button, .attention-tabs button { min-height:40px; }
@@ -3337,7 +3329,6 @@ button.council-tile:hover, button.council-tile:focus-visible { background: #3150
   .route-order footer button { min-height:40px; }
   #ground-card .province-switch { display:flex; overflow-x:auto; flex-wrap:nowrap; }
   #ground-card .province-switch button { flex:none; min-height:40px; }
-  #ground-card h3 { margin:0 0 5px; }
 }
 
 .queue-list small, .research-detail span > small { display:block; color:var(--cream); }
@@ -3355,7 +3346,6 @@ button.council-tile:hover, button.council-tile:focus-visible { background: #3150
   color: #ffdf9c;
   background: #34434a;
 }
-#ground-card h3 { margin: 5px 0 2px; }
 .task-picker, .research-follow { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .research-follow { padding: 5px 10px; background: #20323b; }
 .research-follow small { color: var(--cream); }
@@ -3398,4 +3388,65 @@ button.council-tile:hover, button.council-tile:focus-visible { background: #3150
 .context-actions button[data-act]:focus-visible {
   outline: 2px solid #fff1c7;
   outline-offset: -4px;
+}
+
+#ground-card { container-type: inline-size; }
+.land-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin: 3px 3px 5px;
+}
+.land-heading h3 { margin: 0; color: #f4e5c2; overflow-wrap: anywhere; }
+.land-heading small {
+  color: #bdcbc8;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.land-summary {
+  max-height: min(26dvh, 13rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  margin: 0 3px 4px;
+  font-size: .86rem;
+  line-height: 1.3;
+  color: #e0e6e2;
+}
+.land-summary:focus-visible { outline: 2px solid #e9c981; outline-offset: 1px; }
+.land-summary p { margin: 4px 0; }
+.land-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: 8px 14px;
+  border-top: 1px solid #91aa9e52;
+  padding: 7px 0 3px;
+}
+.land-columns section { min-width: 0; }
+.land-columns h4 {
+  margin: 0 0 4px;
+  color: #b9cec6;
+  font: 600 .76rem/1.3 system-ui, sans-serif;
+}
+.land-income { display: grid; gap: 2px; margin: 0; }
+.land-income > div { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
+.land-income dt::first-letter { text-transform: uppercase; }
+.land-income dd { margin: 0; font-weight: 700; color: #f0d69f; font-variant-numeric: tabular-nums; }
+.land-features { list-style: none; margin: 0; padding: 0; }
+.land-features li + li { margin-top: 5px; }
+.land-features b, .land-features span, .land-observed { display: block; overflow-wrap: anywhere; }
+.land-features b { font-weight: 600; color: #f2e7d0; }
+.land-features span { color: #c8d6d3; }
+@container (min-width: 22rem) {
+  .land-columns section + section { border-inline-start: 1px solid #91aa9e52; padding-inline-start: 12px; }
+}
+@container (max-width: 22rem) {
+  .land-income { display: flex; flex-wrap: wrap; gap: 3px 14px; }
+  .land-income > div { gap: 5px; }
+}
+
+@media (max-width: 700px) {
+  .land-summary { max-height: min(20dvh, 9rem); }
 }

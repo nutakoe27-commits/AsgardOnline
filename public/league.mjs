@@ -6,7 +6,7 @@ import { boosters, landingSupplies, seasonDayAt, expeditionWindow, supplyTasks }
 import { logisticsKinds } from './commerce.mjs';
 import { articleList, articleText, codexLayout, findArticles } from './encyclopedia.mjs';
 import { armyGroups, projectGrid, projectOrder, portraitClass } from './field-desk.mjs';
-import { tileHelp, installLeagueHelp } from './league-help.mjs';
+import { landFacts, installLeagueHelp } from './league-help.mjs';
 import {
   league,
   enlist,
@@ -38,6 +38,7 @@ import {
   unitOrders,
   unitMark,
   tilePanel,
+  landSummary,
   stockBar,
   combatTimer,
   wallMeter,
@@ -665,14 +666,16 @@ function render(updateDialog = false) {
     ...(t?.v && t.raider ? [tab('Варвары', 'observePiece', {key:'band'}, band)] : [])
   ].join('');
   if (inspectGround) {
-    const info = tileHelp(t, selected, h.tech, s.eras);
+    const info = landFacts(t, h.tech, s.eras);
     const name = observed ? titleOf(observed.type) : otherCity ? t.c.name : band ? 'Варвары' : info.name;
     const detail = observed ? 'Дом №' + observed.owner + ' · здоровье ' + observed.hp :
       otherCity ? (t.c.owner ? 'Дом №' + t.c.owner : 'Вольный город') + ' · защита ' + t.c.hp :
-      band ? 'Здоровье · ' + t.raider : info.text;
-    setDeskHtml($('ground-card'), '<div class="province-switch" role="group" aria-label="Местность и объекты">' +
-      tabs + '</div><h3>' + esc(name) + '</h3>' +
-      (observed || otherCity || band ? '<small>' + esc(detail) + '</small>' : '<p class="province-detail">' + esc(detail) + '</p>') +
+      band ? 'Здоровье · ' + t.raider : '';
+    const hasObjects = city || t?.v && (t.c || t.raider) || stack.length || otherUnits.length;
+    setDeskHtml($('ground-card'), (hasObjects ? '<div class="province-switch" role="group" aria-label="Местность и объекты">' +
+      tabs + '</div>' : '') + '<header class="land-heading"><h3>' + esc(name) + '</h3><small>' +
+      col(selected) + ' / ' + latitude(selected) + '</small></header>' +
+      (detail ? '<small class="land-observed">' + esc(detail) + '</small>' : landSummary(info)) +
       button(water(t?.g) ? 'Осмотреть акваторию' : 'Осмотреть землю', 'tile'));
   }
   const portrait = u

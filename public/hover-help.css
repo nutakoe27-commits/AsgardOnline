@@ -26,6 +26,7 @@
     sans-serif;
   overflow-wrap: anywhere;
 }
+#game-tooltip > span { white-space: pre-line; }
 #game-tooltip strong {
   color: #f4da9f;
   font-size: 13px;

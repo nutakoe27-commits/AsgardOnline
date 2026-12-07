@@ -114,7 +114,9 @@ export class Chart {
       const b = canvas.getBoundingClientRect();
       return [e.clientX - b.left, e.clientY - b.top];
     };
+    let tappedTile = null;
     canvas.onpointerdown = (e) => {
+      tappedTile = null;
       const p = point(e);
       canvas.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, p);
@@ -152,10 +154,22 @@ export class Chart {
           (b) => Math.abs(p[0] - b.x) <= b.w / 2 && Math.abs(p[1] - b.y) <= 9
         );
         const k = label?.k ?? this.hit(...p);
-        if (k >= 0) onPick(k);
+        if (k >= 0) {
+          if (e.pointerType === 'touch') tappedTile = k;
+          else onPick(k);
+        }
       } else if (!this.pointers.size) this.shifted();
     };
+    // Opening the card on touch release can place a new button under the ensuing click.
+    canvas.onclick = () => {
+      if (tappedTile !== null) {
+        const k = tappedTile;
+        tappedTile = null;
+        onPick(k);
+      }
+    };
     canvas.onpointercancel = (e) => {
+      tappedTile = null;
       this.pointers.delete(e.pointerId);
       this.dragged = true;
     };
