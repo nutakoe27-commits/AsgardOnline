@@ -766,14 +766,15 @@ export class Chart {
     paintFrontier(a, borders, self, z);
     for (const { t, sx, sy, grain, lift } of objects) {
       this.art.era = eraFor(t.owner);
-      const occupied = !!(t.v && (t.c || t.units?.length || t.camp || t.village || t.raider));
-      const symbol = groundSymbol(t, occupied);
+      const symbol = groundSymbol(t, t.v && (t.c || t.camp || t.village));
       if (symbol) {
         const [group, name] = symbol;
-        const r = z * 0.51;
-        this.art.token(a, group, name, sx, sy - z * 0.035, r, '#38291c', '◆');
+        const shared = t.v && (t.units?.length || t.raider);
+        const r = z * (shared ? 0.47 : 0.72);
+        const x = shared ? sx - z * 0.27 : sx;
+        this.art.token(a, group, name, x, sy - z * 0.05, r, '#38291c', '◆');
         if (t.v && group === 'resources' && R.resources[name]?.resourceType !== 'Bonus')
-          particles('gleam', sx + r * 0.44, sy - r * 0.55, grain);
+          particles('gleam', x + r * 0.44, sy - r * 0.55, grain);
       }
       if (!t.v) {
         outline(a, sx, sy + lift, z);
@@ -827,11 +828,12 @@ export class Chart {
         t.units?.[0];
       const ink = houseInk(c?.owner ?? u?.owner ?? t.owner, self);
       const settled = c || t.village || t.camp;
-      const r = z * (settled ? 0.34 : 0.58);
+      const shared = settled || ((u || t.raider) && groundSymbol(t, false));
+      const r = z * (settled ? 0.32 : shared ? 0.44 : 0.62);
       if (c) {
         const capital = town?.capital || town?.buildings?.includes('Palace');
         const site = citySymbol(c.siege, capital);
-        this.art.token(a, 'sites', site, sx, sy - z * 0.10, z * 0.56, ink, '♜');
+        this.art.token(a, 'sites', site, sx - (u ? z * 0.12 : 0), sy - z * 0.12, z * 0.70, ink, '♜');
         if (c.owner) {
           particles('pennant', sx - z * 0.42, sy - z * 0.43, grain, houseInk(c.owner, self));
           particles('hearth', sx - z * 0.09, sy - z * 0.49, grain);
@@ -861,7 +863,7 @@ export class Chart {
           site,
           sx,
           sy,
-          z * 0.5,
+          z * 0.68,
           t.village ? '#c9b392' : '#eb9375',
           t.village ? '⚒' : '⚐'
         );
@@ -872,7 +874,7 @@ export class Chart {
           a,
           'sites',
           'Raider warband',
-          sx - (settled || u ? z * 0.32 : 0),
+          sx + (settled || u ? -z * 0.32 : shared ? z * 0.34 : 0),
           sy - (settled || u ? z * 0.32 : 0),
           z * (settled || u ? 0.3 : 0.42),
           '#ee9b87',
@@ -880,8 +882,8 @@ export class Chart {
         );
       }
       if (u) {
-        const x = settled ? sx + z * 0.36 : sx,
-          y = settled ? sy - z * 0.32 : sy;
+        const x = shared ? sx + z * 0.38 : sx,
+          y = settled ? sy - z * 0.30 : sy;
         this.art.token(
           a,
           'units',
@@ -923,8 +925,8 @@ export class Chart {
             a,
             'units',
             companion.type,
-            x + r * 0.93,
-            y - r * 0.72,
+            shared ? x - r * 0.26 : x + r * 0.83,
+            shared ? y + r * 1.08 : y - r * 0.70,
             Math.max(6, r * 0.67),
             houseInk(companion.owner, self),
             unitMark(companion.type),

@@ -124,7 +124,16 @@ function makeStamp(kind, variant, atlas) {
     const [u, v] = offsets[variant];
     const left = (slot % 4) * size + (size - crop) * u;
     const top = Math.floor(slot / 4) * size + (size - crop) * v;
+    // A stained playing surface leaves the brightest values to the movable pieces.
+    a.globalAlpha = 0.68;
     a.drawImage(atlas, left, top, crop, crop, -r, -r, 2 * r, 2 * r);
+    a.globalAlpha = 1;
+    const stain = a.createRadialGradient(0, 4, 4, 0, 0, r);
+    stain.addColorStop(0, '#2820196b');
+    stain.addColorStop(0.72, '#38282042');
+    stain.addColorStop(1, '#3828200a');
+    a.fillStyle = stain;
+    a.fillRect(-r, -r, r * 2, r * 2);
     a.restore();
   }
   return c;

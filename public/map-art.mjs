@@ -112,7 +112,7 @@ export const unitStandards = [
   { name: 'Микросхема', size: 69, outline: 'M12 12H25V4H33V12H46V4H54V12H67V4H75V12H88V25H96V33H88V46H96V54H88V67H96V75H88V88H75V96H67V88H54V96H46V88H33V96H25V88H12V75H4V67H12V54H4V46H12V33H4V25H12Z' },
   { name: 'Кристалл', size: 65, outline: 'M50 2L75 20L98 49L74 77L50 98L26 77L2 49L25 20Z' }
 ];
-export const emblemInk = '#a8dccd';
+export const emblemInk = '#e6c996';
 export const sheetNames = unitStandards.map((_, i) => 'seals-' + i);
 const slots = new Map(emblems.map(({ group, name }, slot) => [group + '/' + name, slot]));
 export const sheetColumns = sheet => sheet === 'land' ? 4 : 16;

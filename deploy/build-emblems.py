@@ -11,6 +11,7 @@ from collections import defaultdict
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from PIL import Image, ImageChops, ImageFilter
+from tabletop import cast_piece, load_pieces, materials, shield_definition
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = Path(sys.argv[1])
@@ -50,8 +51,8 @@ ROLE_MARKS.update({
     'asgard-roof': 'M8 48L49 14H55L92 48L84 57L51 29L17 57Z M24 56L52 36L77 56V81H57V61H43V81H24Z'
 })
 def load_catalogue():
-    code = """import{emblems,unitStandards,emblemInk}from'./public/map-art.mjs';
-console.log(JSON.stringify([emblems,unitStandards,emblemInk]))"""
+    code = """import{emblems,unitStandards}from'./public/map-art.mjs';
+console.log(JSON.stringify([emblems,unitStandards]))"""
     return json.loads(subprocess.check_output(['node','--input-type=module','-e',code],cwd=ROOT))
 
 def path(data,colour):
@@ -88,33 +89,30 @@ def unit_position(ink, field, standard):
             return x, y, size
     raise ValueError(f"Mark does not fit {standard['name']}")
 
-def seal(entry, glyph, era, standard, inks, field, emblem_ink):
-    group, name = entry['group'], entry['name']
-    metal = METALS[era]
-    if group != 'units' and name != 'Raider warband':
-        return stamp(glyph, 4, 4, 92, emblem_ink)
-    # The sign is constant across eras. Only the outline and its metal change.
-    outline = standard['outline']
-    plate = f'<path d="{outline}" fill="#26383a" stroke="{metal}" stroke-width="2" stroke-linejoin="round"/>'
-    # Centre by optical mass: the shield and banner sit high and the delta sits low.
-    x, y, size = unit_position(inks[glyph], field, standard)
-    return plate + stamp(glyph, x, y, size, emblem_ink)
+def cast_glyph(glyph, x, y, size, face):
+    # The lower layers form a short cast edge. Keep the original negative spaces open.
+    return (stamp(glyph, x + 1.5, y + 3, size, '#332a27')
+            + stamp(glyph, x, y + 1.6, size, '#76523c')
+            + stamp(glyph, x - .7, y - .9, size, '#f3d5a4')
+            + stamp(glyph, x, y, size, 'url(#' + face + ')'))
 
-def outline_plot_marks(sheet, catalogue):
-    # Isolate each silhouette before expanding its alpha so neighbouring cells stay transparent.
-    size = sheet.width // 16
-    for slot, entry in enumerate(catalogue):
-        if entry['group'] == 'units' or entry['name'] == 'Raider warband':
-            continue
-        x, y = slot % 16 * size, slot // 16 * size
-        mark = sheet.crop((x, y, x + size, y + size))
-        edge = Image.new('RGBA', mark.size, '#243039')
-        edge.putalpha(mark.getchannel('A').filter(ImageFilter.MaxFilter(7)))
-        edge.alpha_composite(mark)
-        sheet.paste(edge, (x, y))
+def seal(entry, glyph, piece, standard, inks, field):
+    group, name = entry['group'], entry['name']
+    if group == 'units' or name == 'Raider warband':
+        plate = '<use xlink:href="#shield"/>'
+        if piece is not None:
+            mask = piece.getchannel('A').resize((100, 100)).point(lambda a: 255 if a > 90 else 0)
+            return plate, unit_position(mask, field, standard)
+        x, y, size = unit_position(inks[glyph], field, standard)
+        return plate + cast_glyph(glyph, x, y, size, 'steel'), None
+    if piece is not None:
+        return '', (2, 0, 96)
+    face = 'tile-wood' if group == 'buildings' else 'bone'
+    return cast_glyph(glyph, 5, 3, 90, face), None
 
 def main():
-    catalogue, standards, emblem_ink = load_catalogue()
+    catalogue, standards = load_catalogue()
+    pieces = load_pieces(ROOT/'deploy/tabletop-pieces.webp')
     choices = {}
     for line in (ROOT/'deploy/emblem-glyphs.txt').read_text().splitlines():
         group,name,icon=line.split(' | ')
@@ -143,19 +141,26 @@ def main():
         inks, fields = unit_fit_masks(tmp, defs, marks, standards)
         for era, standard in enumerate(standards):
             rows=math.ceil(len(catalogue)/16)
-            svg=[f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1536" height="{rows*96}" viewBox="0 0 1600 {rows*100}"><defs>',*defs,'</defs>']
+            overlays = []
+            svg=[f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1536" height="{rows*96}" viewBox="0 0 1600 {rows*100}"><defs>', *defs,
+                 materials(METALS[era]), shield_definition(standard, fields[era]), '</defs>']
             for i,entry in enumerate(catalogue):
                 glyph=choices[entry['group'],entry['name']]
-                svg.append(f'<g transform="translate({i%16*100} {i//16*100})">{seal(entry,glyph,era,standard,inks,fields[era],emblem_ink)}</g>')
+                piece = pieces.get(entry['group'] + '/' + entry['name'])
+                drawing, position = seal(entry, glyph, piece, standard, inks, fields[era])
+                svg.append(f'<g transform="translate({i%16*100} {i//16*100})">{drawing}</g>')
+                if position is not None:
+                    overlays.append((piece, i, position))
             src=tmp/'sheet.svg'; png=tmp/'sheet.png'
             src.write_text(''.join(svg)+'</svg>')
             subprocess.run(['inkscape',str(src),'--export-filename='+str(png)],check=True,capture_output=True)
             sheet = Image.open(png).convert('RGBA')
-            outline_plot_marks(sheet, catalogue)
-            sheet.save(OUT/f'seals-{era}.webp', lossless=True, method=5)
+            for piece, slot, position in overlays:
+                cast_piece(sheet, piece, slot, position)
+            sheet.save(OUT/f'seals-{era}.webp', quality=91, alpha_quality=100, method=6)
     credits=['Эмблемы Асгарда','Icons made by '+', '.join(sorted(authors))+'.','Source: https://github.com/game-icons/icons/tree/82d948812bfe3f269ef8f731dcdb07b08160edc4',
         'Licence: Creative Commons Attribution 3.0 Unported (except upstream CC0 assets).','https://creativecommons.org/licenses/by/3.0/',
-        'Adaptations: isolated silhouettes, period colours, unit standards and layout. The asgard-prefixed marks and the nine period outlines are original to Asgard.','']
+        'Adaptations: cast reliefs, period shields and layout. The tabletop miniatures, asgard-prefixed marks and nine period outlines are original to Asgard.','']
     credits+= [author+': '+', '.join(names) for author,names in sorted(authors.items())]
     (ROOT/'reference/emblem-credits.txt').write_text('\n'.join(credits)+'\n\n'+(SRC/'license.txt').read_text())
 

@@ -3,7 +3,7 @@ Icons made by andymeneely, carl-olsen, caro-asercion, cathelineau, delapouite, f
 Source: https://github.com/game-icons/icons/tree/82d948812bfe3f269ef8f731dcdb07b08160edc4
 Licence: Creative Commons Attribution 3.0 Unported (except upstream CC0 assets).
 https://creativecommons.org/licenses/by/3.0/
-Adaptations: isolated silhouettes, period colours, unit standards and layout. The asgard-prefixed marks and the nine period outlines are original to Asgard.
+Adaptations: cast reliefs, period shields and layout. The tabletop miniatures, asgard-prefixed marks and nine period outlines are original to Asgard.
 
 andymeneely: police-badge
 carl-olsen: crossbow

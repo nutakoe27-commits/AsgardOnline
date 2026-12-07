@@ -192,16 +192,15 @@ export class WorldPaint {
     ctx.scale(r / 50, r / 50);
     const outline = unit && (this.unitOutlines[era] || this.unitOutlines[0]);
     if (outline) {
-      ctx.fillStyle = '#26383a';
-      ctx.fill(outline);
-    }
-    const drawn = art && this.cell(ctx, art.sheet, art.slot, 0, 0, 100, 100, unit ? 0 : 2);
-    if (outline) {
+      // Paint the house colour behind the metal rim so both remain visible at map scale.
       ctx.lineJoin = 'round';
       ctx.strokeStyle = ink;
-      ctx.lineWidth = Math.max(3, 52 / r);
+      ctx.lineWidth = Math.max(4.5, 115 / r);
       ctx.stroke(outline);
+      ctx.fillStyle = '#304850';
+      ctx.fill(outline);
     }
+    const drawn = art && this.cell(ctx, art.sheet, art.slot, 0, 0, 100, 100, 0);
     if (!drawn) {
       ctx.fillStyle = emblemInk;
       ctx.strokeStyle = '#243039';
