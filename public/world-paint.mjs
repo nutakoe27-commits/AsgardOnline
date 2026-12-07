@@ -213,7 +213,43 @@ export class WorldPaint {
       ctx.fillText(fallback, 50, 50);
     }
     ctx.restore();
+    if (outline) {
+      const path = new Path2D();
+      path.addPath(outline, new DOMMatrix([r / 50, 0, 0, r / 50, x - r, y - r]));
+      return { path, r, ink };
+    }
   }
+}
+
+// Only repaint the outlines when the board changes. CSS animates the layer's opacity.
+export function paintUnitGlows(canvas, map, dpr, shields, badges, cooldowns) {
+  canvas.hidden = !shields.length;
+  if (canvas.hidden) return;
+  if (canvas.width !== map.width) canvas.width = map.width;
+  if (canvas.height !== map.height) canvas.height = map.height;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+  ctx.save();
+  ctx.lineJoin = 'round';
+  for (const { path, r, ink } of shields) {
+    ctx.strokeStyle = ctx.shadowColor = ink;
+    ctx.shadowBlur = Math.max(4, r * .32) * dpr;
+    ctx.lineWidth = Math.max(4, r * .24);
+    ctx.stroke(path);
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#fff3d9';
+    ctx.lineWidth = Math.max(1.6, r * .075);
+    ctx.stroke(path);
+  }
+  // Cut out both faces in a stack, and keep status and timing indicators legible.
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fillStyle = ctx.strokeStyle = '#000';
+  for (const { path } of shields) ctx.fill(path);
+  ctx.fill(badges);
+  ctx.lineWidth = 4;
+  ctx.stroke(cooldowns);
+  ctx.restore();
 }
 
 // A narrow feather joins terrain across the geometric grid while the inset grid stays sharp.

@@ -10,6 +10,7 @@ import {
   houseInk,
   collectFrontier,
   paintFrontier,
+  paintUnitGlows,
   paintSelection,
   paintVeil,
   reliefFor,
@@ -82,6 +83,7 @@ export class Chart {
   constructor(canvas, onPick, onPan) {
     this.el = canvas;
     this.a = canvas.getContext('2d');
+    this.glow = document.getElementById('unit-glow');
     this.yieldMarks = yieldMarks.map(([stat, ink, path]) => ({ stat, ink, mark: new Path2D(path) }));
     this.effects = document.getElementById('combat-effects');
     this.routes = document.getElementById('march-routes');
@@ -670,6 +672,9 @@ export class Chart {
     ];
     this.banners = [];
     const labels = [],
+      shields = [],
+      badges = new Path2D(),
+      cooldowns = new Path2D(),
       objects = [],
       lands = [],
       borders = new Map(),
@@ -869,7 +874,7 @@ export class Chart {
         particles('hearth', sx + z * 0.12, sy - z * 0.32, grain);
       }
       if (t.raider) {
-        this.art.token(
+        shields.push(this.art.token(
           a,
           'sites',
           'Raider warband',
@@ -878,12 +883,12 @@ export class Chart {
           z * (settled || u ? 0.3 : 0.42),
           '#ee9b87',
           '⚔'
-        );
+        ));
       }
       if (u) {
         const x = shared ? sx + z * 0.38 : sx,
           y = settled ? sy - z * 0.30 : sy;
-        this.art.token(
+        shields.push(this.art.token(
           a,
           'units',
           u.type,
@@ -893,22 +898,24 @@ export class Chart {
           houseInk(u.owner, self),
           unitMark(u.type),
           eraFor(u.owner)
-        );
+        ));
         if (u.reloadUntil) {
           const fraction = (this.s.season.now - u.reloadStart) / (u.reloadUntil - u.reloadStart);
-          a.beginPath();
+          const arc = new Path2D();
           a.strokeStyle = '#ffb478';
           a.lineWidth = 3;
-          a.arc(
+          arc.arc(
             x,
             y,
             r + 3,
             -Math.PI / 2,
             -Math.PI / 2 + Math.max(0, Math.min(1, fraction)) * 2 * Math.PI
           );
-          a.stroke();
+          a.stroke(arc);
+          cooldowns.addPath(arc);
         }
         if (u.hp < 100) {
+          badges.rect(x - r, y + r + 2, 2 * r, 3);
           a.fillStyle = '#532e33';
           a.fillRect(x - r, y + r + 2, 2 * r, 3);
           a.fillStyle = '#b1d6bb';
@@ -920,7 +927,7 @@ export class Chart {
           (['Settler', 'Worker', 'Caravan'].includes(companion.type) ||
             ['Settler', 'Worker', 'Caravan'].includes(u.type))
         ) {
-          this.art.token(
+          shields.push(this.art.token(
             a,
             'units',
             companion.type,
@@ -930,12 +937,13 @@ export class Chart {
             houseInk(companion.owner, self),
             unitMark(companion.type),
             eraFor(companion.owner)
-          );
+          ));
         } else if (t.units.length > 1) {
+          const countBadge = new Path2D();
+          countBadge.arc(x + r * 0.78, y - r * 0.75, 6, 0, 2 * Math.PI);
+          badges.addPath(countBadge);
           a.fillStyle = ink;
-          a.beginPath();
-          a.arc(x + r * 0.78, y - r * 0.75, 6, 0, 2 * Math.PI);
-          a.fill();
+          a.fill(countBadge);
           a.fillStyle = '#1e3341';
           a.textAlign = 'center';
           a.textBaseline = 'middle';
@@ -952,6 +960,7 @@ export class Chart {
       const label = (pop ? pop + '  ' : '') + name,
         size = a.measureText(label).width + 15;
       this.banners.push({ k, x, y, w: size });
+      badges.rect(x - size / 2 - 1, y - 10, size + 2, 20);
       a.fillStyle = '#172d32ed';
       a.fillRect(x - size / 2, y - 9, size, 18);
       a.strokeStyle = '#d4b67e';
@@ -990,10 +999,11 @@ export class Chart {
           }
         }
         let left = sx - width / 2;
+        const yieldBadge = new Path2D();
+        yieldBadge.roundRect(left - 3, cy - size * 0.65, width + 6, size * 1.3, 3);
+        badges.addPath(yieldBadge);
         a.fillStyle = '#172427ed';
-        a.beginPath();
-        a.roundRect(left - 3, cy - size * 0.65, width + 6, size * 1.3, 3);
-        a.fill();
+        a.fill(yieldBadge);
         for (let i = 0; i < marks.length; i++) {
           a.fillStyle = marks[i].ink;
           a.save();
@@ -1010,13 +1020,14 @@ export class Chart {
     for (const [index, k] of (this.suggestions || []).entries()) {
       const [x, y] = px(col(k), row(k));
       a.save();
-      a.beginPath();
-      a.arc(x, y - z * 0.42, 10, 0, 2 * Math.PI);
+      const suggestionBadge = new Path2D();
+      suggestionBadge.arc(x, y - z * 0.42, 10, 0, 2 * Math.PI);
+      badges.addPath(suggestionBadge);
       a.fillStyle = '#193e42';
-      a.fill();
+      a.fill(suggestionBadge);
       a.strokeStyle = '#b2f0dc';
       a.lineWidth = 2;
-      a.stroke();
+      a.stroke(suggestionBadge);
       a.font = 'bold 13px system-ui';
       a.fillStyle = '#f6fff5';
       a.textAlign = 'center';
@@ -1024,6 +1035,7 @@ export class Chart {
       a.fillText(String(index + 1), x, y - z * 0.42);
       a.restore();
     }
+    paintUnitGlows(this.glow, el, dpr, shields, badges, cooldowns);
     this.atmosphere.update(ambient, z, habitat);
     this.paintRoutes();
     this.overview();
