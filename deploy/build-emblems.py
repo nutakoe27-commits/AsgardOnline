@@ -50,8 +50,8 @@ ROLE_MARKS.update({
     'asgard-roof': 'M8 48L49 14H55L92 48L84 57L51 29L17 57Z M24 56L52 36L77 56V81H57V61H43V81H24Z'
 })
 def load_catalogue():
-    code = """import{emblems,unitStandards}from'./public/map-art.mjs';
-console.log(JSON.stringify([emblems,unitStandards]))"""
+    code = """import{emblems,unitStandards,emblemInk}from'./public/map-art.mjs';
+console.log(JSON.stringify([emblems,unitStandards,emblemInk]))"""
     return json.loads(subprocess.check_output(['node','--input-type=module','-e',code],cwd=ROOT))
 
 def path(data,colour):
@@ -88,17 +88,17 @@ def unit_position(ink, field, standard):
             return x, y, size
     raise ValueError(f"Mark does not fit {standard['name']}")
 
-def seal(entry, glyph, era, standard, inks, field):
+def seal(entry, glyph, era, standard, inks, field, emblem_ink):
     group, name = entry['group'], entry['name']
     metal = METALS[era]
     if group != 'units' and name != 'Raider warband':
-        return stamp(glyph, 4, 4, 92, '#ffffff')
+        return stamp(glyph, 4, 4, 92, emblem_ink)
     # The sign is constant across eras. Only the outline and its metal change.
     outline = standard['outline']
     plate = f'<path d="{outline}" fill="#26383a" stroke="{metal}" stroke-width="2" stroke-linejoin="round"/>'
     # Centre by optical mass: the shield and banner sit high and the delta sits low.
     x, y, size = unit_position(inks[glyph], field, standard)
-    return plate + stamp(glyph, x, y, size, '#ffffff')
+    return plate + stamp(glyph, x, y, size, emblem_ink)
 
 def outline_plot_marks(sheet, catalogue):
     # Isolate each silhouette before expanding its alpha so neighbouring cells stay transparent.
@@ -114,7 +114,7 @@ def outline_plot_marks(sheet, catalogue):
         sheet.paste(edge, (x, y))
 
 def main():
-    catalogue,standards=load_catalogue()
+    catalogue, standards, emblem_ink = load_catalogue()
     choices = {}
     for line in (ROOT/'deploy/emblem-glyphs.txt').read_text().splitlines():
         group,name,icon=line.split(' | ')
@@ -146,7 +146,7 @@ def main():
             svg=[f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1536" height="{rows*96}" viewBox="0 0 1600 {rows*100}"><defs>',*defs,'</defs>']
             for i,entry in enumerate(catalogue):
                 glyph=choices[entry['group'],entry['name']]
-                svg.append(f'<g transform="translate({i%16*100} {i//16*100})">{seal(entry,glyph,era,standard,inks,fields[era])}</g>')
+                svg.append(f'<g transform="translate({i%16*100} {i//16*100})">{seal(entry,glyph,era,standard,inks,fields[era],emblem_ink)}</g>')
             src=tmp/'sheet.svg'; png=tmp/'sheet.png'
             src.write_text(''.join(svg)+'</svg>')
             subprocess.run(['inkscape',str(src),'--export-filename='+str(png)],check=True,capture_output=True)

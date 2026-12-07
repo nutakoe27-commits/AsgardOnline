@@ -1,4 +1,4 @@
-import { artCell, landSlot, sheetRows, sheetColumns, unitStandards } from './map-art.mjs';
+import { artCell, emblemInk, landSlot, sheetRows, sheetColumns, unitStandards } from './map-art.mjs';
 import { edgeNeighbour, hash } from './league-map.mjs';
 import { Wildlife } from './map-wildlife.mjs';
 export { edgeNeighbour } from './league-map.mjs';
@@ -203,7 +203,7 @@ export class WorldPaint {
       ctx.stroke(outline);
     }
     if (!drawn) {
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = emblemInk;
       ctx.strokeStyle = '#243039';
       ctx.lineWidth = 5;
       ctx.lineJoin = 'round';
