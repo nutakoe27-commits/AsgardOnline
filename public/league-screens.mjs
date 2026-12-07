@@ -4,7 +4,7 @@ import { availableProjects, portraitClass } from './field-desk.mjs';
 import { rules as R } from './season-rules.mjs';
 import { around, col, row as latitude, ground, resource, river, landmark, hash } from './league-map.mjs';
 import { landSlot } from './map-art.mjs';
-import { reliefFor, inlayColour } from './plot-materials.mjs';
+import { citySymbol, groundSymbol, reliefFor, inlayColour, materialSlot } from './plot-materials.mjs';
 import { colors } from './league-board.mjs';
 import {
   button,
@@ -21,16 +21,7 @@ import { unitMark } from './league-world.mjs';
 
 const icon = (n) =>
   R.units[n] ? unitMark(n) : R.buildings[n]?.isWonder ? '✶' : R.buildings[n] ? '▤' : '◇';
-const glyph = {
-  Grassland: '⌁',
-  Plains: '≋',
-  Hill: '⌃',
-  Mountain: '△',
-  Forest: '♠',
-  Coast: '≈',
-  Ocean: '≈',
-  Desert: '∿'
-};
+
 const ruleAttrs = (type, key) => ' tabindex="0" data-rule="' + type + '" data-key="' + esc(key) + '"';
 const pill = (mark, name, val) =>
   '<span class="yield-pill" tabindex="0" data-stat="' +
@@ -174,17 +165,23 @@ export function cityScreen(s, c, k, tab = 'land') {
         ['resources', t.n],
         ['improvements', t.work?.improvement]
       ].filter(([, name]) => name);
-      const featuresArt = features
-        .map(
-          ([group, name]) =>
-            '<i class="desk-icon ' + portraitClass(group, name) + '" aria-hidden="true"></i>'
-        )
-        .join('');
+      const surface = relief ? materialSlot(relief) : null;
+      const materialStyle = relief
+        ? `--inlay:${inlayColour(relief)};--surface-x:${(surface % 4) * 100 / 3}%;--surface-y:${Math.floor(surface / 4) * 50}%`
+        : '';
+      const mark = n === c.k
+        ? ['sites', citySymbol(c.siege, c.capital || c.buildings.includes('Palace'))]
+        : groundSymbol(t, false);
+      const markArt = mark
+        ? '<i class="desk-icon plot-mark ' + portraitClass(...mark) + '" aria-hidden="true"></i>'
+        : '';
+      const status = locked ? 'Закреплено' : worked ? 'Обрабатывается' : '';
       return (
         '<button class="city-hex ' +
         (own ? 'owned' : 'outer') +
         (slot >= 0 ? ' painted-land slot-' + slot : '') +
         (relief ? ' relief' : '') +
+        (t.v || n === c.k ? ' in-view' : '') +
         (worked ? ' worked' : '') +
         (n === sel ? ' chosen' : '') +
         '" style="--x:' +
@@ -193,21 +190,20 @@ export function cityScreen(s, c, k, tab = 'land') {
         y +
         ';--land:' +
         colors[t.g] +
-        (relief ? ';--inlay:' + inlayColour(relief) : '') +
+        ';' + materialStyle +
         '" data-act="cityPlot" data-args="' +
         esc(JSON.stringify(a)) +
         '" aria-label="' +
         esc(
           [
             titleOf(t.g) + ' ' + col(n) + ' / ' + latitude(n),
-            ...features.map(([, name]) => titleOf(name))
-          ].join(' · ')
+            ...features.map(([, name]) => titleOf(name)), status
+          ].filter(Boolean).join(' · ')
         ) +
-        '"><span>' +
-        (n === c.k ? '♜' : locked ? '◆' : worked ? '●' : glyph[t.g] || '◇') +
-        '</span><small>' +
-        (n === c.k ? esc(c.name) : featuresArt) +
-        '</small></button>'
+        '">' + markArt +
+        (status ? '<span class="plot-status" aria-hidden="true">' + (locked ? '◆' : '●') + '</span>' : '') +
+        (n === c.k ? '<small>' + esc(c.name) + '</small>' : '') +
+        '</button>'
       );
     })
     .join('');

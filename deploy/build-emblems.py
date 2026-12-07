@@ -26,39 +26,32 @@ ROLE_MARKS = {
     'asgard-chariot': 'M9 41H50L45 60H16Z M45 56L81 34L85 39L47 64Z M19 73A15 15 0 1 1 49 73A15 15 0 1 1 19 73Z M27 73A7 7 0 1 0 41 73A7 7 0 1 0 27 73Z M16 37L43 16L25 35L37 31L41 34L29 42Z',
     'asgard-bomber': 'M49 3Q54 3 55 14L56 34L91 52L91 60L56 53L55 73L69 82V88L51 84L33 88V82L47 73L46 53L10 60V52L46 34L47 14Z M21 44V35H26V42Z M32 38V29H37V35Z M65 35V29H70V38Z M76 42V35H81V44Z',
     'asgard-propeller': 'M49 40Q40 31 49 9L57 6Q67 25 54 39Z M60 48Q73 42 90 58L90 67Q70 72 57 55Z M44 58Q45 74 24 84L16 79Q17 59 39 52Z M41 48A9 9 0 1 1 59 48A9 9 0 1 1 41 48Z',
-    'asgard-bow': 'M9 15Q76 21 85 88L79 82Q64 40 18 23Z M12 19L21 21L79 80L83 88Z M17 79L65 31L70 36L22 84Z M60 31L87 14L71 42L70 34Z M9 86L8 76L21 67L23 77L32 79L20 91Z',
+    'asgard-bow': 'M44 8Q73 21 78 43L69 43Q66 30 50 19L21 49H69V42L95 51L69 61V54H21L50 82Q68 68 70 58H79Q71 80 43 93L41 87L12 53L12 47L41 14Z',
     'asgard-camp': 'M46 7L53 5V13L77 8L74 19L54 23V32L92 80L85 85L51 44L17 85L8 80L46 32Z M49 53L30 83H73Z M45 84L51 69L60 84Z',
     'asgard-tools': 'M13 86L62 33L69 39L21 94Z M46 17Q69 7 95 38Q80 31 70 30L65 39L56 33L60 26Z M13 33L32 12L49 28L31 49Z M37 48L43 41L87 83L80 91Z'
 }
-# Each architecture actually changes the outline around the guild or city mark.
-ROOFS = [
- 'M4 40 27 24 22 18 37 23 50 12 63 23 78 18 73 24 96 40 82 39 50 22 18 39Z M13 48H19V76H13Z M81 48H87V76H81Z',
- 'M5 35 50 11 95 35V40H5Z M26 31H74L50 19Z M13 45H21V78H13Z M79 45H87V78H79Z',
- 'M6 25H14V31H20V22H28V35H72V22H80V31H86V25H94V46H86V80H78V40H22V80H14V45H6Z M34 32 50 11 66 32Z',
- 'M5 39H17Q23 27 31 27Q35 15 48 13V7H52V13Q66 16 69 27Q81 27 83 39H95V44H5Z M12 49H19V78H12Z M81 49H88V78H81Z',
- 'M6 43V30H15V17H21V33L42 22V33L65 20V32L82 23V9H90V44Z M10 48H17V77H10Z M83 48H90V77H83Z',
- 'M6 38H18V30H32V22H44V13H56V22H68V30H82V38H94V44H6Z M10 49H18V78H10Z M82 49H90V78H82Z',
- 'M4 41Q8 23 25 21L32 29Q40 13 51 9Q70 16 75 29L83 20Q94 31 96 41Z M9 48H17L22 76H15Z M83 48H91L85 76H78Z',
- 'M5 38 22 21H39L49 9H53L65 23H82L95 37 90 44 76 32H62L51 21 42 30H26L10 45Z M9 50H15V71L22 79H14L9 74Z M91 50H85V71L78 79H86L91 74Z',
- 'M3 42 19 22 35 27 50 6 65 27 81 22 97 42 77 33 55 30 50 19 45 30 23 33Z M10 50 18 45 21 71 15 77Z M90 50 82 45 79 71 85 77Z'
-]
-# Carriers keep the commodity recognisable while changing the way it is stored.
-CARRIERS = [
- 'M8 57Q20 74 45 80L25 76 15 72 26 83 50 90 74 83 85 72 75 76 55 80Q80 73 92 57L86 77 72 88 50 96 28 88 14 77Z',
- 'M15 53Q0 47 5 66Q8 79 24 77L31 85 43 87 40 91H60L57 87 69 85 76 77Q94 78 95 61Q95 48 85 52L83 58Q94 54 89 66L79 71 83 61Q72 80 50 80Q28 80 17 61L21 71Q8 68 10 58L17 59Z',
- 'M7 57 16 61 25 79 48 86V75H52V86L75 79 84 61 93 57 84 81 50 96 16 81Z M21 68 29 76 36 78 28 68Z M79 68 71 76 64 78 72 68Z',
- 'M9 62 21 69 26 82H74L79 69 91 62 84 89H16Z M24 92H33V96H24Z M67 92H76V96H67Z',
- 'M5 60H14L22 77H78L86 60H95L85 85H15Z M22 87A6 6 0 1 0 34 87Z M66 87A6 6 0 1 0 78 87Z',
- 'M6 59H15V75H85V59H94V84H6Z M15 87H37V92H15Z M43 87H57V92H43Z M63 87H85V92H63Z',
- 'M8 50 17 56V72L28 81H72L83 72V56L92 50V77L78 90H22L8 77Z M42 93H58V97H42Z',
- 'M5 51H17V56H11V72L21 82H39V88H18L5 75Z M95 51H83V56H89V72L79 82H61V88H82L95 75Z M44 84 50 78 56 84 50 90Z',
- 'M3 60 17 66 26 78 40 80 50 86 60 80 74 78 83 66 97 60 81 83 61 88 50 96 39 88 19 83Z M46 75 50 69 54 75 50 81Z'
-]
-runes = ['M46 90 50 84 54 90 50 96Z','M38 88 49 92 62 86 50 96Z','M40 85 46 90 50 83 54 90 60 85 56 94H44Z']
-
+# Broad negative space lets the same stamp read on the map and in the encyclopaedia.
+ROLE_MARKS.update({
+    'asgard-tools': 'M18 82L52 43L60 50L27 91Z M32 31L51 11L78 32L86 46L76 55L60 45L53 50Z',
+    'asgard-camp': 'M48 9H55V17L73 14L69 26H55V33L91 78V84H9V78L48 32Z M50 52L32 76H67Z',
+    'asgard-hall': 'M6 43L15 39L11 27L24 33L50 12L76 33L89 27L85 39L94 43L87 50L50 26L13 50Z M21 51L50 32L79 51V84H60V59H42V84H21Z',
+    'asgard-gate': 'M14 23H25V33H34V23H45V42H55V23H66V33H75V23H86V80H62V66Q62 52 50 52Q38 52 38 66V80H14Z',
+    'asgard-hut': 'M7 51L48 19H54L93 51L84 60L51 34L16 60Z M21 61L51 40L79 61V81H58V62H44V81H21Z',
+    'asgard-beacon': 'M24 59Q17 42 42 23Q40 35 47 37Q56 25 52 11Q78 30 73 47Q84 41 83 36Q88 66 59 69Q69 56 55 44Q56 54 43 61Q38 66 40 70Q29 69 24 59Z M17 84L80 68L84 75L19 92Z M19 71L39 76L25 80L16 77Z M64 82L81 86L79 92L51 85Z',
+    'asgard-watch': 'M16 24H30V36H41V24H55V36H65V24H81V46L74 51V83H57V64H43V83H25V51L16 46Z M60 16L70 5L75 9L67 20Z',
+    'asgard-ox': 'M33 30Q16 36 9 13Q4 34 18 43L31 46L35 61L40 80Q50 90 60 80L65 61L69 46L82 43Q96 34 91 13Q84 36 67 30Q50 24 33 30Z M33 46L43 48L44 55L36 52Z M67 46L57 48L56 55L64 52Z M44 72H48V76H44Z M52 72H56V76H52Z',
+    'asgard-ear': 'M29 88L46 58Q28 58 22 39Q42 39 48 51L52 43Q34 41 31 23Q48 23 55 37L59 29Q56 14 74 5Q78 24 65 34L61 43Q70 35 86 36Q81 53 56 55L51 64Q65 55 79 58Q73 75 44 75L36 91Z',
+    'asgard-fish': 'M12 49L4 32L26 39Q52 12 80 33Q91 41 97 51Q86 66 63 70Q44 76 26 61L5 72Z M74 46A4 4 0 1 0 82 46A4 4 0 1 0 74 46Z',
+    'asgard-ingot': 'M11 62L28 40L72 29L88 40L43 55Z M11 67L42 61L47 71L85 59L91 44L93 61L49 83L13 77Z',
+    'asgard-crystal': 'M6 38L28 18H71L94 38L50 87Z M22 39L45 68L36 42Z M43 39L50 63L59 39Z M63 41L55 68L79 39Z',
+    'asgard-pick': 'M17 83L56 36L63 42L25 92Z M20 25Q63 4 87 46L92 62Q76 43 64 38L59 44L50 37L54 30Q37 25 20 28Z',
+    'asgard-farm': 'M12 79Q42 50 87 52L89 59Q48 59 26 86H12Z M45 86Q58 66 90 64V71Q66 75 60 86Z M29 63L31 44Q15 42 14 27Q30 27 35 40Q38 23 56 21Q52 41 38 45L36 59Z',
+    'asgard-amber': 'M9 65L17 44L43 31L59 45L53 68L28 75Z M52 26L67 15L86 24L90 41L67 49L63 37Z M61 63L76 53L92 61L85 77L68 81L56 75Z',
+    'asgard-roof': 'M8 48L49 14H55L92 48L84 57L51 29L17 57Z M24 56L52 36L77 56V81H57V61H43V81H24Z'
+})
 def load_catalogue():
-    code = """import{emblems,unitStandards}from'./public/map-art.mjs';import{rules}from'./public/season-rules.mjs';
-console.log(JSON.stringify([emblems.map(e=>({...e,colour:rules.resources[e.name]?.resourceType})),unitStandards]))"""
+    code = """import{emblems,unitStandards}from'./public/map-art.mjs';
+console.log(JSON.stringify([emblems,unitStandards]))"""
     return json.loads(subprocess.check_output(['node','--input-type=module','-e',code],cwd=ROOT))
 
 def path(data,colour):
@@ -98,21 +91,11 @@ def unit_position(ink, field, standard):
 def seal(entry, glyph, era, standard, inks, field):
     group, name = entry['group'], entry['name']
     metal = METALS[era]
-    if group == 'resources':
-        colour = {'Bonus':'#d5ee94','Strategic':'#ffc17e','Luxury':'#ffdb77'}[entry['colour']]
-        return path(CARRIERS[era],metal) + stamp(glyph,15,4,70,colour)
-    if group == 'buildings':
-        return path(ROOFS[era],metal) + path('M10 84H90L85 90H15Z',metal) + stamp(glyph,19,29,62,'#ffe6b2')
-    if group == 'improvements' or (group == 'sites' and name != 'Raider warband'):
-        # Fields, quarries and settlements read first by their own silhouette.
-        # A period-specific plinth echoes the architecture without enclosing the sign.
-        plinth = f'<g transform="translate(0 58) scale(1 .38)">{path(ROOFS[era],metal)}</g>'
-        return plinth + stamp(glyph,11,0,78,'#ffe3aa')
-    if group == 'terrain':
-        return stamp(glyph,9,7,82,'#e5e6b6') + path(runes[era%3],metal)
+    if group != 'units' and name != 'Raider warband':
+        return stamp(glyph, 4, 4, 92, metal)
     # The sign is constant across eras. Only the outline and its metal change.
     outline = standard['outline']
-    plate = f'<path d="{outline}" fill="#23343a" stroke="{metal}" stroke-width="3" stroke-linejoin="round"/>'
+    plate = f'<path d="{outline}" fill="#26383a" stroke="{metal}" stroke-width="2" stroke-linejoin="round"/>'
     # Centre by optical mass: the shield and banner sit high and the delta sits low.
     x, y, size = unit_position(inks[glyph], field, standard)
     return plate + stamp(glyph, x, y, size, '#fff0ce')
@@ -157,7 +140,7 @@ def main():
             Image.open(png).convert('RGBA').save(OUT/f'seals-{era}.webp', lossless=True,method=5)
     credits=['Эмблемы Асгарда','Icons made by '+', '.join(sorted(authors))+'.','Source: https://github.com/game-icons/icons/tree/82d948812bfe3f269ef8f731dcdb07b08160edc4',
         'Licence: Creative Commons Attribution 3.0 Unported (except upstream CC0 assets).','https://creativecommons.org/licenses/by/3.0/',
-        'Adaptations: isolated silhouettes, period-specific frames, architectural forms, colour and layout. The asgard-prefixed role marks and the nine period outlines are original to Asgard.','']
+        'Adaptations: isolated silhouettes, period colours, unit standards and layout. The asgard-prefixed marks and the nine period outlines are original to Asgard.','']
     credits+= [author+': '+', '.join(names) for author,names in sorted(authors.items())]
     (ROOT/'reference/emblem-credits.txt').write_text('\n'.join(credits)+'\n\n'+(SRC/'license.txt').read_text())
 

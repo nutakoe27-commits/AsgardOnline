@@ -1,3 +1,4 @@
+import { citySymbol } from './plot-materials.mjs';
 import { taskDesk, choicePanel, position, timeTag, toolsForecast, visitRecord } from './orders-desk.mjs';
 import { cityAttention } from './planning.mjs';
 import { councilMenu, governorRoster, governorDesk, expeditionDesk } from './house-council.mjs';
@@ -641,14 +642,7 @@ function render(updateDialog = false) {
   const portrait = u
     ? portraitClass('units', u.type)
     : city
-      ? portraitClass(
-          'sites',
-          city.siege
-            ? 'Besieged walls'
-            : city.capital
-              ? 'Viking royal capital'
-              : 'Fortified independent market town'
-        )
+      ? portraitClass('sites', citySymbol(city.siege, city.capital || city.buildings?.includes('Palace')))
       : '';
   $('unit-icon').className = 'token desk-icon ' + portrait;
   if (portrait) $('unit-icon').textContent = '';

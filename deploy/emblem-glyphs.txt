@@ -125,7 +125,7 @@ units | SS Booster | rocket-thruster
 units | SS Cockpit | space-shuttle
 units | SS Engine | rocket-flight
 units | SS Stasis Chamber | energy-tank
-buildings | Palace | viking-longhouse
+buildings | Palace | asgard-hall
 buildings | Monument | obelisk
 buildings | Stele | rune-stone
 buildings | Granary | granary
@@ -249,15 +249,15 @@ buildings | Cathedral | church
 buildings | Monastery | prayer
 buildings | Mosque | byzantin-temple
 buildings | Pagoda | pagoda
-resources | Cattle | bull
+resources | Cattle | asgard-ox
 resources | Sheep | sheep
 resources | Deer | stag-head
 resources | Bananas | banana-bunch
-resources | Wheat | wheat
+resources | Wheat | asgard-ear
 resources | Stone | stone-pile
-resources | Fish | salmon
+resources | Fish | asgard-fish
 resources | Horses | horse-head
-resources | Iron | metal-bar
+resources | Iron | asgard-ingot
 resources | Coal | coal-pile
 resources | Oil | oil-can
 resources | Aluminum | metal-plate
@@ -265,8 +265,8 @@ resources | Uranium | radioactive
 resources | Furs | fox-tail
 resources | Cotton | cotton-flower
 resources | Dyes | paint-bucket
-resources | Gems | cut-diamond
-resources | Gold Ore | gold-nuggets
+resources | Gems | asgard-crystal
+resources | Gold Ore | asgard-amber
 resources | Silver | crystal-bars
 resources | Incense | incense
 resources | Ivory | ivory-tusks
@@ -284,9 +284,9 @@ resources | Copper | ore
 resources | Crab | crab
 resources | Salt | salt-shaker
 resources | Truffles | mushrooms-cluster
-improvements | Farm | wheat
+improvements | Farm | asgard-farm
 improvements | Lumber mill | wood-pile
-improvements | Mine | mining
+improvements | Mine | asgard-pick
 improvements | Trading post | shop
 improvements | Camp | campfire
 improvements | Oil well | oil-pump
@@ -317,16 +317,16 @@ improvements | Terrace farm | mountains
 improvements | Polder | water-mill
 improvements | Ancient ruins | castle-ruins
 improvements | City ruins | damaged-house
-improvements | City center | viking-longhouse
+improvements | City center | asgard-roof
 improvements | Barbarian encampment | barracks-tent
-sites | Viking royal capital | viking-church
-sites | Fortified independent market town | medieval-village-01
-sites | Hamlet at a silver mine | mine-wagon
-sites | Raiders camp with a bonfire | campfire
+sites | Viking royal capital | asgard-hall
+sites | Fortified independent market town | asgard-gate
+sites | Hamlet at a silver mine | asgard-hut
+sites | Raiders camp with a bonfire | asgard-beacon
 sites | Ancient sacred standing stones | dolmen
 sites | Uncharted fjord mist | fog
 sites | Golden crown on a cushion | crown
-sites | Besieged walls | castle-ruins
+sites | Besieged walls | asgard-watch
 sites | Raider warband | hatchets
 terrain | Old Faithful | water-fountain
 terrain | Mount Fuji | mountaintop

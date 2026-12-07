@@ -1,6 +1,17 @@
 import { artCell, landSlot, sheetRows, sheetColumns, unitStandards } from './map-art.mjs';
 import { tile, hash } from './league-map.mjs';
 
+const pigments = [
+  '#382514',
+  '#362819',
+  '#2d3031',
+  '#45261d',
+  '#392b24',
+  '#303126',
+  '#193733',
+  '#293944',
+  '#332638'
+];
 const root3 = Math.sqrt(3);
 const openLand = new Set(['Ocean', 'Coast', 'Grassland', 'Plains', 'Desert']);
 const corners = Array.from({ length: 6 }, (_, i) => {
@@ -187,66 +198,54 @@ export class WorldPaint {
     ctx.drawImage(this.stamps.get(key), x - (size * root3) / 2, y - size, size * root3, 2 * size);
     return true;
   }
-  seal(art, unit) {
+  stamp(art, era) {
     if (!art || !this.source(art.sheet)) return null;
     const key = art.sheet + '/' + art.slot;
     if (this.seals.has(key)) return this.seals.get(key);
-    const seal = document.createElement('canvas');
-    seal.width = seal.height = 112;
-    const g = seal.getContext('2d');
-    const mask = document.createElement('canvas');
-    mask.width = mask.height = 100;
-    const m = mask.getContext('2d');
-    this.cell(m, art.sheet, art.slot, 0, 0, 100, 100, unit ? 0 : 2);
-    m.globalCompositeOperation = 'source-in';
-    m.fillStyle = '#24232a';
-    m.fillRect(0, 0, 100, 100);
-    g.shadowColor = '#17242bcc';
-    g.shadowOffsetY = 2;
-    g.shadowBlur = 3;
-    g.drawImage(mask, 7.8, 9);
-    g.shadowColor = 'transparent';
-    m.fillStyle = '#fff3ce';
-    m.fillRect(0, 0, 100, 100);
-    g.drawImage(mask, 5.1, 4.7);
-    this.cell(g, art.sheet, art.slot, 6, 6, 100, 100, unit ? 0 : 2);
-    const light = g.createLinearGradient(14, 5, 83, 103);
-    light.addColorStop(0, '#fff3c865');
-    light.addColorStop(0.36, '#fff5db18');
-    light.addColorStop(0.54, '#ffffff00');
-    light.addColorStop(1, '#1b273d62');
-    g.globalCompositeOperation = 'source-atop';
-    g.fillStyle = light;
-    g.fillRect(0, 0, 112, 112);
+    const stamp = document.createElement('canvas');
+    stamp.width = stamp.height = 96;
+    const a = stamp.getContext('2d');
+    this.cell(a, art.sheet, art.slot, 0, 0, 96, 96);
+    a.globalCompositeOperation = 'source-in';
+    a.fillStyle = pigments[era] || pigments[0];
+    a.fillRect(0, 0, 96, 96);
+    // Bake the contrasting edge once. Camera pans then need only one image blit per mark.
+    const edged = document.createElement('canvas');
+    edged.width = edged.height = 96;
+    const edge = edged.getContext('2d');
+    edge.shadowColor = '#fff0c9';
+    edge.shadowOffsetY = 1.3;
+    edge.shadowBlur = 2.4;
+    edge.drawImage(stamp, 0, 0);
     if (this.seals.size >= 192) this.seals.delete(this.seals.keys().next().value);
-    this.seals.set(key, seal);
-    return seal;
+    this.seals.set(key, edged);
+    return edged;
   }
   token(ctx, group, name, x, y, r, ink, fallback, era = this.era) {
     const art = artCell(group, name, era);
     const unit = group === 'units' || name === 'Raider warband';
-    const outline = unit && (this.unitOutlines[era] || this.unitOutlines[0]);
     ctx.save();
     ctx.translate(x - r, y - r);
     ctx.scale(r / 50, r / 50);
-    if (outline) {
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = '#122125';
-      ctx.fillStyle = '#24343a';
-      ctx.lineWidth = 10;
-      ctx.stroke(outline);
+    let drawn = false;
+    if (unit) {
+      const outline = this.unitOutlines[era] || this.unitOutlines[0];
+      ctx.fillStyle = '#26383a';
       ctx.fill(outline);
-    }
-    const seal = this.seal(art, unit);
-    if (seal) ctx.drawImage(seal, -6, -6);
-    if (outline) {
-      // Trace the actual edge, also for the smaller civilian in a stack.
+      drawn = art && this.cell(ctx, art.sheet, art.slot, 0, 0, 100, 100, 0);
+      ctx.lineJoin = 'round';
       ctx.strokeStyle = ink;
-      ctx.lineWidth = Math.max(4, 55 / r);
+      ctx.lineWidth = Math.max(3, 52 / r);
       ctx.stroke(outline);
+    } else {
+      const stamp = this.stamp(art, era);
+      if (stamp) {
+        ctx.drawImage(stamp, 0, 0, 100, 100);
+        drawn = true;
+      }
     }
-    if (!seal) {
-      ctx.fillStyle = ink;
+    if (!drawn) {
+      ctx.fillStyle = unit ? ink : '#39291c';
       ctx.font = 'bold 50px Georgia';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -274,6 +273,16 @@ function featherMask() {
   a.putImageData(pixels, 0, 0);
   return c;
 }
+// The inset wash follows current sight. The outer band preserves the terrain and house borders.
+export function paintVeil(ctx, x, y, z, raised) {
+  hex(ctx, x, y, z * (raised ? 0.77 : 0.9));
+  ctx.fillStyle = raised ? 'rgba(255,251,237,.17)' : 'rgba(249,253,255,.20)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,250,.29)';
+  ctx.lineWidth = Math.max(0.55, z * 0.014);
+  ctx.stroke();
+}
+
 export function paintSelection(ctx, x, y, z) {
   ctx.save();
   const r = z - 2.7;

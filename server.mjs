@@ -50,7 +50,7 @@ const pages=new Map([['/',['menu.html','text/html']],['/play',['league.html','te
 for(const file of ['course-view','menu-course','menu-panels','booster-rules','league','commerce','plot-yields','map-art','plot-materials','world-paint','league-board','league-world','league-screens','league-engine','league-effects','league-map','season-rules','encyclopedia','field-desk','league-council','league-help','hover-help','archive-help'])pages.set('/'+file+'.mjs',[file+'.mjs','text/javascript']);
 pages.set('/hover-help.css',['hover-help.css','text/css']);
 pages.set('/map-art.css',['map-art.css','text/css']);
-for (const name of ['land', ...sheetNames]) pages.set('/art/'+name+'.webp',['art/'+name+'.webp','image/webp']);
+for (const name of ['land', 'materials', ...sheetNames]) pages.set('/art/'+name+'.webp',['art/'+name+'.webp','image/webp']);
 pages.set('/workshops.webp',['workshops.webp','image/webp']);
 pages.set('/company.webp',['company.webp','image/webp']);
 pages.set('/fjord.webp',['fjord.webp','image/webp']);

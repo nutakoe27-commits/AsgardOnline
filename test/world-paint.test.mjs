@@ -4,7 +4,13 @@ import { readFile } from 'node:fs/promises';
 import { rules } from '../public/season-rules.mjs';
 import { artCell, sheetNames, sheetColumns, sheetRows, unitStandards } from '../public/map-art.mjs';
 import { collectFrontier, edgeNeighbour, houseInk } from '../public/world-paint.mjs';
-import { inlayColour, reliefFor } from '../public/plot-materials.mjs';
+import {
+  citySymbol,
+  groundSymbol,
+  inlayColour,
+  materialSlot,
+  reliefFor
+} from '../public/plot-materials.mjs';
 import { neighbours, tile, col, row } from '../public/league-map.mjs';
 
 test('each unit, building, improvement and resource has a distinct atlas cell', async () => {
@@ -19,7 +25,7 @@ test('each unit, building, improvement and resource has a distinct atlas cell', 
       occupied.add(key);
     }
   }
-  for (const name of ['land', ...sheetNames]) {
+  for (const name of ['land', 'materials', ...sheetNames]) {
     const bytes = await readFile(new URL('../public/art/' + name + '.webp', import.meta.url));
     assert.equal(bytes.toString('ascii', 8, 12), 'WEBP', name);
   }
@@ -98,4 +104,24 @@ test('plot materials distinguish resources and respect visible changes and fog',
   assert.equal(material({ v: false, c: {}, camp: true, work: { improvement: 'Mine' } }), null);
   assert.equal(material({ v: false, n: 'Fish' }), 'tide');
   assert.equal(reliefFor(null), null);
+});
+
+test('resource, improvement and city layers use one readable mark and the matching surface', () => {
+  const pasture = { v: true, n: 'Cattle', work: { improvement: 'Pasture' } };
+  assert.deepEqual(groundSymbol(pasture, false), ['resources', 'Cattle']);
+  assert.equal(groundSymbol(pasture, true), null);
+  assert.deepEqual(groundSymbol({ v: true, work: { improvement: 'Mine' } }, false), [
+    'improvements',
+    'Mine'
+  ]);
+  assert.equal(groundSymbol({ v: false, work: { improvement: 'Mine' }, ruin: true }, false), null);
+  assert.deepEqual(groundSymbol({ v: false, n: 'Fish' }, false), ['resources', 'Fish']);
+  const timber = { ...pasture, v: true, c: {} };
+  const wheat = { v: true, n: 'Wheat', work: { improvement: 'Farm' } };
+  const copper = { v: true, n: 'Copper', work: { improvement: 'Mine' } };
+  const plots = [timber, wheat, pasture, copper];
+  assert.equal(new Set(plots.map((t) => materialSlot(reliefFor(t)))).size, plots.length);
+  for (const name of [citySymbol(false, true), citySymbol(false, false), citySymbol(true, true)]) {
+    assert.ok(artCell('sites', name));
+  }
 });

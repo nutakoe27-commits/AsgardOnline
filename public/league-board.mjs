@@ -1,3 +1,4 @@
+import { citySymbol, groundSymbol } from './plot-materials.mjs';
 import { taskName } from './orders-desk.mjs';
 import { taskTimeline } from './planning.mjs';
 import { plotYields, addStats } from './plot-yields.mjs';
@@ -10,6 +11,7 @@ import {
   collectFrontier,
   paintFrontier,
   paintSelection,
+  paintVeil,
   reliefFor,
   raisedPlot,
   edgeNeighbour,
@@ -694,6 +696,7 @@ export class Chart {
         a.fill();
       }
     this.art.landscape(a, lands, z, ...px(0, 0));
+    const materials = lands.length ? this.art.source('materials') : null;
     for (const { x, y, k, t, g, sx, sy, grain } of lands) {
       outline(a, sx, sy, z);
       if (t?.v && t.owner) {
@@ -724,7 +727,8 @@ export class Chart {
       const displayTile =
         t || (this.preview && freeTown(k) ? { k, v: true, c: { owner: 0, name: 'Бирка' } } : null);
       const relief = reliefFor(displayTile);
-      const lift = relief ? raisedPlot(a, sx, sy, z, relief, grain) : 0;
+      const lift = relief ? raisedPlot(a, sx, sy, z, relief, grain, materials) : 0;
+      if (t?.v && !this.preview) paintVeil(a, sx, sy - lift, z, !!relief);
       if (t?.v && t.work?.road) {
         const road = new Path2D();
         let links = 0;
@@ -760,49 +764,13 @@ export class Chart {
     for (const { t, sx, sy, grain, lift } of objects) {
       this.art.era = eraFor(t.owner);
       const occupied = !!(t.v && (t.c || t.units?.length || t.camp || t.village || t.raider));
-      const improvement = t.v && t.work?.improvement;
-      const paired = !!(t.n && improvement && !occupied && !t.landmark && !t.ruin);
-      const site = t.landmark || (t.v && t.ruin ? 'Ancient ruins' : null);
-      if (site || improvement) {
-        const side = occupied || (improvement && site);
-        if (site)
-          this.art.token(
-            a,
-            t.landmark ? 'terrain' : 'improvements',
-            site,
-            sx - (side ? z * 0.45 : 0),
-            sy + (side ? (improvement ? -z * 0.31 : z * 0.27) : 0),
-            z * (side ? 0.29 : 0.62),
-            '#cebfa9',
-            '⌘'
-          );
-        if (improvement)
-          this.art.token(
-            a,
-            'improvements',
-            improvement,
-            sx + (paired ? z * 0.43 : occupied ? -z * 0.44 : 0),
-            sy + (paired || occupied ? z * 0.19 : 0),
-            z * (paired || occupied ? 0.31 : 0.63),
-            '#ddb88b',
-            '▥'
-          );
-      }
-      if (t.n) {
-        const side = occupied || improvement || site;
-        const rx = sx + (paired ? -z * 0.18 : side ? z * 0.51 : 0),
-          ry = sy + (paired ? -z * 0.11 : side ? z * 0.25 : 0);
-        const r = z * (paired ? 0.49 : side ? 0.29 : 0.65);
-        const resource = R.resources[t.n];
-        const rim =
-          resource?.resourceType === 'Strategic'
-            ? '#ffab69'
-            : resource?.resourceType === 'Luxury'
-              ? '#ffda65'
-              : '#c3da88';
-        this.art.token(a, 'resources', t.n, rx, ry, r, rim, '◆');
-        if (t.v && resource?.resourceType !== 'Bonus')
-          particles('gleam', rx + r * 0.33, ry - r * 0.45, grain);
+      const symbol = groundSymbol(t, occupied);
+      if (symbol) {
+        const [group, name] = symbol;
+        const r = z * 0.51;
+        this.art.token(a, group, name, sx, sy - z * 0.035, r, '#38291c', '◆');
+        if (t.v && group === 'resources' && R.resources[name]?.resourceType !== 'Bonus')
+          particles('gleam', sx + r * 0.44, sy - r * 0.55, grain);
       }
       if (!t.v) {
         outline(a, sx, sy + lift, z);
@@ -859,26 +827,8 @@ export class Chart {
       const r = z * (settled ? 0.34 : 0.58);
       if (c) {
         const capital = town?.capital || town?.buildings?.includes('Palace');
-        const site = c.siege
-          ? 'Besieged walls'
-          : capital
-            ? 'Viking royal capital'
-            : 'Fortified independent market town';
-        this.art.token(a, 'sites', site, sx, sy - z * 0.12, z * 0.71, ink, '♜');
-        if (town?.buildings?.length && z >= 32) {
-          const building = town.buildings.filter((n) => n !== 'Palace').at(-1);
-          if (building)
-            this.art.token(
-              a,
-              'buildings',
-              building,
-              sx - z * 0.39,
-              sy - z * 0.24,
-              z * 0.245,
-              '#d8b27d',
-              '▥'
-            );
-        }
+        const site = citySymbol(c.siege, capital);
+        this.art.token(a, 'sites', site, sx, sy - z * 0.10, z * 0.56, ink, '♜');
         if (c.owner) {
           particles('pennant', sx - z * 0.42, sy - z * 0.43, grain, houseInk(c.owner, self));
           particles('hearth', sx - z * 0.09, sy - z * 0.49, grain);
