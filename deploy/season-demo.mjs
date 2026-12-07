@@ -32,6 +32,7 @@ for (const name of [
   'league-engine',
   'league-board',
   'map-art',
+  'map-wildlife',
   'world-paint',
   'plot-materials',
   'league-world',

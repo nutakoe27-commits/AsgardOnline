@@ -47,37 +47,34 @@
   background-position: var(--ex) var(--ey);
   background-repeat: no-repeat;
 }
+.city-hex::before {
+  z-index: -3;
+}
 .city-hex.painted-land::before {
   background-image: var(--art-land);
   background-size: 400% 400%;
   background-position: var(--art-x) var(--art-y);
 }
-.city-hex.relief::before {
-  bottom: 6px;
-  background-color: var(--inlay);
-  background-image: var(--art-materials);
-  background-size: 400% 300%;
-  background-position: var(--surface-x) var(--surface-y);
-  box-shadow: inset 0 2px 2px #ffeacc77, inset 0 -3px 2px #263632;
-}
-.city-hex.relief:not(.chosen):not(.worked) {
-  background-color: var(--inlay);
-}
-.city-hex.relief {
-  border-bottom: 2px solid #243632;
-}
 .city-hex.in-view::after {
   content: '';
   position: absolute;
-  inset: 6%;
+  inset: 5%;
   clip-path: inherit;
   background: rgba(249, 253, 255, .20);
-  z-index: -1;
+  z-index: -2;
   pointer-events: none;
 }
-.city-hex.in-view.relief::after {
-  inset: 9% 9% 16%;
-  background: rgba(255, 251, 237, .17);
+.city-hex .plot-surface {
+  position: absolute;
+  inset: 7% 8% 11%;
+  z-index: -1;
+  pointer-events: none;
+  clip-path: inherit;
+  background: var(--inlay) var(--art-materials) var(--surface-x) var(--surface-y) / 400% 300% no-repeat;
+  box-shadow: inset 0 2px 2px #ffeacc77, inset 0 -3px 2px #263632;
+}
+.city-hex.outer .plot-surface {
+  filter: brightness(.74);
 }
 .city-hex .desk-icon.plot-mark {
   flex: none;

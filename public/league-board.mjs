@@ -673,6 +673,7 @@ export class Chart {
       objects = [],
       lands = [],
       borders = new Map(),
+      habitat = new Map(),
       ambient = [];
     const self = this.s?.me?.seat;
     const eraFor = (owner) => this.s?.eras?.[owner] ?? this.s?.eras?.[self] ?? 0;
@@ -711,6 +712,7 @@ export class Chart {
       a.lineWidth = Math.max(0.55, z * 0.018);
       a.stroke();
       const water = g === 'Coast' || g === 'Ocean';
+      if (t?.v && !this.preview) paintVeil(a, sx, sy, z);
       if (water || t?.river) {
         const links = [];
         for (let i = 0; i < 6; i++) {
@@ -728,7 +730,8 @@ export class Chart {
         t || (this.preview && freeTown(k) ? { k, v: true, c: { owner: 0, name: 'Бирка' } } : null);
       const relief = reliefFor(displayTile);
       const lift = relief ? raisedPlot(a, sx, sy, z, relief, grain, materials) : 0;
-      if (t?.v && !this.preview) paintVeil(a, sx, sy - lift, z, !!relief);
+      if (z >= 22 && t?.v && !this.preview && !relief && !t.units?.length && !t.raider && !t.work?.road)
+        habitat.set(k, { k, sx, sy, g, grain });
       if (t?.v && t.work?.road) {
         const road = new Path2D();
         let links = 0;
@@ -1020,7 +1023,7 @@ export class Chart {
       a.fillText(String(index + 1), x, y - z * 0.42);
       a.restore();
     }
-    this.atmosphere.update(ambient, z);
+    this.atmosphere.update(ambient, z, habitat);
     this.paintRoutes();
     this.overview();
   }

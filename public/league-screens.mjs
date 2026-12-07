@@ -200,7 +200,8 @@ export function cityScreen(s, c, k, tab = 'land') {
             ...features.map(([, name]) => titleOf(name)), status
           ].filter(Boolean).join(' · ')
         ) +
-        '">' + markArt +
+        '">' +
+        (relief ? '<i class="plot-surface" aria-hidden="true"></i>' : '') + markArt +
         (status ? '<span class="plot-status" aria-hidden="true">' + (locked ? '◆' : '●') + '</span>' : '') +
         (n === c.k ? '<small>' + esc(c.name) + '</small>' : '') +
         '</button>'

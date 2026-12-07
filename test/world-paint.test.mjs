@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { chooseWildlifeSite } from '../public/map-wildlife.mjs';
 import { readFile } from 'node:fs/promises';
 import { rules } from '../public/season-rules.mjs';
 import { artCell, sheetNames, sheetColumns, sheetRows, unitStandards } from '../public/map-art.mjs';
@@ -124,4 +125,22 @@ test('resource, improvement and city layers use one readable mark and the matchi
   for (const name of [citySymbol(false, true), citySymbol(false, false), citySymbol(true, true)]) {
     assert.ok(artCell('sites', name));
   }
+});
+
+test('wildlife needs the right visible habitat and a connected three-hex flight path', () => {
+  const habitat = new Map();
+  for (const [x, g] of [[3, 'Forest'], [4, 'Plains'], [5, 'Coast']]) {
+    const k = tile(x, 3);
+    habitat.set(k, { k, sx: x * 40, sy: 80, g, grain: x });
+  }
+  const site = (kind) => chooseWildlifeSite(kind, 0, habitat, 320, 180);
+  assert.equal(site('leaves').k, tile(3, 3));
+  assert.equal(site('fish').k, tile(5, 3));
+  const flock = site('flock');
+  assert.equal(flock.k, tile(4, 3));
+  assert.deepEqual(new Set(Object.values(flock.path)), new Set([tile(3, 3), tile(5, 3)]));
+  habitat.delete(tile(5, 3));
+  assert.equal(site('flock'), null);
+  assert.equal(site('fish'), null);
+  assert.equal(chooseWildlifeSite('leaves', 0, habitat, 80, 80), null);
 });

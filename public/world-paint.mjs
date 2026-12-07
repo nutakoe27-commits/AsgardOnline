@@ -1,5 +1,7 @@
 import { artCell, landSlot, sheetRows, sheetColumns, unitStandards } from './map-art.mjs';
-import { tile, hash } from './league-map.mjs';
+import { edgeNeighbour, hash } from './league-map.mjs';
+import { Wildlife } from './map-wildlife.mjs';
+export { edgeNeighbour } from './league-map.mjs';
 
 const pigments = [
   '#382514',
@@ -18,10 +20,6 @@ const corners = Array.from({ length: 6 }, (_, i) => {
   const angle = (i / 3 - 0.5) * Math.PI;
   return [Math.cos(angle), Math.sin(angle)];
 });
-export function edgeNeighbour(x, y, i) {
-  const stagger = y & 1;
-  return tile(x + [stagger, 1, stagger, stagger - 1, -1, stagger - 1][i], y + [-1, 0, 1, 1, 0, -1][i]);
-}
 export function houseInk(owner, self) {
   if (!owner) return '#c9ba99';
   if (owner === self) return '#55f4d0';
@@ -274,9 +272,9 @@ function featherMask() {
   return c;
 }
 // The inset wash follows current sight. The outer band preserves the terrain and house borders.
-export function paintVeil(ctx, x, y, z, raised) {
-  hex(ctx, x, y, z * (raised ? 0.77 : 0.9));
-  ctx.fillStyle = raised ? 'rgba(255,251,237,.17)' : 'rgba(249,253,255,.20)';
+export function paintVeil(ctx, x, y, z) {
+  hex(ctx, x, y, z * 0.92);
+  ctx.fillStyle = 'rgba(249,253,255,.20)';
   ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,250,.29)';
   ctx.lineWidth = Math.max(0.55, z * 0.014);
@@ -459,11 +457,15 @@ export class Atmosphere {
     this.canvas = canvas;
     this.motion = matchMedia('(prefers-reduced-motion: reduce)');
     this.points = [];
+    this.habitat = new Map();
+    this.wildlife = new Wildlife();
     this.run = () => this.frame(performance.now());
     this.motion.addEventListener('change', this.run);
     document.addEventListener('visibilitychange', this.run);
   }
-  update(points, z) {
+  update(points, z, habitat = new Map()) {
+    this.habitat = habitat;
+    this.wildlifeClip = null;
     this.points = points;
     this.z = z;
     this.run();
@@ -482,9 +484,16 @@ export class Atmosphere {
     const a = c.getContext('2d');
     a.setTransform(ratio, 0, 0, ratio, 0, 0);
     a.clearRect(0, 0, w, h);
-    if (document.hidden || !this.points.length) return;
+    if (document.hidden || (!this.points.length && !this.habitat.size)) return;
     const still = this.motion.matches;
     a.save();
+    if (!still && this.habitat.size) {
+      if (!this.wildlifeClip) {
+        this.wildlifeClip = new Path2D();
+        for (const { sx, sy } of this.habitat.values()) appendHex(this.wildlifeClip, sx, sy, this.z);
+      }
+      this.wildlife.draw(a, now / 1000, this.habitat, this.z, this.wildlifeClip);
+    }
     for (const p of this.points) {
       const t = (now / 1000 / p.period + p.phase) % 1,
         z = this.z;

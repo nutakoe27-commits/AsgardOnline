@@ -12,6 +12,10 @@ export const tile = (x, y) =>
 export const valid = (k) => Number.isInteger(k) && k >= 0 && k < SIZE * SIZE;
 export const col = (k) => k % SIZE,
   row = (k) => Math.floor(k / SIZE);
+export function edgeNeighbour(x, y, i) {
+  const stagger = y & 1;
+  return tile(x + [stagger, 1, stagger, stagger - 1, -1, stagger - 1][i], y + [-1, 0, 1, 1, 0, -1][i]);
+}
 export function distance(a, b) {
   const y = row(a),
     v = row(b),
