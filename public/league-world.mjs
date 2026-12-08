@@ -78,6 +78,10 @@ export function unitOrders(h, u, t, now, speed = 1) {
     return orders;
   }
   const taskButton = (label) => add(label, 'target', { kind:'task', id:u.id }, true);
+  if (u.autoExplore) {
+    add('Остановить авторазведку', 'order', { action: 'stopExplore', id: u.id });
+    return orders;
+  }
   if (u.due) {
     const follow = followingOrder(u);
     if (follow) taskButton(follow);
@@ -96,7 +100,10 @@ export function unitOrders(h, u, t, now, speed = 1) {
     return orders;
   }
   if (u.type === 'Worker' || u.type === 'Work Boats') taskButton(u.type === 'Work Boats' ? 'Освоить акваторию' : 'Улучшить землю');
-  if (u.type === 'Scout') taskButton('Разведать местность');
+  if (u.type === 'Scout') {
+    if (h.guard?.unit !== u.id) add('Авторазведка', 'order', { action: 'autoExplore', id: u.id }, true);
+    taskButton('Разведать местность');
+  }
   if (u.type === 'Caravan' && h.cities.some((c) => c.k === u.k))
     add('Отправить груз', 'freight', { id: u.id }, true);
   if (u.type === 'Worker' && h.tech.includes('The Wheel'))

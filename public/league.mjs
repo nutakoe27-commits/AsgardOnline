@@ -551,7 +551,7 @@ function render(updateDialog = false) {
     target = preview = null;
     ++previewToken;
   }
-  if (target?.kind === 'task' && (!actor || actor.combat || actor.trip || actor.assault)) target = preview = null;
+  if (target?.kind === 'task' && (!actor || actor.combat || actor.trip || actor.assault || actor.autoExplore)) target = preview = null;
   chart.suggestions = target?.suggestions?.map(v => v.k);
   chart.exits = target?.kind === 'retreat' ? actor?.combat?.exits : chart.suggestions;
   chart.plan =
@@ -787,6 +787,8 @@ function render(updateDialog = false) {
   const weapon = $('weapon-status');
   let status = '';
   if (u?.hold || u?.orderIssue) status = '<strong class="plan-blocked">! Приказ прерван</strong><small>' + esc(u.hold?.reason || u.orderIssue) + '</small>';
+  else if (u?.autoExplore) status = row('Авторазведка', u.path.length
+    ? 'К границе тумана · ' + position(u.path.at(-1)) : 'Ждёт свободного пути');
   else if (u?.trip) {
     const j = u.trip,
       k = j.returning ? j.source : j.goal;
@@ -873,7 +875,10 @@ function render(updateDialog = false) {
        target.intent ? 'Поблизости нет подходящей цели. Можно выбрать землю самостоятельно.' :
        'Выберите на карте землю для следующего действия.') + '</p>' +
       (target.suggestions || []).map((v,i) => button((i+1) + ' · ' + (v.name ? titleOf(v.name) : 'Разведать границу') +
-        ' · '+position(v.k),'pickTaskHex',{k:v.k})).join(' ') + ' '+button(target.guided?'Пропустить':'Отмена','cancelTarget');
+        ' · '+position(v.k),'pickTaskHex',{k:v.k})).join(' ') +
+      (target.guided && actor?.type === 'Scout' && !actor.due && h.guard?.unit !== actor.id
+        ? ' ' + button('Авторазведка', 'order', {action:'autoExplore', id:actor.id}) : '') +
+      ' '+button(target.guided?'Пропустить':'Отмена','cancelTarget');
   } else if (target) {
     const captions = {
       tract: 'Строительство тракта',
@@ -1208,7 +1213,7 @@ function updateCombatTimers() {
     if (el.textContent !== label) el.textContent = label;
   }
   chart.tickMarches(now);
-  if (s.me?.units.some((u) => u.itinerary && u.due > s.season.now && u.due <= now)) needsState = true;
+  if (s.me?.units.some((u) => (u.itinerary || u.autoExplore) && u.due > s.season.now && u.due <= now)) needsState = true;
   for (const el of document.querySelectorAll('.combat-meter[data-end]')) {
     const start = Number(el.dataset.start),
       end = Number(el.dataset.end);

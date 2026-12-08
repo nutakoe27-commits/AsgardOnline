@@ -1198,6 +1198,7 @@ function healRate(w, h, u, k, fort) {
 }
 const atWar = (w, a, b) => w.relations[keyPair(a, b)]?.war === true;
 function stop(u, preservePlan = false) {
+  delete u.autoExplore;
   if (!preservePlan) delete u.agenda;
   delete u.runningTask;
   delete u.hold;
@@ -2026,6 +2027,7 @@ function availableTasks(w, h, u, from, k, visible = sight(w, h), continuingRecov
 }
 
 function taskOrigin(w, h, u) {
+  demand(!u.autoExplore, 'Для ручного приказа остановите авторазведку.');
   demand(!u.hold, 'Сначала возобновите или снимите приостановленный план.');
   const line = u.agenda || [],
     last = line.at(-1);
@@ -2160,7 +2162,107 @@ function firstTargets(w, h, u) {
   return { options: options.slice(0, 2) };
 }
 
+// Reservations belong to the remaining routes, so stopping or losing a scout releases them.
+function scoutTraffic(w, h, u, forecast) {
+  const lanes = new Set(), coverage = new Set();
+  for (const id of h.units) {
+    const other = w.units[id];
+    if (other === u || other.type !== 'Scout' || !other.path.length) continue;
+    lanes.add(other.k);
+    for (const leg of [other.path, ...(other.marches || [])]) {
+      for (const k of leg) {
+        if (forecast) {
+          for (const n of around(k, sightRange(other))) if (!h.seen[n]) coverage.add(n);
+        }
+        lanes.add(k);
+      }
+    }
+  }
+  return { lanes, coverage };
+}
+
+function scoutPassage(w, h, u, k, visible, ignoreTraffic = false) {
+  if (!h.seen[k]) return false;
+  // Beyond current sight, plan from the house's last survey, never from live occupants.
+  if (visible && !visible.has(k)) return !h.seen[k].kind && openFor(w, h, u.type, k);
+  const owner = ownerAt(w, k);
+  if (owner && owner !== h.seat &&
+      (atWar(w, h.seat, owner) || !w.relations[keyPair(h.seat, owner)]?.open)) return false;
+  if (isCamp(w, k) || neutral(w, k) || (w.cities[k] && w.cities[k].owner !== h.seat) ||
+      (mineVillage(w, k) && owner !== h.seat)) return false;
+  const passing = ignoreTraffic && assets(w, k).find(v => v.owner === h.seat && v.type === 'Scout' && v.path.length);
+  if (!freeSlot(w, h, u.type, k, passing?.id ?? u.id)) return false;
+  return !around(k).some(n => (!visible || visible.has(n)) && (w.barbs[n] !== undefined ||
+    assets(w, n).some(v => atWar(w, h.seat, v.owner) && !citizen(v))));
+}
+
+const scoutHorizon = 32;
+const surveyComplete = 'В пределах ' + scoutHorizon + ' переходов нет безопасного пути к новым землям.';
+
+function scoutRoute(w, h, u, visible, traffic) {
+  const parents = new Map([[u.k, null]]), range = sightRange(u);
+  let frontier = [u.k], best, bestScore = 0, limit = scoutHorizon;
+  for (let depth = 1; depth <= limit && frontier.length; depth++) {
+    const next = [];
+    for (const from of frontier) {
+      for (const k of neighbours(from)) {
+        if (parents.has(k)) continue;
+        parents.set(k, from);
+        if (traffic?.lanes.has(k) || !scoutPassage(w, h, u, k, visible, !traffic)) continue;
+        next.push(k);
+        let gain = 0;
+        for (const n of around(k, range)) if (!h.seen[n] && !traffic?.coverage.has(n)) gain++;
+        const score = gain / depth;
+        if (score > bestScore) {
+          best = k;
+          bestScore = score;
+          // Compare nearby vantage points without traversing the entire explored empire.
+          limit = Math.min(limit, depth + 2);
+        }
+      }
+    }
+    frontier = next;
+  }
+  if (best === undefined) return null;
+  const path = [];
+  for (let k = best; k !== u.k; k = parents.get(k)) path.push(k);
+  return path.reverse();
+}
+
+function planSurvey(w, h, u) {
+  const visible = sight(w, h), traffic = scoutTraffic(w, h, u, true);
+  const path = scoutRoute(w, h, u, visible, traffic);
+  if (path) {
+    u.autoExplore = true;
+    startMarch(w, u, path);
+  } else if (traffic.lanes.size && scoutRoute(w, h, u, visible, null)) {
+    // A route exists after the other scouts finish. Retry at the next normal movement interval.
+    u.autoExplore = true;
+    u.fort = false;
+    u.path = [];
+    delete u.stepStarted;
+    scheduleUnit(w, u, STEP);
+  } else if (u.autoExplore) interruptOrder(w, u, surveyComplete);
+  else throw Error(surveyComplete);
+}
+
+function advanceSurvey(w, u) {
+  const h = w.houses[u.owner - 1], next = u.path[0], goal = u.path.at(-1);
+  if (next !== undefined && scoutPassage(w, h, u, next) &&
+      !scoutTraffic(w, h, u, false).lanes.has(next) && around(goal, sightRange(u)).some(k => !h.seen[k])) {
+    u.path.shift();
+    occupyHex(w, u, next);
+    if (!u.autoExplore) return;
+    if (u.k === next && u.path.length && around(goal, sightRange(u)).some(k => !h.seen[k])) {
+      scheduleUnit(w, u, duration(w, u, u.path[0]));
+      return;
+    }
+  }
+  planSurvey(w, h, u);
+}
+
 function unitEvent(w, u) {
+  if (u.autoExplore) return advanceSurvey(w, u);
   if (u.job) {
     const j = u.job;
     if (j === 'reload' || j === 'rest') {
@@ -2439,6 +2541,7 @@ export function command(w, h, order) {
   let givenUnitOrder = false;
   const needUnit = () => {
     demand(u?.owner === h.seat, 'Выберите свой отряд.');
+    demand(!u.autoExplore || action === 'stop' || action === 'stopExplore', 'Для ручного приказа остановите авторазведку.');
     givenUnitOrder = true;
   };
   const idle = () => {
@@ -2699,6 +2802,17 @@ export function command(w, h, order) {
       complete(w, h, c);
       break;
     }
+    case 'autoExplore':
+      idle();
+      demand(u.type === 'Scout', 'Для авторазведки выберите разведчика.');
+      demand(!u.hold && !u.agenda?.length && h.guard?.unit !== u.id, 'Сначала освободите разведчика от текущего поручения.');
+      planSurvey(w, h, u);
+      break;
+    case 'stopExplore':
+      needUnit();
+      demand(u.autoExplore, 'Авторазведка уже остановлена.');
+      stop(u);
+      break;
     case 'queueTask': {
       needUnit();
       const p = taskPreview(w, h, u, k);
@@ -3579,6 +3693,7 @@ function previewOrder(w, h, id, k, kind, previousLeg) {
       (kind === 'queueMove' || !u.due),
     'Выберите свободный отряд и место назначения.'
   );
+  demand(!u.autoExplore, 'Для ручного приказа остановите авторазведку.');
   let departure = previousLeg?.arrival ?? w.now;
   if (previousLeg) u = { ...u, k: previousLeg.path.at(-1) };
   const append = kind === 'queueMove';
