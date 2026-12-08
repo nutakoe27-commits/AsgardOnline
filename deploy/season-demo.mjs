@@ -32,6 +32,7 @@ for (const name of [
   'settlement-art',
   'league-engine',
   'league-board',
+  'troop-signals',
   'map-art',
   'map-wildlife',
   'world-paint',

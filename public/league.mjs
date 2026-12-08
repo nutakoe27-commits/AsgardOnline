@@ -6,6 +6,7 @@ import { boosters, landingSupplies, seasonDayAt, expeditionWindow, supplyTasks }
 import { logisticsKinds } from './commerce.mjs';
 import { articleList, articleText, codexLayout, findArticles } from './encyclopedia.mjs';
 import { productionSummary, productionDesk, nextEmptyCity, futureProjects, projectDetail } from './production-desk.mjs';
+import { landTroops, standards, troopSide, nearbyAttackers } from './troop-signals.mjs';
 import { armyGroups, portraitClass } from './field-desk.mjs';
 import { landFacts, installLeagueHelp } from './league-help.mjs';
 import {
@@ -372,6 +373,7 @@ function revealActions(area) {
 async function destination(k) {
   const token = ++previewToken,
     { kind, id } = target;
+  if (target.contact && target.contact.k !== k) delete target.contact;
   target.picking = true;
   preview = null;
   render();
@@ -414,24 +416,26 @@ async function destination(k) {
   render();
   if (target && preview) revealActions($('target-panel'));
 }
-function select(k) {
+function select(k, standard) {
   if (!s?.me) return;
   if (target) {
     destination(k);
     return;
   }
+  const piece = standard && landTroops(chart.data.get(k)).find(u => u.id === standard.lead.id);
   selected = k;
   chart.focus = k;
-  unit = null;
-  inspecting = true;
-  inspectedPiece = null;
+  unit = piece?.owner === s.me.seat ? piece.id : null;
+  inspecting = unit == null;
+  inspectedPiece = inspecting && piece ? piece.id : null;
   moreOrders = false;
   render();
-  revealActions($('ground-card'));
+  if (piece) keepTroopInView(k);
+  revealActions($(unit == null ? 'ground-card' : 'panel'));
 }
-function fly(k, id = null, province = false) {
+function fly(k, id = null, province = false, observed = null) {
   inspecting = province;
-  inspectedPiece = null;
+  inspectedPiece = observed;
   selected = k;
   unit = id;
   target = null;
@@ -453,11 +457,44 @@ function setDeskHtml(el, html) {
     el.deskHtml = html;
   }
 }
+let rosterPage = 'own', rosterFilter = 'all';
+function keepTroopInView(k) {
+  if (wideDesk.matches) return;
+  const map = chart.el.getBoundingClientRect();
+  const panel = $('selection').getBoundingClientRect();
+  const y = chart.el.clientHeight / 2 + (1.5 * latitude(k) - chart.y) * chart.z;
+  const bottom = panel.top - map.top - chart.z * .85;
+  if (y <= bottom) return;
+  const top = document.querySelector('.top-right').getBoundingClientRect().bottom - map.top + chart.z;
+  const middle = Math.max(chart.z, (Math.min(top, bottom) + bottom) / 2);
+  chart.y += (y - middle) / chart.z;
+  chart.clamp();
+  chart.draw();
+  chart.shifted();
+}
 function renderDesk(h) {
   $('projects-toggle').disabled = !h.cities.length;
-  if (!$('army-drawer').hidden)
-    setDeskHtml($('army-drawer'), armyGroups(h) || '<p>У дома пока нет отрядов.</p>');
+  const contacts = s.contacts || [];
+  const enemies = contacts.filter(u => troopSide(h, u.owner) === 'hostile').length;
+  const count = $('enemy-count');
+  count.hidden = !enemies;
+  count.textContent = enemies ? '× ' + enemies : '';
+  $('army-toggle').setAttribute('aria-label', enemies ? 'Дружина · противников в поле зрения: ' + enemies : 'Дружина');
+  const drawer = $('army-drawer');
+  if (drawer.hidden) return;
+  const focus = drawer.contains(document.activeElement) ? document.activeElement : null;
+  setDeskHtml(drawer, armyGroups(h, contacts, { page: rosterPage, filter: rosterFilter, unit, observed: inspecting ? inspectedPiece : null, land: selected, houses: s.contactHouses }));
+  if (focus && !focus.isConnected) {
+    const next = focus.id === 'army-filter' ? $('army-filter') : [...drawer.querySelectorAll('button')].find(
+      b => b.dataset.act === focus.dataset.act && b.dataset.args === focus.dataset.args);
+    (next || drawer.querySelector('button[aria-pressed="true"]'))?.focus({ preventScroll: true });
+  }
 }
+$('army-drawer').onchange = e => {
+  if (e.target.id !== 'army-filter') return;
+  rosterFilter = e.target.value;
+  renderDesk(s.me);
+};
 $('army-toggle').onclick = () => {
   if (!s?.me) return;
   toggleDesk('army', $('army-drawer').hidden);
@@ -486,7 +523,13 @@ function render(updateDialog = false) {
     world = s.season;
   document.documentElement.dataset.artEra = s.eras?.[h?.seat] ?? 0;
   chart.unit = unit;
+  chart.observed = inspecting && !target ? inspectedPiece : null;
   chart.focus = preview?.k ?? target?.legs?.at(-1)?.k ?? selected ?? chart.focus;
+  if (target?.contact && !s.contacts?.some(v => v.k === target.contact.k && v.id === target.contact.id && troopSide(h, v.owner) === 'hostile')) {
+    target = preview = null;
+    ++previewToken;
+    toast('Противника больше нет на этой земле.');
+  }
   const actor = h?.units.find((u) => u.id === unit);
   if (
     target &&
@@ -634,31 +677,54 @@ function render(updateDialog = false) {
   $('selection').hidden = !u && !city && !inspectGround;
   $('actor-card').hidden = inspectGround || (!u && !city);
   $('ground-card').hidden = !inspectGround;
-  const otherUnits = t?.v ? (t.units || []).filter(v => v.owner !== h.seat) : [];
-  const observed = inspectGround && otherUnits.find(v => v.id === inspectedPiece);
+  const otherUnits = landTroops(t).filter(v => v.owner !== h.seat);
+  const observed = inspectGround && (otherUnits.find(v => v.id === inspectedPiece) ||
+    (!t && s.contacts?.find(v => v.k === selected && v.id === inspectedPiece)));
   const otherCity = inspectGround && inspectedPiece === 'city' && t?.v && t.c && !city;
-  const band = inspectGround && inspectedPiece === 'band' && t?.v && t.raider;
   const tab = (label, act, args, active) => button(label, act, args, active ? 'active' : '', Boolean(active));
   const tabs = [
-    tab(groundName, 'pickGround', {}, inspectGround && !observed && !otherCity && !band),
+    tab(groundName, 'pickGround', {}, inspectGround && !observed && !otherCity),
     ...(city ? [tab(city.name, 'pickCity', {k:city.k}, !inspectGround && !u)] :
        t?.v && t.c ? [tab(t.c.name, 'observePiece', {key:'city'}, otherCity)] : []),
     ...stack.map(v => tab(titleOf(v.type), 'pickUnit', {id:v.id}, v.id === unit)),
-    ...otherUnits.map(v => tab(titleOf(v.type), 'observePiece', {key:v.id}, observed?.id === v.id)),
-    ...(t?.v && t.raider ? [tab('Варвары', 'observePiece', {key:'band'}, band)] : [])
+    ...otherUnits.map(v => {
+      const side = troopSide(h, v.owner);
+      return button(standards[side].mark + ' ' + (v.owner ? titleOf(v.type) : 'Варвары'),
+        'observePiece', {key:v.id}, 'troop-tab ' + side, observed?.id === v.id);
+    })
   ].join('');
   if (inspectGround) {
     const info = landFacts(t, h.tech, s.eras);
-    const name = observed ? titleOf(observed.type) : otherCity ? t.c.name : band ? 'Варвары' : info.name;
-    const detail = observed ? 'Дом №' + observed.owner + ' · здоровье ' + observed.hp :
-      otherCity ? (t.c.owner ? 'Дом №' + t.c.owner : 'Вольный город') + ' · защита ' + t.c.hp :
-      band ? 'Здоровье · ' + t.raider : '';
-    const hasObjects = city || t?.v && (t.c || t.raider) || stack.length || otherUnits.length;
+    const name = observed ? (observed.owner ? titleOf(observed.type) : 'Варвары') : otherCity ? t.c.name : info.name;
+    const hasObjects = city || t?.v && t.c || stack.length || otherUnits.length;
+    let detail = '';
+    if (observed) {
+      const side = troopSide(h, observed.owner), standard = standards[side];
+      const role = R.units[observed.type];
+      const guard = role.unitType.includes('Civilian') && otherUnits.find(v => v.owner === observed.owner && !R.units[v.type].unitType.includes('Civilian'));
+      const roleText = role.unitType.includes('Civilian') ? (guard ? 'Под охраной · ' + titleOf(guard.type) : 'Гражданский отряд') :
+        role.rangedStrength ? 'Базовая дальность стрельбы · ' + (role.range || 2) : 'Ближний бой';
+      const house = observed.owner ? (s.contactHouses?.[observed.owner] || houseNames.get(observed.owner) || 'Дом №' + observed.owner) : 'Варварская дружина';
+      detail = '<div class="contact-detail ' + side + '"><strong>' + standard.mark + ' ' + standard.label + '</strong><span>' +
+        esc(house) + '</span><b>' + observed.hp + ' ОЗ</b><small>' + esc(roleText) + '</small></div>';
+      if (side === 'hostile') {
+        const options = nearbyAttackers(h, selected, world.now);
+        detail += options.length ? '<div class="contact-response"><label for="response-unit">Отряд для атаки</label><select id="response-unit" data-foe="' + observed.id + '">' +
+          options.map(v => '<option value="' + v.id + '">' + esc(titleOf(v.type)) + ' · ' + v.hp + ' ОЗ · ' + position(v.k) + '</option>').join('') +
+          '</select>' + button('Прогноз боя', 'inspectBattle', { foe: observed.id, k: selected }) + '</div>' :
+          '<small class="roster-empty">В радиусе атаки нет свободных отрядов.</small>';
+      }
+    } else if (otherCity) {
+      detail = '<small class="land-observed">' + (t.c.owner ? 'Дом №' + t.c.owner : 'Вольный город') + ' · защита ' + t.c.hp + '</small>';
+    }
+    const previousResponder = $('response-unit');
+    const chosen = previousResponder?.dataset.foe === String(observed?.id) ? previousResponder.value : null;
     setDeskHtml($('ground-card'), (hasObjects ? '<div class="province-switch" role="group" aria-label="Местность и объекты">' +
       tabs + '</div>' : '') + '<header class="land-heading"><h3>' + esc(name) + '</h3><small>' +
       col(selected) + ' / ' + latitude(selected) + '</small></header>' +
-      (detail ? '<small class="land-observed">' + esc(detail) + '</small>' : landSummary(info)) +
-      button(water(t?.g) ? 'Осмотреть акваторию' : 'Осмотреть землю', 'tile'));
+      (detail || landSummary(info)) + (observed ? '' : button(water(t?.g) ? 'Осмотреть акваторию' : 'Осмотреть землю', 'tile')));
+    const responder = $('response-unit');
+    if (responder && chosen && [...responder.options].some(o => o.value === chosen)) responder.value = chosen;
   }
   const portrait = u
     ? portraitClass('units', u.type)
@@ -1697,6 +1763,7 @@ document.addEventListener('click', (e) => {
     inspecting = true;
     inspectedPiece = a.key;
     render();
+    keepTroopInView(selected);
     revealActions($('ground-card'));
     return;
   }
@@ -1801,6 +1868,7 @@ document.addEventListener('click', (e) => {
       body.terms = preview.terms;
     }
     if (target.kind === 'queueMove') body.from = preview.from;
+    if (target.contact) body.expectedContact = target.contact.id;
     preview = null;
     target = null;
     ++previewToken;
@@ -1860,12 +1928,34 @@ document.addEventListener('click', (e) => {
       return;
     }
   }
-  if (kind === 'cycleTroop') {
-    const troops = s.me.units.filter((u) => u.type === a.name);
-    if (!troops.length) return;
-    const next = troops[(troops.findIndex((u) => u.id === unit) + 1) % troops.length];
+  if (kind === 'inspectBattle') {
+    const foe = s.contacts?.find(v => v.id === a.foe && v.k === a.k);
+    const u = nearbyAttackers(s.me, a.k, s.season.now).find(v => v.id === Number($('response-unit')?.value));
+    if (!u || !foe || troopSide(s.me, foe.owner) !== 'hostile') return;
+    unit = u.id;
+    selected = u.k;
+    inspecting = false;
+    inspectedPiece = null;
+    target = { kind: R.units[u.type].rangedStrength ? 'shot' : 'move', id: u.id, combatOnly: true, contact: { id: foe.id, k: foe.k } };
+    return destination(foe.k);
+  }
+  if (kind === 'rosterTab') {
+    rosterPage = a.page;
+    renderDesk(s.me);
+    $('army-drawer').scrollTop = 0;
+    return;
+  }
+  if (kind === 'rosterPick') {
+    const own = a.side === 'own';
+    const u = (own ? s.me.units : s.contacts || []).find(v => v.id === a.id);
+    if (!u) return;
     if (!wideDesk.matches) toggleDesk('army', false);
-    return fly(next.k, next.id);
+    fly(u.k, own ? u.id : null, !own, own ? null : u.id);
+    keepTroopInView(u.k);
+    const actions = $(own ? 'panel' : 'ground-card');
+    revealActions(actions);
+    if (e.detail === 0) actions.querySelector('button')?.focus({preventScroll:true});
+    return;
   }
   if (kind === 'bookLink' || kind === 'article') {
     if (kind === 'article') bookListOrigin = el;

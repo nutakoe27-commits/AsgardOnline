@@ -1,3 +1,4 @@
+import { standards } from './troop-signals.mjs';
 import { unitStandards } from './map-art.mjs';
 import { plotYields } from './plot-yields.mjs';
 import { installHelp } from './hover-help.mjs';
@@ -60,7 +61,9 @@ const ids = {
   'trade-price':
     'Столько золота покупатель заплатит за поставку одной единицы ресурса на 24 игровых часа.',
   'army-toggle':
-    'Показывает военные и гражданские отряды. Нажатие на тип отряда переносит к нему камеру.',
+    'Свои отряды и войска в поле зрения. Число у красного знамени показывает, сколько видно противников.',
+  'response-unit': 'Выберите свой отряд для оценки удара по этой земле.',
+  'army-filter': 'Оставляет в списке свои отряды, которым нужен приказ или которые сейчас сражаются.',
   'projects-toggle':
     'Открывает доступные проекты города. Выберите проект, затем добавьте его в очередь.',
   'build-city': 'Выбирает город, который получит новый проект.',
@@ -108,7 +111,9 @@ const actions = {
   replayField: 'Возвращает эту учебную позицию к началу боя.',
   mode: 'Переключает между общим сетевым сезоном и личной тренировкой.',
   book: 'Открывает справочник по отрядам, постройкам, технологиям и условиям их получения.',
-  cycleTroop: 'Переходит к следующему вашему отряду этого типа.',
+  inspectBattle: 'Открывает прогноз боя. Для отправки приказа потребуется подтверждение.',
+  rosterPick: 'Показать этот отряд на карте и открыть его карточку.',
+  rosterTab: 'Переключает список между своими отрядами и войсками в поле зрения.',
   bookMore: 'Добавляет следующую страницу найденных статей.',
   bookTab: 'Показывает статьи выбранного раздела. Список можно отфильтровать поиском.',
   hall: 'Возвращает в меню с выбором миров и матчей с друзьями.',
@@ -446,16 +451,6 @@ const fields = {
   'Сохранено при утрате города': 'Показывает сохранённую часть счёта после потери города.',
   'Удержание поселений': 'За каждый полный игровой час удержания рудничного посёлка дом получает очко.'
 };
-function atTile(chart, point) {
-  if (!point) return chart.focus;
-  const r = chart.el.getBoundingClientRect(),
-    x = point.x - r.left,
-    y = point.y - r.top;
-  return (
-    chart.banners?.find((b) => Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= 9)?.k ??
-    chart.hit(x, y)
-  );
-}
 const eraNames = Object.values(R.eras);
 function unitEra(era) {
   return unitStandards[era] ? eraNames[era] + ' · ' + unitStandards[era].name : '';
@@ -522,7 +517,14 @@ export function installLeagueHelp(context) {
       return answer(ruleHelp(el.dataset.rule, el.dataset.key, h?.nation), titleOf(el.dataset.key));
     if (el.dataset.stat) return answer(stats[el.dataset.stat], statName[el.dataset.stat]);
     if (id === 'map') {
-      const k = atTile(chart, point);
+      const rect = chart.el.getBoundingClientRect();
+      const { k, standard } = point ? chart.pickAt(point.x - rect.left, point.y - rect.top) : { k: chart.focus };
+      if (standard && !target) {
+        const { side, lead, count } = standard;
+        const name = lead.owner ? titleOf(lead.type) : 'Варвары';
+        return answer(lead.hp + ' ОЗ' + (count > 1 ? ' · Отрядов под знаменем: ' + count : '') +
+          '. Нажмите на знамя, чтобы открыть карточку.', standards[side].label + ' · ' + name);
+      }
       return h && valid(k)
         ? tileHelp(chart.data.get(k), k, h.tech, s.eras)
         : answer(

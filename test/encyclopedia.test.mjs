@@ -37,6 +37,8 @@ test('map production uses the selected city and allows repeat units but only one
 });
 
 test('military and civilian counts remain distinct on the command panel', () => {
-  const html = armyGroups({ units: [{ type: 'Warrior' }, { type: 'Worker' }, { type: 'Worker' }] });
-  assert.match(html, /Дружина.*Воин · 1.*Гражданские.*Рабочий · 2/);
+  const units = ['Warrior','Worker','Worker'].map((type, id) => ({ type, id, owner:1, k:48, hp:100 }));
+  const html = armyGroups({ seat:1, units });
+  assert.match(html, /Дружина · 1.*Воин.*Гражданские · 2.*Рабочий/);
+  assert.equal((html.match(/data-act="rosterPick"/g) || []).length, 3);
 });

@@ -1,3 +1,4 @@
+import { drawStandard, standards, troopGroups, troopSide } from './troop-signals.mjs';
 import { baseForPiece, citySymbol, groundSymbol } from './plot-materials.mjs';
 import { taskName } from './orders-desk.mjs';
 import { unitSchedule } from './planning.mjs';
@@ -150,22 +151,19 @@ export class Chart {
       const p = point(e);
       this.pointers.delete(e.pointerId);
       if (!this.dragged) {
-        const label = this.banners?.find(
-          (b) => Math.abs(p[0] - b.x) <= b.w / 2 && Math.abs(p[1] - b.y) <= 9
-        );
-        const k = label?.k ?? this.hit(...p);
-        if (k >= 0) {
-          if (e.pointerType === 'touch') tappedTile = k;
-          else onPick(k);
+        const pick = this.pickAt(...p);
+        if (pick.k >= 0) {
+          if (e.pointerType === 'touch') tappedTile = pick;
+          else onPick(pick.k, pick.standard);
         }
       } else if (!this.pointers.size) this.shifted();
     };
     // Opening the card on touch release can place a new button under the ensuing click.
     canvas.onclick = () => {
       if (tappedTile !== null) {
-        const k = tappedTile;
+        const pick = tappedTile;
         tappedTile = null;
-        onPick(k);
+        onPick(pick.k, pick.standard);
       }
     };
     canvas.onpointercancel = (e) => {
@@ -200,6 +198,13 @@ export class Chart {
   shifted() {
     const k = nearest(this.x, this.y);
     if (k >= 0) this.onPan(k);
+  }
+  pickAt(x, y) {
+    const standard = this.standards?.find(b =>
+      Math.abs(x - b.x) <= b.w / 2 + 2 && Math.abs(y - b.y) <= b.h / 2 + 2);
+    if (standard) return { k: standard.k, standard };
+    const label = this.banners?.find(b => Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= 9);
+    return { k: label?.k ?? this.hit(x, y) };
   }
   hit(x, y) {
     return nearest(
@@ -649,6 +654,25 @@ export class Chart {
       a.fillStyle = '#f4c679';
       a.fillRect(((col(c.k) - left) * w) / span - 1, ((row(c.k) - top) * h) / span - 1, 4, 4);
     }
+    if (!this.overviewWorld && this.s?.me) {
+      // Draw hostile contacts last so a stack or nearby settlement cannot hide the warning.
+      const marks = [...this.s.me.units, ...(this.s.contacts || [])];
+      for (const side of ['own', 'peaceful', 'hostile']) {
+        for (const u of marks) {
+          if (troopSide(this.s.me, u.owner) !== side) continue;
+          const x = ((col(u.k) - left + .5) * w) / span, y = ((row(u.k) - top + .5) * h) / span;
+          a.beginPath();
+          if (side === 'own') a.arc(x, y, 2.2, 0, Math.PI * 2);
+          else {
+            a.moveTo(x, y - 3.6); a.lineTo(x + 3.1, y + 2.4);
+            if (side === 'peaceful') a.lineTo(x, y + 4);
+            a.lineTo(x - 3.1, y + 2.4); a.closePath();
+          }
+          a.strokeStyle = '#192828'; a.lineWidth = 2; a.stroke();
+          a.fillStyle = standards[side].rim; a.fill();
+        }
+      }
+    }
     const vw = ((this.el.clientWidth / (this.z * 1.732)) * w) / span,
       vh = ((this.el.clientHeight / (this.z * 1.5)) * h) / span;
     a.strokeStyle = '#e8d8af';
@@ -684,6 +708,7 @@ export class Chart {
       Math.floor((this.y - h / 2 / z) / 1.5) - 1
     ];
     this.banners = [];
+    this.standards = [];
     const labels = [],
       unitGlows = [],
       badges = new Path2D(),
@@ -844,14 +869,16 @@ export class Chart {
       if (!t.v) continue;
       const c = t.c,
         town = towns.get(t.k);
+      const picked = t.k === this.focus ? this.observed ?? this.unit : this.unit;
+      const groups = this.s?.me ? troopGroups(t, this.s.me, picked) : [];
       const u =
-        t.units?.find((v) => v.id === this.unit) ||
+        t.units?.find((v) => v.id === picked) ||
         t.units?.find((v) => !R.units[v.type]?.unitType.includes('Civilian')) ||
         t.units?.[0];
       const ink = houseInk(c?.owner ?? u?.owner ?? t.owner, self);
       const settled = c || t.village || t.camp;
       const shared = settled || ((u || t.raider) && symbol);
-      const r = z * (settled ? 0.32 : shared ? 0.44 : 0.62);
+      const r = Math.max(8, z * (settled ? 0.46 : shared ? 0.53 : 0.67));
       if (c) {
         const capital = town?.capital || town?.buildings?.includes('Palace');
         const site = citySymbol(c.siege, capital);
@@ -891,6 +918,20 @@ export class Chart {
         );
         particles('hearth', sx + z * 0.12, sy - z * 0.32, grain);
       }
+      if (groups.some(g => g.side === 'hostile')) {
+        // Short split brackets mark the dangerous land without covering its figure or the border.
+        const danger = new Path2D();
+        for (const dir of [-1, 1]) {
+          danger.moveTo(sx + dir * z * .68, sy - z * .24);
+          danger.lineTo(sx + dir * z * .75, sy - z * .12);
+          danger.lineTo(sx + dir * z * .75, sy + z * .13);
+        }
+        a.save();
+        a.lineJoin = a.lineCap = 'round';
+        a.strokeStyle = '#572c34'; a.lineWidth = Math.max(3, z * .095); a.stroke(danger);
+        a.strokeStyle = '#ff927c'; a.lineWidth = Math.max(1.7, z * .047); a.stroke(danger);
+        a.restore();
+      }
       if (t.raider) {
         unitGlows.push(this.art.token(
           a,
@@ -898,8 +939,8 @@ export class Chart {
           'Raider warband',
           sx + (settled || u ? -z * 0.32 : shared ? z * 0.34 : 0),
           sy - (settled || u ? z * 0.32 : 0),
-          z * (settled || u ? 0.3 : 0.42),
-          '#ee9b87',
+          Math.max(8, z * (settled || u ? 0.4 : 0.59)),
+          standards.hostile.rim,
           '⚔'
         ));
       }
@@ -913,11 +954,11 @@ export class Chart {
           x,
           y,
           r,
-          houseInk(u.owner, self),
+          standards[troopSide(this.s.me, u.owner)].rim,
           unitMark(u.type),
           eraFor(u.owner)
         ));
-        if (u.id === this.unit) {
+        if (u.id === picked) {
           const radius = Math.max(8, r + 2), arm = radius * .43;
           const corners = new Path2D();
           for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
@@ -967,21 +1008,23 @@ export class Chart {
             shared ? x - r * 0.26 : x + r * 0.83,
             shared ? y + r * 1.08 : y - r * 0.70,
             Math.max(6, r * 0.67),
-            houseInk(companion.owner, self),
+            standards[troopSide(this.s.me, companion.owner)].rim,
             unitMark(companion.type),
             eraFor(companion.owner)
           ));
-        } else if (t.units.length > 1) {
-          const countBadge = new Path2D();
-          countBadge.arc(x + r * 0.78, y - r * 0.75, 6, 0, 2 * Math.PI);
-          badges.addPath(countBadge);
-          a.fillStyle = ink;
-          a.fill(countBadge);
-          a.fillStyle = '#1e3341';
-          a.textAlign = 'center';
-          a.textBaseline = 'middle';
-          a.font = 'bold 9px system-ui';
-          a.fillText(String(t.units.length), x + r * 0.78, y - r * 0.75);
+        }
+      }
+      if (groups.length) {
+        const weight = g => g.count > 1 ? 1.77 : g.side === 'hostile' ? 1.38 : 1.13;
+        const space = SQ * z - 2 * groups.length;
+        const height = Math.min(Math.max(14, Math.min(21, z * .42)), space / groups.reduce((n, g) => n + weight(g), 0));
+        const widths = groups.map(g => height * weight(g));
+        const total = widths.reduce((sum, width) => sum + width, 0) + (groups.length - 1) * 2;
+        let left = sx - total / 2;
+        for (const [i, g] of groups.entries()) {
+          this.standards.push({ ...g, k: t.k, x: left + widths[i] / 2, y: sy - z * .70,
+            w: widths[i], h: height, selected: g.lead.id === picked });
+          left += widths[i] + 2;
         }
       }
       if (t.village) labels.push(['Рудничный посёлок', sx, sy + z * 0.46, t.k]);
@@ -1082,7 +1125,8 @@ export class Chart {
       a.fillText(String(index + 1), x, y - z * 0.42);
       a.restore();
     }
-    paintUnitGlows(this.glow, el, dpr, unitGlows, badges, cooldowns);
+    for (const badge of this.standards) drawStandard(a, badge, badges);
+    if (this.glow) paintUnitGlows(this.glow, el, dpr, unitGlows, badges, cooldowns);
     this.atmosphere.update(ambient, z, habitat);
     this.paintRoutes();
     this.overview();

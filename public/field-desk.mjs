@@ -1,6 +1,8 @@
 import { rules } from './season-rules.mjs';
 import { button, esc, titleOf } from './league-council.mjs';
 import { unitMark } from './league-world.mjs';
+import { standards, troopDuty, troopSide } from './troop-signals.mjs';
+import { position } from './orders-desk.mjs';
 
 import { artClass } from './map-art.mjs';
 export function portraitClass(type, name) {
@@ -19,39 +21,46 @@ function icon(type, name) {
     '</i>'
   );
 }
-export function armyGroups(house) {
-  const counts = new Map();
-  for (const u of house.units) counts.set(u.type, (counts.get(u.type) || 0) + 1);
-  return ['Дружина', 'Гражданские']
-    .map((label, index) => {
-      const entries = [...counts].filter(
-        ([n]) => rules.units[n].unitType.includes('Civilian') === Boolean(index)
-      );
-      if (!entries.length) return '';
-      return (
-        '<section><h3>' +
-        label +
-        '</h3><div class="roster-slots">' +
-        entries
-          .map(
-            ([n, count]) =>
-              '<button type="button" data-act="cycleTroop" data-args="' +
-              esc(JSON.stringify({ name: n })) +
-              '" aria-label="' +
-              esc(titleOf(n) + ' · ' + count) +
-              '">' +
-              icon('units', n) +
-              '<b>' +
-              count +
-              '</b><small>' +
-              esc(titleOf(n)) +
-              '</small></button>'
-          )
-          .join('') +
-        '</div></section>'
-      );
-    })
-    .join('');
+function troopRow(u, side, detail, selected) {
+  const name = u.owner === 0 ? 'Варвары' : titleOf(u.type);
+  const city = u.owner === 0 ? icon('sites', 'Raider warband') : icon('units', u.type);
+  const stand = standards[side];
+  const hp = Math.round(u.hp);
+  return '<button type="button" class="troop-row ' + side + '" data-act="rosterPick" data-args="' +
+    esc(JSON.stringify({ id: u.id, side })) + '" aria-pressed="' + selected + '">' +
+    city + '<span class="troop-text"><strong><i aria-hidden="true">' + stand.mark + '</i> ' + esc(name) +
+    '</strong><small>' + esc(detail) + '</small></span><span class="troop-location">' + position(u.k) +
+    '<small><span class="troop-health" aria-hidden="true"><i style="width:' + hp + '%"></i></span>' + hp + ' ОЗ</small></span></button>';
+}
+
+export function armyGroups(house, contacts = [], view = {}) {
+  const recon = view.page === 'recon';
+  const tabs = '<div class="roster-nav" role="group" aria-label="Обзор отрядов">' +
+    button('Свои · ' + house.units.length, 'rosterTab', { page:'own' }, '', !recon) +
+    button('Разведка · ' + contacts.length, 'rosterTab', { page:'recon' }, '', recon) + '</div>';
+  if (recon) {
+    const groups = [
+      ['hostile', 'Противники'], ['peaceful', 'Мирные дома']
+    ].map(([side, title]) => {
+      const entries = contacts.filter(u => troopSide(house, u.owner) === side);
+      return entries.length ? '<section><h3>' + standards[side].mark + ' ' + title + ' · ' + entries.length + '</h3>' +
+        entries.map(u => troopRow(u, side, u.owner ? view.houses?.[u.owner] || 'Дом №' + u.owner : 'Варварская дружина',
+          view.observed === u.id && view.land === u.k)).join('') + '</section>' : '';
+    }).join('');
+    return tabs + (groups || '<p class="roster-empty">В поле зрения ваших городов и отрядов чужих войск нет.</p>');
+  }
+  const filters = [['all','Все отряды'], ['orders','Нужен приказ'], ['battle','В бою']];
+  const filter = '<select id="army-filter" aria-label="Состояние своих отрядов">' + filters.map(([key, label]) =>
+    '<option value="' + key + '"' + (view.filter === key ? ' selected' : '') + '>' + label + '</option>').join('') + '</select>';
+  const entries = house.units.map(u => ({u, duty:troopDuty(u, house)}))
+    .filter(({duty}) => !view.filter || view.filter === 'all' || duty.group === view.filter);
+  const groups = ['Дружина', 'Гражданские'].map((title, i) => {
+    const group = entries.filter(({u}) => Boolean(i) === rules.units[u.type]?.unitType.includes('Civilian'));
+    return group.length ? '<section><h3>' + title + ' · ' + group.length + '</h3>' +
+      group.map(({u, duty}) => troopRow(u, 'own', duty.label, u.id === view.unit)).join('') + '</section>' : '';
+  }).join('');
+  return tabs + filter + (groups || '<p class="roster-empty">' + (view.filter === 'battle' ? 'Ваши отряды сейчас не сражаются.' :
+    view.filter === 'orders' ? 'Все отряды заняты.' : 'У дома пока нет отрядов.') + '</p>');
 }
 export function projectGrid(city, chosen, mode) {
   const names = availableProjects(city);

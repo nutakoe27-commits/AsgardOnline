@@ -2397,6 +2397,11 @@ export function command(w, h, order) {
     u = w.units[id];
   if (action === 'reland') return reland(w, h);
   demand(!h.defeated, 'Дом разгромлен.');
+  if (order.expectedContact !== undefined && (action === 'attack' || action === 'move')) {
+    const foe = Number.isSafeInteger(order.expectedContact) && combatant(w, order.expectedContact);
+    demand(valid(k) && sight(w, h).has(k) &&
+      foe?.k === k && (!foe.owner || atWar(w, h.seat, foe.owner)), 'Противника больше нет на этой земле.');
+  }
   const needCity = () => demand(c?.owner === h.seat, 'Выберите свой город.');
   let givenUnitOrder = false;
   const needUnit = () => {
@@ -3333,8 +3338,8 @@ export function snapshotLeague(w, identity, center, radius = 11) {
         v: visible.has(k)
       };
     if (base.v) {
-      const c = w.cities[k];
-      for (const v of [...assets(w, k), c, raiderAt(w, k)]) {
+      const c = w.cities[k], band = raiderAt(w, k);
+      for (const v of [...assets(w, k), c, band]) {
         const attack = v?.battle || (v?.assault?.waiting ? null : v?.assault);
         if (attack && visible.has(attack.k))
           engagements.push({ from: k, to: attack.k, ranged: attack.ranged });
@@ -3367,7 +3372,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
             : {})
         })),
         work: w.works[k],
-        raider: w.raiders[w.barbs[k]]?.hp,
+        ...(band ? { raider: band.hp, raiderId: -band.camp - 1 } : {}),
         camp: isCamp(w, k) ? (w.raids[k] ?? 55) : null,
         ruin: ruin(k, w.seed) && !w.raids[k]
       });
@@ -3377,6 +3382,18 @@ export function snapshotLeague(w, identity, center, radius = 11) {
     if (!base.v && freeTown(k)) base.townSite = true;
     if (base.v && neutral(w, k)) base.market = commerce.market(w, h, k);
     tiles.push(base);
+  }
+  // Intelligence follows the house's current sight, even when the camera is elsewhere.
+  const contacts = [], contactHouses = {};
+  for (const k of visible) {
+    for (const id of w.stack[k] || []) {
+      const u = w.units[id];
+      if (u.owner === h.seat) continue;
+      contacts.push({ id, k, owner: u.owner, type: u.type, hp: u.hp });
+      contactHouses[u.owner] = w.houses[u.owner - 1].name;
+    }
+    const band = raiderAt(w, k);
+    if (band) contacts.push({ id: -band.camp - 1, k, owner: 0, type: 'Warrior', hp: band.hp });
   }
   const stock = improvedResources(w, h);
   const currentPlots = new Set(tiles.filter((t) => t.v).map((t) => t.k));
@@ -3408,6 +3425,8 @@ export function snapshotLeague(w, identity, center, radius = 11) {
     season,
     eras,
     tradeLesson: w.tradeLesson,
+    contacts,
+    contactHouses,
     me: {
       ...info,
       cities,
