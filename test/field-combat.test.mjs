@@ -10,7 +10,7 @@ import {
   snapshotLeague,
   trainingRealm
 } from '../public/league-engine.mjs';
-import { STEP, neighbours, ground } from '../public/league-map.mjs';
+import { STEP, neighbours, ground, campHex } from '../public/league-map.mjs';
 import { seasonService } from '../league-store.mjs';
 
 function formation() {
@@ -153,6 +153,8 @@ test('active fight survives checkpoint and journal replay; effects only show whe
   const f = formation(),
     { w, attacker, defender, a, d } = f;
   enlist(w, 'observer');
+  const witness = enlist(w, 'cartographer');
+  witness.seen[a.k] = witness.seen[d.k] = 1;
   let now = 0;
   const db = new DatabaseSync(':memory:');
   seasonService(db, () => now);
@@ -167,6 +169,9 @@ test('active fight survives checkpoint and journal replay; effects only show whe
   assert.deepEqual(remote.impacts, []);
   assert.deepEqual(remote.engagements, []);
   assert.equal(own.engagements.length, 1);
+  const report = svc.view('cartographer', d.k);
+  assert.deepEqual(report.impacts, own.impacts);
+  assert.deepEqual(report.engagements, own.engagements);
   assert.deepEqual(remote.tiles, []);
   svc.checkpoint();
   const exit = svc.view('training-rival').me.units.find((u) => u.id === d.id).combat.exits[0];
@@ -287,12 +292,12 @@ test('a roaming raider engages a defender in rounds and releases it on retreat',
     h = enlist(w, 'me'),
     u = w.units[h.units[1]];
   command(w, h, { action: 'found', id: h.units[0] });
+  const k = neighbours(campHex(h.home)).find(n => ground(n, w.seed) === 'Grassland');
+  command(w, h, { action: 'move', id: u.id, k });
   advanceLeague(w, 24 * 60 * 60 * 1000);
   const band = Object.values(w.raiders)[0];
-  w.stack[u.k] = w.stack[u.k].filter((id) => id !== u.id);
-  const k = neighbours(band.k).find((k) => !w.stack[k]?.length);
-  u.k = k;
-  w.stack[k] = [u.id];
+  assert.equal(u.k, k);
+  assert.ok(h.seen[band.k]);
   advanceLeague(w, w.now + STEP);
   const combat = snapshotLeague(w, 'me').me.units.find((v) => v.id === u.id).combat;
   assert.equal(combat.foe.raider, true);

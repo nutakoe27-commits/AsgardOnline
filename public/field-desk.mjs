@@ -47,7 +47,7 @@ export function armyGroups(house, contacts = [], view = {}) {
         entries.map(u => troopRow(u, side, u.owner ? view.houses?.[u.owner] || 'Дом №' + u.owner : 'Варварская дружина',
           view.observed === u.id && view.land === u.k)).join('') + '</section>' : '';
     }).join('');
-    return tabs + (groups || '<p class="roster-empty">В поле зрения ваших городов и отрядов чужих войск нет.</p>');
+    return tabs + (groups || '<p class="roster-empty">На разведанных землях чужих отрядов нет.</p>');
   }
   const filters = [['all','Все отряды'], ['orders','Нужен приказ'], ['battle','В бою']];
   const filter = '<select id="army-filter" aria-label="Состояние своих отрядов">' + filters.map(([key, label]) =>

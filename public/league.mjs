@@ -481,7 +481,7 @@ function renderDesk(h) {
   const count = $('enemy-count');
   count.hidden = !enemies;
   count.textContent = enemies ? '× ' + enemies : '';
-  $('army-toggle').setAttribute('aria-label', enemies ? 'Дружина · противников в поле зрения: ' + enemies : 'Дружина');
+  $('army-toggle').setAttribute('aria-label', enemies ? 'Дружина · противников на разведанных землях: ' + enemies : 'Дружина');
   const drawer = $('army-drawer');
   if (drawer.hidden) return;
   const focus = drawer.contains(document.activeElement) ? document.activeElement : null;
@@ -2288,7 +2288,9 @@ if (practice) {
   if (migrateCombat) advanceLeague(saved.w, simNow());
   upgradeCombat(saved.w);
   const migratedScouting = upgradeScouting(saved.w);
-  if (migrateCombat || migratedMap || migratedScouting) savePractice();
+  const migratedVision = !saved.w.permanentVision;
+  saved.w.permanentVision = true;
+  if (migrateCombat || migratedMap || migratedScouting || migratedVision) savePractice();
 }
 await refresh(true);
 if (new URLSearchParams(location.search).get('view') === 'encyclopedia') open('book');

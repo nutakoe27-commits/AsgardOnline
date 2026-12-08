@@ -141,8 +141,9 @@ test('scouting does not track unseen enemies and checks for new danger before ea
     return guard;
   }
   const surveyed = snapshotLeague(w, 'practice', goal, 2).tiles.find(t => t.k === goal);
-  assert.ok(!surveyed.v && h.seen[goal]);
-  reinforce(untouched, goal);
+  assert.ok(surveyed.v && h.seen[goal]);
+  assert.ok(!h.seen[scout.surveyGap]);
+  reinforce(untouched, scout.surveyGap);
   command(untouched, untouched.houses[0], { action: 'autoExplore', id: scout.id });
   assert.deepEqual(untouched.units[scout.id].path, route);
   // Test rerouting where the scout has a second exit, past the narrow starting coast.

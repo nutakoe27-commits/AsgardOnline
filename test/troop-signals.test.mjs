@@ -4,7 +4,7 @@ import { snapshotLeague, trainingRealm, command } from '../public/league-engine.
 import { troopGroups, troopSide, nearbyAttackers } from '../public/troop-signals.mjs';
 import { armyGroups } from '../public/field-desk.mjs';
 
-test('recon covers current sight across the realm and drops contacts lost in fog', () => {
+test('recon tracks troops on explored land across the realm and drops them on entering unknown land', () => {
   const w = trainingRealm(0, 'skirmish'), house = w.houses[0];
   const foe = w.units[w.drill.defender], escort = w.stack[foe.k];
   const view = () => snapshotLeague(w, 'practice', 1001, 3);
@@ -15,13 +15,22 @@ test('recon covers current sight across the realm and drops contacts lost in fog
   w.stack[1001] = [foe.id];
   escort.splice(escort.indexOf(foe.id), 1);
   foe.k = 1001;
+  assert.ok(!view().contacts.some(u => u.id === foe.id));
   house.seen[1001] = true;
   w.barbs[k] = k;
   w.raiders[k] = { k, camp: k, hp: 65 };
   const s = view();
-  assert.ok(!s.contacts.some(u => u.id === foe.id));
+  assert.ok(s.contacts.some(u => u.id === foe.id && u.k === 1001));
+  assert.ok(s.tiles.find(t => t.k === 1001)?.units.some(u => u.id === foe.id));
+  assert.ok(snapshotLeague(w, 'practice', house.home, 3).contacts.some(u => u.id === foe.id && u.k === 1001));
   assert.deepEqual(s.contacts.find(u => u.owner === 0), { owner:0, k, id:-k-1, type:'Warrior', hp:65 });
   assert.throws(() => command(w, house, {action:'move', id:w.drill.attacker, k, expectedContact:foe.id}), /больше нет/);
+  w.stack[1002] = w.stack[1001];
+  delete w.stack[1001];
+  foe.k = 1002;
+  assert.ok(!view().contacts.some(u => u.id === foe.id));
+  assert.equal(view().tiles.find(t => t.k === 1001).units.length, 0);
+  assert.ok(!view().tiles.some(t => t.k === 1002));
 });
 
 test('standards identify war, peace, stacked escorts and barbarians only while visible', () => {

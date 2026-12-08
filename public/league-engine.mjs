@@ -116,6 +116,7 @@ export function league(start, number = 1, seed = number * 571) {
     serial: 0,
     sequence: 0,
     settlementMemory: true,
+    permanentVision: true,
     persistentScouting: territorialScouting,
     combatRules: 1,
     fieldCombat: true,
@@ -2688,6 +2689,11 @@ export function advanceLeague(w, until) {
   w.now = until;
 }
 function sight(w, h) {
+  // Orders and map reads can check even a million explored lands without copying the atlas.
+  if (w.permanentVision) return { has: k => !!h.seen[k] };
+  return localSight(w, h);
+}
+function localSight(w, h) {
   const visible = new Set();
   for (const k of h.villages || []) for (const n of around(k)) visible.add(n);
   for (const id of h.units) {
@@ -2713,7 +2719,7 @@ export function restoreSettlementMemory(w) {
       if (event.kind === 'loss' && h.seen[event.k] && event.text.startsWith('Утрачен город '))
         h.seen[event.k] = { kind: 'city', name: event.text.slice('Утрачен город '.length) };
     }
-    for (const k of sight(w, h)) if (h.seen[k]) surveyPlot(w, h, k);
+    for (const k of localSight(w, h)) if (h.seen[k]) surveyPlot(w, h, k);
   }
   w.settlementMemory = true;
   return true;
@@ -3605,6 +3611,16 @@ function cityThreat(w, h, city, visible) {
   return null;
 }
 
+function* contactPlots(w, h) {
+  // Early houses have a small map. For large atlases scan occupied positions instead.
+  if (h.known <= w.serial) {
+    for (const key in h.seen) if (h.seen[key] && (w.stack[key] || w.barbs[key] !== undefined)) yield Number(key);
+  } else {
+    for (const key in w.stack) if (h.seen[key]) yield Number(key);
+    for (const key in w.barbs) if (!w.stack[key] && h.seen[key]) yield Number(key);
+  }
+}
+
 export function snapshotLeague(w, identity, center, radius = 11) {
   const h = w.houses[w.members[identity] - 1],
     season = overview(w);
@@ -3726,9 +3742,9 @@ export function snapshotLeague(w, identity, center, radius = 11) {
     if (base.v && neutral(w, k)) base.market = commerce.market(w, h, k);
     tiles.push(base);
   }
-  // Intelligence follows the house's current sight, even when the camera is elsewhere.
+  // The reconnaissance roster covers the house's map, independently of the camera.
   const contacts = [], contactHouses = {};
-  for (const k of visible) {
+  for (const k of w.permanentVision ? contactPlots(w, h) : visible) {
     for (const id of w.stack[k] || []) {
       const u = w.units[id];
       if (u.owner === h.seat) continue;
