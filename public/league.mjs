@@ -19,6 +19,7 @@ import {
   productionPreview,
   trainingRealm,
   upgradeCombat,
+  restoreSettlementMemory,
   ranks,
   enhancers,
   founders,
@@ -857,9 +858,10 @@ function render(updateDialog = false) {
   weapon.innerHTML = status;
   setDeskHtml($('stack-switch'), !inspectGround && !target && valid(selected) ? tabs : '');
   $('tile-name').textContent = t
-    ? (t.c?.name || (t.village ? 'Рудничный посёлок' : titleOf(t.g))) + (t.n ? ' · ' + titleOf(t.n) : '')
+    ? (t.c?.name || t.remembered?.name || (t.village ? 'Рудничный посёлок' : titleOf(t.g))) + (t.n ? ' · ' + titleOf(t.n) : '')
     : 'Неизведанная земля';
-  $('tile-symbol').textContent = t?.c ? '♜' : t?.village ? '⚒' : t?.g === 'Forest' ? '♠' : '⬡';
+  $('tile-symbol').textContent = t?.village || t?.remembered?.kind === 'village' ? '⚒' :
+    t?.c || t?.remembered ? '♜' : t?.g === 'Forest' ? '♠' : '⬡';
   $('target-panel').hidden = !target;
   let targetContent = '';
   if (target?.kind === 'task') {
@@ -1345,7 +1347,7 @@ async function open(kind, id = null) {
     }
     const markets = s.tiles.filter((t) => t.c?.owner === 0 || t.townSite);
     const opts = new Map(
-      markets.map((t) => [t.k, 'Вольный рынок · ' + (t.c?.name || col(t.k) + ' / ' + latitude(t.k))])
+      markets.map((t) => [t.k, 'Вольный рынок · ' + (t.c?.name || (t.remembered?.name || position(t.k)) + ' (вне обзора)')])
     );
     if (s.tradeLesson) opts.set(s.tradeLesson.market, 'Вольный рынок · учебный заказ');
     for (const c of h.cities) if (c.k !== u.k) opts.set(c.k, 'Свой город · ' + c.name);
@@ -1438,7 +1440,7 @@ async function open(kind, id = null) {
     const t = s.tiles.find((v) => v.k === selected);
     sheet(
       'tile',
-      t?.c?.name || titleOf(t?.g || 'Земля'),
+      t?.c?.name || t?.remembered?.name || titleOf(t?.g || 'Земля'),
       col(selected) + ' / ' + latitude(selected),
       tilePanel(h, t, wallDate)
     );
@@ -2264,6 +2266,7 @@ if (practice) {
     if (!saved.w.houses.length) enlist(saved.w, 'practice', 'Дом Ясеня');
     savePractice();
   }
+  const migratedMap = restoreSettlementMemory(saved.w);
   if (!saved.w.plotRules) {
     advanceLeague(saved.w, simNow());
     saved.w.plotRules = 1;
@@ -2277,7 +2280,7 @@ if (practice) {
   const migrateCombat = !saved.w.siteCombat;
   if (migrateCombat) advanceLeague(saved.w, simNow());
   upgradeCombat(saved.w);
-  if (migrateCombat) savePractice();
+  if (migrateCombat || migratedMap) savePractice();
 }
 await refresh(true);
 if (new URLSearchParams(location.search).get('view') === 'encyclopedia') open('book');

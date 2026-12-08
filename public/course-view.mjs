@@ -40,7 +40,7 @@ function draw(k) {
   chart.update(snap, true);
   const known = snap.tiles.find((t) => t.k === k);
   note.textContent = known
-    ? (known.c?.name || titleOf(known.g)) + ' · ' + col(k) + ', ' + row(k)
+    ? (known.c?.name || known.remembered?.name || titleOf(known.g)) + ' · ' + col(k) + ', ' + row(k)
     : 'Туман войны';
 }
 function mountBoard(target) {

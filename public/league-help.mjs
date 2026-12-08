@@ -472,6 +472,7 @@ export function landFacts(tile, tech = [], eras = {}) {
     incomeTitle: tile.v ? 'Выработка за игровой час' : 'Базовая выработка за игровой час'
   };
   if (!tile.v) {
+    if (tile.remembered) facts.name = tile.remembered.name;
     facts.notice = 'Вне обзора. Верните отряд, чтобы увидеть владельца и войска.';
     return facts;
   }

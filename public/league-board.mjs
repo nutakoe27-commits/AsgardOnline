@@ -203,7 +203,7 @@ export class Chart {
     const standard = this.standards?.find(b =>
       Math.abs(x - b.x) <= b.w / 2 + 2 && Math.abs(y - b.y) <= b.h / 2 + 2);
     if (standard) return { k: standard.k, standard };
-    const label = this.banners?.find(b => Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= 9);
+    const label = this.banners?.findLast(b => Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= 9);
     return { k: label?.k ?? this.hit(x, y) };
   }
   hit(x, y) {
@@ -650,6 +650,16 @@ export class Chart {
         h / span + 1
       );
     }
+    if (!this.overviewWorld) {
+      for (const t of this.data.values()) {
+        if (!(t.v ? t.c || t.village : t.remembered)) continue;
+        const x = ((col(t.k) - left + .5) * w) / span, y = ((row(t.k) - top + .5) * h) / span;
+        a.fillStyle = t.v ? '#ebd6a5' : '#c0d0d5';
+        a.strokeStyle = '#293c43';
+        a.fillRect(x - 2, y - 2, 4, 4);
+        a.strokeRect(x - 2, y - 2, 4, 4);
+      }
+    }
     for (const c of this.s?.me?.cities || []) {
       a.fillStyle = '#f4c679';
       a.fillRect(((col(c.k) - left) * w) / span - 1, ((row(c.k) - top) * h) / span - 1, 4, 4);
@@ -770,7 +780,7 @@ export class Chart {
       }
       const displayTile =
         t || (this.preview && freeTown(k) ? { k, v: true, c: { owner: 0, name: 'Бирка' } } : null);
-      const site = displayTile?.v && (displayTile.c || displayTile.camp || displayTile.village);
+      const site = displayTile?.v ? (displayTile.c || displayTile.camp || displayTile.village) : displayTile?.remembered;
       const symbol = displayTile && groundSymbol(displayTile, site);
       const base = baseForPiece(site ? ['sites'] : symbol);
       if (base !== null) {
@@ -824,6 +834,12 @@ export class Chart {
           particles('gleam', x + r * 0.44, sy - r * 0.55, grain);
       }
       if (!t.v) {
+        if (t.remembered) {
+          const village = t.remembered.kind === 'village';
+          const mark = village ? 'Hamlet at a silver mine' : citySymbol(false, false);
+          this.art.token(a, 'sites', mark, sx, sy - z * .12, z * .70, '#a3b6b9', village ? '⚒' : '♜', 0);
+          labels.push([t.remembered.name, sx, sy + z * .46, t.k, null, true]);
+        }
         outline(a, sx, sy, z);
         a.fillStyle = '#13283591';
         a.fill();
@@ -1029,7 +1045,7 @@ export class Chart {
       }
       if (t.village) labels.push(['Рудничный посёлок', sx, sy + z * 0.46, t.k]);
     }
-    for (const [name, x, y, k, pop] of labels) {
+    for (const [name, x, y, k, pop, remembered] of labels) {
       a.font = '600 ' + Math.max(11, z * 0.28) + 'px system-ui';
       a.textAlign = 'center';
       a.textBaseline = 'middle';
@@ -1037,12 +1053,14 @@ export class Chart {
         size = a.measureText(label).width + 15;
       this.banners.push({ k, x, y, w: size });
       badges.rect(x - size / 2 - 1, y - 10, size + 2, 20);
-      a.fillStyle = '#172d32ed';
+      a.fillStyle = remembered ? '#263840eb' : '#172d32ed';
       a.fillRect(x - size / 2, y - 9, size, 18);
-      a.strokeStyle = '#d4b67e';
+      a.strokeStyle = remembered ? '#a4b9c3' : '#d4b67e';
       a.lineWidth = 1;
+      if (remembered) a.setLineDash([3, 3]);
       a.strokeRect(x - size / 2, y - 9, size, 18);
-      a.fillStyle = '#fff1d1';
+      if (remembered) a.setLineDash([]);
+      a.fillStyle = remembered ? '#dce6e9' : '#fff1d1';
       a.fillText(label, x, y);
     }
     a.textBaseline = 'alphabetic';

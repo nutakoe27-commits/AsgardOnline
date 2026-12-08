@@ -64,10 +64,17 @@ const remove = (arr, id) => {
   if (at >= 0) arr.splice(at, 1);
 };
 const ownCities = (w, h) => h.cities.map((id) => w.cities[id]);
-const watch = (h, k, r) => {
+// A surveyed plot stores 1 for terrain alone, or the settlement actually observed there.
+function surveyPlot(w, h, k) {
+  if (w.cities[k]) h.seen[k] = { kind: 'city', name: w.cities[k].name };
+  else if (neutral(w, k)) h.seen[k] = { kind: 'market', name: townName(k) };
+  else if (mineVillage(w, k)) h.seen[k] = mineMarker;
+  else h.seen[k] = 1;
+}
+const watch = (w, h, k, r) => {
   for (const p of around(k, r)) {
     if (!h.seen[p]) h.known++;
-    h.seen[p] = 1;
+    surveyPlot(w, h, p);
     h.atlas[(row(p) >> 4) * 64 + (col(p) >> 4)] = 1;
   }
 };
@@ -96,6 +103,7 @@ export function league(start, number = 1, seed = number * 571) {
     end: start + PERIOD,
     serial: 0,
     sequence: 0,
+    settlementMemory: true,
     combatRules: 1,
     fieldCombat: true,
     siteCombat: true,
@@ -152,8 +160,10 @@ function earliest(w) {
 }
 const assets = (w, k) => (w.stack[k] || []).map((id) => w.units[id]);
 const ownerAt = (w, k) => w.cities[w.land[k]]?.owner || w.villages?.[k]?.owner;
+const mineMarker = Object.freeze({ kind: 'village', name: 'Рудничный посёлок' });
+const mineLocation = k => col(k) % 32 === 21 && row(k) % 32 === 17;
 const mineVillage = (w, k) =>
-  w.combatRules && col(k) % 32 === 21 && row(k) % 32 === 17 && w.land[k] === undefined && !w.cities[k];
+  w.combatRules && mineLocation(k) && w.land[k] === undefined && !w.cities[k];
 function occupyVillage(w, h, k) {
   const prior = w.villages?.[k];
   if (prior?.owner === h.seat || (prior && !atWar(w, h.seat, prior.owner))) return;
@@ -165,7 +175,7 @@ function occupyVillage(w, h, k) {
   const site = { owner: h.seat, since: w.now, generation: ++w.sequence };
   (w.villages ??= {})[k] = site;
   (h.villages ??= []).push(k);
-  watch(h, k, 1);
+  watch(w, h, k, 1);
   later(w, w.now + HOUR, 'village', k, site.generation);
   notice(h, 'Занят рудничный посёлок · +1 железо');
   w.revision++;
@@ -181,7 +191,7 @@ const sightRange = (u) =>
 function place(w, u, k) {
   u.k = k;
   (w.stack[k] ??= []).push(u.id);
-  watch(w.houses[u.owner - 1], k, sightRange(u));
+  watch(w, w.houses[u.owner - 1], k, sightRange(u));
 }
 function kill(w, u) {
   commerce.interrupt(w, u);
@@ -381,7 +391,7 @@ function claim(w, c, k) {
   w.land[k] = c.k;
   if (!water(climate(w, k))) c.dry = (c.dry || 0) + 1;
   c.land.push(k);
-  watch(w.houses[c.owner - 1], k, 1);
+  watch(w, w.houses[c.owner - 1], k, 1);
 }
 function found(w, h, k, name, free = false) {
   const c = {
@@ -410,7 +420,11 @@ function found(w, h, k, name, free = false) {
   h.cities.push(k);
   claim(w, c, k);
   for (const n of neighbours(k)) claim(w, c, n);
-  watch(h, k, 3);
+  watch(w, h, k, 3);
+  // A city can be founded beside a stationary scout between two client polls.
+  for (const other of w.houses) {
+    if (other !== h && other.seen[k] && sight(w, other).has(k)) surveyPlot(w, other, k);
+  }
   w.revision++;
   return c;
 }
@@ -1309,7 +1323,8 @@ function seize(w, h, c) {
   if (w.combatRules && old.cities.length) old.home = old.cities[0];
   if (old.cities.length && !old.cities.some((k) => w.cities[k].buildings.includes('Palace')))
     w.cities[old.cities[0]].buildings.push('Palace');
-  c.land.forEach((k) => watch(h, k, 1));
+  c.land.forEach((k) => watch(w, h, k, 1));
+  watch(w, h, c.k, 3);
   dispatch(w, old, 'loss', c.k, 'Утрачен город ' + c.name);
   notice(old, 'Утрачен город ' + c.name);
   notice(h, 'Взят город ' + c.name);
@@ -1394,7 +1409,7 @@ function takePrisoner(w, h, v) {
   remove(former.units, v.id);
   v.owner = h.seat;
   h.units.push(v.id);
-  watch(h, v.k, sightRange(v));
+  watch(w, h, v.k, sightRange(v));
   notice(h, 'Захват · ' + R.units[v.type].ru);
   notice(former, R.units[v.type].ru + ' попал в плен');
   if (v.type === 'Settler') checkDefeat(w, former);
@@ -2390,6 +2405,24 @@ function sight(w, h) {
   }
   return visible;
 }
+// Old checkpoints recorded exploration but no date or discovery history for player-built cities.
+export function restoreSettlementMemory(w) {
+  if (w.settlementMemory) return false;
+  for (const h of w.houses) {
+    for (const key of Object.keys(h.seen)) {
+      const k = Number(key);
+      if (freeTown(k)) h.seen[k] = { kind: 'market', name: townName(k) };
+      else if (w.combatRules && mineLocation(k)) h.seen[k] = mineMarker;
+    }
+    for (const event of h.dispatches || []) {
+      if (event.kind === 'loss' && h.seen[event.k] && event.text.startsWith('Утрачен город '))
+        h.seen[event.k] = { kind: 'city', name: event.text.slice('Утрачен город '.length) };
+    }
+    for (const k of sight(w, h)) if (h.seen[k]) surveyPlot(w, h, k);
+  }
+  w.settlementMemory = true;
+  return true;
+}
 export function command(w, h, order) {
   demand(w.now < w.end, 'Сезон завершён.');
   const { action, id, k, name } = order,
@@ -2829,7 +2862,7 @@ export function command(w, h, order) {
       u.xp -= 10;
       if (name === 'Heal Instantly') u.hp = Math.min(100, u.hp + 50);
       else u.promotions.push(name);
-      watch(h, u.k, sightRange(u));
+      watch(w, h, u.k, sightRange(u));
       break;
     case 'upgrade': {
       idle();
@@ -3379,7 +3412,10 @@ export function snapshotLeague(w, identity, center, radius = 11) {
     }
     const rules = plotRules.get(w.land[k]);
     if (base.v && rules?.length) applyPlotRules(base, rules);
-    if (!base.v && freeTown(k)) base.townSite = true;
+    if (!base.v && typeof h.seen[k] === 'object') {
+      base.remembered = h.seen[k];
+      if (base.remembered.kind === 'market') base.townSite = true;
+    }
     if (base.v && neutral(w, k)) base.market = commerce.market(w, h, k);
     tiles.push(base);
   }
@@ -3746,8 +3782,8 @@ export function trainingRealm(now, scenario = 'realm') {
   other.buildings.push('Walls');
   spawn(w, rival, 'Warrior', other.k);
   rival.home = other.k;
-  watch(h, k, 10);
-  watch(rival, other.k, 4);
+  watch(w, h, k, 10);
+  watch(w, rival, other.k, 4);
   w.relations[keyPair(h.seat, rival.seat)] = { war: true, open: false };
   h.contactsAtWar.push(rival.seat);
   rival.contactsAtWar.push(h.seat);

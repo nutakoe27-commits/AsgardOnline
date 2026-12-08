@@ -5,6 +5,7 @@ import {
   supplyRestriction,
   advanceLeague,
   upgradeCombat,
+  restoreSettlementMemory,
   enlist,
   command,
   ranks,
@@ -93,6 +94,7 @@ export function seasonService(
     w = row
       ? JSON.parse(row.state)
       : league(epoch + (number - 1) * PERIOD, number, (options.seed || 0) + number * 571);
+    const migratedMap = restoreSettlementMemory(w);
     if (!row && options.roster)
       for (const member of options.roster) enlist(w, member.player, member.name);
     // Finish replaying already accepted orders under their original combat rules.
@@ -142,7 +144,7 @@ export function seasonService(
       delete w.balance;
       delete w.goldFlow;
     }
-    if (needsCheckpoint || retiredRules) persist();
+    if (needsCheckpoint || retiredRules || migratedMap) persist();
   }
   restore(options.roster ? 1 : last + 1);
   const seasonDay = (at) => seasonDayAt(w.start, at);

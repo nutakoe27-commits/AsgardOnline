@@ -158,6 +158,9 @@ export function tilePanel(h, t, wallDate = at => at) {
   if (t.landmark) body += row('Чудо природы', titleOf(t.landmark));
   if (t.n) body += row('Ресурс', titleOf(t.n));
   if (t.work?.improvement) body += row('Улучшение', titleOf(t.work.improvement));
+  if (!t.v && t.remembered)
+    body += row('Отметка разведки', t.remembered.name) +
+      '<p>Поселение вне обзора. Подведите отряд, чтобы узнать, кто им владеет и какие войска там стоят.</p>';
   if (t.v) {
     body += yieldDetails(t, h.tech);
     const city = h.cities?.find((c) => c.land.includes(t.k));
