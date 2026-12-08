@@ -5,6 +5,8 @@ if (!process.argv[2]) throw Error('Укажите путь для HTML-файл�
 const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 const files = {
+  'game-audio': 'public/game-audio.mjs',
+  'action-sounds': 'public/action-sounds.mjs',
   'hover-help': 'public/hover-help.mjs',
   'archive-help': 'public/archive-help.mjs',
   terrain: 'public/terrain.mjs',
@@ -21,7 +23,14 @@ function register(name, source) {
   const code = source.replace(/from (['"])(?:\.\/public\/|\.\/)([\w-]+)\.mjs\1/g, "from 'asgard/$2'");
   modules['asgard/' + name] = 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
 }
-for (const [name, path] of Object.entries(files)) register(name, await read(path));
+for (const [name, path] of Object.entries(files)) {
+  let code = await read(path);
+  if (name === 'game-audio') {
+    const theme = await readFile(new URL('../public/audio/fjord-watch.flac', import.meta.url));
+    code = code.replace('/audio/fjord-watch.flac', 'data:audio/flac;base64,' + theme.toString('base64'));
+  }
+  register(name, code);
+}
 register(
   'transport',
   `
@@ -51,7 +60,7 @@ const style =
     '/fjord.webp',
     'data:image/webp;base64,' +
       (await readFile(new URL('../public/fjord.webp', import.meta.url))).toString('base64')
-  ) + '\n' + (await read('public/actions.css'));
+  ) + '\n' + (await read('public/actions.css')) + '\n' + (await read('public/settings.css'));
 const icon =
   'data:image/svg+xml;base64,' + Buffer.from(await read('public/favicon.svg')).toString('base64');
 const html = (await read('public/campaign.html'))
@@ -61,6 +70,7 @@ const html = (await read('public/campaign.html'))
   .replace(/<link rel="stylesheet" href="\/hover-help.css"\s*\/?>/, '')
   .replace('href="/?view=encyclopedia"', 'href="https://attackdefence.online/?view=encyclopedia"')
   .replace(/<link rel="stylesheet" href="\/actions.css"\s*\/?>/, '')
+  .replace('<link rel="stylesheet" href="/settings.css" />', '')
   .replace('/favicon.svg', icon)
   .replace(
     /<select\b[\s\S]*?<\/select>/,

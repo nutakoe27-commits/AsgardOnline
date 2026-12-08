@@ -1,3 +1,5 @@
+import { orderCue } from './action-sounds.mjs';
+import { beginSoundAction, sound } from './game-audio.mjs';
 import { installArchiveHelp } from './archive-help.mjs';
 import {settlementSprite} from './settlement-art.mjs';
 import {RALLY_RANGE,SCOUT_COST,SCOUT_RANGE,wallBonus,defensePower,hexDistance,travel,price,district,plotCount,PLOT_NAMES,BUILDINGS,FOUND_COST,IMPROVE_COST} from './terrain.mjs';
@@ -76,15 +78,17 @@ function apply(next){
 }
 async function order(o){
  if(posting)return;
+ beginSoundAction();
  posting=true;++request;
  try{
    const next=await api(path('order'),o);
+   sound(orderCue(o));
    if(o.action==='resettle'){initial=true;rx=next.rx;ry=next.ry;panel='map';}
    if(o.action==='march'||o.action==='regroup'){panel='marches';menu=false;}
    const messages={upgrade:'Уровень здания повышен.',found:'Поселение основано.',improve:'Улучшение действует во всей державе.',scout:'Ворон принёс донесение.',train:'Умение ярла изучено.'};
    if(messages[o.action])notify(messages[o.action]);
    apply(next);
- }catch(e){notify(e.message);await refresh();}
+ }catch(e){sound('error');notify(e.message);await refresh();}
  finally{posting=false;if(state && (state.rx!==rx || state.ry!==ry))refresh();}
 }
 const atlas=createAtlas($('#board'),paintWorld,(x,y)=>{
@@ -363,6 +367,7 @@ function show(next){
 }
 function selectSite(c,asTarget=false){
  if(!c)return;
+ beginSoundAction();sound('land');
  selected=c.id;
  if(!asTarget && c.owner===state.me)source=c.id;
  choose=false;menu=!asTarget;panel=asTarget?'attack':'map';

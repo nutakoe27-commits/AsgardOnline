@@ -25,6 +25,7 @@ const types = {
   '.jpg': 'image/jpeg',
   '.woff2': 'font/woff2',
   '.json': 'application/json',
+  '.flac': 'audio/flac',
 };
 const engineMethods = [
   'league',

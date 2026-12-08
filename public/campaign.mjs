@@ -1,3 +1,5 @@
+import { orderCue } from './action-sounds.mjs';
+import { beginSoundAction, sound } from './game-audio.mjs';
 import { installArchiveHelp } from './archive-help.mjs';
 import { realmBar, councilBody, specialOrders } from './council.mjs';
 import { ERAS, eraOf, SUPPLIES, UPGRADES, LANDMARKS } from './chronicles.mjs';
@@ -113,6 +115,8 @@ function choose(p, t, look = false) {
 }
 function pick(p) {
   if (!p || !world || posting) return;
+  beginSoundAction();
+  sound(unitAt(p) ? 'unit' : 'land');
   if (intent) {
     intent.at = p;
     feedback();
@@ -210,18 +214,20 @@ async function order(o, done) {
   if (posting) return;
   const run = epoch,
     id = ++requestId;
+  beginSoundAction();
   posting = true;
   ui.panel.setAttribute('aria-busy', 'true');
   try {
     const data = await requestData(mode, 'order', o);
     if (run !== epoch) return;
     receive(data, id);
+    sound(orderCue(o));
     feedback();
     intent = null;
     done?.();
     render();
   } catch (e) {
-    if (run === epoch) feedback(e.message);
+    if (run === epoch) { sound('error'); feedback(e.message); }
   } finally {
     if (run === epoch) {
       posting = false;

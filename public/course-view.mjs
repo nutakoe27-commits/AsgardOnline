@@ -1,4 +1,5 @@
-import { settingsPanel } from './settings.mjs';
+import { beginSoundAction, sound } from './game-audio.mjs';
+import { graphicsPanel } from './settings.mjs';
 import { lessons, coursePosition } from './menu-course.mjs';
 import { esc, titleOf } from './league-council.mjs';
 import { Chart } from './league-board.mjs';
@@ -99,7 +100,7 @@ export function showCourse(root, focus = false) {
     '</p><strong>' +
     esc(l.prompt) +
     '</strong>' +
-    (l.mapStyle ? settingsPanel() : '') +
+    (l.mapStyle ? graphicsPanel() : '') +
     '<div class="tools">' +
     (l.options
       ? l.options
@@ -179,14 +180,17 @@ export function courseClick(button, root) {
   }
   if (!button.hasAttribute('data-exercise') && !button.hasAttribute('data-answer')) return;
   if (success) return;
+  beginSoundAction();
   const l = lessons[index];
   if (l.options && Number(button.dataset.answer) !== l.correct) {
+    sound('error');
     root.querySelector('.lesson-result').textContent =
       'Попробуй ещё раз. Подсказка есть в описании урока.';
     return;
   }
   feedback = l.run ? l.run(position) : l.explanation;
   success = true;
+  sound('reward');
   completed.add(l.title);
   save();
   showCourse(root);

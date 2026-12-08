@@ -1,3 +1,4 @@
+import { beginSoundAction, sound } from './game-audio.mjs';
 import { settingsPanel } from './settings.mjs';
 import { boosterPanel, leaderboard, leagueTabs, profilePanel, realDuration } from './menu-panels.mjs';
 const $ = (id) => document.getElementById(id);
@@ -55,6 +56,8 @@ async function api(path, body) {
   });
   const result = await res.json();
   if (!res.ok) throw Error(result.error || 'Сервер временно недоступен.');
+  if (body && path !== 'account/visit')
+    sound(path.startsWith('season/claim-task') ? 'reward' : 'accept');
   return result;
 }
 function message(text = '') {
@@ -378,12 +381,14 @@ async function load() {
 }
 async function act(job) {
   if (busy) return;
+  beginSoundAction();
   busy = true;
   ++revision;
   message();
   try {
     await job();
   } catch (e) {
+    sound('error');
     message(e.message);
   } finally {
     busy = false;
@@ -408,6 +413,7 @@ document.addEventListener('click', (e) => {
     try {
       course.courseClick(b, $('content'));
     } catch (err) {
+      sound('error');
       message(err.message);
     }
     return;

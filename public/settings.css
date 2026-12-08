@@ -57,3 +57,23 @@
   gap: .5rem;
 }
 .settings-actions button { min-height: 44px; }
+
+.audio-settings label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .15rem .75rem;
+  align-items: center;
+  margin: .45rem 0;
+  color: #f2ecda;
+}
+.audio-settings output { color: #c5e5dd; font-variant-numeric: tabular-nums; }
+.audio-settings input[type=range] {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+  accent-color: #9cdecd;
+  cursor: pointer;
+}
+.audio-settings small { color: #c3d1cf; }

@@ -1,3 +1,4 @@
+import { audioPanel } from './game-audio.mjs';
 const mapStyleKey = 'asgard.map.style';
 const checkboxSelector = 'input[data-detailed-graphics]';
 
@@ -25,7 +26,7 @@ export function setDetailedGraphics(enabled) {
   applyGraphics(enabled);
 }
 
-export function settingsPanel() {
+export function graphicsPanel() {
   return `<fieldset class="game-settings">
     <legend>Карта мира</legend>
     <label class="graphics-option">
@@ -35,6 +36,8 @@ export function settingsPanel() {
     <p id="graphics-hint">Снимите флажок, чтобы видеть схематичную карту с условными знаками.</p>
   </fieldset>`;
 }
+
+export function settingsPanel() { return graphicsPanel() + audioPanel(); }
 
 if (typeof window !== 'undefined') {
   document.addEventListener('change', event => {

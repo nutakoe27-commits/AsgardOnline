@@ -1,3 +1,5 @@
+import { orderCue, reportCue } from './action-sounds.mjs';
+import { beginSoundAction, sound } from './game-audio.mjs';
 import { settingsPanel } from './settings.mjs';
 import { citySymbol } from './plot-materials.mjs';
 import { taskDesk, choicePanel, fieldBattleHint, taskName, position, timeTag, toolsForecast, visitRecord } from './orders-desk.mjs';
@@ -285,6 +287,10 @@ async function refresh(session = false) {
     if (generation !== pollToken) return;
     const old = s;
     s = state;
+    if (!returning) {
+      const cue = reportCue(old, state);
+      if (cue) sound(cue);
+    }
     trackVisit();
     receivedAt = performance.now();
     if (old && old.season.number !== s.season.number) {
@@ -411,6 +417,7 @@ async function destination(k) {
           preview = last.preview;
           delete target.fallback;
         }
+        sound('error');
         toast(e.message);
       }
       render();
@@ -423,6 +430,8 @@ async function destination(k) {
 }
 function select(k, standard) {
   if (!s?.me) return;
+  beginSoundAction();
+  sound(standard ? 'unit' : 'land');
   if (target) {
     destination(k);
     return;
@@ -1113,9 +1122,11 @@ async function cityStores(id) {
 }
 $('city-supply').onclick = () => cityStores(modalId);
 
-async function send(body) {
+async function send(body, cue = orderCue(body)) {
   if (pending || !s) return;
   pending = true;
+  beginSoundAction();
+  const issuedCue = body.action === 'queue' && Object.hasOwn(R.units, body.name) ? 'muster' : cue;
   const submittedTarget = target;
   ++pollToken;
   refreshing = false;
@@ -1134,6 +1145,7 @@ async function send(body) {
         s = await api('order', 'POST', input);
       }
     }
+    sound(issuedCue);
     receivedAt = performance.now();
     trackVisit();
     citySupplyCache = null;
@@ -1183,6 +1195,7 @@ async function send(body) {
           : 'Приказ принят'
     );
   } catch (e) {
+    sound('error');
     await refresh();
     if (body.action === 'supply' && modal === 'supplies' && modalId === body.id && dlg.open) await cityStores(body.id);
     toast(e.message);
@@ -1933,11 +1946,12 @@ document.addEventListener('click', (e) => {
     if (target.kind === 'coverSettler') body.ward = preview.ward;
     if (target.kind === 'queueMove') body.from = preview.from;
     if (target.contact) body.expectedContact = target.contact.id;
+    const cue = body.action === 'move' && preview.combat ? 'fight' : orderCue(body);
     preview = null;
     target = null;
     ++previewToken;
     render();
-    send(body);
+    send(body, cue);
     return;
   }
   if (kind === 'routePolicy' && target) {
@@ -1965,11 +1979,12 @@ document.addEventListener('click', (e) => {
       guard: $('transit-escort').checked
     });
   if (kind === 'claimSupply') {
+    beginSoundAction();
     el.disabled = true;
     const token = supplyRead;
     api('claim-task', 'POST', {task:a.task, season:a.season})
-      .then(() => { if (token === supplyRead && dlg.open && modal === 'supplies') return cityStores(a.id); })
-      .catch(error => { if (el.isConnected) { el.disabled = false; toast(error.message); } });
+      .then(() => { sound('reward'); if (token === supplyRead && dlg.open && modal === 'supplies') return cityStores(a.id); })
+      .catch(error => { sound('error'); if (el.isConnected) { el.disabled = false; toast(error.message); } });
     return;
   }
   if (kind === 'supplies') return cityStores(a.id);
@@ -2308,6 +2323,8 @@ $('start-skirmish').onclick = () => {
     try {
       advanceLeague(w, simNow());
       command(w, w.houses[a.owner - 1], { action: 'move', id: a.id, k: d.k });
+      beginSoundAction();
+      sound('fight');
       drill.started = true;
       savePractice();
       return refresh();
