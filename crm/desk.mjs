@@ -1,3 +1,4 @@
+import { launchForm } from './create-world.mjs';
 import { releasePage } from './release-desk.mjs';
 const $ = (id) => document.getElementById(id);
 const escape = (value) =>
@@ -38,7 +39,23 @@ const table = (headers, rows) =>
   '<div class="table-scroll"><table><thead><tr>' +
   headers.map((h) => '<th scope="col">' + escape(h) + '</th>').join('') +
   '</tr></thead><tbody>' +
-  rows.map((row) => '<tr>' + row.map((cell) => '<td>' + cell + '</td>').join('') + '</tr>').join('') +
+  rows
+    .map(
+      (row) =>
+        '<tr>' +
+        row
+          .map(
+            (cell, index) =>
+              '<td data-label="' +
+              escape(headers[index]) +
+              '"><div class="cell-content">' +
+              cell +
+              '</div></td>',
+          )
+          .join('') +
+        '</tr>',
+    )
+    .join('') +
   '</tbody></table></div>';
 const button = (label, action, value = '', disabled = false) =>
   '<button data-action="' +
@@ -104,10 +121,10 @@ async function api(path, data) {
   }
   return result;
 }
-function header(title, crumb, controls = '') {
+function header(title, crumb, controls = '', refresh = true) {
   $('title').textContent = title;
   $('crumb').textContent = crumb;
-  $('controls').innerHTML = controls + button('Обновить', 'refresh');
+  $('controls').innerHTML = controls + (refresh ? button('Обновить', 'refresh') : '');
 }
 function worldCards(worlds) {
   return (
@@ -115,26 +132,39 @@ function worldCards(worlds) {
     worlds
       .map(
         (w) =>
-          '<article class="world"><small>Сезон ' +
+          '<article class="world"><div class="world-key"><span>Сезон ' +
           num(w.number) +
-          ' · ×' +
+          '</span><b>×' +
           num(w.speed) +
-          '</small>' +
+          '</b></div>' +
           '<h2><a href="#world/' +
           encodeURIComponent(w.id) +
           '">' +
           escape(w.title) +
-          '</a></h2><p>' +
+          '</a></h2>' +
+          '<div class="world-count"><span>Дома</span><strong>' +
           num(w.count) +
           ' / ' +
           num(w.limit) +
-          ' домов</p><small>Финиш ' +
+          '</strong></div>' +
+          '<progress aria-label="Заполнение мира" value="' +
+          w.count +
+          '" max="' +
+          w.limit +
+          '"></progress>' +
+          '<small>Конец сезона · ' +
           date(w.end) +
           '</small></article>',
       )
       .join('') +
     '</div>'
   );
+}
+function review(title, text, action) {
+  $('confirm').querySelector('h2').textContent = title;
+  $('review').textContent = text;
+  $('apply').textContent = action;
+  $('confirm').showModal();
 }
 function drawChart() {
   const canvas = $('chart');
@@ -249,7 +279,7 @@ function overview(d) {
   drawChart();
 }
 function worlds(d, r) {
-  header('Миры и матчи', 'Управление');
+  header('Миры и матчи', 'Управление', user.role === 'owner' ? '<a class="button-link primary" href="#launch">Новый сервер</a>' : '');
   const rooms = r.rooms.map((x) => {
     const live = x.started != null,
       end = live && x.started + x.hours * 3600000;
@@ -280,7 +310,7 @@ function worldPage(d) {
   header(
     s.title,
     'Управление · сезон ' + num(s.number) + ' · ×' + num(s.speed),
-    '<a href="#worlds">Все миры</a>',
+    '<a class="button-link" href="#worlds">Все миры</a>',
   );
   const tabs =
     '<div class="tabs" aria-label="Объекты мира">' +
@@ -359,7 +389,7 @@ function worldPage(d) {
           button('Отряды дома', 'holdings', 'unit') +
           '</div>'
         : '';
-    html += '<div id="target-card" tabindex="-1">' + box(target.name, holdings + facts + form) + '</div>';
+    html += '<div id="target-card" tabindex="-1">' + box(target.name, holdings + '<div class="target-layout">' + facts + form + '</div>') + '</div>';
   }
   html += box(
     'Состояние сезона',
@@ -410,10 +440,13 @@ function fieldChanged() {
 }
 function audit(d) {
   header('Журнал изменений', 'Управление');
-  const rows = d.rows.map((r) => [
+  const rows = d.rows.map((r) => r.type === 'launch' ? [
+    date(r.at),escape(r.actor),'<a href="#world/'+encodeURIComponent(r.world)+'">'+escape(r.name)+'</a>',
+    'Запуск сервера', '×'+num(r.speed), 'Создан публичный мир'
+  ] : [
     date(r.at),
     escape(r.actor),
-    escape(places[r.world] || r.world) + '<small>Сезон ' + num(r.season) + '</small>',
+    escape(r.worldTitle || places[r.world] || r.world) + '<small>Сезон ' + num(r.season) + '</small>',
     escape(r.name) +
       (r.type === 'world' ? '' : ' № ' + num(r.id)) +
       '<small>' +
@@ -480,7 +513,7 @@ function accessPage(staff) {
     </form>`,
     ),
   );
-  $('view').innerHTML = sections.join('');
+  $('view').innerHTML = '<div class="access-layout">' + sections.join('') + '</div>';
 }
 async function saveAccessForm(form) {
   const submit = form.querySelector('button');
@@ -520,7 +553,7 @@ async function render({ reset = false, message = '' } = {}) {
   const route =
     section === 'world' && id
       ? 'world'
-      : ['worlds', 'audit', 'access', 'releases'].includes(section)
+      : ['worlds', 'audit', 'access', 'releases', 'launch'].includes(section)
         ? section
         : 'overview';
   const first = reset || (route === 'world' && id !== worldId);
@@ -537,7 +570,7 @@ async function render({ reset = false, message = '' } = {}) {
   }
   worldId = route === 'world' ? id : null;
   for (const a of document.querySelectorAll('nav a')) {
-    const active = a.hash === '#' + (route === 'world' ? 'worlds' : route);
+    const active = a.hash === '#' + (['world','launch'].includes(route) ? 'worlds' : route);
     a.classList.toggle('active', active);
     if (active) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -548,6 +581,7 @@ async function render({ reset = false, message = '' } = {}) {
       {
         world: 'Мир',
         worlds: 'Миры и матчи',
+        launch: 'Новый сервер',
         overview: 'Обзор',
         audit: 'Журнал изменений',
         releases: 'Версии',
@@ -570,6 +604,19 @@ async function render({ reset = false, message = '' } = {}) {
     } else if (route === 'worlds') {
       const [data, rooms] = await Promise.all([api('overview?days=1'), api('rooms?page=' + roomPage)]);
       draw = () => worlds(data, rooms);
+    } else if (route === 'launch') {
+      const options = await api('worlds/options');
+      draw = () => {
+        header('Новый сервер', 'Миры и матчи', '<a class="button-link" href="#worlds">Все миры</a>', false);
+        launchForm($('view'), options, {
+          box,
+          escape,
+          confirm: (settings, summary) => {
+            draft = { launch: settings };
+            review('Запустить сервер?', summary, 'Запустить сервер');
+          },
+        });
+      };
     } else if (route === 'releases') {
       const cursor = releasePages.at(-1);
       const data = await api('releases' + (cursor ? '?before=' + cursor : ''));
@@ -580,8 +627,7 @@ async function render({ reset = false, message = '' } = {}) {
           previous: Boolean(cursor),
           confirm: (change, summary) => {
             draft = {release:change};
-            $('review').textContent = summary;
-            $('confirm').showModal();
+            review('Применить раздачу?',summary,'Применить');
           }
         });
       };
@@ -727,19 +773,26 @@ document.addEventListener('submit', (e) => {
     reason,
     request: crypto.randomUUID(),
   };
-  $('review').textContent = [
+  const summary = [
     detail.season.title + ' · сезон ' + draft.season,
     target.name + ' · ' + f.label,
     shown(f, f.value) + ' → ' + shown(f, value),
     reason,
   ].join('\n');
-  $('confirm').showModal();
+  review('Применить изменение?',summary,'Применить');
 });
 $('cancel').onclick = () => $('confirm').close();
 $('apply').onclick = async () => {
   if (!draft) return;
   $('apply').disabled = true;
   try {
+    if (draft.launch) {
+      const launched = await api('worlds',draft.launch);
+      draft = null;
+      $('confirm').close();
+      location.hash = 'world/'+launched.id;
+      return;
+    }
     const releasing = Boolean(draft.release);
     if (releasing) {
       await api('releases', draft.release);

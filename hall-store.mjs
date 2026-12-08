@@ -14,6 +14,7 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
     CREATE TABLE IF NOT EXISTS realm_origin (id TEXT PRIMARY KEY, epoch INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, invite TEXT NOT NULL UNIQUE, host TEXT NOT NULL, title TEXT NOT NULL, hours INTEGER NOT NULL, created INTEGER NOT NULL, started INTEGER, seed INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS match_members (match TEXT NOT NULL, player TEXT NOT NULL, PRIMARY KEY(match,player));
+    CREATE TABLE IF NOT EXISTS managed_worlds (id TEXT PRIMARY KEY, title TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, speed INTEGER NOT NULL, started INTEGER NOT NULL, seed INTEGER NOT NULL, rules TEXT NOT NULL, rules_build TEXT);
     CREATE INDEX IF NOT EXISTS player_matches ON match_members(player,match);`);
   releases?.retainExistingMatches();
   const rewards = supplies(db, clock);
@@ -72,7 +73,7 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
   const epoch = clock();
   db.prepare('INSERT OR IGNORE INTO realm_origin VALUES(?,?)').run('swift', epoch);
   const swiftEpoch = db.prepare('SELECT epoch FROM realm_origin WHERE id=?').get('swift').epoch;
-  function service(id, title, speed, start, seed, roster) {
+  function service(id, title, speed, start, seed, config = {}) {
     return seasonService(db, () => start + (clock() - start) * speed, new Date(start).toISOString(), {
       scope: id,
       engineFor: releases?.engine,
@@ -80,10 +81,61 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
       title,
       speed,
       seed,
-      roster
+      ...config
     });
   }
   const swift = service('swift', 'Биврёст', 10, swiftEpoch, 6241);
+  const publicWorlds = new Map([
+    ['classic', classic],
+    ['swift', swift],
+  ]);
+  function openPublicWorld(row) {
+    return service(row.id, row.title, row.speed, row.started, row.seed, {
+      initialRules: JSON.parse(row.rules),
+      rulesBuild: row.rules_build,
+    });
+  }
+  for (const row of db.prepare('SELECT * FROM managed_worlds ORDER BY started,id').all())
+    publicWorlds.set(row.id, openPublicWorld(row));
+
+  function createWorld({ title, speed, rules, rulesBuild }, recordLaunch) {
+    const nameKey = title.toLocaleLowerCase('ru');
+    const id = 'league-' + randomUUID(),
+      seed = randomInt(10000000),
+      started = clock();
+    db.exec('BEGIN IMMEDIATE');
+    let game;
+    try {
+      if (
+        ['мидгард', 'биврёст'].includes(nameKey) ||
+        db.prepare('SELECT 1 FROM managed_worlds WHERE name_key=?').get(nameKey)
+      )
+        throw problem(409, 'Сервер с таким названием уже существует.');
+      if (rulesBuild && !releases?.names(rulesBuild))
+        throw problem(400, 'Сборка правил отсутствует в библиотеке.');
+      const row = {
+        id,
+        title,
+        speed,
+        started,
+        seed,
+        rules: JSON.stringify(rules),
+        rules_build: rulesBuild ?? null,
+      };
+      db.prepare(
+        'INSERT INTO managed_worlds(id,title,name_key,speed,started,seed,rules,rules_build) VALUES(?,?,?,?,?,?,?,?)',
+      ).run(id, title, nameKey, speed, started, seed, row.rules, row.rules_build);
+      game = openPublicWorld(row);
+      recordLaunch(id, started);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+    publicWorlds.set(id, game);
+    return id;
+  }
+  const acrossPublic = (fn) => Object.fromEntries(Array.from(publicWorlds, ([id, game]) => [id, fn(game)]));
   const privateWorlds = new Map();
   const members = db.prepare(
     'SELECT m.player, a.name FROM match_members m JOIN accounts a ON a.player=m.player WHERE m.match=? ORDER BY m.rowid'
@@ -96,8 +148,7 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
     return room;
   }
   function realm(id, player) {
-    if (id === 'classic') return classic;
-    if (id === 'swift') return swift;
+    if (publicWorlds.has(id)) return publicWorlds.get(id);
     return roomRealm(ownedRoom(id, player));
   }
   function roomRealm(room) {
@@ -110,7 +161,7 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
         privateWorlds.get(first).checkpoint();
         privateWorlds.delete(first);
       }
-      game = service(id, room.title, 720 / room.hours, room.started, room.seed, members.all(id));
+      game = service(id, room.title, 720 / room.hours, room.started, room.seed, { roster: members.all(id) });
     }
     privateWorlds.delete(id);
     privateWorlds.set(id, game);
@@ -140,10 +191,7 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
           )
           .all(player)
       : [];
-    const worlds = [
-      ['classic', classic],
-      ['swift', swift]
-    ].map(([id, game]) => {
+    const worlds = Array.from(publicWorlds, ([id, game]) => {
       const { season, house } = game.summary(player);
       return {
         id,
@@ -154,7 +202,8 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
         count: season.count,
         limit: season.limit,
         house,
-        number: season.number
+        number: season.number,
+        rules: season.management
       };
     });
     return {
@@ -212,16 +261,17 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
     return describeRoom(lookup.get(room.id), player);
   }
   return {
+    createWorld,
+    isPublic: id => publicWorlds.has(id),
     crmRealm(id) {
-      if (id === 'classic') return classic;
-      if (id === 'swift') return swift;
+      if (publicWorlds.has(id)) return publicWorlds.get(id);
       const room = lookup.get(id);
       if (!room) throw problem(404, 'Мир не найден.');
       return roomRealm(room);
     },
     leaders(id) {
-      if (!['classic', 'swift'].includes(id)) throw problem(400, 'Неизвестная лига.');
-      const game = id === 'classic' ? classic : swift;
+      const game = publicWorlds.get(id);
+      if (!game) throw problem(400, 'Неизвестная лига.');
       const w = game.tick();
       const names = new Map(Object.entries(w.members).map(([player, seat]) => [seat, player]));
       return {
@@ -240,7 +290,7 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
     visit: rewards.visit,
     supplyDesk(player) {
       return {
-        worlds: { classic: classic.supplySummary(player), swift: swift.supplySummary(player) },
+        worlds: acrossPublic(game => game.supplySummary(player)),
         supplies: rewards.status(player)
       };
     },
@@ -274,8 +324,8 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
         return { title: room.title, hours: room.hours, rank: row?.rank, total: row?.total };
       });
       return {
-        worlds: { classic: classic.profile(player), swift: swift.profile(player) },
-        history: { classic: classic.historyFor(player), swift: swift.historyFor(player) },
+        worlds: acrossPublic(game => game.profile(player)),
+        history: acrossPublic(game => game.historyFor(player)),
         matches,
         supplies: rewards.status(player),
         seasonalTotals: rewards.career(player)
@@ -288,12 +338,10 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
     lobby,
     realm,
     maintain() {
-      classic.maintain();
-      swift.maintain();
+      for (const game of publicWorlds.values()) game.maintain();
     },
     checkpoint() {
-      classic.checkpoint();
-      swift.checkpoint();
+      for (const game of publicWorlds.values()) game.checkpoint();
       for (const g of privateWorlds.values()) g.checkpoint();
     }
   };

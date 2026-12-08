@@ -161,6 +161,45 @@ test('two releases deliver complete separate clients, stable cohorts and durable
   assert.equal(builds.length, 2);
   assert.equal((await state()).stable, stable);
   assert.equal((await crm('/api/releases')).code, 401);
+  const launch = {
+    title: 'Альвхейм',
+    speed: 12,
+    rules: { production: 175, damage: 120 },
+    rulesBuild: candidate,
+    request: randomUUID(),
+  };
+  assert.equal((await crm('/api/worlds', viewer, launch)).code, 403);
+  assert.equal((await crm('/api/worlds', owner, { ...launch, speed: 0 })).code, 400);
+  assert.equal((await crm('/api/worlds', owner, { ...launch, rules: { food: 1000 } })).code, 400);
+  assert.equal((await crm('/api/worlds', owner, { ...launch, rulesBuild: 'f'.repeat(32) })).code, 400);
+  const started = await crm('/api/worlds', owner, launch);
+  assert.equal(started.code, 201, JSON.stringify(started.body));
+  const newWorld = started.body.id;
+  assert.equal((await crm('/api/worlds', owner, launch)).body.id, newWorld);
+  assert.equal((await crm('/api/worlds', owner, { ...launch, speed: 15 })).code, 409);
+  assert.equal(
+    (await crm('/api/worlds', owner, { ...launch, request: randomUUID(), title: 'АЛЬВХЕЙМ' })).code,
+    409,
+  );
+  const freshWorld = (await game('/api/hall')).body.worlds.find((w) => w.id === newWorld);
+  assert.equal(freshWorld.end - freshWorld.start, PERIOD / 12);
+  assert.equal(freshWorld.rules.production, 175);
+  const landed = await game('/api/season/order?world=' + newWorld, first, {
+    action: 'join',
+    name: 'Новый дом',
+    season: 1,
+    request: 'land-in-new-world',
+  });
+  assert.equal(landed.code, 200, JSON.stringify(landed.body.error));
+  assert.equal(landed.body.season.releaseProbe, true);
+  assert.equal((await game('/api/hall/leaders?world=' + newWorld)).body.count, 1);
+  assert.equal((await game('/api/season/ranking?world=' + newWorld)).code, 200);
+  assert.equal((await game('/api/account/supplies', first)).body.worlds[newWorld].season, 1);
+  assert.equal(
+    (await crm('/api/audit', owner)).body.rows.filter((r) => r.world === newWorld && r.type === 'launch')
+      .length,
+    1,
+  );
   const editRelease = async (action, options = {}) => ({
     action,
     revision: (await state()).rev,
@@ -237,6 +276,10 @@ test('two releases deliver complete separate clients, stable cohorts and durable
   assert.equal(rotating.view(b).season.releaseProbe, undefined);
   await stop();
   await start();
+  const restoredWorld=(await game('/api/season/state?world='+newWorld,first)).body;
+  assert.equal(restoredWorld.season.management.damage,120);
+  assert.equal(restoredWorld.season.releaseProbe,true);
+  assert.equal(restoredWorld.me.name,'Новый дом');
   assert.equal((await state()).rev, all + 1);
   assert.equal((await state()).stable, stable);
   assert.equal((await game('/api/release', first)).body.build, candidate);

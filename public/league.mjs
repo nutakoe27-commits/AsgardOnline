@@ -127,7 +127,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) returning = true;
   else if (s && !pending) refresh();
 });
-const hasCitySupplies = !practice && ['classic', 'swift'].includes(worldId);
+const hasCitySupplies = () => !practice && (s?.season?.publicLeague ?? ['classic','swift'].includes(worldId));
 let receivedAt = performance.now(),
   lastTimerSync = -Infinity;
 let saved = null,
@@ -627,7 +627,7 @@ function render(updateDialog = false) {
       : 'Сезон ' + String(world.number).padStart(2, '0');
     if (!document.getElementById('house-name') || updateDialog) {
       const full = world.count >= world.limit;
-      const bonuses = hasCitySupplies ? landingSupplies.filter((b) => b.day <= seasonDayAt(world.start, world.now)) : [];
+      const bonuses = hasCitySupplies() ? landingSupplies.filter((b) => b.day <= seasonDayAt(world.start, world.now)) : [];
       $('lobby-panel').innerHTML =
         '<p>Высадите поселенца, заложите город и приведите свой дом к первому месту по очкам.</p>' +
         row('Начало сезона', dates(world.realStart ?? world.start)) +
@@ -1017,7 +1017,7 @@ function showProduction(c) {
 }
 async function showCityTools(c) {
   const out = $('production-supply');
-  if (!out || !hasCitySupplies || !toolsForecast(s.me, c, s.season.now)) return;
+  if (!out || !hasCitySupplies() || !toolsForecast(s.me, c, s.season.now)) return;
   const key = s.season.number + '/' + c.k;
   try {
     if (!citySupplyCache || citySupplyCache.key !== key || Date.now() - citySupplyCache.at > 20000)
@@ -1045,7 +1045,7 @@ async function showCityTools(c) {
 }
 async function cityStores(id) {
   const city = s?.me?.cities.find((c) => c.k === id);
-  if (!hasCitySupplies || !city) return;
+  if (!hasCitySupplies() || !city) return;
   modalId = id;
   const token = ++supplyRead,
     season = s.season.number;
@@ -1103,7 +1103,7 @@ async function cityStores(id) {
       '</div><div class="supply-links">' +
       button('Обновить запасы', 'supplies', { id }) +
       '<a class="atlas-action" href="/?league=' +
-      worldId +
+      encodeURIComponent(worldId) +
       '#boosters">К заданиям и наградам</a></div>';
   } catch (e) {
     if (current())
@@ -1217,7 +1217,7 @@ function rankAdvice(goal) {
 function sheet(kind, title, kicker, html) {
   const entering = !dlg.open || modal !== kind;
   modal = kind;
-  $('city-supply').hidden = !(['city','production'].includes(kind) && hasCitySupplies);
+  $('city-supply').hidden = !(['city','production'].includes(kind) && hasCitySupplies());
   dlg.dataset.view = kind;
   dlg.classList.toggle(
     'game-screen',

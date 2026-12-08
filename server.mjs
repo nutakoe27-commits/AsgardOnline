@@ -84,7 +84,7 @@ const server=http.createServer(async(req,res)=>{
         const token=(req.headers.cookie||'').match(/(?:^|; *)asgard=([a-f0-9]{64})(?:;|$)/)?.[1];
         const actor=token && db.prepare('SELECT player FROM sessions JOIN accounts USING(player) WHERE token=?').get(digest(token))?.player;
         let area=input.area;
-        if(!['hall','archive','training','classic','swift'].includes(area) &&
+        if(!['hall','archive','training'].includes(area) && !hall.isPublic(area) &&
             !(actor && typeof area==='string' && area.length===36 && db.prepare('SELECT 1 FROM match_members WHERE match=? AND player=?').get(area,actor))) area='hall';
         traffic.record(visitor,input.source,area,actor || null,new URL(req.headers.origin).hostname);
       }
@@ -198,7 +198,7 @@ const server=http.createServer(async(req,res)=>{
       if(req.method!==(['state','ranking','preview','production','supplies'].includes(kind)?'GET':'POST')){json(res,405,{});return;}
       const world=u.searchParams.get('world') ?? 'classic';
       if(kind==='recovery' || kind==='restore')throw problem(410,'Привязать прежний ключ дома можно при регистрации в главном меню.');
-      if(!hall.account(me) && !(kind==='ranking' && ['classic','swift'].includes(world)))
+      if(!hall.account(me) && !(kind==='ranking' && hall.isPublic(world)))
         throw problem(401,'Войдите в аккаунт через главное меню.');
       const seasons=hall.realm(world,me);
       if(kind==='session')hall.visit(me);

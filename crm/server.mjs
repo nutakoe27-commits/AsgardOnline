@@ -1,10 +1,12 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
+import { editor, worldSettings, worldSpeed } from './world.mjs';
 import { access, fail } from './access.mjs';
 
 const staticFiles = new Map([
   ['/', ['desk.html', 'text/html']],
   ['/desk.css', ['desk.css', 'text/css']],
+  ['/create-world.mjs', ['create-world.mjs', 'text/javascript']],
   ['/release-desk.mjs', ['release-desk.mjs', 'text/javascript']],
   ['/desk.mjs', ['desk.mjs', 'text/javascript']],
 ]);
@@ -92,6 +94,30 @@ export function startCRM({ db, hall, traffic, releases, body, host, bind = '0.0.
           reply(res, 200, releases.change(user.login,input));
           return;
         }
+        if (pathname === '/api/worlds') {
+          if (user.role !== 'owner') throw fail(403, 'Для запуска сервера нужна роль владельца.');
+          if (typeof input.request !== 'string' || !/^[a-z0-9-]{12,64}$/i.test(input.request))
+            throw fail(400, 'Некорректный номер операции.');
+          const settings = worldSettings(input);
+          const change = JSON.stringify({ type: 'launch', ...settings });
+          const prior = seen.get(user.login, input.request);
+          if (prior && prior.change !== change) throw fail(409, 'Номер операции уже использован.');
+          const id =
+            prior?.world ??
+            hall.createWorld(settings, (world, at) => {
+              insert.run(
+                at,
+                user.login,
+                world,
+                1,
+                input.request,
+                change,
+                JSON.stringify({ name: settings.title }),
+              );
+            });
+          reply(res, prior ? 200 : 201, { id });
+          return;
+        }
         if (pathname !== '/api/edit') throw fail(404, 'Страница не найдена.');
         if (user.role !== 'owner') throw fail(403, 'Для изменений нужна роль владельца.');
         const { world, season, request, type, id, field, owner, before, value } = input;
@@ -127,6 +153,10 @@ export function startCRM({ db, hall, traffic, releases, body, host, bind = '0.0.
         data = releases.settings(number(q.get('revision'), 1, Number.MAX_SAFE_INTEGER));
       else if (pathname === '/api/releases/accounts' && releases)
         data = {accounts:releases.search(q.get('q') || '')};
+      else if (pathname === '/api/worlds/options') {
+        if (user.role !== 'owner') throw fail(403,'Для запуска сервера нужна роль владельца.');
+        data = {speed:worldSpeed, fields:editor({},'world',0).fields, builds:releases?.builds() || []};
+      }
       else if (pathname === '/api/staff') data = { staff: auth.staff(token) };
       else if (pathname === '/api/overview') {
         const days = number(q.get('days') || 7, 1, 90);
@@ -172,7 +202,7 @@ export function startCRM({ db, hall, traffic, releases, body, host, bind = '0.0.
       } else if (pathname === '/api/audit') {
         const cursor = number(q.get('before') || Number.MAX_SAFE_INTEGER, 1, Number.MAX_SAFE_INTEGER);
         const rows = db
-          .prepare('SELECT * FROM crm_audit WHERE id<? ORDER BY id DESC LIMIT 51')
+          .prepare('SELECT a.*,m.title AS worldTitle FROM crm_audit a LEFT JOIN managed_worlds m ON m.id=a.world WHERE a.id<? ORDER BY a.id DESC LIMIT 51')
           .all(cursor);
         data = {
           more: rows.length > 50,

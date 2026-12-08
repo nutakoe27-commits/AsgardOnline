@@ -1,5 +1,5 @@
 import { settingsPanel } from './settings.mjs';
-import { boosterPanel, leaderboard, leagueTabs, profilePanel } from './menu-panels.mjs';
+import { boosterPanel, leaderboard, leagueTabs, profilePanel, realDuration } from './menu-panels.mjs';
 const $ = (id) => document.getElementById(id);
 const pages = {
   learn: ['Школа ярла', 'Освой управление домом на учебной карте. Прогресс хранится в этом браузере.'],
@@ -26,7 +26,7 @@ let league = 'classic',
   leaders,
   course,
   extraVersion = 0,
-  supplyWorld = params().get('league') === 'swift' ? 'swift' : 'classic';
+  supplyWorld = params().get('league') || 'classic';
 let auth = 'login',
   data,
   busy = false,
@@ -83,6 +83,27 @@ function authForm() {
     '</button></div></form>'
   );
 }
+function serverRules(rules) {
+  if (!rules) return '';
+  const labels = {
+    production: 'Производство',
+    food: 'Пища',
+    science: 'Наука',
+    damage: 'Урон',
+    reload: 'Перезарядка',
+    hurry: 'Срочное производство',
+  };
+  const values = Object.entries(labels)
+    .filter(([key]) => rules[key] != null && rules[key] !== 100)
+    .map(([key, title]) => title + ' · ' + Number(rules[key]) + ' %');
+  if (rules.admissions === 0) values.push('Приём новых домов закрыт');
+  if (rules.orders === 0) values.push('Приказы приостановлены');
+  return values.length
+    ? '<details><summary>Особые правила</summary><ul>' +
+        values.map((value) => '<li>' + value + '</li>').join('') +
+        '</ul></details>'
+    : '';
+}
 function worldCards(list) {
   return (
     '<div class="grid">' +
@@ -97,9 +118,9 @@ function worldCards(list) {
           w.speed +
           '</span></div>' +
           '<dl class="stats"><dt>Длительность сезона</dt><dd>' +
-          (w.speed === 1 ? '30 суток' : '3 суток') +
+          realDuration(w.end - w.start) +
           '</dd><dt>Время одного перехода</dt><dd>' +
-          (w.speed === 1 ? '5 минут' : '30 секунд') +
+          realDuration(300000 / w.speed) +
           '</dd><dt>Игроки</dt><dd>' +
           w.count +
           ' / ' +
@@ -110,7 +131,7 @@ function worldCards(list) {
           date(w.end) +
           '</dd>' +
           (w.house ? '<dt>Ваш дом</dt><dd>' + escape(w.house) + '</dd>' : '') +
-          '</dl><a class="action primary" href="' +
+          '</dl>' + serverRules(w.rules) + '<a class="action primary" href="' +
           (data.account ? play(w.id) : '/?world=' + w.id) +
           '">' +
           (w.house ? 'Продолжить игру' : 'Войти в мир') +
@@ -268,7 +289,7 @@ function render() {
   if (tab === 'honour') {
     content.innerHTML =
       '<div class="section-head"><h2>Десятка лиги</h2>' +
-      leagueTabs(league) +
+      leagueTabs(league, data.worlds) +
       '</div>' +
       (leaders ? leaderboard(leaders) : '<p role="status">Загружаем рейтинг…</p>');
     return;
@@ -286,7 +307,7 @@ function render() {
   else if (!profile) content.innerHTML = '<p role="status">Загружаем данные аккаунта…</p>';
   else
     content.innerHTML =
-      tab === 'profile' ? profilePanel(profile, data.account) : boosterPanel(profile, supplyWorld);
+      tab === 'profile' ? profilePanel(profile, data.account, data.worlds) : boosterPanel(profile, supplyWorld, data.worlds);
 }
 async function refreshSection() {
   const version = ++extraVersion;
@@ -351,6 +372,7 @@ async function load() {
   if (fresh.account) await api('account/visit', {});
   if (version !== revision) return;
   data = fresh;
+  if (!data.worlds.some(w => w.id === supplyWorld)) supplyWorld = 'classic';
   render();
   await refreshSection();
 }

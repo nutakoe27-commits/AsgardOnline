@@ -22,20 +22,32 @@ const breakdown = {
   villages: 'Поселения',
   retained: 'Сохранённые очки'
 };
-export function leagueTabs(current) {
+export function realDuration(ms) {
+  const seconds = ms / 1000;
+  if (seconds >= 86400 && seconds % 86400 === 0) return seconds / 86400 + ' сут.';
+  if (seconds >= 3600) {
+    const total = Math.round(seconds / 60);
+    const minutes = total % 60;
+    return Math.floor(total / 60) + ' ч' + (minutes ? ' ' + minutes + ' мин' : '');
+  }
+  if (seconds >= 60 && seconds % 60 === 0) return seconds / 60 + ' мин';
+  return seconds.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' с';
+}
+
+export function leagueTabs(current, directory) {
   return (
     '<div class="switcher" role="group" aria-label="Выбор лиги">' +
-    Object.entries(leagueNames)
+    directory
       .map(
-        ([id, name]) =>
+        ({id,title,speed}) =>
           '<button data-league="' +
           id +
           '" aria-pressed="' +
           (current === id) +
           '">' +
-          name +
+          esc(leagueNames[id] || title) +
           ' <small>×' +
-          (id === 'classic' ? 1 : 10) +
+          speed +
           '</small></button>'
       )
       .join('') +
@@ -74,7 +86,8 @@ export function leaderboard(result) {
     '</tbody></table>'
   );
 }
-export function profilePanel(profile, account) {
+export function profilePanel(profile, account, directory) {
+  const names = Object.fromEntries(directory.map(w => [w.id, leagueNames[w.id] || w.title]));
   const { worlds, matches, supplies, history } = profile;
   const houses = Object.entries(worlds).filter(([, h]) => h);
   const archives = Object.entries(history)
@@ -82,7 +95,7 @@ export function profilePanel(profile, account) {
       rows.map(
         (r) =>
           '<tr><td>' +
-          leagueNames[id] +
+          esc(names[id] || id) +
           ' · ' +
           r.season +
           '</td><td>' +
@@ -112,7 +125,7 @@ export function profilePanel(profile, account) {
           .map(
             ([id, h]) =>
               '<article class="card"><small>' +
-              leagueNames[id] +
+              esc(names[id] || id) +
               ' · Сезон ' +
               h.season +
               '</small><div class="card-head"><h3>' +
@@ -197,10 +210,11 @@ export function profilePanel(profile, account) {
       : '')
   );
 }
-export function boosterPanel(profile, world) {
+export function boosterPanel(profile, world, directory) {
   const s = profile.supplies;
   const house = profile.worlds[world];
   const plan = house?.supplyPlan;
+  const speed = directory.find(w => w.id === world).speed;
   const nextDay = s.total % rewardCycle.length;
   return (
     '<div class="section-head"><h2>Ежедневный запас</h2><b class="pill">' +
@@ -235,10 +249,10 @@ export function boosterPanel(profile, world) {
     '</ol>' +
     details(Object.entries(boosters).map(([kind, b]) => [b.name, s.inventory[kind] || 0])) +
     '<div class="section-head"><h2>Сезонное снабжение</h2>' +
-    leagueTabs(world) +
+    leagueTabs(world, directory) +
     '</div>' +
     '<details class="supply-tiers"><summary>Первая экспедиция</summary><p>В первые двое игровых суток после высадки столица может принять рабочего или разведчика с 15 золота. Откройте управление столицей и выберите «Снарядить экспедицию».</p></details>' +
-    '<details class="supply-tiers"><summary>Помощь при поздней высадке</summary><p>Все достигнутые ступени складываются. В быстрой лиге игровой день длится 2 ч 24 мин.</p>' +
+    '<details class="supply-tiers"><summary>Помощь при поздней высадке</summary><p>Все достигнутые ступени складываются. В этой лиге игровые сутки длятся ' + realDuration(86400000 / speed) + ' реального времени.</p>' +
     details(landingSupplies.map((step) => ['С ' + step.day + '-го дня', '+1 · ' + boosters[step.kind].name])) + '</details>' +
     (plan
       ? '<p>Ваша первая высадка — день ' +

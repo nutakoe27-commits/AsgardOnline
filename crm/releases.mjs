@@ -50,10 +50,10 @@ export function releaseStore(db, root, source, label) {
     }
     return files.get(id);
   }
-  function pinWorld(world, season, host) {
+  function pinWorld(world, season, host, fixedBuild) {
     const held = db.prepare('SELECT build FROM release_worlds WHERE world=? AND season=?').get(world, season);
     if (held) return held.build;
-    const id = forPlayer(host).id;
+    const id = fixedBuild ?? forPlayer(host).id;
     db.prepare('INSERT INTO release_worlds VALUES(?,?,?)').run(world, season, id);
     return id;
   }
@@ -174,21 +174,23 @@ export function releaseStore(db, root, source, label) {
       .all(term, term, term)
       .map((row) => ({ ...row, ...forPlayer(row.player) }));
   }
-  function report(before) {
-    const state = settings(active().rev);
-    const builds = db
+  function builds() {
+    return db
       .prepare('SELECT rowid AS number,id,label,created FROM release_builds ORDER BY created DESC,rowid DESC')
       .all()
       .map((row) => ({ ...row, label: displayReleaseName(row) }));
+  }
+  function report(before) {
+    const state = settings(active().rev);
     const history = db
       .prepare('SELECT rev,at,actor,change FROM release_history WHERE rev<? ORDER BY rev DESC LIMIT 26')
       .all(before);
     return {
       ...state,
-      builds,
+      builds:builds(),
       worlds: db
         .prepare(
-          "SELECT world,max(season) season,build FROM release_worlds WHERE world IN ('classic','swift') GROUP BY world ORDER BY world",
+          "SELECT w.world,max(w.season) season,w.build,m.title FROM release_worlds w LEFT JOIN managed_worlds m ON m.id=w.world WHERE w.world IN ('classic','swift') OR m.id IS NOT NULL GROUP BY w.world ORDER BY w.world",
         )
         .all(),
       history: history.slice(0, 25).map(({ change, ...row }) => ({ ...row, ...JSON.parse(change) })),
@@ -204,12 +206,13 @@ export function releaseStore(db, root, source, label) {
   return {
     change,
     report,
+    builds,
     settings,
     search,
     names,
     forPlayer,
     pinWorld,
     retainExistingMatches,
-    engine: (world, season) => buildEngine(root, pinWorld(world, season)),
+    engine: (world, season, fixedBuild) => buildEngine(root, pinWorld(world, season, undefined, fixedBuild)),
   };
 }

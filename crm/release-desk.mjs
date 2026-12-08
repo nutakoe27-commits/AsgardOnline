@@ -27,7 +27,7 @@ export function releasePage(
     '<code>' + escape(p.player) + '</code>',
   ]);
   const worldRows = data.worlds.map((w) => [
-    w.world === 'classic' ? 'Мидгард' : 'Биврёст',
+    escape(w.title || (w.world === 'classic' ? 'Мидгард' : 'Биврёст')),
     w.season,
     tag(w.build),
   ]);

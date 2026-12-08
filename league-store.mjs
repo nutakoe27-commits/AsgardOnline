@@ -14,7 +14,7 @@ export function seasonService(
 ) {
   // The original season keeps its existing tables. Other worlds share indexed, scoped tables.
   const scope = options.scope;
-  const publicWorld = !options.roster && (!scope || scope === 'swift');
+  const publicWorld = !options.roster && (!scope || scope === 'swift' || !!options.initialRules);
   const worldId = scope || 'classic';
   const rewards = supplies(db, options.realClock || clock);
   const prefix = scope ? 'realm_' : 'league_';
@@ -75,11 +75,15 @@ export function seasonService(
     }
   }
   function restore(number) {
-    engine = options.engineFor?.(worldId, number) ?? currentEngine;
+    engine = options.engineFor?.(worldId, number, options.rulesBuild) ?? currentEngine;
     const row = checkpoint.get(...args(number));
     w = row
       ? JSON.parse(row.state)
       : engine.league(epoch + (number - 1) * PERIOD, number, (options.seed || 0) + number * 571);
+    if (!row && options.initialRules) {
+      w.crmRules = { ...options.initialRules };
+      w.crmRevision = 1;
+    }
     const migratedMap = engine.restoreSettlementMemory(w);
     if (!row && options.roster)
       for (const member of options.roster) engine.enlist(w, member.player, member.name);
@@ -220,6 +224,7 @@ export function seasonService(
       season.managementRevision = w.crmRevision;
       season.management = { ...w.crmRules };
     }
+    season.publicLeague = publicWorld;
     season.speed = options.speed || 1;
     season.title = options.title || 'Мидгард';
     season.realStart = epoch + (season.start - epoch) / season.speed;

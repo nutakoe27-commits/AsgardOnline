@@ -26,6 +26,35 @@ const fields = {
   },
   unit: { hp: ['Здоровье', 1, 100], xp: ['Опыт', 0, 100000] },
 };
+export const worldSpeed = { min: 1, max: 240, value: 1 };
+export function worldSettings(input) {
+  const title =
+    typeof input.title === 'string' ? input.title.normalize('NFKC').trim().replace(/\s+/gu, ' ') : '';
+  if (!title || title.length > 48 || /[\p{Cc}\p{Cf}]/u.test(title))
+    throw Error('Укажите название до 48 символов.');
+  const speed = input.speed;
+  if (!Number.isInteger(speed) || speed < worldSpeed.min || speed > worldSpeed.max)
+    throw Error('Скорость должна быть целым числом от 1 до 240.');
+  const values = input.rules ?? {};
+  if (
+    typeof values !== 'object' ||
+    Array.isArray(values) ||
+    Object.keys(values).some((key) => !Object.hasOwn(fields.world, key))
+  )
+    throw Error('Неизвестные правила сервера.');
+  const rules = {};
+  for (const [key, [label, min, max, fallback]] of Object.entries(fields.world)) {
+    const value = Object.hasOwn(values, key) ? values[key] : fallback;
+    if (!Number.isInteger(value) || value < min || value > max)
+      throw Error(label + ' — допустимо от ' + min + ' до ' + max + '.');
+    rules[key] = value;
+  }
+  const rulesBuild = input.rulesBuild ?? null;
+  if (rulesBuild !== null && (typeof rulesBuild !== 'string' || !/^[0-9a-f]{32}$/.test(rulesBuild)))
+    throw Error('Выберите сборку правил из библиотеки.');
+  return { title, speed, rules, rulesBuild };
+}
+
 function getTarget(w, type, id) {
   if (!Object.hasOwn(fields, type) || !Number.isSafeInteger(id)) throw Error('Неизвестная цель.');
   if (type === 'world' && id === 0) return { data: w.crmRules || {}, name: 'Правила мира', owner: 0 };

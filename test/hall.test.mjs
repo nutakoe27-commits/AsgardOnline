@@ -84,6 +84,50 @@ test('worlds advance independently, private clocks start together and scores sta
   db.close();
 });
 
+test('public server defaults return each season and failed launches leave no world', () => {
+  const db = new DatabaseSync(':memory:');
+  let now = Date.UTC(2026, 11, 8);
+  const hall = hallStore(
+    db,
+    seasonService(db, () => now, ''),
+    () => now,
+  );
+  const settings = { title: 'Ванахейм', speed: 8, rules: { food: 200, admissions: 0 } };
+  assert.throws(
+    () =>
+      hall.createWorld(settings, () => {
+        throw Error('audit failed');
+      }),
+    /audit failed/,
+  );
+  assert.equal(db.prepare('SELECT count(*) n FROM managed_worlds').get().n, 0);
+  const id = hall.createWorld(settings, () => {});
+  const world = hall.realm(id);
+  const admit = { season: 1, action: 'join', name: 'Дом', request: 'fresh-landing' };
+  assert.throws(() => world.order('a', admit), /приём новых домов/);
+  world.crmEdit(
+    {
+      season: 1,
+      type: 'world',
+      id: 0,
+      owner: 0,
+      field: 'admissions',
+      before: 0,
+      value: 1,
+      request: 'open-public-world',
+    },
+    () => {},
+  );
+  assert.equal(world.order('a', admit).me.name, 'Дом');
+  now = world.view('a').season.realEnd;
+  const next = world.view('a');
+  assert.equal(next.season.number, 2);
+  assert.equal(next.season.management.food, 200);
+  assert.equal(next.season.management.admissions, 0);
+  assert.equal(hall.realm('classic').view('a').season.management, undefined);
+  db.close();
+});
+
 test('native accounts claim a legacy house, rotate sessions and guard the lobby and match APIs', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'asgard-hall-'));
   const fixture = new DatabaseSync(join(dir, 'world.sqlite'));
@@ -92,7 +136,7 @@ test('native accounts claim a legacy house, rotate sessions and guard the lobby 
     stale = '3'.repeat(64),
     key = 'A'.repeat(32);
   fixture.exec(
-    'CREATE TABLE sessions (token TEXT PRIMARY KEY, player TEXT NOT NULL); CREATE TABLE league_recovery (player TEXT PRIMARY KEY, proof TEXT UNIQUE NOT NULL);'
+    'CREATE TABLE sessions (token TEXT PRIMARY KEY, player TEXT NOT NULL); CREATE TABLE league_recovery (player TEXT PRIMARY KEY, proof TEXT UNIQUE NOT NULL);',
   );
   for (const v of [token, stale])
     fixture.prepare('INSERT INTO sessions VALUES(?,?)').run(digest(v), 'viking');
@@ -105,7 +149,7 @@ test('native accounts claim a legacy house, rotate sessions and guard the lobby 
   fixture.close();
   const server = spawn(process.execPath, [new URL('../server.mjs', import.meta.url).pathname], {
     env: { ...process.env, ASGARD_DATA: dir, ASGARD_SEASON_START: '', HOST: '127.0.0.1', PORT: '0' },
-    stdio: ['ignore', 'pipe', 'inherit']
+    stdio: ['ignore', 'pipe', 'inherit'],
   });
   const closed = once(server, 'close');
   t.after(async () => {
@@ -117,7 +161,7 @@ test('native accounts claim a legacy house, rotate sessions and guard the lobby 
     once(createInterface({ input: server.stdout }), 'line'),
     closed.then(() => {
       throw Error('server exited');
-    })
+    }),
   ]);
   const origin = 'http://127.0.0.1:' + line.match(/\d+$/)[0];
   const req = async (path, body, cookie, extra = {}) => {
@@ -126,9 +170,9 @@ test('native accounts claim a legacy house, rotate sessions and guard the lobby 
       headers: {
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(cookie ? { Cookie: cookie } : {}),
-        ...extra
+        ...extra,
       },
-      body: body ? JSON.stringify(body) : undefined
+      body: body ? JSON.stringify(body) : undefined,
     });
     return { code: r.status, body: await r.json(), cookie: r.headers.get('set-cookie')?.split(';')[0] };
   };
@@ -136,9 +180,8 @@ test('native accounts claim a legacy house, rotate sessions and guard the lobby 
     password = 'пароль_для_теста';
   assert.equal((await req('season/session', {})).code, 401);
   assert.equal(
-    (await req('account/register', { name: 'Ивар', password }, old, { 'sec-fetch-site': 'cross-site' }))
-      .code,
-    403
+    (await req('account/register', { name: 'Ивар', password }, old, { 'sec-fetch-site': 'cross-site' })).code,
+    403,
   );
   const a = await req('account/register', { name: 'Ивар', password }, old);
   assert.equal(a.code, 200);
