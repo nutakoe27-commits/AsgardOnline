@@ -1,3 +1,4 @@
+import { settingsPanel } from './settings.mjs';
 import { lessons, coursePosition } from './menu-course.mjs';
 import { esc, titleOf } from './league-council.mjs';
 import { Chart } from './league-board.mjs';
@@ -97,8 +98,9 @@ export function showCourse(root, focus = false) {
     esc(l.briefing) +
     '</p><strong>' +
     esc(l.prompt) +
-    '</strong><div class="tools">' +
-    (l.mapStyle ? '<button data-map-style>Переключить вид учебной карты</button>' : '') +
+    '</strong>' +
+    (l.mapStyle ? settingsPanel() : '') +
+    '<div class="tools">' +
     (l.options
       ? l.options
           .map(
@@ -170,11 +172,6 @@ export function showCourse(root, focus = false) {
   }
 }
 export function courseClick(button, root) {
-  if (button.hasAttribute('data-map-style')) {
-    chart.art.setSchematic(!chart.art.schematic);
-    root.querySelector('.lesson-result').textContent = chart.art.schematic ? 'Включена схематичная карта.' : 'Включена рисованная карта.';
-    return;
-  }
   if (button.hasAttribute('data-lesson')) {
     choose(Number(button.dataset.lesson));
     showCourse(root, true);

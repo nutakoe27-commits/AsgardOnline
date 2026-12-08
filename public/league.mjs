@@ -1,3 +1,4 @@
+import { settingsPanel } from './settings.mjs';
 import { citySymbol } from './plot-materials.mjs';
 import { taskDesk, choicePanel, fieldBattleHint, taskName, position, timeTag, toolsForecast, visitRecord } from './orders-desk.mjs';
 import { cityAttention, unitSchedule } from './planning.mjs';
@@ -591,7 +592,7 @@ function render(updateDialog = false) {
   if (world.finished) {
     target = preview = null;
     $('target-panel').hidden = true;
-    if (dlg.open && !['ranking', 'book', 'menu'].includes(modal)) dlg.close();
+    if (dlg.open && !['ranking', 'book', 'menu', 'settings'].includes(modal)) dlg.close();
     $('eyebrow').textContent = 'Матч завершён';
     $('lobby-panel').innerHTML = '<p>Итоговый счёт вашего дома · <b>' + (h?.score.total ?? 0) +
       '</b></p>' + button('Итоговый рейтинг', 'ranking', {}, 'primary wide');
@@ -605,7 +606,7 @@ function render(updateDialog = false) {
   if (h?.defeated) {
     target = preview = null;
     $('target-panel').hidden = true;
-    if (dlg.open && !['ranking', 'reland', 'book', 'menu'].includes(modal)) dlg.close();
+    if (dlg.open && !['ranking', 'reland', 'book', 'menu', 'settings'].includes(modal)) dlg.close();
     $('eyebrow').textContent = h.relanded ? 'Выбывание из сезона' : 'Дом разгромлен';
     $('lobby-panel').innerHTML =
       '<p>Городов и поселенцев не осталось. Ваш счёт — ' +
@@ -1447,13 +1448,11 @@ async function open(kind, id = null) {
     dlg.querySelectorAll('details').forEach((el, i) => { el.open = Boolean(expanded[i]); });
     return;
   }
-  if (kind === 'mapSettings') {
-    const simple = !!chart.art.schematic;
-    sheet(kind, 'Настройки карты', 'Вид мира на этом устройстве',
-      '<p>На схематичной карте свои отряды отмечены мятным цветом, противники — коралловым, мирные дома — золотистым. Нажмите на силуэт, чтобы выбрать отряд.</p>' +
-      button('Рисованная карта', 'mapStyle', {simple:false}, simple ? '' : 'primary', !simple) +
-      button('Схематичная карта', 'mapStyle', {simple:true}, simple ? 'primary' : '', simple) +
-      button('К карте', 'resumeMap'));
+  if (kind === 'settings') {
+    sheet(kind, 'Настройки', 'На этом устройстве', settingsPanel() +
+      '<div class="settings-actions">' + button('← В Совет дома', 'menu', {}, 'council-back') +
+      button('К карте', 'resumeMap') + '</div>');
+    dlg.querySelector('[data-detailed-graphics]').focus({ preventScroll: true });
     return;
   }
   if (kind === 'governors' && h) {
@@ -1775,7 +1774,6 @@ document.addEventListener('click', (e) => {
     if (settler) { fly(settler.k,settler.id); openFound(settler.id); }
     return;
   }
-  if (kind === 'mapStyle') { chart.art.setSchematic(a.simple); return open('mapSettings'); }
   if (kind === 'firstHelp') {
     const actor = s.me.units.find((u) => u.id === a.id);
     if (actor) {
@@ -2294,7 +2292,7 @@ $('mini-toggle').onclick = () => {
   $('mini-toggle').setAttribute('aria-expanded', String(!mini.hidden));
   chart.draw();
 };
-$('map-settings').onclick = () => open('mapSettings');
+$('map-settings').onclick = () => open('settings');
 $('layers').onclick = () => {
   chart.yields = !chart.yields;
   $('layers').setAttribute('aria-pressed', String(chart.yields));

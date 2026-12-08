@@ -36,6 +36,7 @@ for (const name of [
   'map-art',
   'map-wildlife',
   'schematic-marks',
+  'settings',
   'world-paint',
   'plot-materials',
   'league-world',
@@ -58,7 +59,8 @@ let css =
   '\n' +
   (await read('public/hall.css')) +
   '\n' +
-  (await read('public/map-art.css'));
+  (await read('public/map-art.css')) + '\n' +
+  (await read('public/settings.css'));
 for (const art of ['fjord', 'company', 'workshops', 'menu-atlas-coast', 'menu-seals', ...['land', 'piece-bases', 'unit-pieces', ...sheetNames].map((n) => 'art/' + n)]) {
   const webp = await readFile(new URL('../public/' + art + '.webp', import.meta.url));
   css = css.replaceAll('/' + art + '.webp', 'data:image/webp;base64,' + webp.toString('base64'));
@@ -71,6 +73,7 @@ const html = (await read('public/league.html'))
   .replace(/<link rel="stylesheet" href="\/hall.css"\s*\/?>/, '')
   .replace(/<link rel="stylesheet" href="\/hover-help.css"\s*\/?>/, '')
   .replace(/<link rel="stylesheet" href="\/map-art.css"\s*\/?>/, '')
+  .replace(/<link rel="stylesheet" href="\/settings.css"\s*\/?>/, '')
   .replace('/favicon.svg', 'data:image/svg+xml;base64,' + Buffer.from(icon).toString('base64'))
   .replace('href="/"', 'href="https://attackdefence.online/"')
   .replace('href="/chronicles"', 'href="https://attackdefence.online/chronicles"')

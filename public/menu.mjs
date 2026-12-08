@@ -1,3 +1,4 @@
+import { settingsPanel } from './settings.mjs';
 import { boosterPanel, leaderboard, leagueTabs, profilePanel } from './menu-panels.mjs';
 const $ = (id) => document.getElementById(id);
 const pages = {
@@ -6,7 +7,8 @@ const pages = {
   friends: ['Игра с друзьями', 'Собери от двух до шести участников по приглашению.'],
   honour: ['Зал славы', 'Десять сильнейших домов каждой лиги по очкам текущего сезона.'],
   profile: ['Мой профиль', 'Владения, достижения и результаты твоего аккаунта.'],
-  boosters: ['Бустеры', 'Ежедневные припасы, задания и помощь при поздней высадке.']
+  boosters: ['Бустеры', 'Ежедневные припасы, задания и помощь при поздней высадке.'],
+  settings: ['Настройки', 'Выбор сохраняется на этом устройстве.']
 };
 function currentTab() {
   const params = new URLSearchParams(location.search);
@@ -249,6 +251,10 @@ function render() {
   $('page-title').textContent = pages[tab][0];
   $('world-intro').textContent = pages[tab][1];
   $('identity').textContent = data?.account?.name || '';
+  if (tab === 'settings') {
+    if (!content.firstElementChild?.classList.contains('game-settings')) content.innerHTML = settingsPanel();
+    return;
+  }
   if (!data && tab !== 'learn') {
     content.innerHTML = hallError
       ? '<p>Не удалось загрузить данные игры.</p><button data-reload>Повторить загрузку</button>'
@@ -553,7 +559,7 @@ async function openHall() {
   } catch (e) {
     hallError = true;
     render();
-    if (tab !== 'home' && tab !== 'learn') message(e.message);
+    if (!['home', 'learn', 'settings'].includes(tab)) message(e.message);
   }
 }
 render();

@@ -1,3 +1,4 @@
+import { detailedGraphics, graphicsChanges } from './settings.mjs';
 import { artCell, emblemInk, landSlot, sheetRows, sheetColumns, unitPieceCell, unitStandards } from './map-art.mjs';
 import { edgeNeighbour, hash } from './league-map.mjs';
 import { Wildlife } from './map-wildlife.mjs';
@@ -72,7 +73,6 @@ export function paintFrontier(ctx, paths, self, z) {
 export class WorldPaint {
   constructor(redraw) {
     this.redraw = redraw;
-    try { this.schematic = localStorage.getItem('asgard.map.style') === 'schematic'; } catch {}
     this.images = new Map();
     this.stamps = new Map();
     this.fields = new Map();
@@ -80,6 +80,10 @@ export class WorldPaint {
     this.unitHalos = new Map();
     this.flatSprites = new Map();
     if (this.schematic) this.loadMarks();
+    graphicsChanges.addEventListener('change', () => {
+      if (this.schematic) this.loadMarks();
+      this.redraw();
+    });
     this.style = getComputedStyle(document.documentElement);
   }
   loadMarks() {
@@ -88,11 +92,8 @@ export class WorldPaint {
       if (this.schematic) this.redraw();
     }).catch(() => { this.marksReady = null; });
   }
-  setSchematic(enabled) {
-    this.schematic = enabled;
-    if (enabled) this.loadMarks();
-    try { localStorage.setItem('asgard.map.style', enabled ? 'schematic' : 'painted'); } catch {}
-    this.redraw();
+  get schematic() {
+    return !detailedGraphics;
   }
   source(sheet) {
     if (this.schematic) return null;

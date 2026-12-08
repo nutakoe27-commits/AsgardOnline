@@ -18,8 +18,9 @@ const exercises = [
 ];
 
 function tile(label, detail, action, args, stamp) {
+  const icon = stamp === 'gear' ? 'class="council-seal seal-settings"' : `class="council-seal" style="--stamp:${stamp}%"`;
   return `<button type="button" class="council-tile" data-act="${action}" data-args="${esc(JSON.stringify(args))}">
-    <i class="council-seal" style="--stamp:${stamp}%" aria-hidden="true"></i>
+    <i ${icon} aria-hidden="true"></i>
     <span><strong>${esc(label)}</strong><small>${esc(detail)}</small></span></button>`;
 }
 
@@ -49,7 +50,7 @@ export function councilMenu(state, practice, scenario, decisions, missed = []) {
     ${active && city ? tile('Города и наместники', 'Назначения и гарнизон', 'governors', {}, 75) : ''}
     ${active ? tile('Держава', 'Владения и экономика', 'empire', {}, 25) : ''}
     ${tile('Рейтинг сезона', 'Очки домов', 'ranking', {}, 50)}
-    ${tile('Настройки карты', 'Рисованная или схематичная', 'mapSettings', {}, 25)}
+    ${tile('Настройки', 'Оформление карты', 'settings', {}, 'gear')}
     ${tile('Энциклопедия', 'Поиск по правилам', 'book', {}, 0)}
     </nav>
     <details class="council-disclosure"><summary>Учения и сценарии</summary><div class="drill-list">
