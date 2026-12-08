@@ -47,7 +47,7 @@ const write=db.prepare('INSERT OR REPLACE INTO world VALUES(1,?)');
 const save=()=>write.run(JSON.stringify(w));
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const pages=new Map([['/',['menu.html','text/html']],['/play',['league.html','text/html']],['/menu.mjs',['menu.mjs','text/javascript']],['/menu.css',['menu.css','text/css']],['/chronicles',['campaign.html','text/html']],['/saga',['index.html','text/html']],['/campaign.css',['campaign.css','text/css']],['/campaign.mjs',['campaign.mjs','text/javascript']],['/board.mjs',['board.mjs','text/javascript']],['/transport.mjs',['transport.mjs','text/javascript']],['/rules.mjs',['rules.mjs','text/javascript']],['/council.mjs',['council.mjs','text/javascript']],['/chronicles.mjs',['chronicles.mjs','text/javascript']],['/app.mjs',['app.mjs','text/javascript']],['/settlement-art.mjs',['settlement-art.mjs','text/javascript']],['/atlas.mjs',['atlas.mjs','text/javascript']],['/terrain.mjs',['terrain.mjs','text/javascript']],['/style.css',['style.css','text/css']],['/favicon.svg',['favicon.svg','image/svg+xml']]]);
-for(const file of ['course-view','menu-course','menu-panels','booster-rules','league','commerce','plot-yields','map-art','map-wildlife','plot-materials','world-paint','league-board','league-world','league-screens','league-engine','league-effects','league-map','season-rules','encyclopedia','field-desk','league-council','league-help','hover-help','archive-help'])pages.set('/'+file+'.mjs',[file+'.mjs','text/javascript']);
+for(const file of ['course-view','menu-course','menu-panels','booster-rules','league','commerce','plot-yields','map-art','map-wildlife','plot-materials','world-paint','league-board','league-world','league-screens','league-engine','league-effects','league-map','season-rules','encyclopedia','production-desk','field-desk','league-council','league-help','hover-help','archive-help'])pages.set('/'+file+'.mjs',[file+'.mjs','text/javascript']);
 pages.set('/hover-help.css',['hover-help.css','text/css']);
 pages.set('/map-art.css',['map-art.css','text/css']);
 for (const name of ['land', 'materials', 'piece-bases', 'unit-pieces', ...sheetNames]) pages.set('/art/'+name+'.webp',['art/'+name+'.webp','image/webp']);
@@ -117,7 +117,7 @@ const server=http.createServer(async(req,res)=>{
       res.end(readFileSync(new URL('./public/'+file,import.meta.url)));return;
     }
     const campaignAPI=['/api/campaign/session','/api/campaign/state','/api/campaign/order'].includes(u.pathname);
-    const seasonAPI=['/api/season/session','/api/season/state','/api/season/order','/api/season/ranking','/api/season/recovery','/api/season/restore','/api/season/preview','/api/season/supplies','/api/season/claim-task'].includes(u.pathname);
+    const seasonAPI=['/api/season/session','/api/season/state','/api/season/order','/api/season/ranking','/api/season/recovery','/api/season/restore','/api/season/preview','/api/season/production','/api/season/supplies','/api/season/claim-task'].includes(u.pathname);
     const hallAPI=['/api/hall','/api/hall/leaders','/api/account/profile','/api/account/supplies','/api/account/visit','/api/account/register','/api/account/login','/api/account/logout','/api/lobby/create','/api/lobby/join','/api/lobby/start','/api/lobby/leave'].includes(u.pathname);
     if(!hallAPI && !seasonAPI && !campaignAPI && u.pathname!='/api/session' && u.pathname!='/api/world' && u.pathname!='/api/order'){json(res,404,{});return;}
     if(req.method==='POST' && (req.headers['sec-fetch-site']==='cross-site'||req.headers['content-type']?.split(';')[0]!=='application/json')){json(res,403,{});return;}
@@ -176,7 +176,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(seasonAPI){
       const kind=u.pathname.split('/').pop();
-      if(req.method!==(['state','ranking','preview','supplies'].includes(kind)?'GET':'POST')){json(res,405,{});return;}
+      if(req.method!==(['state','ranking','preview','production','supplies'].includes(kind)?'GET':'POST')){json(res,405,{});return;}
       const world=u.searchParams.get('world') ?? 'classic';
       if(kind==='recovery' || kind==='restore')throw problem(410,'Привязать прежний ключ дома можно при регистрации в главном меню.');
       if(!hall.account(me) && !(kind==='ranking' && ['classic','swift'].includes(world)))
@@ -191,6 +191,11 @@ const server=http.createServer(async(req,res)=>{
       if(kind==='claim-task'){
         const input=await body(req);
         json(res,200,seasons.claimTask(me,input));return;
+      }
+      if(kind==='production'){
+        const city=u.searchParams.get('city');
+        if(!city || !/^\d+$/.test(city))throw Error('Выберите свой город.');
+        json(res,200,seasons.production(me,Number(city),u.searchParams.get('name')));return;
       }
       if(kind==='supplies'){
         const city=u.searchParams.get('city');

@@ -1,4 +1,4 @@
-import { researchPath, taskTimeline, harvestAt } from './planning.mjs';
+import { researchPath, taskTimeline, harvestAt, productionRate } from './planning.mjs';
 import { expeditionOutfits, expeditionWindow } from './booster-rules.mjs';
 import { createCommerce, logisticsKinds, road, DAY } from './commerce.mjs';
 import {
@@ -647,69 +647,104 @@ function optionsPolicy(h) {
 }
 
 // Saved journals can temporarily supply historical rules during replay. New play uses the defaults.
-function allowed(w, h, c, n, stock = improvedResources(w, h)) {
-  if (w.balance?.pausedProjects?.includes(n)) return false;
-  const u = entry(R.units, n),
-    b = entry(R.buildings, n),
-    d = b || u;
-  if (typeof n !== 'string') return false;
-  if (n === 'Utopia Project' && h.policies.filter((p) => p.endsWith(' Complete')).length < 5)
-    return false;
-  if (n.startsWith('SS ') && !ownCities(w, h).some((c) => c.buildings.includes('Apollo Program')))
-    return false;
-  if (
-    !d ||
-    !d.cost ||
-    (d.uniqueTo && d.uniqueTo !== h.nation) ||
-    !has(h.tech, d.requiredTech) ||
-    d.uniques?.includes('Unbuildable') ||
-    !has(c.buildings, d.requiredBuilding)
-  )
-    return false;
-  if (
-    !d.uniqueTo &&
-    replacements.some((replacement) => replacement.uniqueTo === h.nation && replacement.replaces === n)
-  )
-    return false;
+// Empty means buildable, null means absent from this city's production catalogue.
+function projectLock(w, h, c, n, stock) {
+  const u = entry(R.units, n), b = entry(R.buildings, n), d = b || u;
+  if (!d?.cost || (d.uniqueTo && d.uniqueTo !== h.nation) || d.uniques?.includes('Unbuildable') ||
+      (!d.uniqueTo && replacements.some(v => v.uniqueTo === h.nation && v.replaces === n)))
+    return null;
+  if (b && (c.buildings.includes(n) || ['Monastery','Cathedral','Mosque','Pagoda'].includes(n) ||
+      (b.isWonder && w.wonders[n] !== undefined) ||
+      (b.isNationalWonder && ownCities(w, h).some(other => other.buildings.includes(n))))) return null;
+  if (u?.obsoleteTech && h.tech.includes(u.obsoleteTech)) return null;
+  if (w.balance?.pausedProjects?.includes(n)) return 'Проект временно приостановлен в этом мире';
+  if (!has(h.tech, d.requiredTech)) return 'Исследование «' + R.tech[d.requiredTech].ru + '»';
+  if (!has(c.buildings, d.requiredBuilding)) return 'В городе нужно здание «' + R.buildings[d.requiredBuilding].ru + '»';
+  if (n === 'Utopia Project' && h.policies.filter(p => p.endsWith(' Complete')).length < 5)
+    return 'Завершите пять ветвей институтов';
+  if (n.startsWith('SS ') && !ownCities(w, h).some(v => v.buildings.includes('Apollo Program')))
+    return 'Завершите программу «Аполлон»';
+  if (d.requiredResource && !(stock[d.requiredResource] > 0)) return 'Нужен ресурс «' + R.resources[d.requiredResource].ru + '»';
+  if (n === 'Settler' && c.pop < 2) return 'Нужны хотя бы два жителя';
   for (const line of d.uniques || []) {
     const requires = line.match(/^Only available <if \[([^\]]+)\] is constructed>/);
-    if (requires && !ownCities(w, h).some((city) => city.buildings.includes(requires[1]))) return false;
+    if (requires && !ownCities(w,h).some(v => v.buildings.includes(requires[1])))
+      return 'Державе нужно здание «' + (R.buildings[requires[1]]?.ru || requires[1]) + '»';
     const uses = line.match(/^Consumes \[(\d+)\] \[([^\]]+)\]/);
-    if (uses && !(stock[uses[2]] >= Number(uses[1]))) return false;
+    if (uses && !(stock[uses[2]] >= Number(uses[1])))
+      return 'Нужен ресурс «' + (R.resources[uses[2]]?.ru || uses[2]) + '» × ' + uses[1];
+    if (!b) continue;
+    const every = line.match(/if \[([^\]]+)\] is constructed in all/);
+    if (every && !ownCities(w,h).every(v => v.buildings.includes(every[1])))
+      return 'Во всех городах нужно здание «' + (R.buildings[every[1]]?.ru || every[1]) + '»';
+    if (line.includes('Must be next to [Desert]') && !around(c.k).some(k => climate(w,k) === 'Desert'))
+      return 'Рядом нужна пустыня';
+    if (line.includes('Can only be built <in [Holy] cities>') && h.creed?.holy !== c.k)
+      return 'Строится в священном городе';
+    if (line.includes('{Mountain}] within') && !c.land.some(k => distance(k,c.k) <= 2 && climate(w,k) === 'Mountain'))
+      return 'В пределах двух переходов нужна своя гора';
+    if (line.includes('Must be next to [Coast]') && !neighbours(c.k).some(k => water(climate(w,k))))
+      return 'Нужен прибрежный город';
   }
-  if (d.requiredResource && !(stock[d.requiredResource] > 0)) return false;
-  if (b) {
-    if (
-      c.buildings.includes(n) ||
-      (b.isWonder && w.wonders[n] !== undefined) ||
-      (b.isNationalWonder && ownCities(w, h).some((other) => other.buildings.includes(n)))
-    )
-      return false;
-    if (['Monastery', 'Cathedral', 'Mosque', 'Pagoda'].includes(n)) return false;
-    for (const text of b.uniques || []) {
-      let m = text.match(/if \[([^\]]+)\] is constructed in all/);
-      if (m && !ownCities(w, h).every((other) => other.buildings.includes(m[1]))) return false;
-      if (
-        text.includes('Must be next to [Desert]') &&
-        !around(c.k).some((k) => climate(w, k) === 'Desert')
-      )
-        return false;
-      if (text.includes('Can only be built <in [Holy] cities>') && h.creed?.holy !== c.k) return false;
-      if (
-        text.includes('{Mountain}] within') &&
-        !c.land.some((k) => distance(k, c.k) <= 2 && climate(w, k) === 'Mountain')
-      )
-        return false;
-      if (text.includes('Must be next to [Coast]') && !neighbours(c.k).some((k) => water(climate(w, k))))
-        return false;
+  if (u && navy(n) && !neighbours(c.k).some(k => water(climate(w,k)))) return 'Нужен прибрежный город';
+  return '';
+}
+function allowed(w, h, c, n, stock = improvedResources(w, h)) {
+  return projectLock(w, h, c, n, stock) === '';
+}
+
+function withCompletedBuilding(city, name) {
+  const b = R.buildings[name];
+  if (!b) return city;
+  const buildings = new Set([...city.buildings, name]);
+  let pop = city.pop;
+  for (const effect of b.uniques || []) {
+    const free = effect.match(/^Gain a free \[([^\]]+)\] \[in (?:this city|all cities)\]/);
+    if (free) buildings.add(free[1]);
+    if (effect === '[+1] population [in all cities]') pop++;
+  }
+  return {...city, buildings:[...buildings], pop};
+}
+function queueRates(w, h, c, queue, currentIncome) {
+  let city = c;
+  return queue.map((name, i) => {
+    const income = i === 0 && currentIncome ? currentIncome : cityHarvest(w,h,{...city,queue:[name]});
+    const rate = productionRate({pop:city.pop, yields:income.yields}, name);
+    city = withCompletedBuilding(city,name);
+    return rate;
+  });
+}
+function cityProduction(w, h, c) {
+  const income = cityHarvest(w,h,c);
+  const name = c.queue[0];
+  const waiting = w.balance?.pausedProjects?.includes(name) ? 'Производство приостановлено' :
+    (R.units[name] && c.prod >= R.units[name].cost && deploymentTile(w,h,c,name) === undefined)
+      ? 'Отряд готов · освободите место для выхода' : null;
+  return {...income, queueRates:queueRates(w,h,c,c.queue,income), productionHold:waiting};
+}
+export function productionPreview(w, identity, id, name) {
+  const h = w.houses[w.members[identity] - 1], c = w.cities[id];
+  demand(h && !h.defeated && c?.owner === h.seat, 'Выберите свой город.');
+  const stock = improvedResources(w, h);
+  if (!name) {
+    const later = [];
+    for (const d of [...objects(R.buildings), ...objects(R.units)]) {
+      const reason = projectLock(w, h, c, d.name, stock);
+      if (reason && !c.queue.includes(d.name)) later.push({name:d.name, reason});
     }
-  } else if (
-    (u.obsoleteTech && h.tech.includes(u.obsoleteTech)) ||
-    (n === 'Settler' && c.pop < 2) ||
-    (navy(n) && !neighbours(c.k).some((k) => water(climate(w, k))))
-  )
-    return false;
-  return true;
+    return {later};
+  }
+  const lock = projectLock(w, h, c, name, stock);
+  demand(lock !== null, 'Проект недоступен.');
+  if (lock) return {reason:lock};
+  const rates = queueRates(w,h,c,[...c.queue,name]);
+  if (entry(R.units, name)) return {rates,spawn: deploymentTile(w, h, c, name) ?? null};
+  const before = cityHarvest(w, h, c).yields;
+  const built = withCompletedBuilding(c,name);
+  const after = cityHarvest(w, h, built).yields;
+  const changes = stats.filter(key => before[key] !== after[key]).map(key => [key, before[key], after[key]]);
+  if (cityDefense(c) !== cityDefense(built)) changes.push(['defense',cityDefense(c),cityDefense(built)]);
+  return {changes,rates};
 }
 function openFor(w, h, type, k) {
   const g = climate(w, k);
@@ -747,8 +782,11 @@ function freeSlot(w, h, type, k, ignoreId) {
         ))
   );
 }
+function deploymentTile(w, h, c, type) {
+  return [c.k, ...neighbours(c.k)].find(n => freeSlot(w, h, type, n));
+}
 function deploy(w, h, c, type) {
-  const k = [c.k, ...neighbours(c.k)].find((n) => freeSlot(w, h, type, n));
+  const k = deploymentTile(w, h, c, type);
   if (k === undefined) return false;
   const u = spawn(
     w,
@@ -846,6 +884,10 @@ export function deliverSupply(w, h, c, kind) {
   w.revision++;
 }
 
+export function checkBuildQueue(c, expected) {
+  demand(Array.isArray(expected) && expected.length === c.queue.length &&
+    expected.every((name, i) => name === c.queue[i]), 'Очередь уже изменилась. Выберите проект снова.');
+}
 function complete(w, h, c) {
   const n = c.queue[0];
   if (!n) return;
@@ -853,6 +895,7 @@ function complete(w, h, c) {
   if (!allowed(w, h, c, n)) {
     c.queue.shift();
     delete c.governorProject;
+    delete c.formerGovernorProject;
     notice(h, 'Очередь пересмотрена: ' + (R.units[n] || R.buildings[n]).ru);
     return;
   }
@@ -881,6 +924,7 @@ function complete(w, h, c) {
   c.prod -= d.cost;
   c.queue.shift();
   delete c.governorProject;
+  delete c.formerGovernorProject;
   dispatch(w, h, 'build', c.k, c.name + ' · завершено производство «' + d.ru + '»');
   notice(h, c.name + ' · готово: ' + d.ru);
   w.revision++;
@@ -1256,6 +1300,7 @@ function seize(w, h, c) {
   c.hp = 90;
   c.prod = 0;
   c.queue = [];
+  delete c.formerGovernorProject;
   h.cities.push(c.k);
   if (h.cities.length === 1) {
     c.buildings.push('Palace');
@@ -2382,6 +2427,7 @@ export function command(w, h, order) {
       delete c.skippedProjects;
       if (name === 'off') {
         delete c.governor;
+        if (c.governorProject) c.formerGovernorProject = c.governorProject;
         delete c.governorProject;
         standDown(w, h, c.k);
       } else {
@@ -2513,13 +2559,24 @@ export function command(w, h, order) {
       h.target = name;
       delete h.researchQueue;
       break;
+    case 'moveBuild': {
+      needCity();
+      checkBuildQueue(c, order.expected);
+      const {slot, to} = order;
+      demand(Number.isInteger(slot) && Number.isInteger(to) && slot > 0 && to > 0 &&
+        slot < c.queue.length && to < c.queue.length && Math.abs(slot - to) === 1,
+        'Можно перемещать только ожидающие проекты.');
+      [c.queue[slot], c.queue[to]] = [c.queue[to], c.queue[slot]];
+      break;
+    }
     case 'queue':
       needCity();
+      if (order.expected !== undefined) checkBuildQueue(c, order.expected);
       demand(
         c.queue.length < 6 && allowed(w, h, c, name) && (!R.buildings[name] || !c.queue.includes(name)),
         'Проект недоступен.'
       );
-      if (c.governorProject && c.queue[0] === c.governorProject) {
+      if (!order.append && c.governorProject && c.queue[0] === c.governorProject) {
         c.queue.shift();
         delete c.governorProject;
       }
@@ -2527,11 +2584,13 @@ export function command(w, h, order) {
       break;
     case 'cancelBuild':
       needCity();
+      if (order.expected !== undefined) checkBuildQueue(c, order.expected);
       demand(
         Number.isInteger(order.slot) && order.slot >= 0 && order.slot < c.queue.length,
         'Проект отсутствует.'
       );
-      if (c.governorProject && c.queue[order.slot] === c.governorProject) {
+      if (order.slot === 0) delete c.formerGovernorProject;
+      if (order.slot === 0 && c.governorProject) {
         (c.skippedProjects ??= []).push(c.governorProject);
         delete c.governorProject;
       }
@@ -2586,6 +2645,7 @@ export function command(w, h, order) {
       break;
     case 'hurry': {
       needCity();
+      if (order.expected !== undefined) checkBuildQueue(c, order.expected);
       const n = c.queue[0],
         d = R.units[n] || R.buildings[n];
       demand(d && allowed(w, h, c, n) && !d.isWonder && !d.isNationalWonder, 'Выберите обычный проект.');
@@ -3322,6 +3382,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
   const currentPlots = new Set(tiles.filter((t) => t.v).map((t) => t.k));
   const cities = ownCities(w, h).map(({ impact, ...c }) => ({
     ...c,
+    queue: [...c.queue],
     defense: cityDefense(c),
     threat: cityThreat(w, h, c, visible),
     remotePlots: c.land
@@ -3331,7 +3392,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
       landingSlot(w, h, c, type) !== undefined) } : {}),
     ...(c.governor && !c.queue.length ? {governorHasProject: governorPlans[c.governor].some(n =>
       !c.skippedProjects?.includes(n) && allowed(w, h, c, n, stock))} : {}),
-    ...cityHarvest(w, h, c),
+    ...cityProduction(w, h, c),
     buy: expand(w, c),
     faithShop: faithShop(w, h, c),
     options: [...objects(R.units), ...objects(R.buildings)]

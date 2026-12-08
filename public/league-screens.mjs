@@ -1,6 +1,6 @@
-import { researchTimes, researchPath, cityAttention, projectAt, productionTimes } from './planning.mjs';
+import { researchTimes, researchPath, cityAttention } from './planning.mjs';
 import { timeTag } from './orders-desk.mjs';
-import { availableProjects, portraitClass } from './field-desk.mjs';
+import { portraitClass } from './field-desk.mjs';
 import { rules as R } from './season-rules.mjs';
 import { around, col, row as latitude, ground, resource, river, landmark, hash } from './league-map.mjs';
 import { landSlot } from './map-art.mjs';
@@ -17,10 +17,7 @@ import {
   bar,
   yieldDetails
 } from './league-council.mjs';
-import { unitMark } from './league-world.mjs';
-
-const icon = (n) =>
-  R.units[n] ? unitMark(n) : R.buildings[n]?.isWonder ? '✶' : R.buildings[n] ? '▤' : '◇';
+import { productionSummary } from './production-desk.mjs';
 
 const ruleAttrs = (type, key) => ' tabindex="0" data-rule="' + type + '" data-key="' + esc(key) + '"';
 const pill = (mark, name, val) =>
@@ -36,10 +33,6 @@ export function cityScreen(s, c, k, tab = 'land') {
     sel = k ?? c.k,
     lookup = new Map([...s.tiles, ...(c.remotePlots || [])].map((t) => [t.k, t])),
     plots = around(c.k, 3);
-  const current = c.queue[0],
-    item = R.units[current] || R.buildings[current],
-    finish = (name, append = false) => timeTag(projectAt(h,c,s.season.now,name,append));
-  const completions = productionTimes(h, c, s.season.now);
   const data = (n) => {
     const t = lookup.get(n);
     if (t) return t;
@@ -55,100 +48,9 @@ export function cityScreen(s, c, k, tab = 'land') {
           : null
     };
   };
-  const build = (names, heading) =>
-    names.length
-      ? '<details class="build-list" open><summary>' +
-        heading +
-        ' <small>' +
-        names.length +
-        '</small></summary>' +
-        names
-          .map((n) => {
-            const d = R.units[n] || R.buildings[n];
-            return (
-              '<div class="build-row"' +
-              ruleAttrs(R.units[n] ? 'units' : 'buildings', n) +
-              '><span class="build-mark desk-icon ' +
-              portraitClass(R.units[n] ? 'units' : 'buildings', n) +
-              '">' +
-              (portraitClass(R.units[n] ? 'units' : 'buildings', n) ? '' : icon(n)) +
-              '</span><span><strong>' +
-              esc(titleOf(n)) +
-              '</strong><small>' +
-              d.cost +
-              ' ⚒ · ' +
-              finish(n,true) +
-              '</small></span>' +
-              button('+', 'order', { action: 'queue', id: c.k, name: n }, 'add-project').replace(
-                '<button ',
-                '<button aria-label="' + esc('В очередь · ' + titleOf(n)) + '" '
-              ) +
-              '</div>'
-            );
-          })
-          .join('') +
-        '</details>'
-      : '';
-  const names = availableProjects(c);
-  const left =
-    '<aside class="city-construction"><h3>Производство</h3><div class="current-build"' +
-    (current ? ruleAttrs(R.units[current] ? 'units' : 'buildings', current) : '') +
-    '><small>Текущий проект</small><strong>' +
-    esc(current ? titleOf(current) : 'Очередь свободна') +
-    '</strong>' +
-    (item
-      ? bar(c.prod, item.cost) +
-        row('Готовность', fmt(c.prod) + ' / ' + item.cost) +
-        '<small>Завершение через ' + finish(current) + '</small>'
-      : '<p>Добавьте первый проект ниже.</p>') +
-    '</div>' +
-    (current ? '<div id="production-supply" class="production-supply" hidden></div>' : '') +
-    (c.queue.length
-      ? '<div class="queue-list">' +
-        c.queue
-          .map(
-            (n, i) =>
-              '<div><span' +
-              ruleAttrs(R.units[n] ? 'units' : 'buildings', n) +
-              '>' +
-              String(i + 1).padStart(2, '0') +
-              ' · ' +
-              esc(titleOf(n)) +
-              '<small>Завершение ≈ ' + timeTag(completions[i]) + '</small></span>' +
-              button('×', 'order', { action: 'cancelBuild', id: c.k, slot: i }).replace(
-                '<button ',
-                '<button aria-label="Убрать из очереди" '
-              ) +
-              '</div>'
-          )
-          .join('') +
-        '</div>'
-      : '') +
-    (item && !item.isWonder && !item.isNationalWonder
-      ? button(
-          'Купить · ' + Math.ceil(Math.max(0, item.cost - c.prod) * 2 * (s.season.management?.hurry ?? 100) / 100) + ' зол.',
-          'order',
-          { action: 'hurry', id: c.k },
-          'wide'
-        )
-      : '') +
-    (h.tech.includes('The Wheel')
-      ? button('Нанять караван · 40 зол.', 'order', { action: 'hireCaravan', id: c.k }, 'wide')
-      : '') +
-    build(
-      names.filter((n) => R.units[n]),
-      'Отряды'
-    ) +
-    build(
-      names.filter(
-        (n) => R.buildings[n] && !R.buildings[n].isWonder && !R.buildings[n].isNationalWonder
-      ),
-      'Здания'
-    ) +
-    build(
-      names.filter((n) => R.buildings[n]?.isWonder || R.buildings[n]?.isNationalWonder),
-      'Чудеса'
-    ) +
+  const left = '<aside class="city-construction"><h3>Производство</h3><div class="build-summary">' +
+    productionSummary(h,c,s.season.now) + '</div>' +
+    button(c.queue.length ? 'Добавить в очередь' : 'Выбрать проект', 'production', {id:c.k}, 'primary wide') +
     '</aside>';
   const hexes = plots
     .map((n) => {

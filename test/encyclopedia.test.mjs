@@ -33,7 +33,7 @@ test('map production uses the selected city and allows repeat units but only one
   assert.equal(projectOrder(city, 'Granary'), '');
   const order = projectOrder(city, 'Worker');
   const args = order.match(/data-args="([^"]+)"/)[1].replaceAll('&quot;', '"');
-  assert.deepEqual(JSON.parse(args), { action: 'queue', id: 48, name: 'Worker' });
+  assert.deepEqual(JSON.parse(args), { action: 'queue', id: 48, name: 'Worker', append:true, expected:city.queue });
 });
 
 test('military and civilian counts remain distinct on the command panel', () => {

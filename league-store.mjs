@@ -10,6 +10,8 @@ import {
   ranks,
   overview,
   snapshotLeague,
+  checkBuildQueue,
+  productionPreview,
   previewMove
 } from './public/league-engine.mjs';
 import { supplies } from './supplies.mjs';
@@ -78,6 +80,7 @@ export function seasonService(
       if (!h) throw Error('Сначала займите место в сезоне.');
       if (body.action === 'supply') {
         const city = w.cities[body.id];
+        if (body.expected !== undefined && city?.owner === h.seat) checkBuildQueue(city,body.expected);
         if (body.project !== undefined && city?.queue[0] !== body.project)
           throw Error('Город уже занят другим проектом. Проверьте расчёт ещё раз.');
         deliverSupply(w, h, city, body.kind);
@@ -466,6 +469,10 @@ export function seasonService(
     maintain() {
       tick();
       if (w.houses.length && w.now - lastSave >= HOUR) persist();
+    },
+    production(actor, city, name) {
+      tick();
+      return productionPreview(w, actor, city, name);
     },
     preview(actor, id, k, kind, via, escort) {
       tick();

@@ -5,7 +5,8 @@ import { councilMenu, governorRoster, governorDesk, expeditionDesk } from './hou
 import { boosters, landingSupplies, seasonDayAt, expeditionWindow, supplyTasks } from './booster-rules.mjs';
 import { logisticsKinds } from './commerce.mjs';
 import { articleList, articleText, codexLayout, findArticles } from './encyclopedia.mjs';
-import { armyGroups, projectGrid, projectOrder, portraitClass } from './field-desk.mjs';
+import { productionSummary, productionDesk, nextEmptyCity, futureProjects, projectDetail } from './production-desk.mjs';
+import { armyGroups, portraitClass } from './field-desk.mjs';
 import { landFacts, installLeagueHelp } from './league-help.mjs';
 import {
   league,
@@ -14,6 +15,7 @@ import {
   command,
   snapshotLeague,
   previewMove,
+  productionPreview,
   trainingRealm,
   upgradeCombat,
   ranks,
@@ -241,6 +243,11 @@ function councilState(view) {
       view.season.finished,
       houseDecisions(h)
     ]);
+  if (modal === 'production') {
+    const city = h.cities.find(c => c.k === modalId);
+    return JSON.stringify([city?.queue,city?.queueRates,city?.productionHold,city?.prod,city?.options,city?.governorProject, city?.yields,
+      h.tech,h.units.map(u=>u.k),h.gold,h.cities.map(c=>[c.k,c.queue.length,c.governorHasProject])]);
+  }
   if (modal === 'empire') return JSON.stringify(h.cities.map(c => [c.k, cityAttention(c)]));
   if (!['governors', 'outfit', 'governor'].includes(modal)) return '';
   const c = h.cities.find((v) => v.k === modalId);
@@ -434,8 +441,7 @@ function fly(k, id = null, province = false) {
   chart.go(k);
   render();
 }
-let deskCity = null,
-  projectSelection = null;
+let buildView = null;
 const wideDesk = matchMedia('(min-width: 960px) and (min-height: 520px)');
 function toggleDesk(section, expanded) {
   $(section + '-toggle').setAttribute('aria-expanded', String(expanded));
@@ -448,49 +454,25 @@ function setDeskHtml(el, html) {
   }
 }
 function renderDesk(h) {
-  const picker = $('project-city');
   $('projects-toggle').disabled = !h.cities.length;
   if (!$('army-drawer').hidden)
     setDeskHtml($('army-drawer'), armyGroups(h) || '<p>У дома пока нет отрядов.</p>');
-  if ($('projects-drawer').hidden) return;
-  const city = h.cities.find((c) => c.k === deskCity) || h.cities[0];
-  if (!city) return toggleDesk('projects', false);
-  deskCity = city.k;
-  setDeskHtml(
-    picker,
-    h.cities.map((c) => '<option value="' + c.k + '">' + esc(c.name) + '</option>').join('')
-  );
-  picker.value = String(city.k);
-  setDeskHtml($('project-grid'), projectGrid(city, projectSelection));
-  setDeskHtml($('project-order'), projectOrder(city, projectSelection));
 }
-for (const section of ['army', 'projects']) {
-  $(section + '-toggle').onclick = () => {
-    if (!s?.me) return;
-    const expanded = $(section + '-drawer').hidden;
-    toggleDesk(section, expanded);
-    if (expanded) {
-      toggleDesk(section === 'army' ? 'projects' : 'army', false);
-      if (section === 'projects') {
-        deskCity = s.me.cities.find((c) => c.k === selected)?.k ?? deskCity;
-        projectSelection = null;
-      }
-      renderDesk(s.me);
-    }
-  };
-}
+$('army-toggle').onclick = () => {
+  if (!s?.me) return;
+  toggleDesk('army', $('army-drawer').hidden);
+  renderDesk(s.me);
+};
+$('projects-toggle').onclick = () => {
+  const cities = s?.me?.cities;
+  if (cities?.length) open('production', (cities.find(c => c.k === selected) || cities[0]).k);
+};
 function resetDesk() {
-  toggleDesk('projects', false);
   toggleDesk('army', wideDesk.matches);
   if (s?.me) renderDesk(s.me);
 }
 wideDesk.addEventListener('change', resetDesk);
 resetDesk();
-$('project-city').onchange = () => {
-  deskCity = Number($('project-city').value);
-  projectSelection = null;
-  renderDesk(s.me);
-};
 function primary(text, act, args = {}) {
   return button(text, act, args, 'primary wide');
 }
@@ -690,7 +672,8 @@ function render(updateDialog = false) {
     ? unitOrders(h, u, t, world.now, gameSpeed())
     : city
       ? [
-          primary('Управлять городом', 'city', { id: city.k }),
+          primary(city.queue.length ? 'Добавить в очередь' : 'Выбрать проект', 'production', {id:city.k}),
+          button('Управлять городом', 'city', { id: city.k }),
           ...(city.lastShot <= world.now
             ? [button('Выбрать цель обстрела', 'target', { kind: 'bombard', id: city.k })]
             : [])
@@ -719,14 +702,7 @@ function render(updateDialog = false) {
       ? '<span tabindex="0" data-name="Население" data-help="Жители обрабатывают земли и занимают места специалистов. Избыток пищи увеличивает население.">♟ ' +
         city.pop +
         '</span>' +
-        (city.queue.length
-          ? '<span tabindex="0" data-rule="' +
-            (R.units[city.queue[0]] ? 'units' : 'buildings') +
-            '" data-key="' +
-            esc(city.queue[0]) +
-            '">'
-          : '<span tabindex="0" data-help="В очереди нет проекта. Откройте город, чтобы выбрать отряд или здание.">') +
-        esc(city.queue.length ? titleOf(city.queue[0]) : 'Свободное производство') +
+        '<span class="build-summary">' + productionSummary(h,city,world.now) +
         '</span><span tabindex="0" data-name="Сила обороны" data-help="Влияет на урон, получаемый при атаке противника. Чем выше защита, тем труднее сломить оборону.">⛨ ' +
         city.defense +
         '</span>'
@@ -890,7 +866,7 @@ function render(updateDialog = false) {
   if (
     updateDialog &&
     dlg.open &&
-    ['city', 'science', 'policy', 'faith', 'empire', 'diplo', 'governors', 'governor', 'outfit', 'menu', 'taskDesk'].includes(modal)
+    ['city', 'production', 'science', 'policy', 'faith', 'empire', 'diplo', 'governors', 'governor', 'outfit', 'menu', 'taskDesk'].includes(modal)
   )
     open(modal, modalId);
   if (dlg.open && modal === 'fronts') drawFronts(modalId);
@@ -920,6 +896,38 @@ async function beginTask(u, guided = false) {
     if (target === plan) { plan.suggestions = []; render(); toast(err.message); }
   }
 }
+async function loadBuildInfo(c, element, name) {
+  if (!element) return;
+  try {
+    const data = practice ? productionPreview(saved.w,'practice',c.k,name) :
+      await api('production?city='+c.k+(name ? '&name='+encodeURIComponent(name) : ''));
+    if (!element.isConnected) return;
+    element.innerHTML = name ? projectDetail(s,c,name,data,gameSpeed()) : futureProjects(data,buildView.mode,s.me);
+    updateCombatTimers();
+  } catch (error) {
+    if (element.isConnected) element.innerHTML = '<p>'+esc(error.message)+'</p>' + button('Повторить','buildRetry');
+  }
+}
+function showProduction(c) {
+  const same = dlg.open && modal === 'production' && buildView?.city === c.k;
+  const scroll = same ? [...dlg.querySelectorAll('.build-catalog,.build-queue,.build-detail')].map(el=>el.scrollTop) : [];
+  const focus = same && dlg.contains(document.activeElement) ? document.activeElement : null;
+  if (!same) buildView = {city:c.k,mode:'build',name:null,slot:null,later:false,queueOpen:false};
+  const signature = JSON.stringify(c.queue);
+  if (buildView.signature !== signature) buildView.slot = null;
+  buildView.signature = signature;
+  if (!c.options.includes(buildView.name) || (R.buildings[buildView.name] && c.queue.includes(buildView.name))) buildView.name = null;
+  sheet('production',c.name,'Производство города',productionDesk(s,c,buildView));
+  $('build-city').onchange = e => open('production',Number(e.target.value));
+  [...dlg.querySelectorAll('.build-catalog,.build-queue,.build-detail')].forEach((el,i)=>el.scrollTop=scroll[i] || 0);
+  if (focus?.id === 'build-city') $('build-city').focus({preventScroll:true});
+  else if (focus?.dataset.act) [...dlg.querySelectorAll('button[data-act]')].find(el=>
+    el.dataset.act===focus.dataset.act && el.dataset.args===focus.dataset.args)?.focus({preventScroll:true});
+  loadBuildInfo(c,$('build-preview'),buildView.name);
+  loadBuildInfo(c,$('build-locked'),null);
+  showCityTools(c);
+  updateCombatTimers();
+}
 async function showCityTools(c) {
   const out = $('production-supply');
   if (!out || !hasCitySupplies || !toolsForecast(s.me, c, s.season.now)) return;
@@ -928,7 +936,7 @@ async function showCityTools(c) {
     if (!citySupplyCache || citySupplyCache.key !== key || Date.now() - citySupplyCache.at > 20000)
       citySupplyCache = { key, at: Date.now(), data: api('supplies?city=' + c.k) };
     const data = await citySupplyCache.data;
-    if (!out.isConnected || modal !== 'city' || data.season !== s.season.number) return;
+    if (!out.isConnected || modal !== 'production' || data.season !== s.season.number) return;
     const tools = data.items.find((v) => v.kind === 'tools');
     if (!tools || !(tools.local || tools.shared)) return;
     out.hidden = false;
@@ -941,7 +949,7 @@ async function showCityTools(c) {
             kind: 'tools',
             id: c.k,
             source: tools.source,
-            project: c.queue[0]
+            project: c.queue[0], expected:c.queue
           }));
     updateCombatTimers();
   } catch {
@@ -987,7 +995,7 @@ async function cityStores(id) {
             : button(
                 item.source === 'season' ? 'Применить из резерва' : 'Применить ежедневный',
                 'order',
-                { action: 'supply', id, kind: item.kind, source: item.source, project:item.kind === 'tools' ? city.queue[0] : undefined },
+                { action: 'supply', id, kind: item.kind, source: item.source, project:item.kind === 'tools' ? city.queue[0] : undefined, expected:item.kind === 'tools' ? city.queue : undefined },
                 'primary'
               )) +
           '</section>'
@@ -1042,6 +1050,8 @@ async function send(body) {
     receivedAt = performance.now();
     trackVisit();
     citySupplyCache = null;
+    if (body.action === 'queue' && modal === 'production' && buildView?.city === body.id && buildView.name === body.name)
+      buildView.name = null;
     if (body.action === 'queueTask' && target === submittedTarget) {
       target = preview = null;
       ++previewToken;
@@ -1096,11 +1106,11 @@ async function send(body) {
 function sheet(kind, title, kicker, html) {
   const entering = !dlg.open || modal !== kind;
   modal = kind;
-  $('city-supply').hidden = !(kind === 'city' && hasCitySupplies);
+  $('city-supply').hidden = !(['city','production'].includes(kind) && hasCitySupplies);
   dlg.dataset.view = kind;
   dlg.classList.toggle(
     'game-screen',
-    ['city', 'science', 'policy', 'faith', 'empire', 'diplo', 'book', 'ranking'].includes(kind)
+    ['city', 'production', 'science', 'policy', 'faith', 'empire', 'diplo', 'book', 'ranking'].includes(kind)
   );
   $('sheet-title').textContent = title;
   $('sheet-kicker').textContent = kicker;
@@ -1457,6 +1467,12 @@ async function open(kind, id = null) {
     toast('Сначала войдите в сезон или откройте тренировку');
     return;
   }
+  if (kind === 'production') {
+    const c = h.cities.find(c => c.k === id);
+    if (!c) { dlg.close(); return; }
+    showProduction(c);
+    return;
+  }
   if (kind === 'city') {
     const c = h.cities.find((c) => c.k === id);
     if (!c) {
@@ -1465,12 +1481,11 @@ async function open(kind, id = null) {
     }
     if (!dlg.open || modal !== 'city' || cityPlot === null || distance(cityPlot, c.k) > 3) {
       cityPlot = c.k;
-      cityTab = c.queue.length ? 'land' : 'queue';
+      cityTab = 'land';
     }
     const oldScroll = document.querySelector('.city-construction')?.scrollTop || 0;
     sheet('city', c.name, 'Управление городом', cityScreen(s, c, cityPlot, cityTab));
     document.querySelector('.city-construction').scrollTop = oldScroll;
-    showCityTools(c);
     updateCombatTimers();
     return;
   }
@@ -1478,7 +1493,7 @@ async function open(kind, id = null) {
     const queueOpen = dlg.open && modal === kind && dlg.querySelector('.science-queue')?.open;
     const old = dlg.open && modal === kind ? document.querySelector('.tree-scroll') : null,
       pos = old ? [old.scrollLeft, old.scrollTop] : null;
-    if (!old) techChoice = h.target || h.research[0] || h.tech.at(-1);
+    if (!old) techChoice = R.tech[id] ? id : h.target || h.research[0] || h.tech.at(-1);
     sheet(kind, 'Древо технологий', 'Наука · ' + fmt(h.science), scienceScreen(h, techChoice, s.season.now));
     if (queueOpen && dlg.querySelector('.science-queue')) dlg.querySelector('.science-queue').open = true;
     drawTechLinks($('tech-links'), h);
@@ -1827,11 +1842,23 @@ document.addEventListener('click', (e) => {
   }
   if (kind === 'supplies') return cityStores(a.id);
   if (kind === 'order') return send(a);
-  if (kind === 'projectPick') {
-    projectSelection = a.name;
-    renderDesk(s.me);
-    if (e.detail === 0) $('project-order').querySelector('button')?.focus({ preventScroll: true });
-    return;
+  if (modal === 'production') {
+    if (kind === 'buildNext') {
+      const next = nextEmptyCity(s.me.cities,modalId);
+      if (next) return open('production',next.k);
+    }
+    if (kind === 'buildTech') return open('science',a.name);
+    if (kind === 'projectPick') { buildView.name = a.name; buildView.queueOpen = false; }
+    else if (kind === 'buildMode') { buildView.mode = a.mode; buildView.name = null; }
+    else if (kind === 'buildDismiss') buildView.name = null;
+    else if (kind === 'buildSlot') buildView.slot = buildView.slot === a.i ? null : a.i;
+    else if (kind === 'buildPane') { buildView.queueOpen = !buildView.queueOpen; buildView.name = null; }
+    else if (kind === 'buildLater') buildView.later = !buildView.later;
+    if (['projectPick','buildMode','buildDismiss','buildSlot','buildPane','buildLater','buildRetry','buildNext'].includes(kind)) {
+      open('production',modalId);
+      if (kind === 'projectPick' && e.detail === 0) dlg.querySelector('.build-detail header button')?.focus();
+      return;
+    }
   }
   if (kind === 'cycleTroop') {
     const troops = s.me.units.filter((u) => u.type === a.name);
@@ -1898,6 +1925,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (kind === 'cityTab') {
+    if (a.tab === 'queue') return open('production',modalId);
     cityTab = a.tab;
     return open('city', modalId);
   }
@@ -2069,14 +2097,9 @@ dlg.onclick = (e) => {
 };
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || dlg.open) return;
-  const section = !$('projects-drawer').hidden
-    ? 'projects'
-    : !wideDesk.matches && !$('army-drawer').hidden
-      ? 'army'
-      : null;
-  if (section) {
-    toggleDesk(section, false);
-    $(section + '-toggle').focus();
+  if (!wideDesk.matches && !$('army-drawer').hidden) {
+    toggleDesk('army', false);
+    $('army-toggle').focus();
   }
 });
 const mapToggle = $('map-controls-toggle');

@@ -94,12 +94,15 @@ export function projectAt(h, c, now, name, append) {
   return productionTimes(h, c, now, queue).at(-1);
 }
 
-export function productionTimes(h, c, now, queue = c.queue) {
+export function productionTimes(h, c, now, queue = c.queue, rates) {
   let bank = c.prod,
     turns = 0;
-  return queue.map((n) => {
+  let matchesQueue = true;
+  return queue.map((n, i) => {
+    matchesQueue &&= n === c.queue?.[i];
+    if (!i && matchesQueue && c.productionHold) turns = Infinity;
     const item = R.units[n] || R.buildings[n],
-      rate = productionRate(c, n);
+      rate = rates?.[i] ?? (matchesQueue ? c.queueRates?.[i] : undefined) ?? productionRate(c, n);
     if (!item || (rate <= 0 && item.cost > bank)) turns = Infinity;
     if (!Number.isFinite(turns)) return null;
     const ticks = Math.max(1, Math.ceil((item.cost - bank) / (rate || 1)));

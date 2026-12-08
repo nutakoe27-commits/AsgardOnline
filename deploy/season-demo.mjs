@@ -28,6 +28,7 @@ for (const name of [
   'season-rules',
   'encyclopedia',
   'field-desk',
+  'production-desk',
   'settlement-art',
   'league-engine',
   'league-board',

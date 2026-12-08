@@ -53,19 +53,20 @@ export function armyGroups(house) {
     })
     .join('');
 }
-export function projectGrid(city, chosen) {
+export function projectGrid(city, chosen, mode) {
   const names = availableProjects(city);
   const categories = [
     [
       'Здания',
       (n) => rules.buildings[n] && !rules.buildings[n].isWonder && !rules.buildings[n].isNationalWonder
     ],
-    ['Отряды', (n) => rules.units[n]],
+    ['Военные отряды', (n) => rules.units[n] && !rules.units[n].unitType.includes('Civilian')],
+    ['Гражданские отряды', (n) => rules.units[n]?.unitType.includes('Civilian')],
     ['Чудеса', (n) => rules.buildings[n]?.isWonder || rules.buildings[n]?.isNationalWonder]
   ];
   const groups = categories
     .map(([label, test]) => {
-      const entries = names.filter(test);
+      const entries = names.filter(n => test(n) && (mode === 'train' ? rules.units[n] : rules.buildings[n]));
       return entries.length
         ? '<h3>' +
             label +
@@ -95,17 +96,12 @@ export function projectGrid(city, chosen) {
         : '';
     })
     .join('');
-  return groups || '<p>В городе пока нет доступных проектов.</p>';
+  return groups || '<p>Доступных проектов в этом разделе пока нет.</p>';
 }
 export function projectOrder(city, name) {
   if (!availableProjects(city).includes(name)) return '';
-  const project = rules.units[name] || rules.buildings[name];
-  return (
-    '<strong>' +
-    esc(titleOf(name)) +
-    '</strong><span>' +
-    project.cost +
-    ' производства</span>' +
-    button('В очередь', 'order', { action: 'queue', id: city.k, name }, 'primary')
-  );
+  if (city.queue.length >= 6) return '<small>Очередь заполнена · 6 из 6</small>';
+  return button('В очередь', 'order', {
+    action:'queue', id:city.k, name, append:true, expected:city.queue
+  }, 'primary');
 }
