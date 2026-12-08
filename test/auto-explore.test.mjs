@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { advanceLeague, command, previewMove, snapshotLeague, trainingRealm } from '../public/league-engine.mjs';
-import { around, distance, STEP } from '../public/league-map.mjs';
+import { around, col, distance, row, tile, STEP } from '../public/league-map.mjs';
 import { seasonService } from '../league-store.mjs';
 
 function patrol() {
@@ -21,11 +21,12 @@ test('scouts split a shared frontier, reveal land and keep selecting new goals a
   const goals = [scout, reserve].map(u => u.path.at(-1));
   assert.notEqual(...goals);
   const firstStep = Math.min(scout.due, reserve.due);
+  const firstLegDeadline = (Math.max(scout.path.length, reserve.path.length) + 2) * STEP;
   const starts = [scout.k, reserve.k];
   advanceLeague(w, firstStep - 1);
   assert.deepEqual([scout.k, reserve.k], starts);
   const reached = [false, false];
-  for (let i = 0; i < 20; i++) {
+  while (w.now < firstLegDeadline) {
     assert.ok(!scout.path.some(k => reserve.path.includes(k) || k === reserve.k));
     assert.ok(!reserve.path.includes(scout.k));
     advanceLeague(w, Math.min(scout.due, reserve.due));
@@ -144,7 +145,9 @@ test('scouting does not track unseen enemies and checks for new danger before ea
   reinforce(untouched, goal);
   command(untouched, untouched.houses[0], { action: 'autoExplore', id: scout.id });
   assert.deepEqual(untouched.units[scout.id].path, route);
-  const from = scout.k, next = route[0];
+  // Test rerouting where the scout has a second exit, past the narrow starting coast.
+  for (let i = 0; i < 3; i++) advanceLeague(w, scout.due);
+  const from = scout.k, next = scout.path[0];
   const threat = reinforce(w, next);
   advanceLeague(w, scout.due);
   assert.equal(scout.k, from);
@@ -152,6 +155,58 @@ test('scouting does not track unseen enemies and checks for new danger before ea
   assert.ok(!scout.path.includes(next));
   assert.equal(scout.battle, undefined);
   assert.equal(threat.hp, warrior.hp);
+});
+
+test('one scout fills reachable gaps on all six flanks around the house', () => {
+  const { w, h, scout, order } = patrol();
+  order(scout, 'autoExplore');
+  advanceLeague(w, 130 * STEP);
+  const sectors = Array.from({ length: 6 }, () => ({ mapped: 0, total: 0 }));
+  const area = around(h.home, 12);
+  for (const k of area) {
+    if (distance(h.home, k) <= 10) continue; // Already known in this scenario.
+    const angle = Math.atan2(row(k) - row(h.home), col(k) - col(h.home));
+    const sector = sectors[(Math.round(angle * 3 / Math.PI) + 6) % 6];
+    sector.total++;
+    if (h.seen[k]) sector.mapped++;
+  }
+  for (const { mapped, total } of sectors) assert.ok(mapped >= total * 0.6);
+  assert.ok(area.filter(k => h.seen[k]).length >= area.length * 0.95);
+});
+
+test('gaining and losing a village changes which gaps are closest to the territory', () => {
+  const { w, h, scout, order } = patrol();
+  for (const k of around(h.home, 60)) h.seen[k] ??= 1;
+  const westernGap = h.home - 13;
+  const village = tile(col(h.home) + 37, row(h.home) + 1);
+  const easternGap = tile(col(village), row(village) + 3);
+  delete h.seen[westernGap];
+  delete h.seen[easternGap];
+  order(scout, 'autoExplore');
+  assert.equal(scout.surveyGap, westernGap);
+  order(scout, 'stopExplore');
+  (w.villages ??= {})[village] = { owner: h.seat };
+  (h.villages ??= []).push(village);
+  order(scout, 'autoExplore');
+  assert.equal(scout.surveyGap, easternGap);
+  order(scout, 'stopExplore');
+  delete w.villages[village];
+  h.villages.pop();
+  order(scout, 'autoExplore');
+  assert.equal(scout.surveyGap, westernGap);
+});
+
+test('a disconnected outpost with closer fog does not prevent scouting the accessible border', () => {
+  const { w, h, scout, order } = patrol();
+  const village = tile(col(h.home) + 261, row(h.home) + 1);
+  (w.villages ??= {})[village] = { owner: h.seat };
+  (h.villages ??= []).push(village);
+  for (const k of around(village)) h.seen[k] = 1;
+  order(scout, 'autoExplore');
+  assert.ok(distance(h.home, scout.surveyGap) < 20);
+  const known = h.known;
+  advanceLeague(w, 25 * STEP);
+  assert.ok(scout.autoExplore && h.known > known);
 });
 
 test('a manual scout has priority in a one-land passage between closed borders', () => {
@@ -253,5 +308,27 @@ test('upgrading an old league restores an exhausted scout and honours a later ma
       assert.ok(resumed.autoExplore && resumed.due > time && !resumed.orderIssue);
       assert.equal(restored.events.filter(e => e.id === resumed.id && e.at === resumed.due && e.type === 'unit').length, 1);
     }
+  } finally { db.close(); }
+});
+
+test('active patrols from the previous release switch to the territorial frontier at their next tick', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    let time = 0;
+    const { w, scout, reserve, order } = patrol();
+    w.persistentScouting = true;
+    order(scout, 'autoExplore');
+    order(reserve, 'fort');
+    const k = scout.k, due = scout.due;
+    seasonService(db, () => time);
+    db.prepare('UPDATE league_checkpoint SET state=? WHERE season=1').run(JSON.stringify(w));
+    const service = seasonService(db, () => time);
+    const restored = service.tick().units[scout.id];
+    assert.ok(restored.autoExplore && restored.k === k && restored.due === due);
+    time = due;
+    const updated = service.tick();
+    assert.ok(updated.units[scout.id].path.length);
+    assert.ok(Number.isInteger(updated.units[scout.id].surveyGap));
+    assert.ok(updated.units[reserve.id].fort && !updated.units[reserve.id].autoExplore);
   } finally { db.close(); }
 });

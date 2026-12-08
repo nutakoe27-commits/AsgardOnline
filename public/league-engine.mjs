@@ -71,9 +71,21 @@ function surveyPlot(w, h, k) {
   else if (mineVillage(w, k)) h.seen[k] = mineMarker;
   else h.seen[k] = 1;
 }
+// Derived from explored terrain; rebuilt on first use after loading a checkpoint.
+const scoutFrontiers = new WeakMap();
+// Older checkpoints use true for persistent scouting with unit-centred routes.
+const territorialScouting = 2;
+function revealFrontier(seen, fringe, k) {
+  fringe.delete(k);
+  for (const n of neighbours(k)) if (!seen[n] && !fringe.has(n)) fringe.set(n, null);
+}
 const watch = (w, h, k, r) => {
+  const fringe = scoutFrontiers.get(h.seen)?.gaps;
   for (const p of around(k, r)) {
-    if (!h.seen[p]) h.known++;
+    if (!h.seen[p]) {
+      h.known++;
+      if (fringe) revealFrontier(h.seen, fringe, p);
+    }
     surveyPlot(w, h, p);
     h.atlas[(row(p) >> 4) * 64 + (col(p) >> 4)] = 1;
   }
@@ -104,7 +116,7 @@ export function league(start, number = 1, seed = number * 571) {
     serial: 0,
     sequence: 0,
     settlementMemory: true,
-    persistentScouting: true,
+    persistentScouting: territorialScouting,
     combatRules: 1,
     fieldCombat: true,
     siteCombat: true,
@@ -1200,6 +1212,7 @@ function healRate(w, h, u, k, fort) {
 const atWar = (w, a, b) => w.relations[keyPair(a, b)]?.war === true;
 function stop(u, preservePlan = false) {
   delete u.autoExplore;
+  delete u.surveyGap;
   delete u.surveyPatrol;
   delete u.surveyTrail;
   if (!preservePlan) delete u.agenda;
@@ -2169,11 +2182,15 @@ function firstTargets(w, h, u) {
 
 // Reservations belong to the remaining routes, so stopping or losing a scout releases them.
 function scoutTraffic(w, h, u, forecast) {
-  const lanes = new Set(), coverage = new Set();
+  const lanes = new Set(), coverage = new Set(), goals = [];
   for (const id of h.units) {
     const other = w.units[id];
     if (other === u || other.type !== 'Scout' || !other.path.length) continue;
     lanes.add(other.k);
+    if (forecast) {
+      goals.push(other.surveyGap ?? other.path.at(-1));
+      if (other.surveyGap !== undefined) coverage.add(other.surveyGap);
+    }
     for (const leg of [other.path, ...(other.marches || [])]) {
       for (const k of leg) {
         if (forecast) {
@@ -2183,7 +2200,7 @@ function scoutTraffic(w, h, u, forecast) {
       }
     }
   }
-  return { lanes, coverage };
+  return { lanes, coverage, goals };
 }
 
 function scoutPassage(w, h, u, k, visible, ignoreTraffic = false) {
@@ -2204,11 +2221,108 @@ function scoutPassage(w, h, u, k, visible, ignoreTraffic = false) {
 const scoutHorizon = 32;
 const oldSurveyStop = 'В пределах 32 переходов нет безопасного пути к новым землям.';
 
+function surveyLands(w, h) {
+  const lands = [...(h.villages || [])];
+  for (const c of ownCities(w, h)) lands.push(...c.land);
+  return lands.length ? lands : [h.home];
+}
+
+function borderDistance(lands, k) {
+  let nearest = Infinity;
+  for (const p of lands) nearest = Math.min(nearest, distance(p, k));
+  return nearest;
+}
+
+function territoryFrontier(w, h, u, traffic) {
+  const lands = surveyLands(w, h);
+  let frontier = scoutFrontiers.get(h.seen);
+  if (!frontier) {
+    frontier = { lands, gaps: new Map() };
+    for (const key of Object.keys(h.seen)) revealFrontier(h.seen, frontier.gaps, Number(key));
+    scoutFrontiers.set(h.seen, frontier);
+  } else if (lands.length !== frontier.lands.length || lands.some((k, i) => k !== frontier.lands[i])) {
+    frontier.lands = lands;
+    for (const k of frontier.gaps.keys()) frontier.gaps.set(k, null);
+  }
+  const gaps = [];
+  for (const [k, cached] of frontier.gaps) {
+    if (traffic.coverage.has(k)) continue;
+    const border = cached ?? borderDistance(lands, k);
+    if (cached === null) frontier.gaps.set(k, border);
+    let separation = 10;
+    for (const p of traffic.goals) separation = Math.min(separation, distance(p, k));
+    // Work a three-land belt around the whole realm before starting the next belt.
+    // Within it prefer short approaches, spreading nearby scouts along separate arcs.
+    gaps.push({ k, belt: Math.floor((border - 1) / 3), cost: distance(u.k, k) + 3 * (10 - separation) });
+  }
+  return gaps.sort((a, b) => a.belt - b.belt || a.cost - b.cost || a.k - b.k);
+}
+
+function territorySurvey(w, h, u, visible, traffic) {
+  const gaps = territoryFrontier(w, h, u, traffic), range = sightRange(u);
+  const passable = new Map();
+  function canEnter(k) {
+    if (!passable.has(k)) passable.set(k, !traffic.lanes.has(k) && scoutPassage(w, h, u, k, visible));
+    return passable.get(k);
+  }
+  const first = gaps.find(gap => around(gap.k, range).some(canEnter));
+  if (!first) return null;
+
+  // A* over previously surveyed land. The target only needs to come within sight.
+  const remaining = k => Math.max(0, distance(k, first.k) - range);
+  const parent = new Map([[u.k, u.k]]), steps = new Map([[u.k, 0]]), buckets = [];
+  let priority = remaining(u.k), pending = 1, end, gap = first.k;
+  buckets[priority] = [u.k];
+  while (pending && parent.size < 8192) {
+    while (!buckets[priority]?.length) priority++;
+    const k = buckets[priority].pop(), depth = steps.get(k), left = remaining(k);
+    pending--;
+    if (depth + left !== priority) continue;
+    if (!left && k !== u.k) {
+      end = k;
+      break;
+    }
+    for (const n of neighbours(k)) {
+      if (depth + 1 >= (steps.get(n) ?? Infinity) || !canEnter(n)) continue;
+      steps.set(n, depth + 1);
+      parent.set(n, k);
+      (buckets[depth + 1 + remaining(n)] ??= []).push(n);
+      pending++;
+    }
+  }
+  if (end === undefined) {
+    // An isolated coast or a blocked crossing must not hold up the other flanks.
+    // Reuse the same reachable component when choosing an alternate observation point.
+    for (const { k } of gaps) {
+      let shortest = Infinity;
+      for (const n of around(k, range)) {
+        const depth = steps.get(n);
+        if (depth > 0 && depth < shortest) {
+          shortest = depth;
+          end = n;
+        }
+      }
+      if (end !== undefined) {
+        gap = k;
+        break;
+      }
+    }
+  }
+  if (end === undefined) return null;
+  const path = [];
+  for (let k = end; k !== u.k; k = parent.get(k)) path.push(k);
+  path.reverse();
+  // Reserve only a short transfer leg across a large, already mapped interior.
+  if (path.length > scoutHorizon) return { path: path.slice(0, 12), patrol: true, gap };
+  return { path, patrol: false, gap };
+}
+
 // Sample the house's own atlas to pick a direction when the frontier is beyond a local march.
 // On an explored island, spacing patrol stops apart keeps the scout circulating.
-function patrolGoal(h, u, candidates) {
+function patrolGoal(w, h, u, candidates) {
+  const lands = w.persistentScouting === territorialScouting ? surveyLands(w, h) : null;
   let fog, nearest = Infinity;
-  for (let y = 8; y < SIZE; y += 16) {
+  for (let y = 8; !lands && y < SIZE; y += 16) {
     for (let x = 8; x < SIZE; x += 16) {
       const k = tile(x, y);
       if (h.seen[k]) continue;
@@ -2224,7 +2338,8 @@ function patrolGoal(h, u, candidates) {
   for (const k of candidates) {
     const spacing = Math.min(8, ...recent.map(p => distance(p, k)));
     const progress = fog === undefined ? 0 : nearest - distance(k, fog);
-    const score = spacing * 2 + distance(u.k, k) + progress;
+    const border = lands ? Math.abs(borderDistance(lands, k) - sightRange(u)) : 0;
+    const score = spacing * 2 + distance(u.k, k) + progress - 3 * border;
     if (score > bestScore) {
       best = k;
       bestScore = score;
@@ -2262,7 +2377,7 @@ function scoutRoute(w, h, u, visible, traffic) {
   const patrol = best === undefined;
   if (patrol) {
     if (!patrolStops.length) return null;
-    best = patrolGoal(h, u, patrolStops);
+    best = patrolGoal(w, h, u, patrolStops);
   }
   const path = [];
   for (let k = best; k !== u.k; k = parents.get(k)) path.push(k);
@@ -2274,14 +2389,19 @@ function waitForSurvey(w, u) {
   u.fort = false;
   delete u.stepStarted;
   delete u.surveyPatrol;
+  delete u.surveyGap;
   scheduleUnit(w, u, STEP);
 }
 
 export function upgradeScouting(w) {
-  if (w.persistentScouting) return false;
-  w.persistentScouting = true;
+  if (w.persistentScouting === territorialScouting) return false;
+  w.persistentScouting = territorialScouting;
   for (const u of objects(w.units)) {
-    if (u.type === 'Scout' && u.orderIssue === oldSurveyStop && !u.due && !engaged(u) &&
+    if (u.autoExplore && u.due) {
+      u.path = [];
+      delete u.surveyPatrol;
+      delete u.stepStarted;
+    } else if (u.type === 'Scout' && u.orderIssue === oldSurveyStop && !u.due && !engaged(u) &&
         !u.escortFor && w.houses[u.owner - 1].guard?.unit !== u.id) {
       delete u.orderIssue;
       u.autoExplore = true;
@@ -2293,9 +2413,12 @@ export function upgradeScouting(w) {
 
 function planSurvey(w, h, u) {
   const visible = sight(w, h), traffic = scoutTraffic(w, h, u, true);
-  const route = scoutRoute(w, h, u, visible, traffic);
+  const territory = w.persistentScouting === territorialScouting && territorySurvey(w, h, u, visible, traffic);
+  const route = territory || scoutRoute(w, h, u, visible, traffic);
   if (route) {
     u.autoExplore = true;
+    if (route.gap !== undefined) u.surveyGap = route.gap;
+    else delete u.surveyGap;
     if (route.patrol) {
       u.surveyPatrol = true;
       const trail = u.surveyTrail ??= [];
@@ -2314,7 +2437,10 @@ function advanceSurvey(w, u) {
   if (engaged(u)) return waitForSurvey(w, u);
   const h = w.houses[u.owner - 1], next = u.path[0], goal = u.path.at(-1);
   const known = h.known;
-  const useful = () => u.surveyPatrol ? h.known === known : around(goal, sightRange(u)).some(k => !h.seen[k]);
+  function useful() {
+    if (u.surveyGap !== undefined) return !h.seen[u.surveyGap];
+    return u.surveyPatrol ? h.known === known : around(goal, sightRange(u)).some(k => !h.seen[k]);
+  }
   if (next !== undefined && scoutPassage(w, h, u, next) &&
       !scoutTraffic(w, h, u, false).lanes.has(next) && useful()) {
     u.path.shift();
