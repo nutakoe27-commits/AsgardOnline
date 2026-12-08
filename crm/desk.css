@@ -498,3 +498,19 @@ dialog p {
     width: 145px;
   }
 }
+
+.release-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,360px),1fr));
+  gap: 16px;
+  align-items: start;
+}
+.release-columns > *, .release-metrics > * { min-width: 0; }
+.release-metrics { grid-template-columns: repeat(auto-fit,minmax(min(100%,190px),1fr)); }
+.release-metrics b, .release-results small { overflow-wrap: anywhere; }
+.release-search, .release-chips { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.release-editor, .release-editor label, .release-search label { display: grid; gap: 6px; }
+.release-editor { gap: 14px; }
+.release-editor select, .release-editor input { width: 100%; }
+.release-results:not(:empty), .release-chips, .box > p { margin-top: 10px; }
+.release-impact { background: #eaf1ea; border-inline-start: 3px solid var(--sea); padding: 10px 12px; }

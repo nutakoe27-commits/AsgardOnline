@@ -118,6 +118,14 @@ docker compose -f compose.shared.yaml exec -T asgard-online-game node -e "requir
 ls -lh "$HOME/asgard-backups/$snapshot"
 ```
 
+Для установки с разделом «Версии» сохраните рядом библиотеку выпусков. Выполните в той же оболочке после создания снимка SQLite.
+
+```bash
+if docker compose -f compose.shared.yaml exec -T asgard-online-game test -d /var/lib/asgard/releases; then
+  docker compose -f compose.shared.yaml exec -T asgard-online-game tar --exclude='releases/.install-*' -C /var/lib/asgard -czf - releases > "$HOME/asgard-backups/$snapshot.releases.tar.gz"
+fi
+```
+
 После успешного создания копии получите код из GitHub и пересоберите игровой сервис. Сервер добавляет в существующую SQLite таблицы сезонов. Главная страница открывает меню аккаунта, миров и матчей. Карта обычного мира доступна по `/play?world=classic`, старые партии доступны по `/chronicles` и `/saga`. Для ускоренной тренировки откройте `/?training=1`. Резервную копию сохраните до проверки игры.
 
 ```bash
@@ -128,6 +136,8 @@ docker compose -f compose.shared.yaml up -d --build --no-deps --wait asgard-onli
 docker compose -f compose.shared.yaml ps asgard-online-game &&
 curl -fsS https://attackdefence.online/ | grep -o '<title>[^<]*'
 ```
+
+Система раздачи при первом запуске делает установленную версию общей. В дальнейшем пересборка добавляет выпуск в библиотеку. Откройте «Версии» в CRM, назначьте сборку тестовым аккаунтам или выберите «Открыть всем». Проверить назначение можно по `/api/release` в браузере игрока. [Инструкция по раздаче и откату](CRM.md#версии-игры).
 
 Ожидаемый заголовок — `Асгард Онлайн — Главное меню`. Аккаунты, оба мира, лобби и приказы хранятся в существующем томе и входят в резервную копию `world.sqlite`. Для привязки прежнего дома игрок регистрируется в том же браузере или указывает свой сохранённый ключ. Для проверки сезонного клиента и открытого рейтинга выполните команды ниже. Запрос рейтинга не занимает игровое место.
 

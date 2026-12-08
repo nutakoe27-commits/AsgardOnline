@@ -469,7 +469,11 @@ document.addEventListener('submit', (e) => {
     fields = Object.fromEntries(new FormData(form));
   act(async () => {
     if (form.id === 'auth-form') {
-      await api('account/' + auth, fields);
+      const identity = await api('account/' + auth, fields);
+      if (identity.build && identity.build !== document.querySelector('meta[name=asgard-release]')?.content) {
+        location.reload();
+        return;
+      }
       const next = params().get('world');
       if (next && !params().has('invite')) {
         location.assign(play(next));

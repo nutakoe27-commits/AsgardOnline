@@ -5,6 +5,7 @@ import { access, fail } from './access.mjs';
 const staticFiles = new Map([
   ['/', ['desk.html', 'text/html']],
   ['/desk.css', ['desk.css', 'text/css']],
+  ['/release-desk.mjs', ['release-desk.mjs', 'text/javascript']],
   ['/desk.mjs', ['desk.mjs', 'text/javascript']],
 ]);
 const cookieName = '__Host-asgard_crm';
@@ -19,7 +20,7 @@ function number(value, min, max) {
     throw fail(400, 'Некорректное число.');
   return +value;
 }
-export function startCRM({ db, hall, traffic, body, host, bind = '0.0.0.0', port = 3102 }) {
+export function startCRM({ db, hall, traffic, releases, body, host, bind = '0.0.0.0', port = 3102 }) {
   const auth = access(db);
   const seen = db.prepare('SELECT change,world,season FROM crm_audit WHERE actor=? AND request=?');
   const insert = db.prepare(
@@ -57,7 +58,7 @@ export function startCRM({ db, hall, traffic, body, host, bind = '0.0.0.0', port
           req.headers['content-type']?.split(';')[0] !== 'application/json'
         )
           throw fail(403, 'Запрос должен прийти из панели.');
-        const input = await body(req);
+        const input = await body(req, pathname === '/api/releases' ? 12000 : 2048);
         const setCookie = (value, age) =>
           res.setHeader(
             'Set-Cookie',
@@ -84,6 +85,11 @@ export function startCRM({ db, hall, traffic, body, host, bind = '0.0.0.0', port
         if (pathname === '/api/staff') {
           await auth.createStaff(token, input);
           reply(res, 201, { ok: true });
+          return;
+        }
+        if (pathname === '/api/releases' && releases) {
+          if (user.role !== 'owner') throw fail(403, 'Для изменений нужна роль владельца.');
+          reply(res, 200, releases.change(user.login,input));
           return;
         }
         if (pathname !== '/api/edit') throw fail(404, 'Страница не найдена.');
@@ -115,6 +121,12 @@ export function startCRM({ db, hall, traffic, body, host, bind = '0.0.0.0', port
       if (!user) throw fail(401, 'Войдите в CRM.');
       let data;
       if (pathname === '/api/me') data = user;
+      else if (pathname === '/api/releases' && releases)
+        data = releases.report(number(q.get('before') || Number.MAX_SAFE_INTEGER, 1, Number.MAX_SAFE_INTEGER));
+      else if (pathname === '/api/releases/state' && releases)
+        data = releases.settings(number(q.get('revision'), 1, Number.MAX_SAFE_INTEGER));
+      else if (pathname === '/api/releases/accounts' && releases)
+        data = {accounts:releases.search(q.get('q') || '')};
       else if (pathname === '/api/staff') data = { staff: auth.staff(token) };
       else if (pathname === '/api/overview') {
         const days = number(q.get('days') || 7, 1, 90);

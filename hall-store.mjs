@@ -2,7 +2,6 @@ import { randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'nod
 import { promisify } from 'node:util';
 import { seasonService } from './league-store.mjs';
 import { supplies } from './supplies.mjs';
-import { ranks } from './public/league-engine.mjs';
 import { HOUR } from './public/league-map.mjs';
 
 const derive = promisify(scrypt);
@@ -10,12 +9,13 @@ const maxPlayers = 6;
 export function problem(status, message) {
   return Object.assign(new Error(message), { status });
 }
-export function hallStore(db, classic, clock = Date.now) {
+export function hallStore(db, classic, clock = Date.now, releases = null) {
   db.exec(`CREATE TABLE IF NOT EXISTS accounts (player TEXT PRIMARY KEY, login TEXT NOT NULL UNIQUE, name TEXT NOT NULL, salt TEXT NOT NULL, proof TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS realm_origin (id TEXT PRIMARY KEY, epoch INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, invite TEXT NOT NULL UNIQUE, host TEXT NOT NULL, title TEXT NOT NULL, hours INTEGER NOT NULL, created INTEGER NOT NULL, started INTEGER, seed INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS match_members (match TEXT NOT NULL, player TEXT NOT NULL, PRIMARY KEY(match,player));
     CREATE INDEX IF NOT EXISTS player_matches ON match_members(player,match);`);
+  releases?.retainExistingMatches();
   const rewards = supplies(db, clock);
   const limiters = new Map();
   let hashes = 0;
@@ -75,6 +75,7 @@ export function hallStore(db, classic, clock = Date.now) {
   function service(id, title, speed, start, seed, roster) {
     return seasonService(db, () => start + (clock() - start) * speed, new Date(start).toISOString(), {
       scope: id,
+      engineFor: releases?.engine,
       realClock: clock,
       title,
       speed,
@@ -204,8 +205,10 @@ export function hallStore(db, classic, clock = Date.now) {
     }
     if (room.host !== player) throw problem(403, 'Начать матч может хозяин лобби.');
     if (members.all(room.id).length < 2) throw problem(409, 'Пригласите хотя бы одного друга.');
-    if (room.started == null)
+    if (room.started == null) {
+      releases?.pinWorld(room.id, 1, player);
       db.prepare('UPDATE matches SET started=? WHERE id=?').run(clock(), room.id);
+    }
     return describeRoom(lookup.get(room.id), player);
   }
   return {
@@ -218,12 +221,13 @@ export function hallStore(db, classic, clock = Date.now) {
     },
     leaders(id) {
       if (!['classic', 'swift'].includes(id)) throw problem(400, 'Неизвестная лига.');
-      const w = (id === 'classic' ? classic : swift).tick();
+      const game = id === 'classic' ? classic : swift;
+      const w = game.tick();
       const names = new Map(Object.entries(w.members).map(([player, seat]) => [seat, player]));
       return {
         season: w.number,
         count: w.houses.length,
-        rows: ranks(w)
+        rows: game.standings()
           .slice(0, 10)
           .map((row) => ({
             rank: row.rank,

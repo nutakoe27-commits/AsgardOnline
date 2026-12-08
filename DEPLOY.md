@@ -164,6 +164,14 @@ sudo docker compose cp "game:/tmp/$snapshot" "$HOME/asgard-backups/$snapshot" &&
 sudo docker compose exec -T game node -e "require('node:fs').unlinkSync('/tmp/'+process.argv[1])" "$snapshot"
 ```
 
+Для установки с версионированием также сохраните библиотеку из того же тома после снимка SQLite.
+
+```bash
+if sudo docker compose exec -T game test -d /var/lib/asgard/releases; then
+  sudo docker compose exec -T game tar --exclude='releases/.install-*' -C /var/lib/asgard -czf - releases > "$HOME/asgard-backups/$snapshot.releases.tar.gz"
+fi
+```
+
 ## 6. Обновите игру после нового коммита в main
 
 Подключитесь по SSH, перейдите в каталог игры и сделайте снимок по шагу 5. Далее выполните блок целиком. При ошибке цепочка остановится.
@@ -186,16 +194,21 @@ git log -1 --oneline &&
 sudo docker compose ps
 ```
 
+После первой установки системы версий новые сборки появляются в библиотеке CRM. Выберите аудиторию в разделе «Версии». [Правила раздачи и отката](CRM.md#версии-игры).
+
 Повторите внешнюю проверку HTTPS из шага 4. Публикация коммита и обновление VPS — две отдельные операции. Команды выше используют прежние тома мира и сертификатов. Опция `-v` у `docker compose down` удаляет тома. Для обычной остановки используйте `sudo docker compose stop`, для запуска — `sudo docker compose start`.
 
 ### Восстановление из копии
 
-Восстановление заменяет состояние мира и сессий содержимым выбранного снимка. Сначала сделайте отдельную копию текущего состояния по шагу 4. Укажите путь к нужному снимку и выполните из каталога выпуска. Вспомогательный контейнер проверяет целостность входной базы и копирует её через API SQLite. Игра запустится после успешного восстановления.
+Восстановление заменяет состояние мира и сессий содержимым выбранного снимка. Сначала сделайте отдельную копию текущего состояния по шагу 5. Укажите путь к нужному снимку и выполните из каталога выпуска. Вспомогательный контейнер проверяет целостность входной базы и копирует её через API SQLite. Игра запустится после успешного восстановления.
 
 ```bash
 snapshot_path="$HOME/asgard-backups/ИМЯ_КОПИИ.sqlite"
 sudo test -s "$snapshot_path" &&
 sudo docker compose stop game &&
+if sudo test -f "$snapshot_path.releases.tar.gz"; then
+  sudo cat "$snapshot_path.releases.tar.gz" | sudo docker compose run --rm -T --no-deps game tar -C /var/lib/asgard -xzf -
+fi &&
 sudo cat "$snapshot_path" | sudo docker compose run --rm -T --no-deps game node -e "
   const fs = require('node:fs');
   const {DatabaseSync, backup} = require('node:sqlite');
@@ -203,6 +216,9 @@ sudo cat "$snapshot_path" | sudo docker compose run --rm -T --no-deps game node 
   const source = new DatabaseSync('/tmp/restore.sqlite', {readOnly:true});
   if (source.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok') throw Error('Повреждённая копия');
   if (!source.prepare('SELECT state FROM world WHERE id=1').get()) throw Error('В копии отсутствует мир');
+  if (source.prepare(\"SELECT 1 FROM sqlite_schema WHERE name='release_builds'\").get())
+    for (const {id} of source.prepare('SELECT id FROM release_builds').all())
+      if (!fs.existsSync('/var/lib/asgard/releases/'+id+'/league-engine.mjs')) throw Error('Восстановите архив releases для этого снимка');
   backup(source, '/var/lib/asgard/world.sqlite').catch(e => { console.error(e.message); process.exitCode=1; });
 " &&
 sudo docker compose up -d --wait

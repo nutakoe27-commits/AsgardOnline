@@ -1,7 +1,8 @@
 import {startCRM} from './crm/server.mjs';
 import {trafficStore} from './crm/traffic.mjs';
 import http from 'node:http';
-import {sheetNames} from './public/map-art.mjs';
+import {releaseStore} from './crm/releases.mjs';
+import {assetType,buildFile} from './crm/release-builds.mjs';
 import {hallStore, problem} from './hall-store.mjs';
 import {seasonService} from './league-store.mjs';
 import {DatabaseSync} from 'node:sqlite';
@@ -18,7 +19,9 @@ mkdirSync(dir,{recursive:true});
 const db=new DatabaseSync(join(dir,'world.sqlite'));
 db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS world (id INTEGER PRIMARY KEY, state TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, player TEXT NOT NULL)');
 db.exec('CREATE TABLE IF NOT EXISTS campaigns (id TEXT PRIMARY KEY, state TEXT NOT NULL)');
-const hall=hallStore(db,seasonService(db));
+const releaseRoot=join(dir,'releases');
+const releases=releaseStore(db,releaseRoot,fileURLToPath(new URL('./public/',import.meta.url)),process.env.ASGARD_BUILD_REF);
+const hall=hallStore(db,seasonService(db,Date.now,undefined,{engineFor:releases.engine}),Date.now,releases);
 const traffic=trafficStore(db);
 const readCampaign=db.prepare('SELECT state FROM campaigns WHERE id=?');
 const writeCampaign=db.prepare('INSERT OR REPLACE INTO campaigns VALUES(?,?)');
@@ -46,33 +49,23 @@ const w=saved?loadWorld(JSON.parse(saved.state)):world();
 const write=db.prepare('INSERT OR REPLACE INTO world VALUES(1,?)');
 const save=()=>write.run(JSON.stringify(w));
 const digest=s=>createHash('sha256').update(s).digest('hex');
-const pages=new Map([['/',['menu.html','text/html']],['/play',['league.html','text/html']],['/menu.mjs',['menu.mjs','text/javascript']],['/menu.css',['menu.css','text/css']],['/chronicles',['campaign.html','text/html']],['/saga',['index.html','text/html']],['/campaign.css',['campaign.css','text/css']],['/campaign.mjs',['campaign.mjs','text/javascript']],['/board.mjs',['board.mjs','text/javascript']],['/transport.mjs',['transport.mjs','text/javascript']],['/rules.mjs',['rules.mjs','text/javascript']],['/council.mjs',['council.mjs','text/javascript']],['/chronicles.mjs',['chronicles.mjs','text/javascript']],['/app.mjs',['app.mjs','text/javascript']],['/settlement-art.mjs',['settlement-art.mjs','text/javascript']],['/atlas.mjs',['atlas.mjs','text/javascript']],['/terrain.mjs',['terrain.mjs','text/javascript']],['/style.css',['style.css','text/css']],['/favicon.svg',['favicon.svg','image/svg+xml']]]);
-for(const file of ['settings','course-view','menu-course','menu-panels','booster-rules','league','commerce','plot-yields','map-art','map-wildlife','plot-materials','schematic-marks','world-paint','league-board','troop-signals','league-world','league-screens','league-engine','league-effects','league-map','season-rules','encyclopedia','production-desk','field-desk','league-council','league-help','hover-help','archive-help'])pages.set('/'+file+'.mjs',[file+'.mjs','text/javascript']);
-pages.set('/actions.css',['actions.css','text/css']);
-pages.set('/settings.css',['settings.css','text/css']);
-pages.set('/hover-help.css',['hover-help.css','text/css']);
-pages.set('/map-art.css',['map-art.css','text/css']);
-for (const name of ['land', 'materials', 'piece-bases', 'unit-pieces', ...sheetNames]) pages.set('/art/'+name+'.webp',['art/'+name+'.webp','image/webp']);
-pages.set('/workshops.webp',['workshops.webp','image/webp']);
-pages.set('/company.webp',['company.webp','image/webp']);
-pages.set('/fjord.webp',['fjord.webp','image/webp']);
-for (const n of ['planning','orders-desk','visit']) pages.set('/'+n+'.mjs',[n+'.mjs','text/javascript']);
-pages.set('/house-council.mjs',['house-council.mjs','text/javascript']);
-pages.set('/menu-grain.webp',['menu-grain.webp','image/webp']);
-for (const name of ['menu-atlas', 'menu-atlas-coast', 'menu-seals']) pages.set('/'+name+'.webp',[name+'.webp','image/webp']);
-pages.set('/hall.css',['hall.css','text/css']);
-pages.set('/league.css',['league.css','text/css']);
+const entries=new Map([['/','menu.html'],['/play','league.html'],['/chronicles','campaign.html'],['/saga','index.html']]);
+const lookupAccount=db.prepare('SELECT player FROM sessions JOIN accounts USING(player) WHERE token=?');
+function clientRelease(req) {
+  const token=/(?:^|; *)asgard=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
+  return releases.forPlayer(token && lookupAccount.get(digest(token))?.player).id;
+}
 function json(res,status,data) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
   res.end(JSON.stringify(data));
 }
 function point(x){return Number.isSafeInteger(x)&&Math.abs(x)<=1000000;}
-async function body(req) {
+async function body(req,limit=2048) {
   const parts=[];
   let size=0;
   for await(const part of req){
     size+=part.length;
-    if(size>2048)throw problem(413,'Слишком большой запрос.');
+    if(size>limit)throw problem(413,'Слишком большой запрос.');
     parts.push(part);
   }
   const input=JSON.parse(Buffer.concat(parts).toString('utf8')||'{}');
@@ -103,7 +96,14 @@ const server=http.createServer(async(req,res)=>{
       res.end(notices.map(file => readFileSync(new URL('./reference/' + file, import.meta.url), 'utf8')).join('\n'));
       return;
     }
-    if(req.method==='GET' && pages.has(u.pathname)){
+    if(req.method==='GET' && u.pathname==='/_release-notice.mjs'){
+      res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-cache'});
+      res.end(readFileSync(new URL('./crm/release-notice.mjs',import.meta.url)));return;
+    }
+    if(req.method==='GET' && u.pathname==='/api/release'){
+      json(res,200,{build:clientRelease(req)});return;
+    }
+    if(req.method==='GET' && !u.pathname.startsWith('/api/')){
       if(u.pathname==='/' && u.searchParams.has('mode')){
         const oldMode=u.searchParams.get('mode');
         u.searchParams.delete('mode');
@@ -112,11 +112,26 @@ const server=http.createServer(async(req,res)=>{
         res.end();
         return;
       }
-      const [file,type]=u.pathname==='/' && (u.searchParams.has('training') || u.searchParams.get('view')==='encyclopedia') ? pages.get('/play') : pages.get(u.pathname);
-      if(type==='text/html' && !traffic.visitor(req.headers.cookie))
+      const fixed=/^\/_build\/([0-9a-f]{32})\/(.+)$/.exec(u.pathname);
+      const entry=entries.get(u.pathname);
+      const id=fixed ? fixed[1] : clientRelease(req);
+      const file=entry==='menu.html' && (u.searchParams.has('training') || u.searchParams.get('view')==='encyclopedia') ? 'league.html' : entry || fixed?.[2] || u.pathname.slice(1);
+      const files=releases.names(id);
+      if(!files?.has(file) || (!entry && assetType(file)==='text/html')){json(res,404,{});return;}
+      const type=assetType(file);
+      if(entry && !traffic.visitor(req.headers.cookie))
         res.setHeader('Set-Cookie',traffic.cookie()+(process.env.ASGARD_SECURE_COOKIE==='1'?'; Secure':''));
-      res.writeHead(200,{'Content-Type':type.startsWith('text/') ? type+'; charset=utf-8' : type,'Cache-Control':type==='text/html'?'private, no-store':'no-cache'});
-      res.end(readFileSync(new URL('./public/'+file,import.meta.url)));return;
+      let contents;
+      try { contents=buildFile(releaseRoot,id,file,files); }
+      catch (error) {
+        console.error('Cannot read release asset',id,file,error.code);
+        json(res,503,{error:'Файл сборки временно недоступен.'});return;
+      }
+      if(!fixed)res.setHeader('Vary','Cookie');
+      res.writeHead(200,{'Content-Type':type.startsWith('text/') ? type+'; charset=utf-8' : type,
+        'X-Asgard-Release':id,'X-Content-Type-Options':'nosniff',
+        'Cache-Control':entry?'private, no-store':fixed?'public, max-age=31536000, immutable':'no-cache'});
+      res.end(contents);return;
     }
     const campaignAPI=['/api/campaign/session','/api/campaign/state','/api/campaign/order'].includes(u.pathname);
     const seasonAPI=['/api/season/session','/api/season/state','/api/season/order','/api/season/ranking','/api/season/recovery','/api/season/restore','/api/season/preview','/api/season/production','/api/season/supplies','/api/season/claim-task'].includes(u.pathname);
@@ -147,6 +162,7 @@ const server=http.createServer(async(req,res)=>{
       if(action==='register'||action==='login'){
         if(action==='register' && hall.account(me))throw problem(409,'Сначала выйдите из текущего аккаунта.');
         const identity=await hall.credentials(action,input);
+        let accountPlayer=identity.player;
         transaction(() => {
           if(action==='register'){
             let player=me||randomUUID();
@@ -157,6 +173,7 @@ const server=http.createServer(async(req,res)=>{
               player=saved.player;
             }
             hall.register(player,identity);
+            accountPlayer=player;
             hall.visit(player);
             newSession(res,player);
           }else{
@@ -165,7 +182,7 @@ const server=http.createServer(async(req,res)=>{
             hall.visit(identity.player);
           }
         });
-        json(res,200,{name:identity.name});return;
+        json(res,200,{name:identity.name,build:releases.forPlayer(accountPlayer).id});return;
       }
       if(action==='logout'){
         if(token)db.prepare('DELETE FROM sessions WHERE token=?').run(digest(token));
@@ -278,7 +295,7 @@ const server=http.createServer(async(req,res)=>{
     json(res,200,view(w,me,rx,ry,radius,focus));
   }catch(e){json(res,e.status || 400,{error:e instanceof SyntaxError?'Некорректные данные.':e.message});}
 });
-const crm=process.env.ASGARD_CRM_HOST ? startCRM({db,hall,traffic,body,host:process.env.ASGARD_CRM_HOST,
+const crm=process.env.ASGARD_CRM_HOST ? startCRM({db,hall,traffic,releases,body,host:process.env.ASGARD_CRM_HOST,
   port:Number(process.env.ASGARD_CRM_PORT || 3102), bind:process.env.HOST || '0.0.0.0'}) : null;
 const timer=setInterval(()=>{advance(w,Date.now());save();hall.maintain();traffic.maintain();},5000);
 server.listen(Number(process.env.PORT||3000),process.env.HOST||'0.0.0.0',()=>console.log('Asgard Online on port '+server.address().port));

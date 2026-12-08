@@ -1,21 +1,5 @@
 import { applyEdit, inspectEdit, editor, objectList } from './crm/world.mjs';
-import {
-  league,
-  deliverSupply,
-  supplyRestriction,
-  advanceLeague,
-  upgradeCombat,
-  upgradeScouting,
-  restoreSettlementMemory,
-  enlist,
-  command,
-  ranks,
-  overview,
-  snapshotLeague,
-  checkBuildQueue,
-  productionPreview,
-  previewMove
-} from './public/league-engine.mjs';
+import * as currentEngine from './public/league-engine.mjs';
 import { supplies } from './supplies.mjs';
 import { boosters, seasonDayAt, supplyTasks } from './public/booster-rules.mjs';
 import { PERIOD, HOUR, valid } from './public/league-map.mjs';
@@ -74,30 +58,31 @@ export function seasonService(
   const archive = write('results', 'season,start,finish,standings', 'OR IGNORE');
   const history = read('results', '*', 'season=?');
   const save = write('checkpoint', 'season,seq,state', 'OR REPLACE');
-  let w, sequence, lastSave;
+  let w, sequence, lastSave, engine;
   function apply(actor, body) {
-    if (body.action === 'join') enlist(w, actor, body.name, body.nation);
+    if (body.action === 'join') engine.enlist(w, actor, body.name, body.nation);
     else {
       const h = w.houses[w.members[actor] - 1];
       if (!h) throw Error('Сначала займите место в сезоне.');
       if (body.action === 'supply') {
         const city = w.cities[body.id];
-        if (body.expected !== undefined && city?.owner === h.seat) checkBuildQueue(city,body.expected);
+        if (body.expected !== undefined && city?.owner === h.seat) engine.checkBuildQueue(city,body.expected);
         if (body.project !== undefined && city?.queue[0] !== body.project)
           throw Error('Город уже занят другим проектом. Проверьте расчёт ещё раз.');
-        deliverSupply(w, h, city, body.kind);
+        engine.deliverSupply(w, h, city, body.kind);
       }
-      else command(w, h, body);
+      else engine.command(w, h, body);
     }
   }
   function restore(number) {
+    engine = options.engineFor?.(worldId, number) ?? currentEngine;
     const row = checkpoint.get(...args(number));
     w = row
       ? JSON.parse(row.state)
-      : league(epoch + (number - 1) * PERIOD, number, (options.seed || 0) + number * 571);
-    const migratedMap = restoreSettlementMemory(w);
+      : engine.league(epoch + (number - 1) * PERIOD, number, (options.seed || 0) + number * 571);
+    const migratedMap = engine.restoreSettlementMemory(w);
     if (!row && options.roster)
-      for (const member of options.roster) enlist(w, member.player, member.name);
+      for (const member of options.roster) engine.enlist(w, member.player, member.name);
     // Finish replaying already accepted orders under their original combat rules.
     const needsCheckpoint =
       !row || !w.fieldCombat || !w.combatRules || !w.plotRules || !w.caravanRules || !w.siteCombat;
@@ -114,7 +99,7 @@ export function seasonService(
     sequence = row?.seq ?? 0;
     lastSave = w.now;
     for (const e of journal.iterate(...args(number, sequence))) {
-      advanceLeague(w, e.at);
+      engine.advanceLeague(w, e.at);
       const body = JSON.parse(e.payload);
       // CRM adjustments replay at the same game time as player orders.
       if (e.actor === '!crm') applyEdit(w, body);
@@ -139,16 +124,16 @@ export function seasonService(
     if (needsCheckpoint) {
       // Resolve past harvests and movement under the rules in effect when orders were accepted.
       if (!w.plotRules || !w.caravanRules || !w.siteCombat)
-        advanceLeague(w, Math.min(w.end, Math.max(w.now, clock())));
+        engine.advanceLeague(w, Math.min(w.end, Math.max(w.now, clock())));
       w.plotRules = 1;
       w.caravanRules = 1;
-      upgradeCombat(w);
+      engine.upgradeCombat(w);
     }
     if (retiredRules) {
       delete w.balance;
       delete w.goldFlow;
     }
-    const migratedScouting = upgradeScouting(w);
+    const migratedScouting = engine.upgradeScouting(w);
     const migratedVision = !w.permanentVision;
     w.permanentVision = true;
     const migratedValleys = !w.valleys;
@@ -208,8 +193,8 @@ export function seasonService(
   function tick() {
     const now = clock();
     while (now >= w.end) {
-      advanceLeague(w, w.end);
-      if (!finished) archive.run(...args(w.number, w.start, w.end, JSON.stringify(ranks(w))));
+      engine.advanceLeague(w, w.end);
+      if (!finished) archive.run(...args(w.number, w.start, w.end, JSON.stringify(engine.ranks(w))));
       if (options.roster) {
         if (!finished) persist();
         finished = true;
@@ -217,12 +202,12 @@ export function seasonService(
       }
       restore(w.number + 1);
     }
-    advanceLeague(w, now);
+    engine.advanceLeague(w, now);
     return w;
   }
   function view(actor, hex, radius) {
     tick();
-    const result = snapshotLeague(w, actor, hex, radius);
+    const result = engine.snapshotLeague(w, actor, hex, radius);
     if (clock() < w.start) {
       result.season.waiting = true;
       result.season.now = clock();
@@ -286,18 +271,18 @@ export function seasonService(
       }
       if (sequence % 256 === 0) persist();
     }
-    return describe(snapshotLeague(w, actor, valid(center) ? center : null, radius));
+    return describe(engine.snapshotLeague(w, actor, valid(center) ? center : null, radius));
   }
   function ranking(number, page) {
     tick();
     const active = !number || number === w.number;
     const past = active && !finished ? null : history.get(...args(number || w.number));
     if (!active && !past) throw Error('Такого завершённого сезона нет.');
-    const list = past ? JSON.parse(past.standings) : ranks(w),
+    const list = past ? JSON.parse(past.standings) : engine.ranks(w),
       pages = Math.max(1, Math.ceil(list.length / 25));
     page = Math.min(Math.max(1, page || 1), pages);
     return describe({
-      season: active ? overview(w) : { number: past.season, start: past.start, end: past.finish },
+      season: active ? engine.overview(w) : { number: past.season, start: past.start, end: past.finish },
       final: !!past,
       ...(!past
         ? {}
@@ -319,7 +304,7 @@ export function seasonService(
   return {
     crmView(type, id, query, page, house) {
       tick();
-      const season = describe({season:overview(w)}).season;
+      const season = describe({season:engine.overview(w)}).season;
       season.finished = finished;
       season.waiting = clock() < w.start;
       const counts = read('orders', "count(*) AS orders, count(DISTINCT actor) AS actors",
@@ -330,8 +315,9 @@ export function seasonService(
           '1 ORDER BY season DESC LIMIT 10').all(...args()) : [],
         selection:id === null ? null : editor(w,type,id),
         list:type === 'world' ? null : objectList(w,type,query,page,house),
-        leaders:ranks(w).slice(0,10).map(({rank,name,total}) => ({rank,name,total}))};
+        leaders:engine.ranks(w).slice(0,10).map(({rank,name,total}) => ({rank,name,total}))};
     },
+    standings: () => engine.ranks(w),
     crmEdit(input, saveAudit) {
       tick();
       if (input.season !== w.number || finished || clock() < w.start)
@@ -390,7 +376,7 @@ export function seasonService(
           const blocked =
             !local && !shared
               ? 'Нет в запасе.'
-              : supplyRestriction(w, h, c, kind) ||
+              : engine.supplyRestriction(w, h, c, kind) ||
                 (!local && daily.usedToday
                   ? 'Следующий ежедневный бустер можно применить в 00:00 UTC.'
                   : null) ||
@@ -427,7 +413,7 @@ export function seasonService(
       tick();
       const h = w.houses[w.members[actor] - 1];
       if (!h) return null;
-      const result = ranks(w).find((row) => row.seat === h.seat);
+      const result = engine.ranks(w).find((row) => row.seat === h.seat);
       const cities = h.cities.map((k) => {
         const c = w.cities[k];
         return {
@@ -437,7 +423,7 @@ export function seasonService(
           hp: c.hp,
           buildings: c.buildings.length,
           restrictions: Object.fromEntries(
-            Object.keys(boosters).map((kind) => [kind, supplyRestriction(w, h, c, kind)])
+            Object.keys(boosters).map((kind) => [kind, engine.supplyRestriction(w, h, c, kind)])
           )
         };
       });
@@ -475,7 +461,7 @@ export function seasonService(
     },
     summary(actor) {
       tick();
-      return describe({ season: overview(w), house: w.houses[w.members[actor] - 1]?.name });
+      return describe({ season: engine.overview(w), house: w.houses[w.members[actor] - 1]?.name });
     },
     maintain() {
       tick();
@@ -483,11 +469,11 @@ export function seasonService(
     },
     production(actor, city, name) {
       tick();
-      return productionPreview(w, actor, city, name);
+      return engine.productionPreview(w, actor, city, name);
     },
     preview(actor, id, k, kind, via, escort) {
       tick();
-      return previewMove(w, actor, id, k, kind, via, escort);
+      return engine.previewMove(w, actor, id, k, kind, via, escort);
     },
     view,
     order,

@@ -1,3 +1,4 @@
+import { releasePage } from './release-desk.mjs';
 const $ = (id) => document.getElementById(id);
 const escape = (value) =>
   String(value ?? '').replace(
@@ -64,6 +65,7 @@ let user,
   days = 7,
   roomPage = 0,
   auditPages = [null],
+  releasePages = [null],
   worldId,
   type = 'world',
   item = 0,
@@ -518,7 +520,7 @@ async function render({ reset = false, message = '' } = {}) {
   const route =
     section === 'world' && id
       ? 'world'
-      : ['worlds', 'audit', 'access'].includes(section)
+      : ['worlds', 'audit', 'access', 'releases'].includes(section)
         ? section
         : 'overview';
   const first = reset || (route === 'world' && id !== worldId);
@@ -529,6 +531,7 @@ async function render({ reset = false, message = '' } = {}) {
     objectPage = 0;
     roomPage = 0;
     auditPages = [null];
+    releasePages = [null];
     detail = null;
     houseFilter = null;
   }
@@ -547,6 +550,7 @@ async function render({ reset = false, message = '' } = {}) {
         worlds: 'Миры и матчи',
         overview: 'Обзор',
         audit: 'Журнал изменений',
+        releases: 'Версии',
         access: accessTitle(),
       }[route],
       'Асгард',
@@ -566,6 +570,21 @@ async function render({ reset = false, message = '' } = {}) {
     } else if (route === 'worlds') {
       const [data, rooms] = await Promise.all([api('overview?days=1'), api('rooms?page=' + roomPage)]);
       draw = () => worlds(data, rooms);
+    } else if (route === 'releases') {
+      const cursor = releasePages.at(-1);
+      const data = await api('releases' + (cursor ? '?before=' + cursor : ''));
+      draw = () => {
+        header('Версии', 'Управление игрой');
+        releasePage($('view'), data, { owner:user.role === 'owner', api, escape, date, box, table, notice,
+          page: next => { if (next) releasePages.push(next); else releasePages.pop(); render(); },
+          previous: Boolean(cursor),
+          confirm: (change, summary) => {
+            draft = {release:change};
+            $('review').textContent = summary;
+            $('confirm').showModal();
+          }
+        });
+      };
     } else if (route === 'access') {
       const staff = user.role === 'owner' ? (await api('staff')).staff : null;
       draw = () => accessPage(staff);
@@ -721,10 +740,14 @@ $('apply').onclick = async () => {
   if (!draft) return;
   $('apply').disabled = true;
   try {
-    await api('edit', draft);
+    const releasing = Boolean(draft.release);
+    if (releasing) {
+      await api('releases', draft.release);
+      releasePages = [null];
+    } else await api('edit', draft);
     draft = null;
     $('confirm').close();
-    await render({ message: 'Изменение применено и записано в журнал.' });
+    await render({ message: releasing ? 'Раздача обновлена. Запись добавлена в историю версий.' : 'Изменение применено и записано в журнал.' });
   } catch (e) {
     if ($('confirm').open)
       $('review').textContent = e.message + '\nВернитесь к карточке для сверки или повторите запрос.';
@@ -732,7 +755,7 @@ $('apply').onclick = async () => {
     $('apply').disabled = false;
   }
 };
-window.addEventListener('hashchange', () => render({ reset: true }));
+window.addEventListener('hashchange', () => { $('confirm').close(); draft = null; render({ reset: true }); });
 window.addEventListener('resize', drawChart);
 setInterval(() => {
   if (user && !document.hidden && ['', '#overview'].includes(location.hash)) render();
