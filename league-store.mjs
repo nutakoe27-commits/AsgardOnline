@@ -5,6 +5,7 @@ import {
   supplyRestriction,
   advanceLeague,
   upgradeCombat,
+  upgradeScouting,
   restoreSettlementMemory,
   enlist,
   command,
@@ -101,6 +102,7 @@ export function seasonService(
     const needsCheckpoint =
       !row || !w.fieldCombat || !w.combatRules || !w.plotRules || !w.caravanRules || !w.siteCombat;
     if (!row && hasOrders.get(...args(number))) {
+      w.persistentScouting = false;
       w.siteCombat = false;
       w.caravanRules = 0;
       w.plotRules = 0;
@@ -144,7 +146,8 @@ export function seasonService(
       delete w.balance;
       delete w.goldFlow;
     }
-    if (needsCheckpoint || retiredRules || migratedMap) persist();
+    const migratedScouting = upgradeScouting(w);
+    if (needsCheckpoint || retiredRules || migratedMap || migratedScouting) persist();
   }
   restore(options.roster ? 1 : last + 1);
   const seasonDay = (at) => seasonDayAt(w.start, at);

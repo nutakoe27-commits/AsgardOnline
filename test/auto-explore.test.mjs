@@ -40,7 +40,7 @@ test('scouts split a shared frontier, reveal land and keep selecting new goals a
   assert.ok(h.known > known);
 });
 
-test('a scout waits for the only remaining frontier, then uses it when another scout releases its route', () => {
+test('one scout surveys the last nearby frontier while another patrols on a separate route', () => {
   const { w, h, scout, reserve, order } = patrol();
   for (const k of around(h.home, 60)) h.seen[k] ??= 1;
   const gap = h.home - 12;
@@ -48,18 +48,81 @@ test('a scout waits for the only remaining frontier, then uses it when another s
   order(scout, 'autoExplore');
   assert.ok(distance(scout.path.at(-1), gap) <= 3);
   order(reserve, 'autoExplore');
-  assert.deepEqual(reserve.path, []);
-  assert.ok(reserve.due > w.now);
-  order(scout, 'stopExplore');
-  const stopped = scout.k;
-  advanceLeague(w, reserve.due);
-  assert.ok(reserve.path.length && distance(reserve.path.at(-1), gap) <= 3);
-  for (let i = 0; i < 30 && reserve.autoExplore; i++) advanceLeague(w, reserve.due);
+  assert.ok(reserve.surveyPatrol && reserve.path.length);
+  assert.ok(!scout.path.some(k => reserve.path.includes(k)));
+  const first = reserve.k;
+  for (let i = 0; i < 30 && !h.seen[gap]; i++) advanceLeague(w, Math.min(reserve.due, scout.due));
   assert.ok(h.seen[gap]);
-  assert.equal(scout.k, stopped);
-  assert.equal(reserve.due, 0);
-  assert.match(reserve.orderIssue, /нет безопасного пути/);
-  assert.throws(() => order(reserve, 'autoExplore'), /нет безопасного пути/);
+  assert.notEqual(reserve.k, first);
+  assert.ok(reserve.autoExplore && scout.autoExplore);
+});
+
+test('a single order crosses a fully surveyed region and returns to opening distant fog after a save', () => {
+  let { w, h, scout, order } = patrol();
+  for (const k of around(h.home, 60)) h.seen[k] ??= 1;
+  const known = h.known = Object.keys(h.seen).length, start = scout.k;
+  order(scout, 'autoExplore');
+  assert.equal(scout.surveyPatrol, true);
+  w = JSON.parse(JSON.stringify(w));
+  h = w.houses[0];
+  scout = w.units[scout.id];
+  for (let i = 0; i < 100 && h.known === known; i++) advanceLeague(w, scout.due);
+  assert.ok(distance(start, scout.k) > 32);
+  assert.ok(h.known > known);
+  assert.equal(scout.autoExplore, true);
+  assert.ok(scout.due > w.now && !scout.surveyPatrol);
+});
+
+test('even a surrounded scout accepts the order and resumes when the borders reopen', () => {
+  const { w, h, scout, order } = patrol();
+  const original = Object.assign({}, w.land), start = scout.k;
+  for (const k of around(start)) if (k !== start) w.land[k] = w.houses[1].home;
+  order(scout, 'autoExplore');
+  advanceLeague(w, w.now + STEP * 4);
+  assert.equal(scout.k, start);
+  assert.deepEqual(scout.path, []);
+  assert.equal(scout.autoExplore, true);
+  assert.equal(scout.orderIssue, undefined);
+  w.land = original;
+  advanceLeague(w, scout.due);
+  assert.ok(scout.path.length);
+  advanceLeague(w, scout.due);
+  assert.notEqual(scout.k, start);
+});
+
+function ambush() {
+  const w = trainingRealm(0, 'skirmish'), [enemy, house] = w.houses;
+  const attacker = w.units[w.drill.attacker], scout = w.units[w.drill.defender];
+  scout.type = 'Scout';
+  command(w, enemy, { action: 'move', id: attacker.id, k: scout.k });
+  command(w, house, { action: 'autoExplore', id: scout.id });
+  advanceLeague(w, attacker.due);
+  assert.equal(attacker.battle.target, scout.id);
+  assert.equal(scout.autoExplore, true);
+  assert.deepEqual(scout.path, []);
+  return { w, enemy, house, attacker, scout };
+}
+
+test('surviving a fight or retreat resumes the same order, but death or manual cancellation ends it', () => {
+  for (const outcome of ['survive', 'retreat', 'fall', 'cancel']) {
+    const { w, enemy, house, attacker, scout } = ambush();
+    if (outcome === 'cancel') command(w, house, { action: 'stopExplore', id: scout.id });
+    if (outcome === 'survive' || outcome === 'cancel') command(w, enemy, { action: 'stop', id: attacker.id });
+    if (outcome === 'retreat') {
+      const { combat } = snapshotLeague(w, 'training-rival').me.units.find(u => u.id === scout.id);
+      command(w, house, { action: 'retreat', id: scout.id, k: combat.exits[0] });
+    }
+    const k = scout.k;
+    advanceLeague(w, w.now + 8 * STEP);
+    if (outcome === 'fall') assert.equal(w.units[scout.id], undefined);
+    else if (outcome === 'cancel') {
+      assert.equal(scout.k, k);
+      assert.ok(!scout.due && !scout.autoExplore);
+    } else {
+      assert.notEqual(scout.k, k);
+      assert.ok(scout.autoExplore && scout.due > w.now);
+    }
+  }
 });
 
 test('scouting does not track unseen enemies and checks for new danger before each step', () => {
@@ -166,6 +229,29 @@ test('journal replay, repeated requests and offline catch-up preserve the same c
       assert.equal(restored.due, u.due);
       assert.equal(restored.autoExplore, true);
       assert.deepEqual(restored.path, u.path);
+    }
+  } finally { db.close(); }
+});
+
+test('upgrading an old league restores an exhausted scout and honours a later manual order in its journal', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const { w, h, scout, reserve, order } = patrol();
+    delete w.persistentScouting;
+    order(scout, 'autoExplore');
+    order(reserve, 'autoExplore');
+    for (const k of around(h.home, 60)) h.seen[k] ??= 1;
+    seasonService(db, () => 0);
+    db.prepare('UPDATE league_checkpoint SET state=? WHERE season=1').run(JSON.stringify(w));
+    const time = Math.max(scout.due, reserve.due);
+    db.prepare('INSERT INTO league_orders(season,actor,request,at,payload) VALUES(1,?,?,?,?)')
+      .run('practice', 'old-fort-order', time, JSON.stringify({ action: 'fort', id: scout.id }));
+    for (let reload = 0; reload < 2; reload++) {
+      const restored = seasonService(db, () => time).tick();
+      const free = restored.units[scout.id], resumed = restored.units[reserve.id];
+      assert.ok(free.fort && !free.autoExplore);
+      assert.ok(resumed.autoExplore && resumed.due > time && !resumed.orderIssue);
+      assert.equal(restored.events.filter(e => e.id === resumed.id && e.at === resumed.due && e.type === 'unit').length, 1);
     }
   } finally { db.close(); }
 });

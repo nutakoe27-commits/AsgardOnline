@@ -104,6 +104,7 @@ export function league(start, number = 1, seed = number * 571) {
     serial: 0,
     sequence: 0,
     settlementMemory: true,
+    persistentScouting: true,
     combatRules: 1,
     fieldCombat: true,
     siteCombat: true,
@@ -1199,6 +1200,8 @@ function healRate(w, h, u, k, fort) {
 const atWar = (w, a, b) => w.relations[keyPair(a, b)]?.war === true;
 function stop(u, preservePlan = false) {
   delete u.autoExplore;
+  delete u.surveyPatrol;
+  delete u.surveyTrail;
   if (!preservePlan) delete u.agenda;
   delete u.runningTask;
   delete u.hold;
@@ -1479,7 +1482,8 @@ function removeFallen(w, fallen, winner) {
 function startBattle(w, u, v, ranged) {
   stop(u);
   // A unit under attack defends its hex. Other attackers may join the same fight.
-  stop(v);
+  if (v.autoExplore && w.persistentScouting) waitForSurvey(w, v);
+  else stop(v);
   u.battle = { target: v.id, k: v.k, ranged, token: ++w.sequence, round: 0 };
   (v.pursuers ??= []).push(u.id);
   if (v.owner) dispatch(w, w.houses[v.owner - 1], 'combat', v.k, R.units[v.type].ru + ' под атакой', v.id);
@@ -1512,7 +1516,8 @@ function retreat(w, u, k) {
   const loss = retreatLoss(u);
   disengage(w, u);
   commerce.interrupt(w, u);
-  stop(u);
+  if (u.autoExplore && w.persistentScouting) waitForSurvey(w, u);
+  else stop(u);
   u.fort = false;
   u.hp -= loss;
   leave(w, u);
@@ -2197,10 +2202,40 @@ function scoutPassage(w, h, u, k, visible, ignoreTraffic = false) {
 }
 
 const scoutHorizon = 32;
-const surveyComplete = 'В пределах ' + scoutHorizon + ' переходов нет безопасного пути к новым землям.';
+const oldSurveyStop = 'В пределах 32 переходов нет безопасного пути к новым землям.';
+
+// Sample the house's own atlas to pick a direction when the frontier is beyond a local march.
+// On an explored island, spacing patrol stops apart keeps the scout circulating.
+function patrolGoal(h, u, candidates) {
+  let fog, nearest = Infinity;
+  for (let y = 8; y < SIZE; y += 16) {
+    for (let x = 8; x < SIZE; x += 16) {
+      const k = tile(x, y);
+      if (h.seen[k]) continue;
+      const d = distance(u.k, k);
+      if (d < nearest) {
+        nearest = d;
+        fog = k;
+      }
+    }
+  }
+  const recent = [u.k, ...(u.surveyTrail || [])];
+  let best, bestScore = -Infinity;
+  for (const k of candidates) {
+    const spacing = Math.min(8, ...recent.map(p => distance(p, k)));
+    const progress = fog === undefined ? 0 : nearest - distance(k, fog);
+    const score = spacing * 2 + distance(u.k, k) + progress;
+    if (score > bestScore) {
+      best = k;
+      bestScore = score;
+    }
+  }
+  return best;
+}
 
 function scoutRoute(w, h, u, visible, traffic) {
   const parents = new Map([[u.k, null]]), range = sightRange(u);
+  const patrolStops = [];
   let frontier = [u.k], best, bestScore = 0, limit = scoutHorizon;
   for (let depth = 1; depth <= limit && frontier.length; depth++) {
     const next = [];
@@ -2210,6 +2245,7 @@ function scoutRoute(w, h, u, visible, traffic) {
         parents.set(k, from);
         if (traffic?.lanes.has(k) || !scoutPassage(w, h, u, k, visible, !traffic)) continue;
         next.push(k);
+        if (w.persistentScouting && depth <= 12) patrolStops.push(k);
         let gain = 0;
         for (const n of around(k, range)) if (!h.seen[n] && !traffic?.coverage.has(n)) gain++;
         const score = gain / depth;
@@ -2223,37 +2259,68 @@ function scoutRoute(w, h, u, visible, traffic) {
     }
     frontier = next;
   }
-  if (best === undefined) return null;
+  const patrol = best === undefined;
+  if (patrol) {
+    if (!patrolStops.length) return null;
+    best = patrolGoal(h, u, patrolStops);
+  }
   const path = [];
   for (let k = best; k !== u.k; k = parents.get(k)) path.push(k);
-  return path.reverse();
+  return { path: path.reverse(), patrol };
+}
+
+function waitForSurvey(w, u) {
+  u.path = [];
+  u.fort = false;
+  delete u.stepStarted;
+  delete u.surveyPatrol;
+  scheduleUnit(w, u, STEP);
+}
+
+export function upgradeScouting(w) {
+  if (w.persistentScouting) return false;
+  w.persistentScouting = true;
+  for (const u of objects(w.units)) {
+    if (u.type === 'Scout' && u.orderIssue === oldSurveyStop && !u.due && !engaged(u) &&
+        !u.escortFor && w.houses[u.owner - 1].guard?.unit !== u.id) {
+      delete u.orderIssue;
+      u.autoExplore = true;
+      waitForSurvey(w, u);
+    }
+  }
+  return true;
 }
 
 function planSurvey(w, h, u) {
   const visible = sight(w, h), traffic = scoutTraffic(w, h, u, true);
-  const path = scoutRoute(w, h, u, visible, traffic);
-  if (path) {
+  const route = scoutRoute(w, h, u, visible, traffic);
+  if (route) {
     u.autoExplore = true;
-    startMarch(w, u, path);
-  } else if (traffic.lanes.size && scoutRoute(w, h, u, visible, null)) {
-    // A route exists after the other scouts finish. Retry at the next normal movement interval.
+    if (route.patrol) {
+      u.surveyPatrol = true;
+      const trail = u.surveyTrail ??= [];
+      if (trail.at(-1) !== u.k) trail.push(u.k);
+      if (trail.length > 16) trail.shift();
+    } else delete u.surveyPatrol;
+    startMarch(w, u, route.path);
+  } else if (w.persistentScouting || (traffic.lanes.size && scoutRoute(w, h, u, visible, null))) {
     u.autoExplore = true;
-    u.fort = false;
-    u.path = [];
-    delete u.stepStarted;
-    scheduleUnit(w, u, STEP);
-  } else if (u.autoExplore) interruptOrder(w, u, surveyComplete);
-  else throw Error(surveyComplete);
+    waitForSurvey(w, u);
+  } else if (u.autoExplore) interruptOrder(w, u, oldSurveyStop);
+  else throw Error(oldSurveyStop);
 }
 
 function advanceSurvey(w, u) {
+  if (engaged(u)) return waitForSurvey(w, u);
   const h = w.houses[u.owner - 1], next = u.path[0], goal = u.path.at(-1);
+  const known = h.known;
+  const useful = () => u.surveyPatrol ? h.known === known : around(goal, sightRange(u)).some(k => !h.seen[k]);
   if (next !== undefined && scoutPassage(w, h, u, next) &&
-      !scoutTraffic(w, h, u, false).lanes.has(next) && around(goal, sightRange(u)).some(k => !h.seen[k])) {
+      !scoutTraffic(w, h, u, false).lanes.has(next) && useful()) {
     u.path.shift();
     occupyHex(w, u, next);
     if (!u.autoExplore) return;
-    if (u.k === next && u.path.length && around(goal, sightRange(u)).some(k => !h.seen[k])) {
+    if (u.k === next && u.path.length && useful()) {
       scheduleUnit(w, u, duration(w, u, u.path[0]));
       return;
     }
@@ -2541,7 +2608,7 @@ export function command(w, h, order) {
   let givenUnitOrder = false;
   const needUnit = () => {
     demand(u?.owner === h.seat, 'Выберите свой отряд.');
-    demand(!u.autoExplore || action === 'stop' || action === 'stopExplore', 'Для ручного приказа остановите авторазведку.');
+    demand(!u.autoExplore || ['stop', 'stopExplore', 'retreat'].includes(action), 'Для ручного приказа остановите авторазведку.');
     givenUnitOrder = true;
   };
   const idle = () => {
@@ -3420,7 +3487,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
     hex = valid(center) ? center : (h.cities[0] ?? w.units[h.units[0]]?.k ?? h.home);
   const units = h.units.map((id) => {
     const u = w.units[id];
-    const { impact, pursuers, battle, marches, ...data } = u;
+    const { impact, pursuers, battle, marches, surveyTrail, ...data } = u;
     const incoming = pursuers
       ?.map((id) => combatant(w, id))
       .sort((a, b) => a.battle.next - b.battle.next);

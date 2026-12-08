@@ -55,6 +55,7 @@ export function unitOrders(h, u, t, now, speed = 1) {
     if (u.combat.attacking) add('Прекратить атаку', 'order', { action: 'stop', id: u.id }, true);
     if (u.combat.exits?.length)
       add('Отступить · −' + u.combat.retreatLoss + ' ОЗ', 'target', { kind: 'retreat', id: u.id }, true);
+    if (u.autoExplore) add('Остановить авторазведку', 'order', { action: 'stopExplore', id: u.id });
     return orders;
   }
   if (u.assault) {
@@ -77,7 +78,7 @@ export function unitOrders(h, u, t, now, speed = 1) {
     add('Разобрать остановку', 'taskDesk', { id:u.id }, true);
     return orders;
   }
-  const taskButton = (label) => add(label, 'target', { kind:'task', id:u.id }, true);
+  const taskButton = (label, primary = true) => add(label, 'target', { kind:'task', id:u.id }, primary);
   if (u.autoExplore) {
     add('Остановить авторазведку', 'order', { action: 'stopExplore', id: u.id });
     return orders;
@@ -102,7 +103,7 @@ export function unitOrders(h, u, t, now, speed = 1) {
   if (u.type === 'Worker' || u.type === 'Work Boats') taskButton(u.type === 'Work Boats' ? 'Освоить акваторию' : 'Улучшить землю');
   if (u.type === 'Scout') {
     if (h.guard?.unit !== u.id) add('Авторазведка', 'order', { action: 'autoExplore', id: u.id }, true);
-    taskButton('Разведать местность');
+    taskButton('Разведать вручную', h.guard?.unit === u.id);
   }
   if (u.type === 'Caravan' && h.cities.some((c) => c.k === u.k))
     add('Отправить груз', 'freight', { id: u.id }, true);

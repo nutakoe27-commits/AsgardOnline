@@ -42,7 +42,10 @@ export function troopDuty(u, house) {
     return { label, group: 'battle' };
   }
   if (u.hold || u.orderIssue || u.trip?.paused) return { label: 'Приказ прерван', group: 'orders' };
-  if (u.autoExplore) return { label: u.path.length ? 'Ведёт разведку' : 'Ждёт пути для разведки', group: 'busy' };
+  if (u.autoExplore) {
+    const label = u.surveyPatrol ? 'В дозоре' : u.path.length ? 'Ведёт разведку' : 'Ждёт пути для разведки';
+    return { label, group: 'busy' };
+  }
   if (u.escortFor) return { label: 'Охраняет караван', group: 'busy' };
   if (u.trip) return { label: u.trip.kind === 'tract' ? 'Прокладывает тракт' : 'Торговый рейс', group: 'busy' };
   if (house.guard?.unit === u.id) return { label: 'У наместника', group: 'busy' };

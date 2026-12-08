@@ -19,6 +19,7 @@ import {
   productionPreview,
   trainingRealm,
   upgradeCombat,
+  upgradeScouting,
   restoreSettlementMemory,
   ranks,
   enhancers,
@@ -788,7 +789,7 @@ function render(updateDialog = false) {
   let status = '';
   if (u?.hold || u?.orderIssue) status = '<strong class="plan-blocked">! Приказ прерван</strong><small>' + esc(u.hold?.reason || u.orderIssue) + '</small>';
   else if (u?.autoExplore) status = row('Авторазведка', u.path.length
-    ? 'К границе тумана · ' + position(u.path.at(-1)) : 'Ждёт свободного пути');
+    ? (u.surveyPatrol ? 'Дозор · ' : 'К границе тумана · ') + position(u.path.at(-1)) : 'Ждёт свободного пути');
   else if (u?.trip) {
     const j = u.trip,
       k = j.returning ? j.source : j.goal;
@@ -855,6 +856,7 @@ function render(updateDialog = false) {
         : 'Противник вне обзора') +
       '</div>' +
       status +
+      (u.autoExplore ? '<small>После боя разведчик продолжит дозор.</small>' : '') +
       (b.exits && !b.exits.length ? '<small>Отход недоступен</small>' : '');
   }
   weapon.innerHTML = status;
@@ -2285,7 +2287,8 @@ if (practice) {
   const migrateCombat = !saved.w.siteCombat;
   if (migrateCombat) advanceLeague(saved.w, simNow());
   upgradeCombat(saved.w);
-  if (migrateCombat || migratedMap) savePractice();
+  const migratedScouting = upgradeScouting(saved.w);
+  if (migrateCombat || migratedMap || migratedScouting) savePractice();
 }
 await refresh(true);
 if (new URLSearchParams(location.search).get('view') === 'encyclopedia') open('book');
