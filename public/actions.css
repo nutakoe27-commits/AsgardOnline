@@ -1,0 +1,76 @@
+/* Secondary actions share the dark metal and brass of the atlas. */
+:root :is(.atlas-action, details > summary) {
+  box-sizing: border-box;
+  min-height: 44px;
+  max-width: 100%;
+  gap: .6em;
+  padding: .55rem .95rem;
+  border: 1px solid #847654;
+  border-block-start-color: #b09869;
+  border-radius: 4px;
+  background: linear-gradient(160deg, #324b51, #24383f 68%);
+  box-shadow: inset 0 1px #ffffff12, inset 0 -2px #12262c80;
+  color: #f2e7cd;
+  font: 600 .93rem/1.3 system-ui, sans-serif;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.atlas-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+}
+.action-back::before, .action-home::before {
+  content: '';
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+  background: #e4c185;
+}
+.action-back::before {
+  clip-path: polygon(0 50%, 42% 8%, 54% 20%, 31% 43%, 100% 43%, 100% 58%, 31% 58%, 54% 81%, 42% 93%);
+}
+.action-home::before {
+  clip-path: polygon(0 42%, 50% 4%, 100% 42%, 92% 53%, 85% 48%, 85% 94%, 56% 94%, 56% 68%, 44% 68%, 44% 94%, 15% 94%, 15% 48%, 8% 53%);
+}
+:root details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  list-style: none;
+  text-align: start;
+}
+details > summary::-webkit-details-marker { display: none; }
+details > summary::after {
+  content: '';
+  flex: none;
+  width: .47em;
+  height: .47em;
+  margin-inline: .5em .15em;
+  border: solid #dec08a;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-.1em) rotate(45deg);
+}
+:root details[open] > summary {
+  border-inline-start: 3px solid #d5b879;
+  background: linear-gradient(160deg, #3c5558, #2c4145);
+}
+details[open] > summary::after { transform: translateY(.15em) rotate(225deg); }
+@media (hover: hover) {
+  :root :is(.atlas-action:not(:disabled), details > summary):hover {
+    color: #fff3d4;
+    border-color: #cbb382;
+    background: linear-gradient(160deg, #405f62, #2c454b);
+  }
+}
+:root :is(.atlas-action, details > summary):focus-visible {
+  outline: 2px solid #ffe2a3;
+  outline-offset: 2px;
+}
+:root :is(.atlas-action:not(:disabled), details > summary):active {
+  background: #23383e;
+  box-shadow: inset 0 2px 3px #101e25a6;
+}

@@ -160,17 +160,6 @@ dialog::backdrop {
   }
 }
 
-.archive-book {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 5px 12px;
-  background: #344b3a;
-  color: #ffedc5;
-  border: 1px solid var(--rim);
-  text-decoration: none;
-}
-
 #command-drawer {
   display: none;
 }

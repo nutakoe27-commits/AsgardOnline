@@ -58,17 +58,13 @@ export function councilMenu(state, practice, scenario, decisions, missed = []) {
       ${practice && ['trade', 'skirmish', 'withdrawal'].includes(scenario) ? button('Повторить это учение', 'replayField') : ''}
       ${button(practice ? 'В сетевой сезон' : 'Свободная тренировка', 'mode')}
     </div></details>
-    <div class="council-footer">${button('Главное меню и миры', 'hall')}
-    <details><summary>Справка</summary><p>Для подсказки задержите курсор на 1,5 секунды или удерживайте палец 0,8 секунды.</p>
-    <a href="/chronicles">Летописи (архив)</a>
-    <a download="rules-notices.txt" href="/rules-notices.txt">Авторы и лицензии</a>
-    <a download="season-rules.mjs" href="/season-rules.mjs">Исходные таблицы</a></details></div></div>`;
+    <div class="council-footer">${button('Главное меню и миры', 'hall', {}, 'atlas-action action-home')}</div></div>`;
 }
 
 export function governorRoster(h, onlyUrgent = false) {
   const urgent = h.cities.filter(cityAttention);
   return (
-    button('← В совет дома', 'menu', {}, 'council-back') +
+    button('В Совет дома', 'menu', {}, 'atlas-action action-back') +
     '<nav class="attention-tabs">' + button('Все города · '+h.cities.length,'attention',{only:false},onlyUrgent?'':'active') +
     button('Требуют решения · '+urgent.length,'attention',{only:true},onlyUrgent?'active':'') + '</nav>' +
     (onlyUrgent && !urgent.length ? '<p>Все города заняты делом.</p>' : '') +
@@ -90,8 +86,8 @@ export function governorRoster(h, onlyUrgent = false) {
 }
 
 export function governorDesk(h, c) {
-  const back = button('← К городу', 'city', { id: c.k }, 'council-back');
-  const scope = button('Все назначения', 'governors', {}, 'council-back');
+  const back = button('К городу', 'city', { id: c.k }, 'atlas-action action-back');
+  const scope = button('Все назначения', 'governors', {}, 'atlas-action');
   const plan = (
     key,
     text
@@ -149,7 +145,7 @@ export function governorDesk(h, c) {
 
 export function expeditionDesk(c, remaining) {
   return (
-    button('← К управлению городом', 'city', { id: c.k }, 'council-back') +
+    button('К управлению городом', 'city', { id: c.k }, 'atlas-action action-back') +
     (c.outfits
       ? `<p>Выберите одну команду для высадки. Она появится сразу в столице или на соседней городской земле. Осталось ${esc(remaining)} реального времени.</p>
     <div class="kit-list">${Object.entries(expeditionOutfits)

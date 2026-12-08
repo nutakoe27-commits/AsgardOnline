@@ -700,18 +700,15 @@ export function installLeagueHelp(context) {
 
       return answer(text, k);
     }
-    if (el.closest('.legal') && el.matches('summary'))
-      return answer('Показывает авторов, лицензию и исходные таблицы правил.');
     if (el.matches('summary'))
-      return answer('Раскрывает или сворачивает список проектов в этой категории.');
-    if (el.matches('a'))
-      return answer(
-        el.href.includes('chronicles')
-          ? 'Открывает архивную версию «Летописей» с отдельным миром.'
-          : el.hasAttribute('download') && el.download.endsWith('.mjs')
-            ? 'Скачивает читаемый файл с данными правил сезона.'
-            : 'Открывает текст лицензии правил игры.'
-      );
+      return answer(el.parentElement.open ? 'Свернуть раздел.' : 'Развернуть раздел.');
+    if (el.matches('a')) {
+      if (el.getAttribute('href')?.includes('chronicles')) return answer('Открывает архивную версию «Летописей» с отдельным миром.');
+      if (el.hasAttribute('download')) return answer(el.download.endsWith('.mjs')
+        ? 'Скачивает исходные таблицы правил сезона.' : 'Скачивает сведения об авторах и лицензиях.');
+      if (el.closest('.supply-links')) return answer('Открывает задания и награды выбранной лиги.');
+      if (el.matches('.hall-return')) return answer('Возвращает в главное меню.');
+    }
     return null;
   }, '#map,#mini,#clock,#counter,#connection,#title,#unit-icon,.combat-meter,time[data-arrival],.progress,.line,th,td');
 }

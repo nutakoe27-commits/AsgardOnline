@@ -76,7 +76,7 @@ function authForm() {
       : '') +
     '<div class="tools"><button class="primary">' +
     (signup ? 'Зарегистрироваться' : 'Войти') +
-    '</button><button type="button" class="text-btn" data-auth="' +
+    '</button><button type="button" class="atlas-action" data-auth="' +
     (signup ? 'login' : 'register') +
     '">' +
     (signup ? 'Уже есть аккаунт' : 'Создать аккаунт') +
@@ -170,7 +170,7 @@ function lobby(room) {
       (room.state === 'finished' ? 'Посмотреть итоги' : 'На карту') +
       '</a>';
   return (
-    '<button class="back" data-list>← Мои матчи</button><h2>' +
+    '<button class="back atlas-action action-back" data-list>Мои матчи</button><h2>' +
     escape(room.title) +
     '</h2><div class="room"><div class="between"><b>' +
     status[room.state] +
@@ -192,7 +192,7 @@ function lobby(room) {
       .join('') +
     '</ul>' +
     controls +
-    (room.state === 'waiting' ? '<button class="text-btn" data-leave>Покинуть лобби</button>' : '') +
+    (room.state === 'waiting' ? '<button class="atlas-action" data-leave>Покинуть лобби</button>' : '') +
     '</div>'
   );
 }

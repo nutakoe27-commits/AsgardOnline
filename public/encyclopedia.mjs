@@ -144,7 +144,11 @@ export function codexLayout() {
     Object.entries(sections)
       .map(([key, [label]]) => '<option value="' + key + '">' + esc(label) + '</option>')
       .join('') +
-    '</select></div><div id="index-count" role="status"></div><div id="index-results"></div></aside><div class="book-reader"><button id="book-back" type="button">‹ К списку</button><article id="article" tabindex="-1"></article></div></div>'
+    '</select></div><div id="index-count" role="status"></div><div id="index-results"><div id="book-entries"></div>' +
+    '<footer class="book-sources"><a class="atlas-action" href="/chronicles">Летописи (архив)</a>' +
+    '<a class="atlas-action" download="rules-notices.txt" href="/rules-notices.txt">Авторы и лицензии</a>' +
+    '<a class="atlas-action" download="season-rules.mjs" href="/season-rules.mjs">Исходные таблицы</a></footer>' +
+    '</div></aside><div class="book-reader"><button id="book-back" class="atlas-action action-back" type="button">К списку</button><article id="article" tabindex="-1"></article></div></div>'
   );
 }
 export function articleList(matches, limit) {
@@ -170,7 +174,7 @@ export function articleList(matches, limit) {
           '</small></span></button>'
         );
       })
-      .join('') + (matches.length > limit ? button('Показать ещё', 'bookMore', {}, 'more-articles') : '')
+      .join('') + (matches.length > limit ? button('Показать ещё', 'bookMore', {}, 'atlas-action more-articles') : '')
   );
 }
 export function articleText(type, name, era = 0) {

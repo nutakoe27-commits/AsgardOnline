@@ -253,12 +253,6 @@ small {
 .back {
   margin-top: 12px;
 }
-.text-btn {
-  background: transparent;
-  color: var(--accent);
-  border: 0;
-  text-decoration: underline;
-}
 .form .primary,
 .room .primary,
 .card .primary {
@@ -420,28 +414,23 @@ progress {
   font-size: 1.35rem;
   margin: 0;
 }
-.syllabus details {
-  border-top: 1px solid #3b5053;
-}
-.syllabus summary {
-  padding: 10px 16px;
-  font-weight: 600;
-  cursor: pointer;
-  background: #203237;
-}
+.syllabus details { margin: 4px 7px; }
 .syllabus button {
   width: 100%;
   display: flex;
   justify-content: space-between;
   gap: 8px;
   text-align: left;
-  background: transparent;
-  border: 0;
-  border-left: 3px solid transparent;
-  border-radius: 0;
+  margin-top: 4px;
+  min-height: 44px;
+  border: 1px solid #52666a;
+  border-left: 3px solid #718a87;
+  border-radius: 3px;
+  background: #21383f;
   font-size: 0.89rem;
   padding: 0.7rem 1rem;
 }
+.syllabus button:hover { background: #314b51; }
 .syllabus button[aria-current] {
   border-left-color: var(--gold);
   color: var(--gold);
@@ -595,18 +584,6 @@ progress {
 
 [hidden] {
   display: none !important;
-}
-.hall-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6em;
-  min-height: 44px;
-  color: #ebcf99;
-  font-weight: 700;
-  text-decoration: none;
-}
-.hall-back:hover {
-  text-decoration: underline;
 }
 #identity {
   overflow-wrap: anywhere;
@@ -897,9 +874,4 @@ progress {
 .supply-quests small { display: block; }
 .supply-quests li > span { color: var(--gold); }
 
-.supply-tiers summary {
-  width: fit-content;
-  padding: 8px 0;
-  cursor: pointer;
-  color: var(--gold);
-}
+.supply-tiers { margin-block: 6px; }

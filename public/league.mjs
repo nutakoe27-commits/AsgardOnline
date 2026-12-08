@@ -1049,7 +1049,7 @@ async function cityStores(id) {
   modalId = id;
   const token = ++supplyRead,
     season = s.season.number;
-  const back = button('← К управлению городом', 'city', { id });
+  const back = button('К управлению городом', 'city', { id }, 'atlas-action action-back');
   sheet('supplies', city.name, 'Снабжение города', back + '<p role="status">Загружаем запасы…</p>');
   const current = () =>
     token === supplyRead &&
@@ -1102,7 +1102,7 @@ async function cityStores(id) {
       cards +
       '</div><div class="supply-links">' +
       button('Обновить запасы', 'supplies', { id }) +
-      '<a href="/?league=' +
+      '<a class="atlas-action" href="/?league=' +
       worldId +
       '#boosters">К заданиям и наградам</a></div>';
   } catch (e) {
@@ -1450,7 +1450,7 @@ async function open(kind, id = null) {
   }
   if (kind === 'settings') {
     sheet(kind, 'Настройки', 'На этом устройстве', settingsPanel() +
-      '<div class="settings-actions">' + button('← В Совет дома', 'menu', {}, 'council-back') +
+      '<div class="settings-actions">' + button('В Совет дома', 'menu', {}, 'atlas-action action-back') +
       button('К карте', 'resumeMap') + '</div>');
     dlg.querySelector('[data-detailed-graphics]').focus({ preventScroll: true });
     return;
@@ -1692,7 +1692,7 @@ function filterBook() {
   }
 }
 function showBookList() {
-  $('index-results').innerHTML = bookMatches.length
+  $('book-entries').innerHTML = bookMatches.length
     ? articleList(bookMatches, bookLimit)
     : '<p class="book-empty">Совпадений нет. Попробуйте другое название или выберите «Все разделы».</p>';
 }

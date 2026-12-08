@@ -56,7 +56,7 @@ test('season bookmarks reach the current client and archived campaigns keep thei
   }
   const saga = await fetch(origin + '/saga');
   assert.match(await saga.text(), /<title>Asgard Online/);
-  for (const asset of ['/menu.css', '/menu.mjs', '/settings.mjs', '/settings.css', '/visit.mjs', '/menu-atlas.webp', '/menu-atlas-coast.webp', '/menu-seals.webp', '/menu-grain.webp', '/league.css', '/league.mjs', '/plot-materials.mjs', '/map-wildlife.mjs', '/art/land.webp', '/art/materials.webp', '/hover-help.css', '/hover-help.mjs', '/league-help.mjs', '/archive-help.mjs', '/season-rules.mjs', '/field-desk.mjs', '/encyclopedia.mjs', '/hall.css', '/fjord.webp', '/company.webp', '/workshops.webp']) {
+  for (const asset of ['/menu.css', '/actions.css', '/menu.mjs', '/settings.mjs', '/settings.css', '/visit.mjs', '/menu-atlas.webp', '/menu-atlas-coast.webp', '/menu-seals.webp', '/menu-grain.webp', '/league.css', '/league.mjs', '/plot-materials.mjs', '/map-wildlife.mjs', '/art/land.webp', '/art/materials.webp', '/hover-help.css', '/hover-help.mjs', '/league-help.mjs', '/archive-help.mjs', '/season-rules.mjs', '/field-desk.mjs', '/encyclopedia.mjs', '/hall.css', '/fjord.webp', '/company.webp', '/workshops.webp']) {
     const response = await fetch(origin + asset);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-cache');

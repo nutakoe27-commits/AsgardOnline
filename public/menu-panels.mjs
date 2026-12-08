@@ -98,7 +98,7 @@ export function profilePanel(profile, account) {
   return (
     '<div class="section-head"><h2>' +
     esc(account.name) +
-    '</h2><button class="text-btn" data-logout>Выйти из аккаунта</button></div>' +
+    '</h2><button class="atlas-action" data-logout>Выйти из аккаунта</button></div>' +
     details([
       ['Дома в лигах', houses.length],
       ['Матчи с друзьями', matches.total],

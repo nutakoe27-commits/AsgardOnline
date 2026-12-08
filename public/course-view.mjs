@@ -127,11 +127,11 @@ export function showCourse(root, focus = false) {
       ? (index + 1 < lessons.length
           ? '<button class="primary" data-lesson="' + (index + 1) + '">Следующий урок →</button>'
           : '<button class="primary" data-tab="worlds">Перейти к мирам →</button>') +
-        '<button class="text-btn" data-lesson="' +
+        '<button class="atlas-action" data-lesson="' +
         index +
         '">Повторить</button>'
       : '') +
-    '<a href="/?training=' +
+    '<a class="atlas-action" href="/?training=' +
     l.scene +
     '">Практика на полной карте ↗</a></div></div></section>' +
     '<aside class="syllabus"><h3>Программа</h3>' +
