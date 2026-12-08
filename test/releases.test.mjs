@@ -12,12 +12,25 @@ import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { provision } from '../crm/access.mjs';
+import { displayReleaseName } from '../crm/release-names.mjs';
 import { stageBuild } from '../crm/release-builds.mjs';
 import { releaseStore } from '../crm/releases.mjs';
 import { seasonService } from '../league-store.mjs';
 import { PERIOD } from '../public/league-map.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+test('old release labels resolve to feature names and keep custom titles', () => {
+  const prior = { id: 'be3c89cc22b9c454b0f57feeca979441', created: Date.UTC(2026, 11, 7, 23) };
+  for (const label of ['eb3b9f4', 'eb3b9f4 Replace plain game actions']) {
+    assert.equal(displayReleaseName({ ...prior, label }), 'Кнопки действий и навигация в Совете дома');
+  }
+  assert.equal(
+    displayReleaseName({ ...prior, label: 'Проверка кнопок на телефоне' }),
+    'Проверка кнопок на телефоне',
+  );
+  assert.match(displayReleaseName({ ...prior, id: 'unknown', label: '' }), /^Выпуск от 8 декабря 2026/);
+});
+
 test('two releases deliver complete separate clients, stable cohorts and durable match rules', async (t) => {
   const temp = mkdtempSync(join(tmpdir(), 'asgard-release-'));
   const reserved = createServer().listen(0, '127.0.0.1');
@@ -113,6 +126,12 @@ test('two releases deliver complete separate clients, stable cohorts and durable
   );
   const state = async () => (await crm('/api/releases', owner)).body;
   const stable = (await state()).stable;
+  const shippedName = readFileSync(join(root, 'RELEASE_NAME'), 'utf8').trim();
+  assert.equal((await state()).builds[0].label, shippedName);
+  // An installed volume can still have the abbreviated commit saved by the old installer.
+  db.prepare('UPDATE release_builds SET label=? WHERE id=?').run('2d71a66', stable);
+  assert.equal(stageBuild(db, lib, source, '2d71a66'), stable);
+  assert.equal(db.prepare('SELECT label FROM release_builds WHERE id=?').get(stable).label, shippedName);
   const candidateDir = join(temp, 'candidate');
   cpSync(source, candidateDir, { recursive: true });
   const edit = (file, find, replace) => {
@@ -128,9 +147,18 @@ test('two releases deliver complete separate clients, stable cohorts and durable
     'export function overview(w) {\n  return {',
     'export function overview(w) {\n  return { releaseProbe:true,',
   );
-  const candidate = stageBuild(db, lib, candidateDir, 'Тест карты');
+  writeFileSync(join(temp, 'RELEASE_NAME'), 'Проверка маршрута разведчика\n');
+  const candidate = stageBuild(db, lib, candidateDir);
   assert.equal(stageBuild(db, lib, candidateDir, 'Same contents'), candidate);
-  assert.equal((await state()).builds.length, 2);
+  const { builds } = await state();
+  assert.deepEqual(
+    builds.map((b) => [b.number, b.label]),
+    [
+      [2, 'Проверка маршрута разведчика'],
+      [1, shippedName],
+    ],
+  );
+  assert.equal(builds.length, 2);
   assert.equal((await state()).stable, stable);
   assert.equal((await crm('/api/releases')).code, 401);
   const editRelease = async (action, options = {}) => ({

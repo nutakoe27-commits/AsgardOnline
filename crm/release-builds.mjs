@@ -1,3 +1,4 @@
+import { hasReleaseName } from './release-names.mjs';
 import { createHash } from 'node:crypto';
 import {
   existsSync,
@@ -95,8 +96,11 @@ export function stageBuild(db, root, source, label) {
     }
   }
   buildEngine(root, id);
-  const title = String(label || id.slice(0, 12))
+  const nameFile = resolve(source, '..', 'RELEASE_NAME');
+  const authoredName = existsSync(nameFile) ? readFileSync(nameFile, 'utf8').trim() : '';
+  const title = (hasReleaseName(label) ? label : authoredName || label || '')
     .trim()
+    .replace(/\s+/g, ' ')
     .slice(0, 90);
   db.prepare('INSERT OR IGNORE INTO release_builds(id,label,created,files) VALUES(?,?,?,?)').run(
     id,
@@ -104,6 +108,12 @@ export function stageBuild(db, root, source, label) {
     Date.now(),
     JSON.stringify(names),
   );
+  // A reinstallation can supply a name for an older, hash-labelled record.
+  if (hasReleaseName(title)) {
+    const saved = db.prepare('SELECT label FROM release_builds WHERE id=?').get(id);
+    if (!hasReleaseName(saved.label))
+      db.prepare('UPDATE release_builds SET label=? WHERE id=? AND label=?').run(title, id, saved.label);
+  }
   return id;
 }
 

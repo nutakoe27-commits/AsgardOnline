@@ -14,11 +14,11 @@ export function releasePage(
   data,
   { owner, api, escape, date, box, table, notice, page, previous, confirm },
 ) {
-  const title = (id) => data.builds.find((b) => b.id === id)?.label || id;
-  const tag = (id) =>
-    '<strong>' + escape(title(id)) + '</strong> <code>' + escape(id.slice(0, 8)) + '</code>';
+  const titles = new Map(data.builds.map((b) => [b.id, b.label + ' · №' + b.number]));
+  const title = (id) => titles.get(id) || 'Сборка отсутствует в библиотеке';
+  const tag = (id) => '<strong>' + escape(title(id)) + '</strong>';
   const list = data.builds
-    .map((b) => '<option value="' + b.id + '">' + escape(b.label + ' · ' + b.id.slice(0, 8)) + '</option>')
+    .map((b) => '<option value="' + b.id + '">' + escape(title(b.id)) + '</option>')
     .join('');
   const chosen = new Map();
   const pinRows = data.pins.map((p) => [
@@ -97,8 +97,8 @@ export function releasePage(
     box(
       'Библиотека сборок',
       table(
-        ['Сборка', 'Добавлена'],
-        data.builds.map((b) => [tag(b.id), date(b.created)]),
+        ['Сборка', 'Добавлена', 'Технический ID'],
+        data.builds.map((b) => [tag(b.id), date(b.created), '<code>' + escape(b.id.slice(0, 8)) + '</code>']),
       ) +
         (data.builds.length === 1
           ? '<p>Для первого теста добавьте сборку с VPS командой <code>bash deploy/stage-release.sh HEAD</code> из обновлённого репозитория.</p>'

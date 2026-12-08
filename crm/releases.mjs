@@ -1,3 +1,4 @@
+import { displayReleaseName } from './release-names.mjs';
 import { createHash } from 'node:crypto';
 import { fail } from './access.mjs';
 import { buildEngine, stageBuild } from './release-builds.mjs';
@@ -175,7 +176,10 @@ export function releaseStore(db, root, source, label) {
   }
   function report(before) {
     const state = settings(active().rev);
-    const builds = db.prepare('SELECT id,label,created FROM release_builds ORDER BY created DESC,id').all();
+    const builds = db
+      .prepare('SELECT rowid AS number,id,label,created FROM release_builds ORDER BY created DESC,rowid DESC')
+      .all()
+      .map((row) => ({ ...row, label: displayReleaseName(row) }));
     const history = db
       .prepare('SELECT rev,at,actor,change FROM release_history WHERE rev<? ORDER BY rev DESC LIMIT 26')
       .all(before);
