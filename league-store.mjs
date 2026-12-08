@@ -102,6 +102,7 @@ export function seasonService(
     const needsCheckpoint =
       !row || !w.fieldCombat || !w.combatRules || !w.plotRules || !w.caravanRules || !w.siteCombat;
     if (!row && hasOrders.get(...args(number))) {
+      w.valleys = false;
       w.permanentVision = false;
       w.persistentScouting = false;
       w.siteCombat = false;
@@ -150,7 +151,9 @@ export function seasonService(
     const migratedScouting = upgradeScouting(w);
     const migratedVision = !w.permanentVision;
     w.permanentVision = true;
-    if (needsCheckpoint || retiredRules || migratedMap || migratedScouting || migratedVision) persist();
+    const migratedValleys = !w.valleys;
+    w.valleys = true;
+    if (needsCheckpoint || retiredRules || migratedMap || migratedScouting || migratedVision || migratedValleys) persist();
   }
   restore(options.roster ? 1 : last + 1);
   const seasonDay = (at) => seasonDayAt(w.start, at);

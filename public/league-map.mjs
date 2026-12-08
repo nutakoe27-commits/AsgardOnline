@@ -94,6 +94,11 @@ export function landmark(k, seed) {
     'El Dorado'
   ][hash(x, y, seed + 553) % 6];
 }
+export const valleyFord = k => col(k) % 32 === 20 && row(k) % 32 === 16;
+export function worldRiver(w, k) {
+  const y = row(k) % 32;
+  return river(k, w.seed) || !!(w.valleys && col(k) % 32 === 20 && y >= 12 && y <= 21 && !water(ground(k, w.seed)));
+}
 export function river(k, seed) {
   if (water(ground(k, seed))) return false;
   const x = col(k),

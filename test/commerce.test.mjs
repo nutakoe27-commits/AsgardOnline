@@ -36,7 +36,7 @@ test('two market paths quote different time and toll; escorted arrival settles o
     cheap = preview('freeCaravan', market, guard.id);
   assert.equal(quick.toll, 9);
   assert.equal(cheap.toll, 4);
-  assert.equal(quick.ms, 4.5 * STEP);
+  assert.equal(quick.ms, 4 * STEP);
   assert.equal(cheap.ms, 5 * STEP);
   const treasury = seller.gold,
     foreign = buyer.gold,

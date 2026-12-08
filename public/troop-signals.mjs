@@ -36,12 +36,16 @@ export function troopGroups(t, house, selected) {
   }));
 }
 
+export const fieldLabels = { observe:'Наблюдать за рубежом', holdFord:'Держать переправу',
+  fallBack:'При угрозе отойти в город', coverSettler:'Прикрывать поселенца' };
 export function troopDuty(u, house) {
   if (u.combat || u.assault || u.job === 'shot') {
     const label = u.combat && !u.combat.attacking ? 'Под атакой' : u.assault ? 'В осаде' : 'Атакует';
     return { label, group: 'battle' };
   }
   if (u.hold || u.orderIssue || u.trip?.paused) return { label: 'Приказ прерван', group: 'orders' };
+  if (u.duty) return {label: u.duty.blocked ? 'Путь к посту закрыт' : u.duty.returning ? 'Оборона города' :
+    fieldLabels[u.duty.kind], group:'busy'};
   if (u.autoExplore) {
     const label = u.surveyPatrol ? 'В дозоре' : u.path.length ? 'Ведёт разведку' : 'Ждёт пути для разведки';
     return { label, group: 'busy' };

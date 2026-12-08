@@ -6,7 +6,7 @@ import { boosters, landingSupplies, seasonDayAt, expeditionWindow, supplyTasks }
 import { logisticsKinds } from './commerce.mjs';
 import { articleList, articleText, codexLayout, findArticles } from './encyclopedia.mjs';
 import { productionSummary, productionDesk, nextEmptyCity, futureProjects, projectDetail } from './production-desk.mjs';
-import { landTroops, standards, troopSide, nearbyAttackers } from './troop-signals.mjs';
+import { fieldLabels, landTroops, standards, troopSide, nearbyAttackers } from './troop-signals.mjs';
 import { armyGroups, portraitClass } from './field-desk.mjs';
 import { landFacts, installLeagueHelp } from './league-help.mjs';
 import {
@@ -66,7 +66,7 @@ const $ = (id) => document.getElementById(id),
       : 'landing'),
   trainingKey =
     'asgard.training.league.1.' +
-    (['realm', 'siege', 'defense', 'skirmish', 'withdrawal', 'trade'].includes(scenario)
+    (['realm', 'siege', 'defense', 'skirmish', 'withdrawal', 'trade', 'valley'].includes(scenario)
       ? scenario
       : 'landing');
 let bookType = 'all',
@@ -239,6 +239,7 @@ function councilState(view) {
   if (modal === 'menu')
     return JSON.stringify([
       h.dispatchId,
+      h.valley?.length,
       h.name,
       h.score.total,
       h.cities.length,
@@ -261,6 +262,7 @@ function councilState(view) {
     return JSON.stringify([
       c?.governor,
       h.guard,
+      h.units.find(u => u.id === h.guard?.unit)?.duty,
       h.units.filter((u) => u.k === modalId).map((u) => [u.id, u.type, u.hp, u.canGarrison])
     ]);
 }
@@ -379,7 +381,7 @@ async function destination(k) {
   target.picking = true;
   preview = null;
   render();
-  if (['task', 'move', 'queueMove', 'shot', 'bombard', 'retreat', ...logisticsKinds].includes(kind)) {
+  if (['task', 'move', 'queueMove', 'shot', 'bombard', 'retreat', 'observe','holdFord','fallBack','coverSettler', ...logisticsKinds].includes(kind)) {
     try {
       if (practice) advanceLeague(saved.w, simNow());
       const via = (target.legs || []).map((leg) => leg.k);
@@ -558,7 +560,8 @@ function render(updateDialog = false) {
   chart.plan =
     target && preview
       ? { ...preview, from: preview.from ?? actor?.k ?? selected, kind: target.kind }
-      : !target && actor?.trip
+      : !target && actor?.duty?.path.length ? {from:actor.k,path:actor.duty.path,kind:actor.duty.kind} :
+        !target && actor?.trip
         ? {
             from: actor.k,
             path: actor.trip.path,
@@ -566,6 +569,7 @@ function render(updateDialog = false) {
             arrival: actor.trip.paused ? null : actor.trip.arrival
           }
         : null;
+  chart.dutyGoal = actor?.duty?.goal;
   chart.draftLegs = target?.legs || [];
   chart.update(s, practice);
   refreshHelp();
@@ -788,6 +792,8 @@ function render(updateDialog = false) {
   const weapon = $('weapon-status');
   let status = '';
   if (u?.hold || u?.orderIssue) status = '<strong class="plan-blocked">! Приказ прерван</strong><small>' + esc(u.hold?.reason || u.orderIssue) + '</small>';
+  else if (u?.duty) status = row(fieldLabels[u.duty.kind],
+    (u.duty.returning ? 'Оборона города · ' : u.duty.blocked ? 'Путь закрыт · ' : u.k === u.duty.goal ? 'На посту · ' : 'В пути · ') + position(u.duty.goal));
   else if (u?.autoExplore) status = row('Авторазведка', u.path.length
     ? (u.surveyPatrol ? 'Дозор · ' : 'К границе тумана · ') + position(u.path.at(-1)) : 'Ждёт свободного пути');
   else if (u?.trip) {
@@ -883,6 +889,7 @@ function render(updateDialog = false) {
       ' '+button(target.guided?'Пропустить':'Отмена','cancelTarget');
   } else if (target) {
     const captions = {
+      observe:'Рубеж дозора', holdFord:'Пост на переправе', fallBack:'Передовой пост', coverSettler:'Охрана поселенца',
       tract: 'Строительство тракта',
       caravan: 'Самый быстрый путь',
       freeCaravan: 'Обход транзитных пошлин',
@@ -932,6 +939,10 @@ function render(updateDialog = false) {
     } else if (target.kind === 'retreat') {
       details = '<p>Выберите подсвеченную соседнюю землю</p><div class="retreat-exits">' +
         (u?.combat?.exits || []).map((k) => button(position(k), 'exitHex', { k })).join('') + '</div>';
+    } else if (['holdFord','fallBack','coverSettler','observe'].includes(target.kind)) {
+      const prompts = {holdFord:'Выберите открытую переправу.', fallBack:'Выберите землю для поста. При угрозе отряд вернётся в город.',
+        coverSettler:'Выберите своего поселенца.', observe:'Выберите землю. Радиус наблюдения — два перехода.'};
+      details = '<p>'+prompts[target.kind]+'</p>' + (target.suggestions || []).map(v=>button(position(v.k),'fieldPoint',{k:v.k})).join(' ');
     } else details = '<p>' + (leg ? 'Выберите следующую точку или отправьте маршрут' : target.combatOnly || target.kind === 'shot' ? 'Выберите противника или вражеское укрепление' : 'Выберите землю на карте') + '</p>';
     targetContent = '<div class="route-order"><header><strong>' + heading + '</strong>' +
       arrival + '</header><div class="route-details">' + details + extras.join(' ') + '</div><footer>' +
@@ -1178,6 +1189,30 @@ async function send(body) {
     pending = false;
   }
 }
+function rankAdvice(goal) {
+  const title = goal.rival
+    ? 'Чтобы обойти дом «' + esc(goal.rival.name) + '», нужно ещё ' + goal.gap + ' очк.'
+    : 'Ваш дом лидирует';
+  return (
+    '<section class="group"><small>Ваш дом · место ' +
+    goal.rank +
+    ' · ' +
+    goal.total +
+    ' очк.</small><h3>' +
+    title +
+    '</h3><div class="line-buttons">' +
+    goal.goals
+      .map((g) =>
+        button(
+          g.title + ' · +' + g.gain + (g.recovery ? ' · восстановление ' + g.recovery : ''),
+          'rankAction',
+          g
+        )
+      )
+      .join('') +
+    '</div></section>'
+  );
+}
 function sheet(kind, title, kicker, html) {
   const entering = !dlg.open || modal !== kind;
   modal = kind;
@@ -1375,7 +1410,7 @@ async function open(kind, id = null) {
     const guards = h.units.filter(
       (g) =>
         g.k === u.k &&
-        !g.due &&
+        !g.duty && !g.due &&
         !g.combat &&
         !g.escortFor &&
         R.units[g.type].strength > 0 &&
@@ -1410,6 +1445,15 @@ async function open(kind, id = null) {
       ? [...dlg.querySelectorAll('details')].map(el => el.open) : [];
     sheet('menu', 'Совет дома', 'Асгард', councilMenu(s, practice, scenario, decisions, visits.missed));
     dlg.querySelectorAll('details').forEach((el, i) => { el.open = Boolean(expanded[i]); });
+    return;
+  }
+  if (kind === 'mapSettings') {
+    const simple = !!chart.art.schematic;
+    sheet(kind, 'Настройки карты', 'Вид мира на этом устройстве',
+      '<p>Схематичная карта показывает цветные земли и условные знаки отрядов и городов.</p>' +
+      button('Рисованная карта', 'mapStyle', {simple:false}, simple ? '' : 'primary', !simple) +
+      button('Схематичная карта', 'mapStyle', {simple:true}, simple ? 'primary' : '', simple) +
+      button('К карте', 'resumeMap'));
     return;
   }
   if (kind === 'governors' && h) {
@@ -1479,6 +1523,7 @@ async function open(kind, id = null) {
                 .join(', ') + (result.winners.length > 4 ? ' и ещё ' + (result.winners.length - 4) : '')
             )
           : '') +
+        (!result.final && n === s.season.number && h?.rankGoal ? rankAdvice(h.rankGoal) : '') +
         '<table class="table"><thead><tr><th>Место</th><th>Дом</th><th>Очки</th></tr></thead><tbody>' +
         result.rows
           .map(
@@ -1722,6 +1767,15 @@ document.addEventListener('click', (e) => {
   if (!el) return;
   const a = JSON.parse(el.dataset.args),
     kind = el.dataset.act;
+  if (kind === 'rankAction') {
+    if (a.action === 'city' || a.action === 'science') return open(a.action,a.id);
+    dlg.close();
+    if (a.action === 'land') return fly(a.id);
+    const settler = s.me.units.find(u => u.id === a.id);
+    if (settler) { fly(settler.k,settler.id); openFound(settler.id); }
+    return;
+  }
+  if (kind === 'mapStyle') { chart.art.setSchematic(a.simple); return open('mapSettings'); }
   if (kind === 'firstHelp') {
     const actor = s.me.units.find((u) => u.id === a.id);
     if (actor) {
@@ -1788,6 +1842,7 @@ document.addEventListener('click', (e) => {
     return send({ ...a, action: 'queueTask' });
   }
   if (kind === 'exitHex' && target?.kind === 'retreat') return destination(a.k);
+  if (kind === 'fieldPoint' && target) return destination(a.k);
   if (kind === 'showWaypoint') return chart.go(a.k);
   if (kind === 'front') return drawFronts(a.k);
   if (kind === 'frontCity') {
@@ -1851,6 +1906,7 @@ document.addEventListener('click', (e) => {
   }
   if (kind === 'confirmTarget' && target && (preview || target.legs?.length)) {
     const actions = {
+      observe:'observe', holdFord:'holdFord', fallBack:'fallBack', coverSettler:'coverSettler',
       tract: 'tract',
       caravan: 'caravan',
       freeCaravan: 'freeCaravan',
@@ -1876,6 +1932,7 @@ document.addEventListener('click', (e) => {
       body.maxToll = preview.toll;
       body.terms = preview.terms;
     }
+    if (target.kind === 'coverSettler') body.ward = preview.ward;
     if (target.kind === 'queueMove') body.from = preview.from;
     if (target.contact) body.expectedContact = target.contact.id;
     preview = null;
@@ -2088,6 +2145,14 @@ document.addEventListener('click', (e) => {
       $('map').focus({ preventScroll:true });
       return;
     }
+    if (['holdFord','fallBack','coverSettler','observe'].includes(a.kind)) {
+      const soldier = s.me.units.find(u => u.id === a.id);
+      if (!soldier) return;
+      fly(soldier.k,soldier.id);
+      const points = a.kind === 'coverSettler' ? s.me.units.filter(u => u.type === 'Settler') :
+        a.kind === 'holdFord' ? s.tiles.filter(t => t.ford) : [];
+      a.suggestions = points.map(v=>({k:v.k}));
+    }
     target = a;
     if (a.kind === 'queueMove') {
       const tail = s.me.units
@@ -2229,6 +2294,7 @@ $('mini-toggle').onclick = () => {
   $('mini-toggle').setAttribute('aria-expanded', String(!mini.hidden));
   chart.draw();
 };
+$('map-settings').onclick = () => open('mapSettings');
 $('layers').onclick = () => {
   chart.yields = !chart.yields;
   $('layers').setAttribute('aria-pressed', String(chart.yields));
@@ -2264,7 +2330,7 @@ if (practice) {
   if (!saved?.w || simNow() >= saved.w.end) {
     const now = Date.now();
     saved = {
-      w: ['realm', 'siege', 'defense', 'skirmish', 'withdrawal', 'trade'].includes(scenario)
+      w: ['realm', 'siege', 'defense', 'skirmish', 'withdrawal', 'trade', 'valley'].includes(scenario)
         ? trainingRealm(now, scenario)
         : league(now, 1, 481),
       at: now,
@@ -2290,7 +2356,9 @@ if (practice) {
   const migratedScouting = upgradeScouting(saved.w);
   const migratedVision = !saved.w.permanentVision;
   saved.w.permanentVision = true;
-  if (migrateCombat || migratedMap || migratedScouting || migratedVision) savePractice();
+  const migratedValleys = !saved.w.valleys;
+  saved.w.valleys = true;
+  if (migrateCombat || migratedMap || migratedScouting || migratedVision || migratedValleys) savePractice();
 }
 await refresh(true);
 if (new URLSearchParams(location.search).get('view') === 'encyclopedia') open('book');

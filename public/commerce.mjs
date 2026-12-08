@@ -1,5 +1,5 @@
 // Seasonal logistics. All times are on the authoritative world clock.
-import { STEP, HOUR, neighbours, distance, ground, water, valid } from './league-map.mjs';
+import { STEP, HOUR, neighbours, distance, ground, water, valid, valleyFord } from './league-map.mjs';
 import { rules } from './season-rules.mjs';
 
 const GRAIN = 8,
@@ -8,7 +8,10 @@ export const DAY = 24 * HOUR;
 const BUILD = rules.improvements.Road.turnsToBuild * STEP;
 const pair = (a, b) => (a < b ? a + '/' + b : b + '/' + a);
 export const road = (w, k) => !!(w.works[k]?.road || w.cities[k]);
-const travel = (w, a, b) => (road(w, a) && road(w, b) ? STEP / 2 : STEP);
+const byFord = (w,a,b) => w.valleys && (valleyFord(a) || valleyFord(b));
+const travel = (w, a, b) => ((road(w, a) && road(w, b)) || byFord(w,a,b) ? STEP / 2 : STEP);
+// A road crew completes the current tile before taking the next step.
+const crewTravel = (w,a,b) => road(w,b) || byFord(w,a,b) ? STEP / 2 : STEP;
 const day = (w) => Math.floor((w.now - w.start) / DAY);
 const need = (condition, message) => {
   if (!condition) throw Error(message);
@@ -78,6 +81,8 @@ export function createCommerce({
       (a) =>
         a.id !== u.id &&
         a.id !== j.escort &&
+        !(w.valleys && valleyFord(n) && !j.escort && j.kind !== 'tract' &&
+          a.duty?.kind === 'holdFord' && a.owner === ownerAt(w,n) && !engaged(a)) &&
         (a.owner !== h.seat || citizen(a) || (j.escort && !citizen(a)))
     );
   }
@@ -109,7 +114,7 @@ export function createCommerce({
       for (const n of neighbours(k)) {
         if (!open(w, h, u, n, j, visible)) continue;
         const weight =
-          j.kind === 'tract' ? (road(w, n) ? 1 : 2 + BUILD / (STEP / 2)) : travel(w, k, n) / (STEP / 2);
+          (j.kind === 'tract' ? crewTravel(w,k,n) + (road(w,n) ? 0 : BUILD) : travel(w,k,n)) / (STEP / 2);
         const ng = g + weight;
         if (ng >= (cost.get(n) ?? Infinity)) continue;
         cost.set(n, ng);
@@ -155,7 +160,7 @@ export function createCommerce({
   function remainingTime(w, at, path, tract, missing) {
     let ms = missing.length * BUILD;
     for (const n of path) {
-      ms += tract ? (road(w, n) ? STEP / 2 : STEP) : travel(w, at, n);
+      ms += tract ? crewTravel(w,at,n) : travel(w,at,n);
       at = n;
     }
     return ms;
@@ -179,7 +184,7 @@ export function createCommerce({
           !citizen(g) &&
           rules.types[rules.units[g.type].unitType]?.movementType === 'Land' &&
           !g.due &&
-          !g.escortFor &&
+          !g.escortFor && !g.duty &&
           !engaged(g),
         'Нужен свободный сухопутный боевой отряд на клетке каравана.'
       );

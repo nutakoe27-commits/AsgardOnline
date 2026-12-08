@@ -31,7 +31,8 @@ import {
   ruin,
   campHex,
   landmark,
-  river,
+  worldRiver,
+  valleyFord,
   col,
   row,
   tile
@@ -117,6 +118,7 @@ export function league(start, number = 1, seed = number * 571) {
     sequence: 0,
     settlementMemory: true,
     permanentVision: true,
+    valleys: true,
     persistentScouting: territorialScouting,
     combatRules: 1,
     fieldCombat: true,
@@ -173,7 +175,15 @@ function earliest(w) {
   return e;
 }
 const assets = (w, k) => (w.stack[k] || []).map((id) => w.units[id]);
-const ownerAt = (w, k) => w.cities[w.land[k]]?.owner || w.villages?.[k]?.owner;
+const ownerAt = (w, k) => w.cities[w.land[k]]?.owner || w.villages?.[k]?.owner || w.fords?.[k];
+function takeFord(w, h, k) {
+  if (!w.valleys || !valleyFord(k) || w.land[k] !== undefined) return;
+  const owner = w.fords?.[k];
+  if (owner === h.seat || (owner && !atWar(w, h.seat, owner))) return;
+  (w.fords ??= {})[k] = h.seat;
+  if (owner) dispatch(w, w.houses[owner - 1], 'loss', k, 'Утрачена переправа');
+  notice(h, 'Дом контролирует переправу. Условия транзита задаются в дипломатии.');
+}
 const mineMarker = Object.freeze({ kind: 'village', name: 'Рудничный посёлок' });
 const mineLocation = k => col(k) % 32 === 21 && row(k) % 32 === 17;
 const mineVillage = (w, k) =>
@@ -203,14 +213,18 @@ const sightRange = (u) =>
   (u.type === 'Scout' ? 3 : 2) +
   u.promotions.filter((n) => n === 'Scouting I' || n === 'Scouting II').length;
 function place(w, u, k) {
+  const previous = u.k;
   u.k = k;
   (w.stack[k] ??= []).push(u.id);
   watch(w, w.houses[u.owner - 1], k, sightRange(u));
+  if (!citizen(u)) notifyLookouts(w, k, previous);
 }
 function kill(w, u) {
+  clearDuty(w, u);
   commerce.interrupt(w, u);
   disengage(w, u);
   leave(w, u);
+  if (!citizen(u)) notifyLookouts(w, u.k);
   const h = w.houses[u.owner - 1];
   if (h.guard?.unit === u.id) delete h.guard;
   remove(h.units, u.id);
@@ -323,6 +337,7 @@ function checkDefeat(w, h) {
   h.finalScore = score(w, h);
   for (const k of h.villages || []) delete w.villages[k];
   h.villages = [];
+  for (const k in w.fords) if (w.fords[k] === h.seat) delete w.fords[k];
   for (const id of [...h.units]) kill(w, w.units[id]);
   notice(h, h.relanded ? 'Дом выбыл из сезона' : 'Дом разгромлен. Доступна вторая высадка.');
   w.revision++;
@@ -402,10 +417,20 @@ export function enlist(w, identity, name, nation = 'Denmark') {
 function claim(w, c, k) {
   if (mineVillage(w, k) || w.land[k] !== undefined || (freeTown(k) && !w.cities[k]) || isCamp(w, k))
     return;
+  if (w.fords?.[k] && w.fords[k] !== c.owner) return;
+  if (w.fords?.[k]) delete w.fords[k];
   w.land[k] = c.k;
   if (!water(climate(w, k))) c.dry = (c.dry || 0) + 1;
   c.land.push(k);
   watch(w, w.houses[c.owner - 1], k, 1);
+}
+function canFound(w, u) {
+  return (
+    !water(climate(w, u.k)) &&
+    !ownerAt(w, u.k) &&
+    !mineVillage(w, u.k) &&
+    !around(u.k, 3).some((n) => w.cities[n] || neutral(w, n))
+  );
 }
 function found(w, h, k, name, free = false) {
   const c = {
@@ -491,7 +516,7 @@ function economicTile(w, h, k, modifiers) {
     v: true,
     g: climate(w, k),
     n: resourceAt(w, h, k),
-    river: river(k, w.seed),
+    river: worldRiver(w, k),
     landmark: landmark(k, w.seed),
     work: w.works[k]
   };
@@ -617,7 +642,7 @@ export function cityIncome(w, h, c) {
     hasWonder(w, h, 'Leaning Tower of Pisa')
   )
     for (const n of Object.keys(great)) great[n] *= 1.25;
-  if (h.religion === 'Sacred Waters' && river(c.k, w.seed)) v.happiness++;
+  if (h.religion === 'Sacred Waters' && worldRiver(w, c.k)) v.happiness++;
   if (!w.plotRules && h.religion === 'One with Nature')
     v.faith += ctx.plots.filter((p) => landmark(p.k, w.seed)).length * 4;
   if (h.nation === 'Celts') {
@@ -851,10 +876,189 @@ function canGarrison(u) {
 function standDown(w, h, city) {
   if (h.guard?.city !== city) return;
   const u = w.units[h.guard.unit];
-  if (u && u.k === city) u.fort = h.guard.wasFortified;
+  clearDuty(w, u);
+  if (u) u.fort = h.guard.wasFortified;
   if (u?.job === 'shot' && u.aimUnit < 0) stop(u);
   if (u?.battle?.ranged && u.battle.target < 0) cancelAttack(w, u);
   delete h.guard;
+}
+const fieldOrders = ['observe', 'holdFord', 'fallBack', 'coverSettler'];
+function clearDuty(w, u) {
+  if (!u?.duty) return;
+  const posts = w.lookouts?.[u.duty.k];
+  if (posts?.[u.owner] === u.id) {
+    delete posts[u.owner];
+    if (!Object.keys(posts).length) delete w.lookouts[u.duty.k];
+    if (!Object.keys(w.lookouts).length) delete w.lookouts;
+  }
+  delete u.duty;
+}
+function borderThreat(w, h, k) {
+  return around(k, 2).find(
+    (n) =>
+      h.seen[n] &&
+      (w.barbs[n] !== undefined || assets(w, n).some((v) => atWar(w, h.seat, v.owner) && !citizen(v)))
+  );
+}
+function reportBorder(w, scout) {
+  const d = scout?.duty;
+  if (d?.kind !== 'observe' || scout.k !== d.k) return;
+  const h = w.houses[scout.owner - 1],
+    threat = borderThreat(w, h, d.k);
+  const contact =
+    threat ??
+    around(d.k, 2).find((n) => h.seen[n] && assets(w, n).some((v) => v.owner !== h.seat && !citizen(v)));
+  const level = contact === undefined ? 0 : threat === undefined ? 1 : 2;
+  if (level > (d.alert || 0)) {
+    const text =
+      (level === 2 ? 'Дозор заметил противника' : 'Дозор заметил войска мирного дома') +
+      ' · ' +
+      col(contact) +
+      ' / ' +
+      row(contact);
+    if (!h.dispatches?.some((e) => e.at === w.now && e.kind === 'sighting' && e.text === text)) {
+      dispatch(w, h, 'sighting', contact, text, scout.id);
+      notice(h, text);
+    }
+  }
+  d.alert = level;
+}
+function notifyLookouts(w, k, previous) {
+  if (!w.lookouts) return;
+  const posts = new Set(around(k, 2));
+  if (valid(previous) && previous !== k) for (const n of around(previous, 2)) posts.add(n);
+  for (const n of posts) {
+    if (w.lookouts[n]) for (const id of Object.values(w.lookouts[n])) reportBorder(w, w.units[id]);
+  }
+}
+function dutyPassage(w, h, u, k) {
+  const owner = ownerAt(w, k);
+  return (
+    h.seen[k] &&
+    !water(climate(w, k)) &&
+    freeSlot(w, h, u.type, k, u.id) &&
+    !neutral(w, k) &&
+    !isCamp(w, k) &&
+    w.barbs[k] === undefined &&
+    (!w.cities[k] || w.cities[k].owner === h.seat) &&
+    (!owner || owner === h.seat || w.relations[keyPair(h.seat, owner)]?.open)
+  );
+}
+// Defensive orders use explored, passable land only and never enter combat to clear a path.
+function dutyPath(w, h, u, goal) {
+  if (u.k === goal) return [];
+  if (distance(u.k, goal) > 18 || !dutyPassage(w, h, u, goal)) return null;
+  const parent = new Map([[u.k, -1]]),
+    queue = [u.k];
+  for (let i = 0; i < queue.length; i++) {
+    for (const n of neighbours(queue[i]).sort((a, b) => distance(a, goal) - distance(b, goal))) {
+      if (parent.has(n) || distance(u.k, n) > 18 || !dutyPassage(w, h, u, n)) continue;
+      parent.set(n, queue[i]);
+      if (n === goal) {
+        const path = [];
+        for (let k = n; k !== u.k; k = parent.get(k)) path.push(k);
+        return path.reverse();
+      }
+      queue.push(n);
+    }
+  }
+  return null;
+}
+function fieldPlan(w, h, u, kind, k) {
+  demand(
+    h && !h.defeated && u?.owner === h.seat && valid(k) && h.seen[k],
+    'Выберите разведанную землю и свой отряд.'
+  );
+  demand(
+    !u.autoExplore && !u.due && !engaged(u) && !u.escortFor && !u.trip && !u.hold && !u.agenda?.length,
+    'Для этого поручения нужен свободный отряд.'
+  );
+  if (kind === 'observe') {
+    demand(u.type === 'Scout' && h.guard?.unit !== u.id, 'Для дозора нужен свободный разведчик.');
+    demand(!w.lookouts?.[k]?.[h.seat] || w.lookouts[k][h.seat] === u.id, 'На этом рубеже уже есть дозор.');
+  } else
+    demand(h.guard?.unit === u.id && w.cities[h.guard.city]?.governor, 'Назначьте этот отряд наместнику.');
+  if (kind === 'holdFord') demand(w.valleys && valleyFord(k), 'Выберите открытую переправу.');
+  const ward =
+    kind === 'coverSettler' && assets(w, k).find((v) => v.type === 'Settler' && v.owner === h.seat);
+  if (kind === 'coverSettler') demand(ward, 'Выберите землю со своим поселенцем.');
+  const path = dutyPath(w, h, u, k);
+  demand(path, 'Нет свободного пути по разведанной суше в пределах 18 переходов.');
+  let at = u.k,
+    ms = 0;
+  for (const n of path) {
+    ms += duration(w, u, n, at);
+    at = n;
+  }
+  const descriptions = {
+    observe: 'Дозор сообщит о чужих войсках в двух переходах и предупредит, если они станут враждебными.',
+    holdFord: 'Отряд займёт переправу и укрепится.',
+    fallBack: 'Отряд встанет на пост. При угрозе в двух переходах он отойдёт в город наместника.',
+    coverSettler: 'Отряд будет следовать за этим поселенцем и защищать его на общей земле.'
+  };
+  return {
+    path,
+    ms,
+    arrival: w.now + ms,
+    ward: ward?.id,
+    message: descriptions[kind],
+    orderLabel: 'Назначить'
+  };
+}
+function scheduleDuty(w, u) {
+  const d = u.duty;
+  if (d.path.length) u.fort = false;
+  const delay = d.path.length ? duration(w, u, d.path[0]) : STEP;
+  later(w, w.now + delay, 'fieldDuty', u.id, d.token);
+}
+function dutyStep(w, u, arriving) {
+  const d = u.duty,
+    h = w.houses[u.owner - 1];
+  if (d.kind !== 'observe' && h.guard?.unit !== u.id) return clearDuty(w, u);
+  const ward = w.units[d.ward];
+  if (d.kind === 'coverSettler' && (!ward || ward.owner !== h.seat || ward.type !== 'Settler'))
+    d.returning = true;
+  if (d.kind === 'fallBack' && borderThreat(w, h, u.k) !== undefined) d.returning = true;
+  const goal = d.returning ? h.guard.city : d.kind === 'coverSettler' ? ward.k : d.k;
+  const changed = goal !== d.goal;
+  d.goal = goal;
+  if (engaged(u) && d.returning && u.pursuers?.length && u.hp > 1 && u.k !== goal) {
+    const exit = neighbours(u.k)
+      .filter(
+        (k) => canRetreat(w, u, k) && dutyPassage(w, h, u, k) && distance(k, goal) < distance(u.k, goal)
+      )
+      .sort((a, b) => distance(a, goal) - distance(b, goal))[0];
+    if (exit !== undefined) {
+      retreat(w, u, exit);
+      d.path = [];
+      arriving = false;
+    }
+  }
+  if (engaged(u) || u.due || u.trip || u.escortFor) {
+    d.path = [];
+    return scheduleDuty(w, u);
+  }
+  if (arriving && !changed && d.path.length && dutyPassage(w, h, u, d.path[0])) {
+    u.fort = false;
+    occupyHex(w, u, d.path.shift());
+  }
+  if (u.k === goal) {
+    d.path = [];
+    d.blocked = false;
+    u.fort = true;
+    if (d.kind === 'holdFord' && melee(u)) takeFord(w, h, u.k);
+    if (d.kind === 'observe') {
+      reportBorder(w, u);
+      return;
+    }
+    if (d.kind === 'holdFord' || d.returning) return;
+  } else if (changed || !d.path.length || !dutyPassage(w, h, u, d.path[0])) {
+    d.path = dutyPath(w, h, u, goal) || [];
+    if (!d.path.length && !d.blocked)
+      dispatch(w, h, 'blocked', u.k, 'Путь к посту закрыт. Отряд ждёт прохода.', u.id);
+    d.blocked = !d.path.length;
+  }
+  scheduleDuty(w, u);
 }
 function watchRaid(w, c, band) {
   const h = w.houses[c.owner - 1];
@@ -879,6 +1083,7 @@ function govern(w, h, c, stock) {
   }
   if (h.guard?.city === c.k) {
     const u = w.units[h.guard.unit];
+    if (u?.duty) return;
     if (!u || u.k !== c.k || u.owner !== h.seat || u.trip || u.escortFor) delete h.guard;
     else if (canGarrison(u)) u.fort = true;
   }
@@ -966,7 +1171,7 @@ function expand(w, c) {
           !mineVillage(w, k) &&
           !neutral(w, k) &&
           !isCamp(w, k) &&
-          w.land[k] === undefined &&
+          w.land[k] === undefined && (!w.fords?.[k] || w.fords[k] === c.owner) &&
           distance(c.k, k) <= 3
       )
   );
@@ -1776,8 +1981,17 @@ function occupyHex(w, u, n) {
     return;
   }
   const previous = u.k;
+  const escort = accompanyingGuard(w,h,u,previous);
   leave(w, u);
   place(w, u, n);
+  if (escort && dutyPassage(w,h,escort,n)) {
+    leave(w,escort);
+    place(w,escort,n);
+    escort.fort = true;
+    escort.duty.goal = n;
+    escort.duty.path = [];
+  }
+  if (melee(u)) takeFord(w,h,n);
   if (mineVillage(w, n) && melee(u)) occupyVillage(w, h, n);
   if (w.combatRules) checkSiegesNear(w, previous);
   if (ruin(n, w.seed) && !w.raids[n]) {
@@ -1821,7 +2035,25 @@ function route(w, h, u, target, visible = sight(w, h)) {
   for (let k = target; k !== u.k; k = seen.get(k)) path.unshift(k);
   return path;
 }
-const duration = (w, u, n, from = u.k) =>
+function accompanyingGuard(w, h, u, from) {
+  if (u.type !== 'Settler' || !h.guard) return null;
+  const g = w.units[h.guard.unit];
+  return g?.duty?.kind === 'coverSettler' &&
+    g.duty.ward === u.id &&
+    g.k === from &&
+    !g.due &&
+    !engaged(g) &&
+    !g.trip &&
+    !g.escortFor
+    ? g
+    : null;
+}
+function duration(w, u, n, from = u.k) {
+  const ms = soloDuration(w, u, n, from);
+  const escort = accompanyingGuard(w, w.houses[u.owner - 1], u, from);
+  return escort ? Math.max(ms, soloDuration(w, escort, n, from)) : ms;
+}
+const soloDuration = (w, u, n, from) =>
   STEP *
   (u.promotions.includes('Woodsman') && climate(w, n) === 'Forest' ? 0.5 : 1) *
   (w.houses[u.owner - 1].nation === 'Denmark' && water(climate(w, n)) && !navy(u.type) ? 0.8 : 1) *
@@ -2538,6 +2770,7 @@ function startRaid(w, h) {
     return;
   w.raiders[camp] = { camp, k: camp, goal: k, hp: 65, steps: 0 };
   w.barbs[camp] = camp;
+  notifyLookouts(w, camp);
   notice(h, 'Из лагеря выступили варвары. Защитите город или разбейте лагерь.');
   later(w, w.now + STEP, 'raid', camp);
 }
@@ -2545,6 +2778,7 @@ function disperse(w, raider) {
   disengage(w, raider);
   delete w.barbs[raider.k];
   delete w.raiders[raider.camp];
+  notifyLookouts(w, raider.k);
 }
 function raidStep(w, camp) {
   const band = w.raiders[camp];
@@ -2599,9 +2833,11 @@ function raidStep(w, camp) {
       disperse(w, band);
       return;
     }
-    delete w.barbs[band.k];
+    const previous = band.k;
+    delete w.barbs[previous];
     band.k = n;
     w.barbs[n] = camp;
+    notifyLookouts(w, n, previous);
     watchRaid(w, c, band);
   }
   later(w, w.now + STEP, 'raid', camp);
@@ -2618,6 +2854,9 @@ export function advanceLeague(w, until) {
       economy(w, h);
       if ((e.at - h.joined) % (24 * HOUR) === 0) startRaid(w, h);
       if (e.at + HOUR <= w.end) later(w, e.at + HOUR, 'income', e.id, e.extra);
+    } else if (e.type === 'fieldDuty') {
+      const u = w.units[e.id];
+      if (u?.duty?.token === e.extra) dutyStep(w,u,true);
     } else if (e.type === 'siteRound') {
       const u = w.units[e.id];
       if (u?.assault?.token === e.extra && u.due === e.at) strikeSite(w, u, u.assault);
@@ -2748,6 +2987,27 @@ export function command(w, h, order) {
     demand(!u.due && !u.trip && !u.escortFor && !engaged(u), 'Отряд занят.');
   };
   switch (action) {
+    case 'observe':
+    case 'holdFord':
+    case 'fallBack':
+    case 'coverSettler': {
+      const plan = fieldPlan(w,h,u,action,k);
+      demand(order.ward === undefined || order.ward === plan.ward, 'Поселенец сменил позицию.');
+      clearDuty(w,u);
+      u.duty = {kind:action, k, goal:k, ward:plan.ward, path:plan.path, token:++w.sequence};
+      if (action === 'observe') {
+        w.lookouts ??= {};
+        (w.lookouts[k] ??= {})[h.seat] = u.id;
+      }
+      dutyStep(w,u,false);
+      break;
+    }
+    case 'endDuty':
+      demand(u?.owner === h.seat && u.duty, 'Пост уже снят.');
+      clearDuty(w,u);
+      if (h.guard?.unit === u.id) standDown(w,h,h.guard.city);
+      else u.fort = false;
+      break;
     case 'outfit': {
       needCity();
       demand(canOutfit(w, h, c), 'Экспедицию можно снарядить один раз в столице в первые двое игровых суток после высадки, вне осады.');
@@ -2785,7 +3045,7 @@ export function command(w, h, order) {
       }
       const guard = w.units[order.unit];
       demand(Number.isInteger(order.unit) && guard?.owner === h.seat && guard.k === c.k &&
-        canGarrison(guard), 'Нужен свободный сухопутный боевой отряд в центре города.');
+        canGarrison(guard) && !guard.duty, 'Нужен свободный сухопутный боевой отряд в центре города.');
       demand(!h.guard, 'Сначала освободите гарнизонный отряд в другом назначении.');
       delete guard.orderIssue;
       h.guard = { city: c.k, unit: guard.id, wasFortified: guard.fort };
@@ -2861,11 +3121,7 @@ export function command(w, h, order) {
     case 'found': {
       idle();
       demand(
-        u.type === 'Settler' &&
-          !water(climate(w, u.k)) &&
-          !ownerAt(w, u.k) &&
-          !mineVillage(w, u.k) &&
-          !around(u.k, 3).some((n) => w.cities[n] || neutral(w, n)),
+        u.type === 'Settler' && canFound(w,u),
         'Для основания нужен поселенец на свободной суше в четырёх переходах от другого города.'
       );
       found(
@@ -3532,30 +3788,33 @@ export function command(w, h, order) {
         }
       }
       w.relations[key] = rel;
+      for (const side of [h, other]) for (const id of side.units) reportBorder(w, w.units[id]);
       break;
     }
     default:
       throw Error('Неизвестный приказ.');
   }
+  if (givenUnitOrder) clearDuty(w,u);
   if (givenUnitOrder && !u.hold) delete u.orderIssue;
   if (givenUnitOrder && !['resumeTasks','queueTask'].includes(action)) delete u.hold;
   if (givenUnitOrder && h.guard?.unit === u.id) delete h.guard;
 }
+const scoreValues = { city: 10, citizen: 3, technology: 4, wonder: 40, future: 10 };
 export function score(w, h) {
   if (h.finalScore) return h.finalScore;
   const cities = ownCities(w, h);
   const breakdown = {
-    cities: cities.length * 10,
+    cities: cities.length * scoreValues.city,
     population: 0,
     land: 0,
     wonders: 0,
-    technology: (h.tech.length - (h.relanded ? 1 : 0)) * 4,
-    future: h.future * 10
+    technology: (h.tech.length - (h.relanded ? 1 : 0)) * scoreValues.technology,
+    future: h.future * scoreValues.future
   };
   for (const c of cities) {
-    breakdown.population += c.pop * 3;
+    breakdown.population += c.pop * scoreValues.citizen;
     breakdown.land += c.dry ?? c.land.filter((k) => !water(climate(w, k))).length;
-    breakdown.wonders += c.buildings.filter((n) => R.buildings[n].isWonder).length * 40;
+    breakdown.wonders += c.buildings.filter((n) => R.buildings[n].isWonder).length * scoreValues.wonder;
   }
   const holdings = objects(breakdown).reduce((a, b) => a + b, 0);
   const floor = h.scoreFloor ? h.scoreFloor.total - (h.scoreFloor.breakdown.villages || 0) : 0;
@@ -3574,6 +3833,74 @@ export function ranks(w) {
     rows[i].rank = i && rows[i - 1].total === rows[i].total ? rows[i - 1].rank : i + 1;
   leaderboardCache.set(w, { rev: w.revision, rows });
   return rows;
+}
+function rankGoal(w, h, own) {
+  if (h.defeated || w.now >= w.end) return null;
+  const rows = ranks(w),
+    index = rows.findIndex((v) => v.seat === h.seat);
+  const ahead = rows.findLast((v) => v.total > own.total);
+  const rival = ahead || rows.find((v) => v.total === own.total && v.seat !== h.seat);
+  const goals = [];
+  const add = (title, raw, action, id) => {
+    const gain = Math.max(0, raw - (own.breakdown.retained || 0));
+    goals.push({ title, gain, recovery: raw - gain, action, id });
+  };
+  for (const id of h.units) {
+    const u = w.units[id];
+    if (u.type !== 'Settler' || u.due || engaged(u) || !canFound(w, u)) continue;
+    const dry = around(u.k).filter(
+      (k) =>
+        w.land[k] === undefined &&
+        (!w.fords?.[k] || w.fords[k] === h.seat) &&
+        !mineVillage(w, k) &&
+        !neutral(w, k) &&
+        !isCamp(w, k) &&
+        !water(climate(w, k))
+    ).length;
+    add('Основать город на текущей земле', scoreValues.city + scoreValues.citizen + dry, 'settler', id);
+    break;
+  }
+  if (h.cities.length) {
+    const tech = h.target || optionsTech(h)[0];
+    if (tech)
+      add(
+        'Изучить «' + R.tech[tech].ru + '»',
+        (h.tech.includes(tech) ? 0 : scoreValues.technology) +
+          (tech === 'Future Tech' ? scoreValues.future : 0),
+        'science',
+        tech
+      );
+    const c = w.cities[h.cities[0]];
+    add('Вырастить жителя в городе ' + c.name, scoreValues.citizen, 'city', c.k);
+  }
+  if (h.villages?.length)
+    goals.push({
+      title: 'Удержать рудничный посёлок один игровой час',
+      gain: 1,
+      action: 'land',
+      id: h.villages[0]
+    });
+  return {
+    rank: rows[index]?.rank,
+    total: own.total,
+    rival: rival && { seat: rival.seat, name: rival.name, total: rival.total },
+    gap: rival ? rival.total - own.total + 1 : 0,
+    goals
+  };
+}
+function valleySites(w, h) {
+  const x = col(h.home) & ~31,
+    y = row(h.home) & ~31;
+  return [
+    [20, 16, 'Переправа', 'Быстрый проход для караванов'],
+    [23, 18, 'Вольный рынок', 'Принимает зерно за золото и влияние'],
+    [21, 17, 'Рудничный посёлок', 'Железо и очки за удержание']
+  ].flatMap(([dx, dy, name, detail]) => {
+    const k = tile(x + dx, y + dy);
+    return h.seen[k] && (dx !== 23 || neutral(w, k)) && (dx !== 21 || mineVillage(w, k))
+      ? [{ k, name, detail }]
+      : [];
+  });
 }
 export function overview(w) {
   return {
@@ -3658,7 +3985,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
           }
         : {}),
       ...(u.job === 'recover' ? {ready:harvestAt(h,w.now,100-u.hp,healRate(w,h,u,u.k,true))+1} : {}),
-      canGarrison: canGarrison(u),
+      canGarrison: canGarrison(u) && !u.duty,
       attack: Math.round(power(w, u, true, u.k)),
       defense: Math.round(power(w, u, false, u.k)),
       projects: projects(w, h, u),
@@ -3689,7 +4016,8 @@ export function snapshotLeague(w, identity, center, radius = 11) {
         k,
         g: climate(w, k),
         n,
-        river: river(k, w.seed),
+        river: worldRiver(w, k),
+        ...(w.valleys && valleyFord(k) ? {ford:true} : {}),
         landmark: landmark(k, w.seed),
         v: visible.has(k)
       };
@@ -3780,6 +4108,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
     if (melee(u))
       for (const k of neighbours(u.k)) if (w.cities[k]?.siege?.attacker === h.seat) fronts.add(k);
   const { seen, ...info } = h;
+  const ownScore = score(w,h);
   return {
     season,
     eras,
@@ -3794,7 +4123,9 @@ export function snapshotLeague(w, identity, center, radius = 11) {
         const c = w.cities[k];
         return { k, name: c.name, owner: c.owner, hp: c.hp, defense: cityDefense(c), siege: c.siege };
       }),
-      score: score(w, h),
+      score: ownScore,
+      rankGoal: rankGoal(w,h,ownScore),
+      valley: w.valleys ? valleySites(w,h) : [],
       stock,
       rank: ranks(w).find((r) => r.seat === h.seat)?.rank,
       alliedScience: Object.entries(h.minor || {}).reduce((sum, [k, influence]) =>
@@ -3817,6 +4148,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
 // Produce the same route as the order handler without reserving a tile or changing the clock.
 export function previewMove(w, identity, id, k, kind, via = [], escort = 0) {
   const h = w.houses[w.members[identity] - 1];
+  if (fieldOrders.includes(kind)) return fieldPlan(w,h,w.units[id],kind,k);
   if (kind === 'task' || kind === 'suggest') {
     const u = w.units[id];
     demand(h && !h.defeated && u?.owner === h.seat, 'Выберите свой отряд.');
@@ -4111,7 +4443,7 @@ export function trainingRealm(now, scenario = 'realm') {
   w.relations[keyPair(h.seat, rival.seat)] = { war: true, open: false };
   h.contactsAtWar.push(rival.seat);
   rival.contactsAtWar.push(h.seat);
-  if (scenario === 'trade') {
+  if (scenario === 'trade' || scenario === 'valley') {
     w.relations[keyPair(h.seat, rival.seat)] = {
       war: false,
       open: false,
@@ -4135,9 +4467,16 @@ export function trainingRealm(now, scenario = 'realm') {
       const road = at(x, y);
       (w.works[road] ??= {}).road = 'Road';
     }
-    claim(w, other, at(4, 0));
+    claim(w, other, scenario === 'valley' ? at(6, 1) : at(4, 0));
     spawn(w, h, 'Caravan', k);
     w.tradeLesson = { market, home: k };
+    if (scenario === 'valley') {
+      spawn(w,h,'Settler',at(-1,1));
+      // Leave this crossing open to a trading agreement or a military decision.
+      // Both banks can reach the neutral ford. A toll applies beyond it on the rival bank.
+      // Give the exercise a nearby score target as well as a territorial rival.
+      other.pop += Math.ceil((score(w,h).total + 2 - score(w,rival).total) / scoreValues.citizen);
+    }
   }
   if (['siege', 'defense'].includes(scenario)) {
     const staging = (type, radius) =>

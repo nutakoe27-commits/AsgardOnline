@@ -66,6 +66,7 @@ export function paintFrontier(ctx, paths, self, z) {
 export class WorldPaint {
   constructor(redraw) {
     this.redraw = redraw;
+    try { this.schematic = localStorage.getItem('asgard.map.style') === 'schematic'; } catch {}
     this.images = new Map();
     this.stamps = new Map();
     this.fields = new Map();
@@ -73,7 +74,13 @@ export class WorldPaint {
     this.unitHalos = new Map();
     this.style = getComputedStyle(document.documentElement);
   }
+  setSchematic(enabled) {
+    this.schematic = enabled;
+    try { localStorage.setItem('asgard.map.style', enabled ? 'schematic' : 'painted'); } catch {}
+    this.redraw();
+  }
   source(sheet) {
+    if (this.schematic) return null;
     if (!this.images.has(sheet)) {
       const image = new Image();
       const prop = this.style.getPropertyValue('--art-' + sheet).trim();
@@ -189,6 +196,7 @@ export class WorldPaint {
     return true;
   }
   unitSprite(art) {
+    if (this.schematic) return null;
     if (this.unitSprites.has(art.slot)) return this.unitSprites.get(art.slot);
     if (!this.source(art.sheet)) return null;
     const sprite = document.createElement('canvas');

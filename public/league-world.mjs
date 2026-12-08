@@ -1,3 +1,4 @@
+import { fieldLabels } from './troop-signals.mjs';
 import { cityAttention, followingOrder } from './planning.mjs';
 import { rules as R } from './season-rules.mjs';
 import { esc, button, fmt, group, row, titleOf, yieldDetails } from './league-council.mjs';
@@ -36,7 +37,7 @@ export function houseDecisions(h) {
     else if (u.orderIssue && h.guard?.unit !== u.id) add(3, 'unit', u.id, name + ' · ' + u.orderIssue);
     else if (u.trip?.paused) add(3, 'unit', u.id, name + ' · рейс приостановлен');
     else if (u.combat && !u.combat.attacking) add(1, 'unit', u.id, name + ' под атакой');
-    else if (!u.due && !u.fort && !u.combat && !u.trip && !u.assault && !u.escortFor && h.guard?.unit !== u.id) {
+    else if (!u.duty && !u.due && !u.fort && !u.combat && !u.trip && !u.assault && !u.escortFor && h.guard?.unit !== u.id) {
       if (u.type === 'Settler') add(4, 'settler', u.id, name + ' · выбрать место для города');
       else add(8, 'unit', u.id, name + ' · ожидает приказа');
     }
@@ -56,6 +57,10 @@ export function unitOrders(h, u, t, now, speed = 1) {
     if (u.combat.exits?.length)
       add('Отступить · −' + u.combat.retreatLoss + ' ОЗ', 'target', { kind: 'retreat', id: u.id }, true);
     if (u.autoExplore) add('Остановить авторазведку', 'order', { action: 'stopExplore', id: u.id });
+    return orders;
+  }
+  if (u.duty) {
+    add('Снять поручение · ' + fieldLabels[u.duty.kind], 'order', {action:'endDuty',id:u.id}, true);
     return orders;
   }
   if (u.assault) {
@@ -103,6 +108,7 @@ export function unitOrders(h, u, t, now, speed = 1) {
   if (u.type === 'Worker' || u.type === 'Work Boats') taskButton(u.type === 'Work Boats' ? 'Освоить акваторию' : 'Улучшить землю');
   if (u.type === 'Scout') {
     if (h.guard?.unit !== u.id) add('Авторазведка', 'order', { action: 'autoExplore', id: u.id }, true);
+    if (h.guard?.unit !== u.id) add(fieldLabels.observe, 'target', {kind:'observe', id:u.id});
     taskButton('Разведать вручную', h.guard?.unit === u.id);
   }
   if (u.type === 'Caravan' && h.cities.some((c) => c.k === u.k))
@@ -162,6 +168,7 @@ export function tilePanel(h, t, wallDate = at => at) {
   if (!t) return '<p>Эта земля скрыта туманом. Отправьте отряд на разведку.</p>';
   let body = row('Координаты', col(t.k) + ' / ' + latitude(t.k)) + row('Местность', titleOf(t.g));
   if (t.work?.road) body += row('Сообщение', titleOf(t.work.road));
+  if (t.ford) body += row('Переправа', 'Караван входит и выходит за половину обычного перехода. Свободную переправу занимает отряд ближнего боя. Владелец определяет условия транзита.');
   if (t.river) body += row('Вода', 'Река');
   if (t.landmark) body += row('Чудо природы', titleOf(t.landmark));
   if (t.n) body += row('Ресурс', titleOf(t.n));

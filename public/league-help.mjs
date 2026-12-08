@@ -253,7 +253,7 @@ const unitRoles = {
   Settler: actions.found,
   Worker:
     'Строит улучшения и дороги на земле. Боевой отряд может сопровождать рабочего и защищать его от пленения.',
-  Scout: 'Открывает земли в радиусе трёх переходов. Включите авторазведку, чтобы он сам выбирал путь к туману.',
+  Scout: 'Открывает земли в радиусе трёх переходов. Авторазведка ищет пути к туману. Приказ «Наблюдать за рубежом» выставляет дозор и присылает донесения в Совет дома.',
   Missionary: targets.spread,
   Inquisitor: 'Использует религиозный заряд в городе.',
   'Great Prophet': targets.spread,
@@ -479,7 +479,8 @@ export function landFacts(tile, tech = [], eras = {}) {
     return facts;
   }
   if (tile.work?.road) features.push([titleOf(tile.work.road), 'Вдвое меньше времени на переход к соседней дороге.']);
-  if (tile.river) features.push(['Река']);
+  if (tile.ford) features.push(['Переправа', 'Вход и выход каравана занимают вдвое меньше времени. Действуют обычные условия транзита.']);
+  else if (tile.river) features.push(['Река']);
   if (tile.landmark) features.push(['Чудо природы', titleOf(tile.landmark)]);
   if (tile.n) features.push(['Ресурс', titleOf(tile.n)]);
   if (tile.work?.improvement) features.push(['Улучшение', titleOf(tile.work.improvement)]);

@@ -29,6 +29,7 @@ function save() {
 }
 function focusHex() {
   const { w, h, city } = position;
+  if (position.focus !== undefined) return position.focus;
   if (h.villages?.length) return h.villages.at(-1);
   if (w.drill) return w.units[w.drill.defender]?.k ?? h.home;
   return city?.k ?? h.home;
@@ -97,6 +98,7 @@ export function showCourse(root, focus = false) {
     '</p><strong>' +
     esc(l.prompt) +
     '</strong><div class="tools">' +
+    (l.mapStyle ? '<button data-map-style>Переключить вид учебной карты</button>' : '') +
     (l.options
       ? l.options
           .map(
@@ -168,6 +170,11 @@ export function showCourse(root, focus = false) {
   }
 }
 export function courseClick(button, root) {
+  if (button.hasAttribute('data-map-style')) {
+    chart.art.setSchematic(!chart.art.schematic);
+    root.querySelector('.lesson-result').textContent = chart.art.schematic ? 'Включена схематичная карта.' : 'Включена рисованная карта.';
+    return;
+  }
   if (button.hasAttribute('data-lesson')) {
     choose(Number(button.dataset.lesson));
     showCourse(root, true);

@@ -154,6 +154,7 @@ export function returnReport(entries) {
     siege: 0,
     loss: 0,
     combat: 1,
+    sighting: 1,
     blocked: 2,
     research: 3,
     build: 4,

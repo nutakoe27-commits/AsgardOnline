@@ -6,6 +6,7 @@ import {
   advanceLeague,
   score,
   snapshotLeague,
+  previewMove,
   pantheons,
   deliverSupply
 } from './league-engine.mjs';
@@ -33,6 +34,12 @@ const question = (group, title, scene, briefing, prompt, options, correct, expla
   explanation
 });
 
+function appoint({city,unit,issue}) {
+  issue('governor',{id:city.k,name:'food'});
+  const soldier = unit('Warrior');
+  issue('garrison',{id:city.k,unit:soldier.id});
+  return soldier;
+}
 export const lessons = [
   exercise(
     'Высадка',
@@ -65,6 +72,88 @@ export const lessons = [
       return 'Воин на первой точке. Вторая остаётся в очереди. Дом разведал земель: ' + h.known + '.';
     }
   ),
+  {...question('Высадка','Вид карты','realm',
+    'В настройках карты можно переключаться между рисунком и схемой. Земли, отряды и границы в обоих видах одинаковы. Выбор сохраняется на этом устройстве.',
+    'Попробуй переключатель на учебной карте. Что он меняет?', ['Оформление мира','Дальность разведки','Скорость марша'],0,
+    'Для смены вида в игре открой шестерёнку на карте или «Настройки карты» в Совете дома.'), mapStyle:true},
+  exercise('Высадка','Снарядить первую экспедицию','landing',
+    'В первые двое игровых суток столица может один раз снарядить рабочего или разведчика. Разведка помогает быстро найти переправу и рынок.',
+    'Основать столицу и снарядить разведчика.','Снарядить экспедицию',p => {
+      p.issue('found',{id:p.unit('Settler').id,name:'Ладога'});
+      p.issue('outfit',{id:p.h.cities[0],name:'Scout'});
+      p.focus = p.unit('Scout').k;
+      return 'Разведчик готов к первому приказу. Дом получил 15 золота на экспедицию.';
+    }),
+  exercise('Высадка','Самостоятельная разведка','valley',
+    'Авторазведка распределяет разведчиков вокруг земель дома. Открытая земля остаётся видна после их ухода вместе с войсками и городами.',
+    'Отправь разведчика к краю тумана.','Начать авторазведку',p => {
+      const scout = p.unit('Scout');
+      p.issue('autoExplore',{id:scout.id});
+      advanceLeague(p.w,scout.due);
+      p.focus = scout.k;
+      return 'Первый переход выполнен. Следующий участок разведчик выберет самостоятельно.';
+    }),
+  exercise('Долина','Два пути к рынку','valley',
+    'У соседей общий речной брод. Переправа ускоряет вход и выход каравана. Рудничный посёлок даёт железо и очки, а вольный рынок меняет зерно на золото и влияние.',
+    'Сравни платный путь и свободный обход до одного вольного рынка.','Сравнить маршруты',p => {
+      const goal = p.w.tradeLesson.market, wagon = p.unit('Caravan');
+      const plan = kind => previewMove(p.w,'practice',wagon.id,goal,kind);
+      const fast = plan('caravan'), free = plan('freeCaravan');
+      p.focus = snapshotLeague(p.w,'practice').me.valley.find(v=>v.name==='Переправа').k;
+      return 'Быстрый путь — ' + (fast.ms/60000).toLocaleString('ru') + ' игровых мин., сборы ' + fast.toll + ' зол. Обход — ' + (free.ms/60000).toLocaleString('ru') + ' мин., сборы ' + free.toll + ' зол.';
+    }),
+  exercise('Долина','Донесение с рубежа','valley',
+    'Разведчику можно назначить открытый пост. Дозор замечает чужие войска в двух переходах и отличает мирного соседа от врага. В Совете дома оно открывает место на карте.',
+    'Выставь дозор у границы. В этой тренировке сосед объявит войну.','Выставить дозор',p => {
+      const scout = p.unit('Scout');
+      p.issue('observe',{id:scout.id,k:scout.k});
+      command(p.w,p.w.houses[1],{action:'war',seat:p.h.seat});
+      const report = p.h.dispatches.findLast(v=>v.kind==='sighting');
+      p.focus = report.k;
+      return report.text;
+    }),
+  exercise('Долина','Защита переправы','valley',
+    'Наместник управляет одним боевым отрядом на дом. Назначь ему воина в своём городе, выбери «Держать переправу» и подтверди пост на карте.',
+    'Отправь воина на свободную переправу.','Занять переправу',p => {
+      const soldier = appoint(p);
+      const k = snapshotLeague(p.w,'practice').me.valley.find(v=>v.name==='Переправа').k;
+      const plan = previewMove(p.w,'practice',soldier.id,k,'holdFord');
+      p.issue('holdFord',{id:soldier.id,k});
+      advanceLeague(p.w,plan.arrival);
+      p.focus = soldier.k;
+      return 'Воин укрепился у брода. Владелец переправы — ' + p.w.houses[p.w.fords[k]-1].name + '.';
+    }),
+  exercise('Долина','Прикрытие поселенца','valley',
+    'Выбери поселенца на карте в поручениях наместника. Гарнизонный отряд идёт за ним по разведанной суше. Вражеские войска должны одолеть охрану, чтобы захватить поселенца.',
+    'Посади охрану на одну землю с поселенцем.','Назначить охрану',p => {
+      const soldier = appoint(p), ward = p.unit('Settler');
+      p.issue('coverSettler',{id:soldier.id,k:ward.k,ward:ward.id});
+      advanceLeague(p.w,STEP);
+      p.issue('move',{id:ward.id,k:tile(col(ward.k)-1,row(ward.k))});
+      advanceLeague(p.w,ward.due);
+      p.focus = ward.k;
+      return 'Поселенец совершил переход вместе с охраной. Оба стоят на одной земле.';
+    }),
+  exercise('Долина','Отход при угрозе','valley',
+    'Укажи землю для передового поста. При появлении угрозы рядом охрана вернётся в город наместника. Если бой уже начался, обычный отход стоит здоровья.',
+    'Поставь пост у соседней заставы, затем посмотри, куда отряд вернётся после объявления войны.','Проверить отход',p => {
+      const soldier = appoint(p), k = tile(col(p.city.k)+4,row(p.city.k));
+      p.issue('fallBack',{id:soldier.id,k});
+      advanceLeague(p.w,6*STEP);
+      command(p.w,p.w.houses[1],{action:'war',seat:1});
+      const rival = p.w.houses[1];
+      command(p.w,rival,{action:'move',id:rival.units[0],k:tile(col(p.city.k)+6,row(p.city.k))});
+      advanceLeague(p.w,14*STEP);
+      p.focus = soldier.k;
+      if (soldier.k !== p.city.k) throw Error('Гарнизон ещё в пути к городу.');
+      return 'Гарнизон вернулся в '+p.city.name+'.';
+    }),
+  exercise('Долина','Обойти соседний дом','valley',
+    'В рейтинге сезона видно, сколько очков отделяет тебя от ближайшего соперника. Подсказки учитывают текущие города, исследования и сохранённые после потерь очки.',
+    'Открой расчёт для учебного дома.','Сравнить очки',p => {
+      const target = snapshotLeague(p.w,'practice').me.rankGoal;
+      return 'Чтобы обойти дом «'+target.rival.name+'», нужно '+target.gap+' очк. '+target.goals[0].title+' · +'+target.goals[0].gain+'.';
+    }),
   exercise(
     'Город',
     'Распределить жителей',
@@ -126,6 +215,26 @@ export const lessons = [
       );
     }
   ),
+  exercise('Город','План работы артели','realm',
+    'В плане поручений можно указать несколько работ подряд. Артель переходит к следующей земле, когда заканчивает предыдущую работу.',
+    'Закажи дорогу на ферме и переход на соседнюю землю.','Составить план',p => {
+      const worker = p.unit('Worker');
+      const jobs = [[worker.k,'work','Road'],[worker.k+1,'move',undefined]];
+      for (const [k,kind,name] of jobs) {
+        const plan = previewMove(p.w,'practice',worker.id,k,'task');
+        const choice = plan.choices.find(v => v.kind===kind && v.name===name);
+        p.issue('queueTask',{id:worker.id,k,kind,name,from:plan.from,mark:choice.mark});
+      }
+      advanceLeague(p.w,worker.due);
+      p.focus = worker.k;
+      return 'Дорога готова. Рабочий начал следующий переход из очереди.';
+    }),
+  exercise('Развитие','Очередь исследований','realm',
+    'Выбери технологию в дереве науки и добавь её в план. Дом поставит необходимые открытия перед целью и продолжит исследования во время твоего отсутствия.',
+    'Добавь строительство в научный план.','Запланировать открытия',p => {
+      p.issue('researchPlan',{name:'Construction'});
+      return [p.h.target,...p.h.researchQueue].map(titleOf).join(' → ');
+    }),
   exercise(
     'Развитие',
     'Открыть технологию',

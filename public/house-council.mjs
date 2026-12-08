@@ -1,5 +1,6 @@
+import { fieldLabels } from './troop-signals.mjs';
 import { cityAttention } from './planning.mjs';
-import { returnReport } from './orders-desk.mjs';
+import { returnReport, position } from './orders-desk.mjs';
 import { button, esc, fmt, titleOf } from './league-council.mjs';
 import { artClass } from './map-art.mjs';
 import { expeditionOutfits } from './booster-rules.mjs';
@@ -8,6 +9,7 @@ const planNames = { food: 'Рост населения', production: 'Ремес
 const exercises = [
   ['1', 'Новая высадка'],
   ['realm', 'Учебная держава'],
+  ['valley', 'Спор за долину'],
   ['trade', 'Торговый тракт'],
   ['siege', 'Учебная осада'],
   ['defense', 'Оборона заставы'],
@@ -38,10 +40,16 @@ export function councilMenu(state, practice, scenario, decisions, missed = []) {
       ${button('К карте', 'resumeMap', {}, 'return-chart')}</div>
     ${agenda ? '<div class="council-agenda">' + agenda + '</div>' : active ? '<p>Все дела дома разобраны.</p>' : ''}
     ${returnReport(missed)}
+    ${active && h.dispatches?.some(e=>e.kind==='sighting' && !missed.some(m=>m.id===e.id)) ? '<details class="council-disclosure"><summary>Донесения дозора</summary><div class="drill-list">' +
+      h.dispatches.filter(e=>e.kind==='sighting' && !missed.some(m=>m.id===e.id)).slice(-4).reverse().map(e => button(e.text,'visitDispatch',{kind:e.kind,k:e.k})).join('') + '</div></details>' : ''}
+    ${active && h.valley ? '<details class="council-disclosure"><summary>Земли стартовой долины</summary><div class="drill-list">' +
+      (h.valley.length ? h.valley.map(v=>button(v.name+' · '+v.detail,'frontCity',{k:v.k})).join('') :
+        '<p>Разведайте окрестности места высадки. Здесь появятся найденные переправа, рудник и вольный рынок.</p>') + '</div></details>' : ''}
     <nav class="council-grid" aria-label="Дела дома">
     ${active && city ? tile('Города и наместники', 'Назначения и гарнизон', 'governors', {}, 75) : ''}
     ${active ? tile('Держава', 'Владения и экономика', 'empire', {}, 25) : ''}
     ${tile('Рейтинг сезона', 'Очки домов', 'ranking', {}, 50)}
+    ${tile('Настройки карты', 'Рисованная или схематичная', 'mapSettings', {}, 25)}
     ${tile('Энциклопедия', 'Поиск по правилам', 'book', {}, 0)}
     </nav>
     <details class="council-disclosure"><summary>Учения и сценарии</summary><div class="drill-list">
@@ -123,12 +131,19 @@ export function governorDesk(h, c) {
           )
           .join('')
       : '<p>Приведите свободный сухопутный боевой отряд в центр города.</p>';
+  if (soldier && post?.k === c.k && c.governor) {
+    if (soldier.duty) control += '<p>' + esc(fieldLabels[soldier.duty.kind]) + ' · ' + position(soldier.duty.goal) + '</p>' +
+      button('Показать пост','frontCity',{k:soldier.duty.goal});
+    for (const kind of ['holdFord','fallBack','coverSettler']) {
+      control += button(fieldLabels[kind], 'target', {kind,id:soldier.id});
+    }
+  }
   return `<div class="charter"><nav>${back}${scope}</nav>
     <section><h3>Хозяйство</h3><p>Наместник задаёт приоритет жителям и выбирает здание для пустой очереди. Приоритет можно изменить вручную. Ваши заказы добавляются следом. В окне производства можно изменить очередь.</p>
     ${plan('food', 'Жители собирают еду. В первую очередь строятся амбар и водяная мельница.')}
     ${plan('production', 'Жители работают на землях с высоким производством. При открытии нужных технологий строятся мастерская и фабрика.')}
     ${c.governor ? button('Отозвать наместника', 'order', { action: 'governor', id: c.k, name: 'off' }) : ''}
-    </section><section><h3>Гарнизон</h3><p>Один отряд на всю державу. Он укрепляется в городе. Стрелки встречают налёт варваров огнём. Ваш приказ отряду возвращает ручное управление.</p>${control}</section></div>`;
+    </section><section><h3>Гарнизон</h3><p>Один отряд на всю державу. Выберите землю для поста или своего поселенца для охраны. В городе стрелки встречают налёт варваров огнём. Ваш приказ отряду возвращает ручное управление.</p>${control}</section></div>`;
 }
 
 export function expeditionDesk(c, remaining) {

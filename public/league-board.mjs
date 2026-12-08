@@ -1043,6 +1043,8 @@ export class Chart {
           left += widths[i] + 2;
         }
       }
+      if (t.ford && !t.c) labels.push(['Переправа', sx, sy + z * 0.46, t.k]);
+      if (this.dutyGoal === t.k) labels.push(['Пост отряда', sx, sy - z * 0.62, t.k]);
       if (t.village) labels.push(['Рудничный посёлок', sx, sy + z * 0.46, t.k]);
     }
     for (const [name, x, y, k, pop, remembered] of labels) {
