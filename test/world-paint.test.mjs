@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { chooseWildlifeSite } from '../public/map-wildlife.mjs';
 import { readFile } from 'node:fs/promises';
 import { rules } from '../public/season-rules.mjs';
-import { artCell, sheetNames, sheetColumns, sheetRows, unitPieceCell, unitStandards } from '../public/map-art.mjs';
+import { artCell, emblems, sheetNames, sheetColumns, sheetRows, unitPieceCell, unitStandards } from '../public/map-art.mjs';
+import { schematicMarks } from '../public/schematic-marks.mjs';
 import { collectFrontier, edgeNeighbour, houseInk } from '../public/world-paint.mjs';
 import { baseForPiece, citySymbol, groundSymbol } from '../public/plot-materials.mjs';
 import { neighbours, tile, col, row } from '../public/league-map.mjs';
@@ -40,6 +41,19 @@ test('all field units have a separate map sprite, including caravans and raiders
   assert.equal(slots.size, roles.length);
   assert.equal(unitPieceCell('sites', citySymbol(false, true)), null);
   assert.equal(unitPieceCell('resources', 'Iron'), null);
+});
+
+test('all world map pieces have flat vector art and every troop and deposit reads differently', () => {
+  for (const { group, name } of emblems.filter(piece => piece.group !== 'buildings')) {
+    assert.match(schematicMarks[group]?.[name] ?? '', /^M/, group + '/' + name);
+  }
+  assert.match(schematicMarks.sites.Ford, /^M/);
+  for (const group of ['units', 'resources']) {
+    const marks = Object.keys(rules[group]).map(name => schematicMarks[group][name]);
+    assert.ok(marks.every(Boolean), group);
+    if (group === 'units') marks.push(schematicMarks.sites['Raider warband']);
+    assert.equal(new Set(marks).size, marks.length, group);
+  }
 });
 
 test('each research era has a distinct named unit outline and every unit has its own role mark', async () => {

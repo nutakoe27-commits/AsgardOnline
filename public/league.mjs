@@ -1450,7 +1450,7 @@ async function open(kind, id = null) {
   if (kind === 'mapSettings') {
     const simple = !!chart.art.schematic;
     sheet(kind, 'Настройки карты', 'Вид мира на этом устройстве',
-      '<p>Схематичная карта показывает цветные земли и условные знаки отрядов и городов.</p>' +
+      '<p>На схематичной карте свои отряды отмечены мятным цветом, противники — коралловым, мирные дома — золотистым. Нажмите на силуэт, чтобы выбрать отряд.</p>' +
       button('Рисованная карта', 'mapStyle', {simple:false}, simple ? '' : 'primary', !simple) +
       button('Схематичная карта', 'mapStyle', {simple:true}, simple ? 'primary' : '', simple) +
       button('К карте', 'resumeMap'));

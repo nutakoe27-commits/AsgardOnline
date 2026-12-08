@@ -35,6 +35,7 @@ for (const name of [
   'troop-signals',
   'map-art',
   'map-wildlife',
+  'schematic-marks',
   'world-paint',
   'plot-materials',
   'league-world',
@@ -44,6 +45,7 @@ for (const name of [
 ]) {
   const code = (await read('public/' + name + '.mjs'))
     .replace(/from (['"])\.\/([\w-]+)\.mjs\1/g, "from 'atlas/$2'")
+    .replace(/import\((['"])\.\/([\w-]+)\.mjs\1\)/g, "import('atlas/$2')")
     .replaceAll('href="/chronicles"', 'href="https://attackdefence.online/chronicles"')
     .replace('href="/season-rules.mjs"', 'href="data:text/javascript;base64,' + ruleSource + '"')
     .replace('/rules-notices.txt', 'data:text/plain;base64,' + Buffer.from(license).toString('base64'));

@@ -6,6 +6,12 @@ export { edgeNeighbour } from './league-map.mjs';
 const root3 = Math.sqrt(3);
 const unitPixels = 96;
 const glowPadding = 14;
+const plotInks = {
+  resources: ['#62471f', '#ffdda0'],
+  sites: ['#533c31', '#f7d8ac'],
+  improvements: ['#33454c', '#d2e2da'],
+  terrain: ['#514765', '#eee1f8']
+};
 const openLand = new Set(['Ocean', 'Coast', 'Grassland', 'Plains', 'Desert']);
 const corners = Array.from({ length: 6 }, (_, i) => {
   const angle = (i / 3 - 0.5) * Math.PI;
@@ -72,10 +78,19 @@ export class WorldPaint {
     this.fields = new Map();
     this.unitSprites = new Map();
     this.unitHalos = new Map();
+    this.flatSprites = new Map();
+    if (this.schematic) this.loadMarks();
     this.style = getComputedStyle(document.documentElement);
+  }
+  loadMarks() {
+    this.marksReady ??= import('./schematic-marks.mjs').then(({ schematicMarks }) => {
+      this.marks = schematicMarks;
+      if (this.schematic) this.redraw();
+    }).catch(() => { this.marksReady = null; });
   }
   setSchematic(enabled) {
     this.schematic = enabled;
+    if (enabled) this.loadMarks();
     try { localStorage.setItem('asgard.map.style', enabled ? 'schematic' : 'painted'); } catch {}
     this.redraw();
   }
@@ -228,8 +243,43 @@ export class WorldPaint {
     this.unitHalos.set(key, halo);
     return halo;
   }
+  schematicSprite(group, name, unit, ink) {
+    const data = this.marks?.[group]?.[name];
+    if (!data) return null;
+    const key = group + '/' + name + (unit ? '/' + ink : '');
+    if (this.flatSprites.has(key)) return this.flatSprites.get(key);
+    const sprite = document.createElement('canvas');
+    sprite.width = sprite.height = unitPixels;
+    const brush = sprite.getContext('2d');
+    const mark = new Path2D(data);
+    brush.lineJoin = brush.lineCap = 'round';
+    if (unit) {
+      // The broad dark cut and coloured face stay visible with glow or motion disabled.
+      brush.strokeStyle = '#10282f';
+      brush.lineWidth = 9;
+      brush.stroke(mark);
+      brush.fillStyle = ink;
+    } else {
+      const [face, rim] = plotInks[group] || plotInks.sites;
+      brush.strokeStyle = rim;
+      brush.lineWidth = 4;
+      brush.stroke(mark);
+      brush.fillStyle = face;
+    }
+    brush.fill(mark, 'evenodd');
+    this.flatSprites.set(key, sprite);
+    return sprite;
+  }
   token(ctx, group, name, x, y, r, ink, fallback, era = this.era) {
     const unit = unitPieceCell(group, name);
+    if (this.schematic) {
+      const sprite = this.schematicSprite(group, name, unit, ink);
+      if (sprite) {
+        ctx.drawImage(sprite, x - r, y - r, 2 * r, 2 * r);
+        if (unit) return { x, y, r, sprite, halo: this.unitHalo(sprite, 'flat-' + unit.slot, ink, era) };
+        return;
+      }
+    }
     const sprite = unit && this.unitSprite(unit);
     if (sprite) {
       ctx.drawImage(sprite, x - r, y - r, 2 * r, 2 * r);

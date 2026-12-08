@@ -204,7 +204,10 @@ export class Chart {
       Math.abs(x - b.x) <= b.w / 2 + 2 && Math.abs(y - b.y) <= b.h / 2 + 2);
     if (standard) return { k: standard.k, standard };
     const label = this.banners?.findLast(b => Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= 9);
-    return { k: label?.k ?? this.hit(x, y) };
+    if (label) return { k: label.k };
+    const figure = this.figures?.findLast(f => Math.hypot(x - f.x, y - f.y) <= f.r);
+    if (figure) return { k: figure.k, standard: figure };
+    return { k: this.hit(x, y) };
   }
   hit(x, y) {
     return nearest(
@@ -719,6 +722,8 @@ export class Chart {
     ];
     this.banners = [];
     this.standards = [];
+    this.figures = [];
+    const flat = this.art.schematic;
     const labels = [],
       unitGlows = [],
       badges = new Path2D(),
@@ -731,6 +736,11 @@ export class Chart {
     const self = this.s?.me?.seat;
     const eraFor = (owner) => this.s?.eras?.[owner] ?? this.s?.eras?.[self] ?? 0;
     const towns = new Map((this.s?.me?.cities || []).map((c) => [c.k, c]));
+    const addFigure = (k, id, drawing) => {
+      if (!drawing) return;
+      unitGlows.push(drawing);
+      if (flat) this.figures.push({ k, lead: { id }, x: drawing.x, y: drawing.y, r: drawing.r * .85 });
+    };
     const particles = (kind, x, y, seed, ink) => {
       if (x < 0 || y < 0 || x > w || y > h || z < 22) return;
       const period = (kind === 'breeze' ? 6 : 2.4) + (seed % 27) / 10;
@@ -781,7 +791,8 @@ export class Chart {
       const displayTile =
         t || (this.preview && freeTown(k) ? { k, v: true, c: { owner: 0, name: 'Бирка' } } : null);
       const site = displayTile?.v ? (displayTile.c || displayTile.camp || displayTile.village) : displayTile?.remembered;
-      const symbol = displayTile && groundSymbol(displayTile, site);
+      const symbol = displayTile && (groundSymbol(displayTile, site) ||
+        (flat && displayTile.v && displayTile.ford && !site ? ['sites', 'Ford'] : null));
       const base = baseForPiece(site ? ['sites'] : symbol);
       if (base !== null) {
         const r = z * .97;
@@ -827,9 +838,23 @@ export class Chart {
       if (symbol) {
         const [group, name] = symbol;
         const shared = t.v && (t.units?.length || t.raider);
-        const r = z * (shared ? 0.47 : 0.72);
-        const x = shared ? sx - z * 0.27 : sx;
-        this.art.token(a, group, name, x, sy - z * 0.05, r, '#38291c', '◆');
+        let r = z * (shared ? .47 : .72);
+        let x = shared ? sx - z * .27 : sx;
+        let y = sy - z * .05;
+        const improvement = flat && z >= 26 && t.v && group === 'resources' && t.work?.improvement;
+        if (flat) {
+          r = z * (shared ? .33 : .47);
+          x = shared ? sx - z * .42 : sx;
+          if (improvement) {
+            if (!shared) x -= z * .16;
+            y -= z * .10;
+          }
+        }
+        this.art.token(a, group, name, x, y, r, '#38291c', '◆');
+        if (improvement) {
+          const workX = sx + z * (shared ? -.39 : .30);
+          this.art.token(a, 'improvements', improvement, workX, sy + z * .20, z * .22, '#33454c', '⚒');
+        }
         if (t.v && group === 'resources' && R.resources[name]?.resourceType !== 'Bonus')
           particles('gleam', x + r * 0.44, sy - r * 0.55, grain);
       }
@@ -894,11 +919,25 @@ export class Chart {
       const ink = houseInk(c?.owner ?? u?.owner ?? t.owner, self);
       const settled = c || t.village || t.camp;
       const shared = settled || ((u || t.raider) && symbol);
-      const r = Math.max(8, z * (settled ? 0.46 : shared ? 0.53 : 0.67));
+      const companion = u && t.units.find(v => v.id !== u.id);
+      const paired = companion && (flat || (t.units.length === 2 &&
+        [u.type, companion.type].some(type => ['Settler', 'Worker', 'Caravan'].includes(type))));
+      const occupied = u || t.raider;
+      let r = Math.max(8, z * (settled ? .46 : shared ? .53 : .67));
+      let siteX = sx - (u ? z * .12 : 0), siteY = sy - z * .12, siteRadius = z * .70;
+      let labelY = sy + z * .46;
+      if (flat) {
+        r = Math.max(9, z * (shared || paired ? .50 : .65));
+        siteX = sx - (occupied ? z * .35 : 0);
+        siteY = sy - z * (paired ? .25 : .12);
+        siteRadius = z * (occupied ? .41 : .57);
+        if (occupied) labelY = sy + Math.max(13, z * .56);
+      }
       if (c) {
         const capital = town?.capital || town?.buildings?.includes('Palace');
-        const site = citySymbol(c.siege, capital);
-        this.art.token(a, 'sites', site, sx - (u ? z * 0.12 : 0), sy - z * 0.12, z * 0.70, ink, '♜');
+        const townCentre = flat && c.owner && !c.siege && !capital;
+        this.art.token(a, townCentre ? 'improvements' : 'sites',
+          townCentre ? 'City center' : citySymbol(c.siege, capital), siteX, siteY, siteRadius, ink, '♜');
         if (c.owner) {
           particles('pennant', sx - z * 0.42, sy - z * 0.43, grain, houseInk(c.owner, self));
           particles('hearth', sx - z * 0.09, sy - z * 0.49, grain);
@@ -918,7 +957,7 @@ export class Chart {
           a.arc(sx, sy - z * 0.12, z * 0.75, -Math.PI / 2, -Math.PI / 2 + fraction * 2 * Math.PI);
           a.stroke();
         }
-        labels.push([(c.siege ? '⚔ ' : '') + c.name, sx, sy + z * 0.46, t.k, c.pop]);
+        labels.push([(c.siege ? '⚔ ' : '') + c.name, sx, labelY, t.k, c.pop]);
       }
       if (!c && (t.village || t.camp)) {
         const site = t.village ? 'Hamlet at a silver mine' : 'Raiders camp with a bonfire';
@@ -926,9 +965,9 @@ export class Chart {
           a,
           'sites',
           site,
-          sx,
-          sy,
-          z * 0.68,
+          flat ? siteX : sx,
+          flat ? siteY : sy,
+          flat ? siteRadius : z * .68,
           t.village ? '#c9b392' : '#eb9375',
           t.village ? '⚒' : '⚐'
         );
@@ -949,21 +988,27 @@ export class Chart {
         a.restore();
       }
       if (t.raider) {
-        unitGlows.push(this.art.token(
+        let dx = settled || u ? -.32 : shared ? .34 : 0;
+        let dy = settled || u ? -.32 : 0;
+        if (flat) {
+          dx = u ? -.38 : shared ? .38 : 0;
+          dy = u && settled ? .17 : 0;
+        }
+        addFigure(t.k, t.raiderId ?? 'band', this.art.token(
           a,
           'sites',
           'Raider warband',
-          sx + (settled || u ? -z * 0.32 : shared ? z * 0.34 : 0),
-          sy - (settled || u ? z * 0.32 : 0),
+          sx + z * dx,
+          sy + z * dy,
           Math.max(8, z * (settled || u ? 0.4 : 0.59)),
           standards.hostile.rim,
           '⚔'
         ));
       }
       if (u) {
-        const x = shared ? sx + z * 0.38 : sx,
-          y = settled ? sy - z * 0.30 : sy;
-        unitGlows.push(this.art.token(
+        const x = shared ? sx + z * .38 : flat && paired ? sx - z * .24 : sx,
+          y = flat ? sy : settled ? sy - z * .30 : sy;
+        addFigure(t.k, u.id, this.art.token(
           a,
           'units',
           u.type,
@@ -1011,18 +1056,15 @@ export class Chart {
           a.fillStyle = '#b1d6bb';
           a.fillRect(x - r, y + r + 2, (2 * r * u.hp) / 100, 3);
         }
-        const companion = t.units.length === 2 && t.units.find((v) => v.id !== u.id);
-        if (
-          companion &&
-          (['Settler', 'Worker', 'Caravan'].includes(companion.type) ||
-            ['Settler', 'Worker', 'Caravan'].includes(u.type))
-        ) {
-          unitGlows.push(this.art.token(
+        if (paired) {
+          const secondX = flat ? sx + z * (shared ? -.27 : .45) : shared ? x - r * .26 : x + r * .83;
+          const secondY = flat ? sy + z * (shared ? .19 : .07) : shared ? y + r * 1.08 : y - r * .70;
+          addFigure(t.k, companion.id, this.art.token(
             a,
             'units',
             companion.type,
-            shared ? x - r * 0.26 : x + r * 0.83,
-            shared ? y + r * 1.08 : y - r * 0.70,
+            secondX,
+            secondY,
             Math.max(6, r * 0.67),
             standards[troopSide(this.s.me, companion.owner)].rim,
             unitMark(companion.type),
@@ -1043,9 +1085,9 @@ export class Chart {
           left += widths[i] + 2;
         }
       }
-      if (t.ford && !t.c) labels.push(['Переправа', sx, sy + z * 0.46, t.k]);
+      if (t.ford && !t.c) labels.push(['Переправа', sx, labelY, t.k]);
       if (this.dutyGoal === t.k) labels.push(['Пост отряда', sx, sy - z * 0.62, t.k]);
-      if (t.village) labels.push(['Рудничный посёлок', sx, sy + z * 0.46, t.k]);
+      if (t.village) labels.push(['Рудничный посёлок', sx, labelY, t.k]);
     }
     for (const [name, x, y, k, pop, remembered] of labels) {
       a.font = '600 ' + Math.max(11, z * 0.28) + 'px system-ui';
