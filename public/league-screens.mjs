@@ -1,3 +1,4 @@
+import { improvementResearch } from './plot-yields.mjs';
 import { researchTimes, researchPath, cityAttention } from './planning.mjs';
 import { timeTag } from './orders-desk.mjs';
 import { portraitClass } from './field-desk.mjs';
@@ -256,6 +257,175 @@ export function cityScreen(s, c, k, tab = 'land') {
 }
 const researchList = Object.values(R.tech);
 const techPos = (t) => ({ x: 20 + t.column * 198, y: 48 + (t.row - 1) * 41 });
+function researchBenefits(t, h) {
+  const options = (entries) => {
+    const replaced = new Set(
+      Object.values(entries)
+        .filter((item) => item.uniqueTo === h.nation)
+        .map((item) => item.replaces)
+    );
+    return Object.values(entries).filter(
+      (item) =>
+        item.requiredTech === t.name &&
+        (!item.uniqueTo || item.uniqueTo === h.nation) &&
+        !replaced.has(item.name)
+    );
+  };
+  const stats = (item) =>
+    ['food', 'production', 'science', 'gold', 'culture', 'faith', 'happiness']
+      .filter((key) => item[key] > 0)
+      .map((key) => (key === 'production' ? 'производство' : statName[key].toLowerCase()) + ' +' + item[key])
+      .join(', ');
+  const label = (item, detail) => esc(item.ru) + (detail ? ' <small>' + esc(detail) + '</small>' : '');
+  const buildings = options(R.buildings);
+  const effects = {
+    Agriculture: 'Дом начинает сезон с этой технологией.',
+    Optics: 'Сухопутные отряды могут пересекать прибрежные воды.',
+    Astronomy: 'Открывает переход через океан.',
+    Education: 'Две державы с этой технологией могут заключить исследовательское соглашение.',
+    'Printing Press': 'Можно отправить разведчика-шпиона в известный город.',
+    'Future Tech': 'Исследование можно повторять для получения сезонных очков.'
+  };
+  const improvements = Object.values(R.improvements);
+  const yieldChanges = improvements.flatMap((item) =>
+    improvementResearch(item.name)
+      .filter((clause) => clause.tech === t.name)
+      .map((clause) =>
+        label(
+          item,
+          stats(clause.bonus) +
+            (clause.water === 'Fresh water'
+              ? ' у пресной воды'
+              : clause.water
+                ? ' вдали от пресной воды'
+                : '')
+        )
+      )
+  );
+  const groups = [
+    ['Действие', effects[t.name] ? [esc(effects[t.name])] : []],
+    [
+      'Отряды',
+      options(R.units).map((item) =>
+        label(
+          item,
+          [
+            item.strength ? 'сила ' + item.strength : '',
+            item.rangedStrength ? 'обстрел ' + item.rangedStrength : ''
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        )
+      )
+    ],
+    [
+      'Постройки',
+      buildings.filter((item) => !item.isWonder).map((item) => label(item, stats(item) || item.notes?.[0]))
+    ],
+    [
+      'Чудеса',
+      buildings.filter((item) => item.isWonder).map((item) => label(item, stats(item) || item.notes?.[0]))
+    ],
+    [
+      'Работы на земле',
+      improvements.filter((item) => item.techRequired === t.name).map((item) => label(item, stats(item)))
+    ],
+    [
+      'Ресурсы на карте',
+      Object.values(R.resources)
+        .filter((item) => item.revealedBy === t.name)
+        .map((item) => label(item, item.improvement ? 'Добыча · ' + titleOf(item.improvement) : ''))
+    ],
+    ['Выработка земель', yieldChanges],
+    [
+      'Следующие исследования',
+      researchList
+        .filter((item) => item.prerequisites?.includes(t.name))
+        .map((item) => button(item.ru, 'nextResearch', { name: item.name }))
+    ]
+  ];
+  return (
+    '<dl class="research-benefits">' +
+    groups
+      .filter(([, items]) => items.length)
+      .map(([title, items]) => '<div><dt>' + title + '</dt><dd>' + items.join(' · ') + '</dd></div>')
+      .join('') +
+    '</dl>'
+  );
+}
+
+export function navigateResearch(tree) {
+  let drag = null,
+    suppressClick = false;
+  tree.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    suppressClick = false;
+    drag = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      left: tree.scrollLeft,
+      top: tree.scrollTop,
+      moving: false
+    };
+  });
+  tree.addEventListener('pointermove', (e) => {
+    if (drag?.id !== e.pointerId) return;
+    if (!e.buttons && e.pointerType === 'mouse') {
+      drag = null;
+      return;
+    }
+    const dx = e.clientX - drag.x,
+      dy = e.clientY - drag.y;
+    if (!drag.moving && Math.hypot(dx, dy) < 6) return;
+    if (!drag.moving) {
+      tree.setPointerCapture(e.pointerId);
+      drag.moving = true;
+    }
+    tree.scrollTo(drag.left - dx, drag.top - dy);
+  });
+  const end = (e) => {
+    if (drag?.id === e.pointerId) {
+      suppressClick = drag.moving;
+      drag = null;
+    }
+  };
+  tree.addEventListener('pointerup', end);
+  tree.addEventListener('pointercancel', end);
+  tree.addEventListener(
+    'click',
+    (e) => {
+      if (suppressClick) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        suppressClick = false;
+      }
+    },
+    true
+  );
+  tree.addEventListener('keydown', (e) => {
+    const delta = { ArrowLeft: [-198, 0], ArrowRight: [198, 0], ArrowUp: [0, -82], ArrowDown: [0, 82] };
+    if (delta[e.key]) {
+      e.preventDefault();
+      tree.scrollBy(...delta[e.key]);
+    }
+    if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      tree.scrollLeft = e.key === 'Home' ? 0 : tree.scrollWidth;
+    }
+  });
+  const select = tree.parentNode.querySelector('[data-era-jump]');
+  select.onchange = () => {
+    tree.scrollTo(Number(select.value) * 198, 0);
+    tree.focus({ preventScroll: true });
+  };
+  tree.onscroll = () => {
+    const entries = [...select.options];
+    select.value = (
+      entries.filter((o) => Number(o.value) * 198 <= tree.scrollLeft + 5).at(-1) || entries[0]
+    ).value;
+  };
+}
 export function scienceScreen(h, choice, now = h.joined) {
   const selected = R.tech[choice] || R.tech[h.target] || R.tech[h.research[0]] || R.tech.Agriculture;
   const line = [h.target, ...(h.researchQueue || [])].filter(Boolean);
@@ -318,19 +488,14 @@ export function scienceScreen(h, choice, now = h.joined) {
       );
     })
     .join('');
-  const unlock = [...Object.values(R.units), ...Object.values(R.buildings)]
-    .filter((d) => d.requiredTech === selected.name && (!d.uniqueTo || d.uniqueTo === h.nation))
-    .map((d) => d.ru);
   const bottom =
     '<div class="research-detail"><div><small>' +
     esc(R.eras[selected.era]) +
     '</small><h3>' +
     esc(selected.ru) +
-    '</h3><p>' +
-    esc(unlock.length ? 'Открывает ' + unlock.join(', ') : 'Стоимость · ' + selected.cost + ' науки') +
-    '</p><small>' +
-    esc((selected.prerequisites || []).map(titleOf).join(' + ')) +
-    '</small></div>' +
+    '</h3><small>Стоимость · '+selected.cost+' науки</small>'+researchBenefits(selected,h)+
+    ((selected.prerequisites||[]).length ? '<small>Требуется · '+selected.prerequisites.map(n=>button(titleOf(n),'nextResearch',{name:n})).join(' ')+'</small>' : '')+
+    '</div>' +
     (h.target === selected.name
       ? '<span tabindex="0" data-help="Чтобы открыть следующую технологию, изучите её предшественников и накопите указанную стоимость в науке." class="research-state">Исследуется · ' +
         fmt(h.science) +
@@ -352,7 +517,7 @@ export function scienceScreen(h, choice, now = h.joined) {
       h.science,
       h.target ? R.tech[h.target].cost : null
     ) +
-    schedule + '<div class="tree-scroll"><div class="tree-field">' +
+    schedule + '<div class="research-navigation"><label>Перейти к эпохе <select data-era-jump>'+eras.map(e=>'<option value="'+e.first+'">'+esc(R.eras[e.name])+'</option>').join('')+'</select></label><small>Перетаскивайте древо пальцем или мышью</small></div><div class="tree-scroll" tabindex="0" aria-label="Древо технологий. Перемещение клавишами со стрелками"><div class="tree-field">' +
     bg +
     '<canvas id="tech-links" width="3580" height="490"></canvas>' +
     nodes +

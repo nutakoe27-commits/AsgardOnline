@@ -1,5 +1,5 @@
 import { researchPath, taskTimeline, harvestAt, productionRate } from './planning.mjs';
-import { expeditionOutfits, expeditionWindow } from './booster-rules.mjs';
+import { expeditionOutfits, expeditionWindow, landingPlans, seasonDayAt } from './booster-rules.mjs';
 import { createCommerce, logisticsKinds, road, DAY } from './commerce.mjs';
 import {
   plotYields,
@@ -365,6 +365,7 @@ function reland(w, h) {
   const k = landing(w, h.seat);
   const fresh = newHouse(w, h.seat, k, h.name, h.nation);
   fresh.relanded = true;
+  if (h.reserve) fresh.reserve=h.reserve;
   // Retain the seat and identity, but sever benefits and obligations of the previous life.
   for (const pair of Object.keys(w.relations)) {
     if (pair.split('/').includes(String(h.seat))) delete w.relations[pair];
@@ -758,22 +759,22 @@ function withCompletedBuilding(city, name) {
   }
   return {...city, buildings:[...buildings], pop};
 }
-function queueRates(w, h, c, queue, currentIncome) {
+function queueRates(w, h, c, queue, currentIncome, aid = catchupRates(w,h)) {
   let city = c;
   return queue.map((name, i) => {
-    const income = i === 0 && currentIncome ? currentIncome : cityHarvest(w,h,{...city,queue:[name]});
+    const income = i === 0 && currentIncome ? currentIncome : cityHarvest(w,h,{...city,queue:[name]},aid);
     const rate = productionRate({pop:city.pop, yields:income.yields}, name);
     city = withCompletedBuilding(city,name);
     return rate;
   });
 }
-function cityProduction(w, h, c) {
-  const income = cityHarvest(w,h,c);
+function cityProduction(w, h, c, aid) {
+  const income = cityHarvest(w,h,c,aid);
   const name = c.queue[0];
   const waiting = w.balance?.pausedProjects?.includes(name) ? 'Производство приостановлено' :
     (R.units[name] && c.prod >= R.units[name].cost && deploymentTile(w,h,c,name) === undefined)
       ? 'Отряд готов · освободите место для выхода' : null;
-  return {...income, queueRates:queueRates(w,h,c,c.queue,income), productionHold:waiting};
+  return {...income, queueRates:queueRates(w,h,c,c.queue,income,aid), productionHold:waiting};
 }
 export function productionPreview(w, identity, id, name) {
   const h = w.houses[w.members[identity] - 1], c = w.cities[id];
@@ -854,7 +855,7 @@ function deploy(w, h, c, type) {
   return true;
 }
 function canOutfit(w, h, c) {
-  return !h.relanded && !h.outfit && isCapital(h, c) && !c.siege &&
+  return !h.reserve && !h.relanded && !h.outfit && isCapital(h, c) && !c.siege &&
     w.now < Math.min(h.joined + expeditionWindow, w.end);
 }
 function landingSlot(w, h, c, type) {
@@ -870,7 +871,7 @@ const governorPlans = {
     'Forge', 'Seaport', 'Monument', 'Library', 'Granary', 'Market', 'Bank', 'Stock Exchange']
 };
 function canGarrison(u) {
-  return R.types[R.units[u.type].unitType]?.movementType === 'Land' &&
+  return !u.militiaUntil && R.types[R.units[u.type].unitType]?.movementType === 'Land' &&
     R.units[u.type].strength > 0 && !citizen(u) && !u.due && !engaged(u) && !u.trip && !u.escortFor && !u.hold;
 }
 function standDown(w, h, city) {
@@ -970,7 +971,7 @@ function fieldPlan(w, h, u, kind, k) {
     'Выберите разведанную землю и свой отряд.'
   );
   demand(
-    !u.autoExplore && !u.due && !engaged(u) && !u.escortFor && !u.trip && !u.hold && !u.agenda?.length,
+    !u.militiaUntil && !u.autoExplore && !u.due && !engaged(u) && !u.escortFor && !u.trip && !u.hold && !u.agenda?.length,
     'Для этого поручения нужен свободный отряд.'
   );
   if (kind === 'observe') {
@@ -1088,6 +1089,183 @@ function govern(w, h, c, stock) {
     else if (canGarrison(u)) u.fort = true;
   }
 }
+export function openLandingReserve(w, h, joined) {
+  const day = seasonDayAt(w.start, joined);
+  if (day >= 4 && !h.reserve)
+    h.reserve = { day, plan: null, charges: day >= 20 ? 3 : day >= 10 ? 2 : 0, projects: [] };
+}
+
+function activePeers(w,h) {
+  return w.houses.filter(
+    (p) => p !== h && !p.defeated && p.cities.length && w.now - (p.lastOrder ?? p.joined) <= 7 * DAY
+  );
+}
+function catchupRates(w, h) {
+  if (!h.reserve) return { production: 0, science: 0 };
+  const peers = activePeers(w,h);
+  const population = (p) => p.cities.reduce((sum, k) => sum + (w.cities[k]?.pop || 0), 0);
+  const gap = (value, list) => {
+    if (!list.length) return 0;
+    list.sort((a, b) => a - b);
+    const middle = (list[Math.floor(list.length / 2)] + list[Math.floor((list.length - 1) / 2)]) / 2;
+    return Math.min(1, Math.max(0, (middle - value) / Math.max(1, value)));
+  };
+  return {
+    production: gap(population(h), peers.map(population)),
+    science:
+      h.target && peers.length && peers.filter((p) => p.tech.includes(h.target)).length * 2 >= peers.length
+        ? gap(
+            h.tech.length,
+            peers.map((p) => p.tech.length)
+          )
+        : 0
+  };
+}
+function reserveWeapons(w, h) {
+  const peers = activePeers(w,h);
+  const choose = (list) =>
+    list.find((type) => {
+      const tech = R.units[type].requiredTech;
+      return (
+        h.tech.includes(tech) ||
+        (peers.length && peers.filter((p) => p.tech.includes(tech)).length * 2 >= peers.length)
+      );
+    }) || list.at(-1);
+  return [
+    choose([
+      'Mechanized Infantry',
+      'Infantry',
+      'Rifleman',
+      'Musketman',
+      'Longswordsman',
+      'Swordsman',
+      'Warrior'
+    ]),
+    choose(['Machine Gun', 'Gatling Gun', 'Crossbowman', 'Composite Bowman', 'Archer'])
+  ];
+}
+function reserveSpots(w, h, c, types) {
+  const used = new Set();
+  return types.map((type) => {
+    const k = [c.k, ...neighbours(c.k)].find(
+      (n) =>
+        !used.has(n) &&
+        ownerAt(w, n) === h.seat &&
+        !water(climate(w, n)) &&
+        freeSlot(w, h, type, n) &&
+        !raiderAt(w, n)
+    );
+    used.add(k);
+    return k;
+  });
+}
+const reserveIdle = (u) =>
+  !u.due &&
+  !engaged(u) &&
+  !u.trip &&
+  !u.duty &&
+  !u.assault &&
+  !u.autoExplore &&
+  !u.escortFor &&
+  !u.militiaUntil &&
+  !u.hold &&
+  !u.agenda?.length;
+function reserveThreat(w, h, c) {
+  return c.siege || cityThreat(w, h, c, sight(w, h));
+}
+export function landingChoices(w, h, c) {
+  const r = h.reserve;
+  if (!r || h.defeated) return null;
+  const fighters = h.units
+    .map((id) => w.units[id])
+    .filter((u) => !citizen(u) && !sky(u.type) && !navy(u.type) && reserveIdle(u));
+  const threat = Boolean(reserveThreat(w, h, c));
+  const weapons = reserveWeapons(w, h);
+  return {
+    ...r,
+    rates: catchupRates(w, h),
+    threat,
+    weapons: weapons.map((n) => R.units[n].ru),
+    project: c.queue[0] || null,
+    heal: fighters
+      .filter((u) => u.hp < 100 && distance(c.k, u.k) <= 1)
+      .map((u) => ({ id: u.id, name: R.units[u.type].ru, hp: u.hp })),
+    reinforce: fighters
+      .filter((u) => distance(u.k, c.k) > 0 && distance(u.k, c.k) <= 18)
+      .map((u) => ({ id: u.id, name: R.units[u.type].ru }))
+  };
+}
+function activateReserve(w, h, c, order) {
+  demand(!h.defeated && c?.owner === h.seat && h.reserve, 'Для этого города резерв недоступен.');
+  const r = h.reserve,
+    kind = order.kind;
+  if (Object.hasOwn(landingPlans, kind)) {
+    demand(!r.plan, 'Набор для этой высадки уже выбран.');
+    if (kind !== 'masters') {
+      const types = kind === 'settlers' ? ['Settler', 'Worker'] : reserveWeapons(w, h);
+      const spots = reserveSpots(w, h, c, types);
+      demand(spots.every(valid), 'Освободите два подходящих места в городе или на соседней земле.');
+      types.forEach((type, i) => spawn(w, h, type, spots[i]));
+      if (kind === 'settlers') c.food += 20;
+    }
+    r.plan = kind;
+  } else if (kind === 'project') {
+    const name = c.queue[0],
+      project = R.units[name] || R.buildings[name];
+    demand(
+      r.plan === 'masters' &&
+        r.projects.length < 2 &&
+        project &&
+        order.project === name &&
+        !r.projects.includes(name) &&
+        c.prod < project.cost,
+      'Выберите другой незавершённый проект в начале очереди.'
+    );
+    c.prod = Math.min(project.cost, c.prod + Math.ceil(project.cost / 2));
+    r.projects.push(name);
+  } else {
+    demand(
+      r.charges > 0 && reserveThreat(w, h, c),
+      'Боевой резерв доступен при угрозе городу и наличии зарядов.'
+    );
+    if (kind === 'militia') {
+      const type = reserveWeapons(w, h)[0],
+        [k] = reserveSpots(w, h, c, [type]);
+      demand(valid(k), 'Освободите военное место у города.');
+      const unit = spawn(w, h, type, k);
+      unit.fort = true;
+      unit.militiaUntil = w.now + 6 * HOUR;
+      later(w, unit.militiaUntil, 'militiaEnd', unit.id);
+    } else {
+      const u = w.units[order.unit];
+      demand(
+        u?.owner === h.seat && !citizen(u) && !sky(u.type) && !navy(u.type) && reserveIdle(u),
+        'Выберите свободный сухопутный отряд вне боя.'
+      );
+      if (kind === 'heal') {
+        demand(u.hp < 100 && distance(c.k, u.k) <= 1, 'Выберите раненый отряд у города.');
+        u.hp = Math.min(100, u.hp + 40);
+      } else if (kind === 'reinforce') {
+        demand(freeSlot(w, h, u.type, c.k), 'Освободите место в гарнизоне города.');
+        const path = route(w, h, u, c.k);
+        demand(
+          path.every(
+            (k) =>
+              h.seen[k] &&
+              !hostileSite(w, u, k) &&
+              !assets(w, k).some((v) => v.owner !== h.seat) &&
+              !raiderAt(w, k)
+          ),
+          'Нужен разведанный безопасный путь в город.'
+        );
+        u.reinforcing = c.k;
+        startMarch(w, u, path);
+      } else throw Error('Неизвестное усиление.');
+    }
+    r.charges--;
+  }
+  w.revision++;
+}
 export function supplyRestriction(w, h, c, kind) {
   if (!c || c.owner !== h.seat || h.defeated) return 'Выберите действующий город своего дома.';
   if (c.siege) return 'Во время осады снабжение закрыто.';
@@ -1112,7 +1290,7 @@ export function deliverSupply(w, h, c, kind) {
     }
     case 'citizens': c.pop++; break;
     case 'settler': spawn(w, h, 'Settler', c.k); break;
-    default: throw Error('Неизвестный бустер.');
+    default: throw Error('Неизвестное усиление.');
   }
   w.revision++;
 }
@@ -1225,7 +1403,7 @@ function faithShop(w, h, c) {
         items[u.name] = u.cost * 2;
   return items;
 }
-function cityHarvest(w, h, c) {
+function cityHarvest(w, h, c, rates = catchupRates(w,h)) {
   const income = cityIncome(w, h, c);
   if (connected(w, h, c)) {
     income.yields.gold += Math.max(1, c.pop);
@@ -1238,11 +1416,17 @@ function cityHarvest(w, h, c) {
         income.yields[stat] = Math.round(income.yields[stat] * w.crmRules[stat] / 10) / 10;
     }
   }
+  income.yields.production*=1+rates.production;
+  if (rates.science) income.yields.science+=Math.min(income.yields.science*rates.science,
+    Math.max(0,R.tech[h.target].cost-h.science-income.yields.science));
   return income;
 }
 const alliedScience = (h, influence) => influence >= 60 && h.policies.includes('Scholasticism') ? 2 : 0;
 
 function economy(w, h) {
+  const rates = catchupRates(w,h);
+  const cityRates = {production:rates.production,science:0};
+  let researchAid = 0;
   const stock = improvedResources(w, h);
   let happy =
     9 +
@@ -1250,7 +1434,7 @@ function economy(w, h) {
       4;
   for (const c of ownCities(w, h)) {
     if (c.governor) govern(w, h, c, stock);
-    const { yields: v, great } = cityHarvest(w, h, c);
+    const { yields: v, great } = cityHarvest(w, h, c, cityRates);
     if (!c.faithOf) {
       const neighbour = around(c.k, 8)
         .map((k) => w.cities[k])
@@ -1275,6 +1459,7 @@ function economy(w, h) {
     h.faith += v.faith;
     h.culture += v.culture;
     h.science += v.science;
+    researchAid += v.science * rates.science;
     if (c.queue[0] !== 'Settler')
       c.food +=
         net > 0
@@ -1390,6 +1575,8 @@ function economy(w, h) {
       notice(h, 'Начался золотой век');
     }
   }
+  if (h.target && researchAid>0 && !h.freeTech)
+    h.science += Math.min(researchAid,Math.max(0,R.tech[h.target].cost-h.science));
   nextResearch(h);
   if (h.target && (h.freeTech || h.science >= R.tech[h.target].cost)) {
     if (h.freeTech) h.freeTech--;
@@ -1426,6 +1613,7 @@ function stop(u, preservePlan = false) {
   delete u.hold;
   delete u.orderIssue;
   delete u.plannedMarch;
+  delete u.reinforcing;
   if (u.trip) u.trip.paused = true;
   u.path = [];
   delete u.marches;
@@ -1913,6 +2101,9 @@ function strikeSite(w, u, order) {
   } else notice(h, 'Обстрел завершён · для захвата нужен отряд ближнего боя');
 }
 function movement(w, u, n) {
+  if (u.reinforcing!=null && (w.cities[u.reinforcing]?.owner!==u.owner || hostileSite(w,u,n) ||
+      assets(w,n).some(v=>v.owner!==u.owner) || raiderAt(w,n)))
+    return interruptOrder(w,u,'Путь подкрепления перекрыт');
   const h = w.houses[u.owner - 1],
     enemy = assets(w, n).find((v) => v.owner !== h.seat);
   if (
@@ -2051,7 +2242,8 @@ function accompanyingGuard(w, h, u, from) {
 function duration(w, u, n, from = u.k) {
   const ms = soloDuration(w, u, n, from);
   const escort = accompanyingGuard(w, w.houses[u.owner - 1], u, from);
-  return escort ? Math.max(ms, soloDuration(w, escort, n, from)) : ms;
+  const base=escort ? Math.max(ms, soloDuration(w, escort, n, from)) : ms;
+  return u.reinforcing!=null && u.path.at(-1)===u.reinforcing ? base/2 : base;
 }
 const soloDuration = (w, u, n, from) =>
   STEP *
@@ -2093,6 +2285,7 @@ function startMarch(w, u, path) {
   }
 }
 function nextMarch(w, u, arrived = true) {
+  delete u.reinforcing;
   if (u.marches?.length) startMarch(w, u, u.marches.shift());
   else {
     const h = w.houses[u.owner - 1];
@@ -2854,6 +3047,9 @@ export function advanceLeague(w, until) {
       economy(w, h);
       if ((e.at - h.joined) % (24 * HOUR) === 0) startRaid(w, h);
       if (e.at + HOUR <= w.end) later(w, e.at + HOUR, 'income', e.id, e.extra);
+    } else if (e.type === 'militiaEnd') {
+      const u=w.units[e.id];
+      if(u?.militiaUntil===e.at) { kill(w,u); w.revision++; }
     } else if (e.type === 'fieldDuty') {
       const u = w.units[e.id];
       if (u?.duty?.token === e.extra) dutyStep(w,u,true);
@@ -2968,6 +3164,7 @@ export function command(w, h, order) {
   const { action, id, k, name } = order,
     c = w.cities[id],
     u = w.units[id];
+  if (action === 'reserve') return activateReserve(w,h,c,order);
   if (action === 'reland') return reland(w, h);
   demand(!h.defeated, 'Дом разгромлен.');
   if (order.expectedContact !== undefined && (action === 'attack' || action === 'move')) {
@@ -2979,6 +3176,7 @@ export function command(w, h, order) {
   let givenUnitOrder = false;
   const needUnit = () => {
     demand(u?.owner === h.seat, 'Выберите свой отряд.');
+    demand(!u.militiaUntil, 'Ополчение остаётся на обороне города.');
     demand(!u.autoExplore || ['stop', 'stopExplore', 'retreat'].includes(action), 'Для ручного приказа остановите авторазведку.');
     givenUnitOrder = true;
   };
@@ -4084,6 +4282,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
   }
   const stock = improvedResources(w, h);
   const currentPlots = new Set(tiles.filter((t) => t.v).map((t) => t.k));
+  const aid = catchupRates(w,h);
   const cities = ownCities(w, h).map(({ impact, ...c }) => ({
     ...c,
     queue: [...c.queue],
@@ -4096,7 +4295,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
       landingSlot(w, h, c, type) !== undefined) } : {}),
     ...(c.governor && !c.queue.length ? {governorHasProject: governorPlans[c.governor].some(n =>
       !c.skippedProjects?.includes(n) && allowed(w, h, c, n, stock))} : {}),
-    ...cityProduction(w, h, c),
+    ...cityProduction(w, h, c, aid),
     buy: expand(w, c),
     faithShop: faithShop(w, h, c),
     options: [...objects(R.units), ...objects(R.buildings)]

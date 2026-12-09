@@ -5,7 +5,7 @@ import { citySymbol } from './plot-materials.mjs';
 import { taskDesk, choicePanel, fieldBattleHint, taskName, position, timeTag, toolsForecast, visitRecord } from './orders-desk.mjs';
 import { cityAttention, unitSchedule } from './planning.mjs';
 import { councilMenu, governorRoster, governorDesk, expeditionDesk } from './house-council.mjs';
-import { boosters, landingSupplies, seasonDayAt, expeditionWindow, supplyTasks } from './booster-rules.mjs';
+import { boosters, landingPlans, landingSupplies, seasonDayAt, expeditionWindow, supplyTasks } from './booster-rules.mjs';
 import { logisticsKinds } from './commerce.mjs';
 import { articleList, articleText, codexLayout, findArticles } from './encyclopedia.mjs';
 import { productionSummary, productionDesk, nextEmptyCity, futureProjects, projectDetail } from './production-desk.mjs';
@@ -34,7 +34,7 @@ import { STEP, HOUR, MAX_WAYPOINTS, distance, col, row as latitude, valid, water
 import { rules as R } from './season-rules.mjs';
 import {
   cityScreen,
-  scienceScreen,
+  scienceScreen, navigateResearch,
   drawTechLinks,
   drawPolicyLinks,
   institutions,
@@ -183,7 +183,7 @@ function gameSpeed() {
   return practice ? 60 : s?.season.speed || 1;
 }
 function wallDate(at) {
-  return practice ? saved.wall + (at - saved.at) / 60 : s.season.realStart + (at - s.season.start) / gameSpeed();
+  return practice ? saved.wall + (at - saved.at) / 60 : (s.season.realAnchor ?? s.season.realStart) + (at - (s.season.gameAnchor ?? s.season.start)) / gameSpeed();
 }
 function left(ms) {
   const m = Math.max(0, Math.ceil(ms / 60000));
@@ -215,6 +215,7 @@ async function api(path, method = 'GET', body) {
   });
   const data = await res.json();
   if (res.status === 401) location.replace('/?world=' + encodeURIComponent(worldId));
+  if (res.status === 404 && /^(state|session)(\?|$)/.test(path)) location.replace('/#worlds');
   if (!res.ok) throw Error(data.error || 'Связь с миром прервалась.');
   return data;
 }
@@ -355,6 +356,7 @@ async function refresh(session = false) {
         session ||
         old?.season.waiting !== s.season.waiting ||
         old?.season.managementRevision !== s.season.managementRevision ||
+        old?.season.speed !== s.season.speed ||
         (old?.season.count < s.season.limit && s.season.count >= s.season.limit)
     );
     if (s.season.finished && !old?.season.finished) open('ranking');
@@ -636,7 +638,7 @@ function render(updateDialog = false) {
       : 'Сезон ' + String(world.number).padStart(2, '0');
     if (!document.getElementById('house-name') || updateDialog) {
       const full = world.count >= world.limit;
-      const bonuses = hasCitySupplies() ? landingSupplies.filter((b) => b.day <= seasonDayAt(world.start, world.now)) : [];
+      const bonuses = hasCitySupplies() && !world.landingPlans ? landingSupplies.filter((b) => b.day <= seasonDayAt(world.start, world.now)) : [];
       $('lobby-panel').innerHTML =
         '<p>Высадите поселенца, заложите город и приведите свой дом к первому месту по очкам.</p>' +
         row('Начало сезона', dates(world.realStart ?? world.start)) +
@@ -644,6 +646,7 @@ function render(updateDialog = false) {
         row('Место в мире', world.count + ' из ' + world.limit) +
         (bonuses.length && !full ? row('Резерв при первой высадке',
           bonuses.map((b) => boosters[b.kind].name).join(' · ')) : '') +
+        (world.landingPlans && seasonDayAt(world.start,world.now)>=4 && !full ? '<p>После основания города откройте «Снабжение» и выберите набор для поздней высадки.</p>' : '') +
         group(
           'Ваш дом',
           world.waiting
@@ -1052,6 +1055,75 @@ async function showCityTools(c) {
     citySupplyCache = null;
   }
 }
+function reservePanel(r, id) {
+  if (!r) return '';
+  const order = (label, kind, extra = {}) =>
+    button(label, 'order', { action: 'reserve', kind, id, ...extra });
+  let content = r.plan
+    ? '<p>Выбран набор «' + esc(landingPlans[r.plan].name) + '».</p>'
+    : '<p>Выберите один набор до конца сезона.</p>' +
+      Object.entries(landingPlans)
+        .map(
+          ([kind, plan]) =>
+            '<div class="charter-option"><div><strong>' +
+            esc(plan.name) +
+            '</strong><p>' +
+            esc(plan.effect) +
+            '</p>' +
+            (kind === 'defenders' ? '<small>' + esc(r.weapons.join(' и ')) + '</small>' : '') +
+            '</div>' +
+            order('Выбрать «' + plan.name + '»', kind) +
+            '</div>'
+        )
+        .join('');
+  if (r.plan === 'masters' && r.projects.length < 2)
+    content +=
+      '<p>Ускорений осталось · ' +
+      (2 - r.projects.length) +
+      '</p>' +
+      (r.project && !r.projects.includes(r.project)
+        ? order('Ускорить · ' + titleOf(r.project), 'project', { project: r.project })
+        : '<small>Поставьте новый проект первым в очереди.</small>');
+  if (r.charges)
+    content +=
+      '<h4>Боевой резерв · ' +
+      r.charges +
+      '</h4>' +
+      (r.threat
+        ? '<p>Каждое действие расходует один заряд.</p>' +
+          order('Созвать ополчение на ' + marchTime(6 * HOUR, gameSpeed()), 'militia') +
+          r.heal
+            .map((u) =>
+              order(
+                'Лечение · ' +
+                  u.name +
+                  ' №' +
+                  u.id +
+                  ' · ' +
+                  Math.round(u.hp) +
+                  ' → ' +
+                  Math.min(100, Math.round(u.hp) + 40),
+                'heal',
+                { unit: u.id }
+              )
+            )
+            .join('') +
+          r.reinforce
+            .map((u) => order('Подкрепление ×2 · ' + u.name + ' №' + u.id, 'reinforce', { unit: u.id }))
+            .join('')
+        : '<p>При угрозе городу можно созвать ополчение, вылечить отряд вне боя или ускорить подход подкрепления.</p>');
+  return (
+    '<section class="supply-crate"><h3>Помощь при поздней высадке · день ' +
+    r.day +
+    '</h3>' +
+    content +
+    '<p>Сейчас к производству +' +
+    Math.round(r.rates.production * 100) +
+    '%, к науке +' +
+    Math.round(r.rates.science * 100) +
+    '%. Бонус убывает по мере сближения с действующими домами. Наука ускоряется для технологий, изученных хотя бы половиной этих домов.</p></section>'
+  );
+}
 async function cityStores(id) {
   const city = s?.me?.cities.find((c) => c.k === id);
   if (!hasCitySupplies() || !city) return;
@@ -1104,9 +1176,9 @@ async function cityStores(id) {
         esc(boosters[task.kind].name) + '</p></div>' + button('Забрать', 'claimSupply', {id:city.k, task:id, season}) + '</div>';
     }).join('');
     $('sheet-body').innerHTML =
-      back + (city.outfits ? button('Снарядить экспедицию', 'outfit', {id}, 'council-next') : '') +
+      back + reservePanel(data.assistance,id) + (city.outfits ? button('Снарядить экспедицию', 'outfit', {id}, 'council-next') : '') +
       (claims ? '<section><h3>Награды за задания</h3>' + claims + '</section>' : '') +
-      '<p>Резерв этой лиги расходуется первым. Из общего ежедневного запаса можно применить один бустер в сутки на обе лиги.</p>' +
+      '<p>Резерв этой лиги расходуется первым. Из общего ежедневного запаса можно применить одно усиление в сутки на обе лиги.</p>' +
       '<div class="city-supplies">' +
       cards +
       '</div><div class="supply-links">' +
@@ -1177,6 +1249,8 @@ async function send(body, cue = orderCue(body)) {
     if (!s.me.units.some((u) => u.id === unit)) unit = null;
     render(true);
     if (body.action === 'found' && s.me.cities.at(-1)?.outfits) open('outfit', selected);
+    else if (body.action==='found' && s.me.cities.length===1 && s.me.reserve && !s.me.reserve.plan)
+      await cityStores(selected);
     if (body.action === 'outfit') {
       const recruit = s.me.units.find((u) => u.id === s.me.expeditionUnit);
       if (!recruit) return;
@@ -1184,10 +1258,10 @@ async function send(body, cue = orderCue(body)) {
       fly(recruit.k, recruit.id);
       beginTask(recruit, true);
     }
-    if (body.action === 'supply' && modal === 'supplies' && modalId === body.id && dlg.open) await cityStores(body.id);
+    if (['reserve','supply'].includes(body.action) && modal === 'supplies' && modalId === body.id && dlg.open) await cityStores(body.id);
     toast(
       body.action === 'queueTask' ? 'Поручение принято' : body.action === 'outfit' ? titleOf(body.name) + ' готов к приказам'
-        : body.action === 'supply' ? 'Город получил бустер «' + boosters[body.kind].name + '»'
+        : body.action === 'supply' ? 'Город получил усиление «' + boosters[body.kind].name + '»'
         : body.action === 'found'
         ? 'Город основан'
         : body.action === 'join'
@@ -1197,7 +1271,7 @@ async function send(body, cue = orderCue(body)) {
   } catch (e) {
     sound('error');
     await refresh();
-    if (body.action === 'supply' && modal === 'supplies' && modalId === body.id && dlg.open) await cityStores(body.id);
+    if (['reserve','supply'].includes(body.action) && modal === 'supplies' && modalId === body.id && dlg.open) await cityStores(body.id);
     toast(e.message);
   } finally {
     pending = false;
@@ -1628,6 +1702,7 @@ async function open(kind, id = null) {
     if (!old) techChoice = R.tech[id] ? id : h.target || h.research[0] || h.tech.at(-1);
     sheet(kind, 'Древо технологий', 'Наука · ' + fmt(h.science), scienceScreen(h, techChoice, s.season.now));
     if (queueOpen && dlg.querySelector('.science-queue')) dlg.querySelector('.science-queue').open = true;
+    navigateResearch(dlg.querySelector('.tree-scroll'));
     drawTechLinks($('tech-links'), h);
     if (pos) document.querySelector('.tree-scroll').scrollTo(...pos);
     else

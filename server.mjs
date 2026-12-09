@@ -21,7 +21,7 @@ db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS world (id INTEGER P
 db.exec('CREATE TABLE IF NOT EXISTS campaigns (id TEXT PRIMARY KEY, state TEXT NOT NULL)');
 const releaseRoot=join(dir,'releases');
 const releases=releaseStore(db,releaseRoot,fileURLToPath(new URL('./public/',import.meta.url)),process.env.ASGARD_BUILD_REF);
-const hall=hallStore(db,seasonService(db,Date.now,undefined,{engineFor:releases.engine}),Date.now,releases);
+const hall=hallStore(db,()=>seasonService(db,Date.now,undefined,{engineFor:releases.engine}),Date.now,releases);
 const traffic=trafficStore(db);
 const readCampaign=db.prepare('SELECT state FROM campaigns WHERE id=?');
 const writeCampaign=db.prepare('INSERT OR REPLACE INTO campaigns VALUES(?,?)');
@@ -135,12 +135,17 @@ const server=http.createServer(async(req,res)=>{
     }
     const campaignAPI=['/api/campaign/session','/api/campaign/state','/api/campaign/order'].includes(u.pathname);
     const seasonAPI=['/api/season/session','/api/season/state','/api/season/order','/api/season/ranking','/api/season/recovery','/api/season/restore','/api/season/preview','/api/season/production','/api/season/supplies','/api/season/claim-task'].includes(u.pathname);
-    const hallAPI=['/api/hall','/api/hall/leaders','/api/account/profile','/api/account/supplies','/api/account/visit','/api/account/register','/api/account/login','/api/account/logout','/api/lobby/create','/api/lobby/join','/api/lobby/start','/api/lobby/leave'].includes(u.pathname);
+    const hallAPI=['/api/hall','/api/hall/archive','/api/hall/leaders','/api/account/profile','/api/account/supplies','/api/account/visit','/api/account/register','/api/account/login','/api/account/logout','/api/lobby/create','/api/lobby/join','/api/lobby/start','/api/lobby/leave'].includes(u.pathname);
     if(!hallAPI && !seasonAPI && !campaignAPI && u.pathname!='/api/session' && u.pathname!='/api/world' && u.pathname!='/api/order'){json(res,404,{});return;}
     if(req.method==='POST' && (req.headers['sec-fetch-site']==='cross-site'||req.headers['content-type']?.split(';')[0]!=='application/json')){json(res,403,{});return;}
     const token=(req.headers.cookie||'').match(/(?:^|; *)asgard=([a-f0-9]{64})(?:;|$)/)?.[1];
     let me=token && db.prepare('SELECT player FROM sessions WHERE token=?').get(digest(token))?.player;
     if(hallAPI){
+      if(u.pathname==='/api/hall/archive'){
+        if(req.method!=='GET')throw problem(405,'Требуется GET.');
+        const q=u.searchParams;
+        json(res,200,hall.archive.browse(q.get('world'),Number(q.get('season')),Number(q.get('page'))));return;
+      }
       if(u.pathname==='/api/hall/leaders'){
         if(req.method!=='GET')throw problem(405,'Требуется GET.');
         json(res,200,hall.leaders(u.searchParams.get('world')||'classic'));return;
@@ -200,6 +205,7 @@ const server=http.createServer(async(req,res)=>{
       if(kind==='recovery' || kind==='restore')throw problem(410,'Привязать прежний ключ дома можно при регистрации в главном меню.');
       if(!hall.account(me) && !(kind==='ranking' && hall.isPublic(world)))
         throw problem(401,'Войдите в аккаунт через главное меню.');
+      const input=['order','claim-task'].includes(kind)?await body(req):null;
       const seasons=hall.realm(world,me);
       if(kind==='session')hall.visit(me);
       if(kind==='ranking'){
@@ -208,7 +214,6 @@ const server=http.createServer(async(req,res)=>{
         json(res,200,seasons.ranking(num,page));return;
       }
       if(kind==='claim-task'){
-        const input=await body(req);
         json(res,200,seasons.claimTask(me,input));return;
       }
       if(kind==='production'){
@@ -226,7 +231,7 @@ const server=http.createServer(async(req,res)=>{
         json(res,200,seasons.preview(me,Number(u.searchParams.get('id')),Number(u.searchParams.get('k')),u.searchParams.get('kind'),via,Number(u.searchParams.get('escort')||0)));return;
       }
       const hex=u.searchParams.has('center')?Number(u.searchParams.get('center')):null;
-      json(res,200,kind==='order'?seasons.order(me,await body(req)):seasons.view(me,hex,Number(u.searchParams.get('radius')||11)));return;
+      json(res,200,kind==='order'?seasons.order(me,input):seasons.view(me,hex,Number(u.searchParams.get('radius')||11)));return;
     }
     if(campaignAPI){
       const kind=u.pathname.split('/').pop();

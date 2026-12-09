@@ -77,6 +77,8 @@ const pager = (page, more, action) =>
       button('Далее', action, page + 1, !more) +
       '</div>'
     : '';
+let usersPage = 0, usersQuery = '', archivePage = 0;
+const operations = {rename:'Переименовать игру',speed:'Изменить скорость',restart:'Перезапустить игру',removeWorld:'Удалить игру',removeResult:'Удалить результат'};
 let user,
   generation = 0,
   days = 7,
@@ -290,7 +292,7 @@ function worlds(d, r) {
       live ? (end <= r.now ? 'Завершён' : 'Идёт') : 'Лобби',
       num(x.members),
       num(x.hours) + ' ч',
-      date(x.created),
+      date(x.created) + (!live && user.role === 'owner' ? button('Удалить лобби','removeWorld',JSON.stringify([x.id,0,x.title])) : ''),
     ];
   });
   $('view').innerHTML =
@@ -403,6 +405,13 @@ function worldPage(d) {
       ],
     ),
   );
+  if (user.role==='owner' && type==='world') {
+    const target = JSON.stringify([worldId,s.number,s.title]);
+    html += box('Управление игрой',
+      '<form id="world-name" class="filters"><label>Название<input name="title" required maxlength="48" value="'+escape(s.title)+'"></label><button>Переименовать</button></form>'+
+      (!s.finished && !s.waiting ? '<form id="world-speed" class="filters"><label>Скорость мира<input type="number" name="speed" min="1" max="720" step="1" required value="'+s.speed+'"></label><button>Изменить скорость</button></form>' : '') +
+      '<div class="actions">'+button(operations.restart,'restart',target)+button(operations.removeWorld,'removeWorld',target)+'</div>');
+  }
   const scores = d.leaders.map((r) => [num(r.rank), escape(r.name), num(r.total)]);
   html += box(
     'Лидеры сезона',
@@ -440,7 +449,10 @@ function fieldChanged() {
 }
 function audit(d) {
   header('Журнал изменений', 'Управление');
-  const rows = d.rows.map((r) => r.type === 'launch' ? [
+  const rows = d.rows.map((r) => operations[r.type] ? [
+    date(r.at),escape(r.actor),escape(r.name)+' · '+r.season,operations[r.type],
+    r.type==='rename' ? escape(r.before)+' → '+escape(r.value) : r.type==='speed' ? '×'+num(r.before)+' → ×'+num(r.speed) : '—','Подтверждено владельцем'
+  ] : r.type === 'launch' ? [
     date(r.at),escape(r.actor),'<a href="#world/'+encodeURIComponent(r.world)+'">'+escape(r.name)+'</a>',
     'Запуск сервера', '×'+num(r.speed), 'Создан публичный мир'
   ] : [
@@ -546,6 +558,124 @@ async function saveAccessForm(form) {
     submit.disabled = false;
   }
 }
+function usersPageView(d) {
+  header('Игроки', 'Зарегистрированные аккаунты');
+  $('view').innerHTML =
+    '<form id="user-search" class="filters"><label>Имя или ID<input name="q" value="' +
+    escape(usersQuery) +
+    '"></label><button>Найти</button></form>' +
+    (d.rows.length
+      ? table(
+          ['Имя', 'ID', 'Регистрация'],
+          d.rows.map((u) => [
+            '<a href="#user/' + encodeURIComponent(u.player) + '">' + escape(u.name) + '</a>',
+            escape(u.player),
+            u.registered ? date(u.registered) : 'Дата неизвестна'
+          ])
+        )
+      : empty('Аккаунтов по запросу нет.')) +
+    pager(usersPage, d.more, 'users-page');
+}
+
+function userProfileView(account, profile, names) {
+  header(account.name, 'Профиль игрока', '<a class="button-link" href="#users">Все игроки</a>');
+  const rows = Object.entries(profile.worlds)
+    .filter(([, h]) => h)
+    .map(([key, h]) => [
+      escape(names[key]),
+      escape(h.name),
+      num(h.rank),
+      num(h.total),
+      num(h.cities.length),
+      num(h.population),
+      num(h.units)
+    ]);
+  const history = Object.entries(profile.history).flatMap(([key, items]) =>
+    items.map((h) => [
+      escape(names[key]) + ' · ' + num(h.season),
+      escape(h.name),
+      num(h.rank),
+      num(h.total)
+    ])
+  );
+  $('view').innerHTML =
+    box(
+      'Аккаунт',
+      table(
+        ['Параметр', 'Значение'],
+        [
+          ['ID', escape(account.player)],
+          ['Логин', escape(account.login)],
+          ['Регистрация', account.registered ? date(account.registered) : 'Дата неизвестна'],
+          ['Матчи с друзьями', num(profile.matches.total)],
+          ['Завершено матчей', num(profile.matches.finished)],
+          ['Усиления на складе', num(profile.supplies.stock)]
+        ]
+      )
+    ) +
+    box(
+      'Текущие лиги',
+      rows.length
+        ? table(['Мир', 'Дом', 'Место', 'Очки', 'Города', 'Население', 'Отряды'], rows)
+        : empty('Игрок пока не вступил в лигу.')
+    ) +
+    box(
+      'Прошедшие сезоны',
+      history.length ? table(['Лига', 'Дом', 'Место', 'Очки'], history) : empty('Результатов пока нет.')
+    );
+}
+
+function archivePageView(d, single, page) {
+  header(
+    single ? d.title + ' · сезон ' + d.season : 'Архив лиг',
+    'Результаты',
+    single ? '<a class="button-link" href="#archive">Все результаты</a>' : ''
+  );
+  if (single)
+    $('view').innerHTML = box(
+      'Итоговая таблица',
+      date(d.closed) +
+        (d.rows.length
+          ? table(
+              ['Место', 'Дом', 'Очки'],
+              d.rows.map((r) => [num(r.rank), escape(r.name), num(r.total)])
+            )
+          : empty('Участников не было.')) +
+        pager(page, d.more, 'result-page')
+    );
+  else
+    $('view').innerHTML = box(
+      'Завершённые сезоны',
+      (d.rows.length
+        ? table(
+            ['Лига', 'Завершение', 'Дома', 'Победитель'],
+            d.rows.map((r) => [
+              '<a href="#result/' +
+                encodeURIComponent(r.world) +
+                '/' +
+                r.season +
+                '">' +
+                escape(r.title) +
+                ' · ' +
+                r.season +
+                '</a>',
+              date(r.closed),
+              num(r.count),
+              escape(r.winner || '—') +
+                (user.role === 'owner'
+                  ? button(
+                      'Удалить результат',
+                      'removeResult',
+                      JSON.stringify([r.world, r.season, r.title])
+                    )
+                  : '')
+            ])
+          )
+        : empty('Здесь появятся результаты завершённых сезонов.')) +
+        pager(archivePage, d.more, 'archive-page')
+    );
+}
+
 async function render({ reset = false, message = '' } = {}) {
   if (!user) return;
   const stamp = ++generation,
@@ -553,7 +683,7 @@ async function render({ reset = false, message = '' } = {}) {
   const route =
     section === 'world' && id
       ? 'world'
-      : ['worlds', 'audit', 'access', 'releases', 'launch'].includes(section)
+      : ['worlds', 'audit', 'access', 'releases', 'launch','users','user','archive','result'].includes(section)
         ? section
         : 'overview';
   const first = reset || (route === 'world' && id !== worldId);
@@ -570,7 +700,7 @@ async function render({ reset = false, message = '' } = {}) {
   }
   worldId = route === 'world' ? id : null;
   for (const a of document.querySelectorAll('nav a')) {
-    const active = a.hash === '#' + (['world','launch'].includes(route) ? 'worlds' : route);
+    const active = a.hash === '#' + (['world','launch'].includes(route) ? 'worlds' : route==='user' ? 'users' : route==='result' ? 'archive' : route);
     a.classList.toggle('active', active);
     if (active) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -581,7 +711,7 @@ async function render({ reset = false, message = '' } = {}) {
       {
         world: 'Мир',
         worlds: 'Миры и матчи',
-        launch: 'Новый сервер',
+        users:'Игроки',user:'Профиль игрока',archive:'Архив лиг',result:'Итоги сезона',launch: 'Новый сервер',
         overview: 'Обзор',
         audit: 'Журнал изменений',
         releases: 'Версии',
@@ -604,6 +734,17 @@ async function render({ reset = false, message = '' } = {}) {
     } else if (route === 'worlds') {
       const [data, rooms] = await Promise.all([api('overview?days=1'), api('rooms?page=' + roomPage)]);
       draw = () => worlds(data, rooms);
+    } else if (route==='users') {
+      const d=await api('users?'+new URLSearchParams({q:usersQuery,page:usersPage}));
+      draw=()=>usersPageView(d);
+    } else if (route==='user') {
+      const {user:account,profile,names}=await api('user?id='+encodeURIComponent(id));
+      draw=()=>userProfileView(account,profile,names);
+    } else if (route==='archive' || route==='result') {
+      const season=Number(location.hash.split('/')[2]), single=route==='result';
+      const page=Number(location.hash.split('/')[3])||0;
+      const d=await api('archive?'+new URLSearchParams(single?{world:id,season,page}:{page:archivePage}));
+      draw=()=>archivePageView(d,single,page);
     } else if (route === 'launch') {
       const options = await api('worlds/options');
       draw = () => {
@@ -690,6 +831,19 @@ document.addEventListener('click', (e) => {
   if (!b || b.disabled) return;
   const val = b.dataset.value;
   switch (b.dataset.action) {
+    case 'users-page': usersPage=Number(val); break;
+    case 'archive-page': archivePage=Number(val); break;
+    case 'result-page': location.hash=location.hash.split('/').slice(0,3).join('/')+'/'+val; return;
+    case 'restart':
+    case 'removeWorld':
+    case 'removeResult': {
+      const [world,season,title]=JSON.parse(val), type=b.dataset.action;
+      draft={lifecycle:{world,season,type,confirmed:true,request:crypto.randomUUID()}};
+      const warning=type==='restart'?'Идущая партия закончится. Очки сезона будут зафиксированы, участники начнут заново.':
+        type==='removeResult'?'Итоговая таблица исчезнет из архива. Восстановить её из панели нельзя.':
+        'Игроки утратят доступ к этой игре. Результаты начавшейся публичной лиги сохранятся в архиве.';
+      review(operations[type]+'?',title+(season?' · сезон '+season:' · лобби')+'\n'+warning,operations[type]); return;
+    }
     case 'holdings':
     case 'tab':
       houseFilter =
@@ -742,6 +896,23 @@ document.addEventListener('submit', (e) => {
     saveAccessForm(e.target);
     return;
   }
+  if (e.target.id==='user-search') {
+    e.preventDefault(); usersPage=0; usersQuery=e.target.elements.q.value.trim(); render(); return;
+  }
+  if (e.target.id==='world-name') {
+    e.preventDefault();
+    const value=e.target.elements.title.value.trim(), s=detail.season;
+    if (value===s.title) { notice('Это название уже установлено.'); return; }
+    draft={lifecycle:{type:'rename',world:worldId,season:s.number,value,before:s.title,confirmed:true,request:crypto.randomUUID()}};
+    review('Переименовать игру?',s.title+' → '+value,'Переименовать'); return;
+  }
+  if (e.target.id==='world-speed') {
+    e.preventDefault();
+    const speed=e.target.elements.speed.valueAsNumber, s=detail.season;
+    if (speed===s.speed) { notice('Такая скорость уже установлена.'); return; }
+    draft={lifecycle:{type:'speed',world:worldId,season:s.number,speed,before:s.speed,confirmed:true,request:crypto.randomUUID()}};
+    review('Изменить скорость мира?',s.title+' · ×'+s.speed+' → ×'+speed+'. Сроки текущих приказов и конца сезона будут пересчитаны.','Изменить скорость'); return;
+  }
   if (e.target.id === 'search') {
     e.preventDefault();
     query = e.target.elements.q.value.trim();
@@ -786,6 +957,14 @@ $('apply').onclick = async () => {
   if (!draft) return;
   $('apply').disabled = true;
   try {
+    if (draft.lifecycle) {
+      const operation=draft.lifecycle;
+      await api('lifecycle',operation);
+      draft=null; $('confirm').close();
+      if (operation.type==='removeWorld') location.hash='worlds';
+      else await render({message:'Изменение сохранено в журнале.'});
+      return;
+    }
     if (draft.launch) {
       const launched = await api('worlds',draft.launch);
       draft = null;

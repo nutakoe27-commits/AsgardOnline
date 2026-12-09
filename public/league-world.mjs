@@ -49,6 +49,8 @@ export function houseDecisions(h) {
 }
 
 export function unitOrders(h, u, t, now, speed = 1) {
+  if (u.militiaUntil)
+    return ['<span>Ополчение держит позицию ещё '+marchTime(u.militiaUntil-now,speed)+'</span>'];
   const orders = [],
     add = (label, act, args, primary = false) =>
       orders.push(button(label, act, args, primary ? 'primary' : ''));

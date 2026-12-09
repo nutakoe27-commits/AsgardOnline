@@ -241,6 +241,22 @@ test('CRM authenticates staff on its own host, checks roles and origin, and audi
   assert.equal(log.body.rows[0].reason, edit.reason);
   assert.equal((await call('/api/overview?days=7', { cookie: owner })).body.worlds.length, 2);
   assert.equal((await call('/api/rooms', { cookie: owner })).code, 200);
+  const restart={type:'restart',world:'classic',season:w.body.season.number,confirmed:true,request:'restart-season-test'};
+  const manage=(input,cookie=owner)=>call('/api/lifecycle',{input,cookie});
+  assert.equal((await manage(restart,viewer)).code,403);
+  assert.equal((await manage({...restart,confirmed:false})).code,400);
+  assert.equal((await manage(restart)).code,200);
+  assert.equal((await manage(restart)).code,200);
+  assert.equal((await manage({...restart,request:'already-restarted'})).code,409);
+  const archives=await call('/api/archive',{cookie:viewer});
+  assert.equal(archives.body.rows[0].season,restart.season);
+  const erase={...restart,type:'removeResult',request:'remove-season-result'};
+  assert.equal((await manage(erase,viewer)).code,403);
+  assert.equal((await manage(erase)).code,200);
+  assert.equal((await manage(erase)).code,200);
+  assert.equal((await call('/api/archive',{cookie:viewer})).body.rows.length,0);
+  assert.equal((await call('/api/users')).code,401);
+  assert.equal((await call('/api/users',{cookie:viewer})).code,200);
   const otherDevice = await signIn(first.login, first.password);
   const change = { currentPassword: first.password, newPassword: 'a new long owner password' };
   assert.equal(

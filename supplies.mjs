@@ -54,24 +54,24 @@ export function supplies(db, clock = Date.now) {
   }
   function spend(player, world, season, kind, city) {
     if (!Object.hasOwn(boosters, kind) || !Number.isSafeInteger(city))
-      throw Error('Выберите бустер и свой город.');
+      throw Error('Выберите усиление и свой город.');
     const day = Math.floor(clock() / dayMs);
     if (db.prepare('SELECT 1 FROM daily_supplies WHERE player=? AND used=?').get(player, day))
-      throw Error('Сегодня бустер уже применён. Следующая активация в 00:00 UTC.');
+      throw Error('Сегодня усиление уже применено. Следующая активация в 00:00 UTC.');
     if (
       ['citizens', 'settler'].includes(kind) &&
       db
         .prepare('SELECT 1 FROM daily_supplies WHERE player=? AND world=? AND season=? AND kind=?')
         .get(player, world, season, kind)
     )
-      throw Error('Этот редкий бустер уже применён в данном сезоне.');
+      throw Error('Редкое усиление уже применено в данном сезоне.');
     const spent = db
       .prepare(
         `UPDATE daily_supplies SET used=?,world=?,season=?,city=? WHERE player=? AND day=(
       SELECT min(day) FROM daily_supplies WHERE player=? AND kind=? AND used IS NULL)`
       )
       .run(day, world, season, city, player, player, kind);
-    if (!spent.changes) throw Error('В запасе нет такого бустера.');
+    if (!spent.changes) throw Error('В запасе нет такого усиления.');
   }
   const grant = db.prepare(`INSERT INTO season_supplies(player,world,season,source,kind)
     VALUES(?,?,?,?,?) ON CONFLICT(player,world,season,source) DO NOTHING`);
@@ -96,7 +96,7 @@ export function supplies(db, clock = Date.now) {
   }
   function spendReserve(player, world, season, kind, city) {
     if (!Number.isSafeInteger(city) || !Object.hasOwn(boosters, kind))
-      throw Error('Выберите бустер и свой город.');
+      throw Error('Выберите усиление и свой город.');
     const result = db
       .prepare(
         `UPDATE season_supplies SET city=? WHERE rowid=(
@@ -104,7 +104,7 @@ export function supplies(db, clock = Date.now) {
       ORDER BY source LIMIT 1)`
       )
       .run(city, player, world, season, kind);
-    if (!result.changes) throw Error('В резерве этого сезона нет такого бустера.');
+    if (!result.changes) throw Error('В резерве этого сезона нет такого усиления.');
   }
   function career(player) {
     return db

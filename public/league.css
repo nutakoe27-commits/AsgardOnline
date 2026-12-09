@@ -3528,3 +3528,18 @@ button.council-tile:hover, button.council-tile:focus-visible { background: #3150
   .contact-response select { width: 100%; }
   #ground-card .contact-response button { margin: 0; }
 }
+
+.tree-scroll { touch-action: none; cursor: grab; user-select: none; }
+.tree-scroll:active { cursor: grabbing; }
+.research-navigation { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem 1rem; padding:.4rem 0; }
+.research-navigation small { color:var(--muted); }
+.research-benefits { margin:.55rem 0; display:grid; gap:.35rem; }
+.research-benefits div { display:grid; grid-template-columns:minmax(7rem,auto) 1fr; gap:.6rem; }
+.research-benefits dt { font-weight:600; }
+.research-benefits dd { margin:0; }
+.research-benefits dd small { display:inline; }
+@media(max-width:600px){.research-benefits div{display:block}.research-navigation select{max-width:90vw}.research-detail{flex-wrap:wrap}}
+
+.tech-view .research-detail { max-height:42%; overflow:auto; align-items:flex-start; }
+.tech-view .science-queue[open] { max-height:22%; overflow:auto; }
+.tree-scroll:focus-visible { outline:2px solid var(--cream); outline-offset:-2px; }

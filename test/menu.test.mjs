@@ -6,17 +6,20 @@ import { hallStore } from '../hall-store.mjs';
 import { supplies } from '../supplies.mjs';
 import { HOUR, PERIOD } from '../public/league-map.mjs';
 import { coursePosition, lessons } from '../public/menu-course.mjs';
-import { deliverSupply } from '../public/league-engine.mjs';
+import * as currentEngine from '../public/league-engine.mjs';
+const {deliverSupply}=currentEngine;
 
-function fixture(t) {
+// Existing worlds can stay pinned to rules released before landing plans.
+function fixture(t, legacy = false) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   const start = Date.UTC(2026, 11, 6),
     time = { now: start },
     clock = () => time.now;
-  const open = () => seasonService(db, clock, new Date(start).toISOString());
+  const engineFor = legacy ? () => ({...currentEngine,openLandingReserve:undefined}) : undefined;
+  const open = () => seasonService(db, clock, new Date(start).toISOString(),{engineFor});
   const classic = open(),
-    hall = hallStore(db, classic, clock);
+    hall = hallStore(db, classic, clock, legacy ? {engine:engineFor,retainExistingMatches(){}} : null);
   return { db, time, clock, start, open, classic, hall, rewards: supplies(db, clock) };
 }
 function city(game, player, name = 'Ладога') {
@@ -103,7 +106,7 @@ test('rare supplies respect city occupancy, siege, local population and season u
   for (let i = 0; i < 10; i++) {
     rewards.visit('a');
     const k = rewards.status('a').issuedToday;
-    if (i === 9) assert.throws(() => rewards.spend('a', 'classic', 1, k, 1), /редкий/);
+    if (i === 9) assert.throws(() => rewards.spend('a', 'classic', 1, k, 1), /редкое усиление/i);
     rewards.spend('a', i === 9 ? 'swift' : 'classic', 1, k, 1);
     time.now += day;
   }
@@ -137,7 +140,7 @@ test('all guided exercises run on isolated maps without a server or real waiting
 });
 
 test('first enlistment determines the cumulative landing kit in season time, including old houses', (t) => {
-  const { db, classic, hall, rewards, start, time, open } = fixture(t);
+  const { db, classic, hall, rewards, start, time, open } = fixture(t,true);
   const day = 24 * HOUR;
   for (const [offset, total] of [
     [0, 0],
@@ -171,7 +174,7 @@ test('first enlistment determines the cumulative landing kit in season time, inc
 });
 
 test('fast league uses the same tiers ten times faster and unused reserves expire with its season', (t) => {
-  const { hall, time, start } = fixture(t);
+  const { hall, time, start } = fixture(t,true);
   const swift = hall.realm('swift', 'a');
   time.now = start + (7 * 24 * HOUR) / 10;
   swift.order('a', { action: 'join', request: 'swift-enlist', season: 1 });
@@ -223,7 +226,7 @@ test('quest rewards are based on accepted orders, claimable once per world and s
 });
 
 test('city supply uses scoped reserves first, preserves daily stock and rolls back a failed delivery', (t) => {
-  const { db, time, start, rewards, classic, open } = fixture(t);
+  const { db, time, start, rewards, classic, open } = fixture(t,true);
   for (let i = 0; i < 3; i++) {
     time.now = start + i * 24 * HOUR;
     rewards.visit('a');

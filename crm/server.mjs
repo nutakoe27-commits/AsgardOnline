@@ -118,6 +118,38 @@ export function startCRM({ db, hall, traffic, releases, body, host, bind = '0.0.
           reply(res, prior ? 200 : 201, { id });
           return;
         }
+        if (pathname === '/api/lifecycle') {
+          if (user.role !== 'owner') throw fail(403, 'Для изменений нужна роль владельца.');
+          const { world, season, request, type, speed, before, value } = input;
+          if (
+            typeof world !== 'string' ||
+            !Number.isSafeInteger(season) ||
+            season < 0 ||
+            typeof request !== 'string' ||
+            !/^[a-z0-9-]{12,64}$/i.test(request) ||
+            !['rename','speed', 'restart', 'removeWorld', 'removeResult'].includes(type) ||
+            input.confirmed !== true
+          )
+            throw fail(400, 'Подтвердите действие для выбранной игры.');
+          const change = JSON.stringify({ type, speed, before, value });
+          const prior = seen.get(user.login, request);
+          if (prior && (prior.world !== world || prior.season !== season || prior.change !== change))
+            throw fail(409, 'Номер операции уже занят.');
+          const record = (name) =>
+            insert.run(Date.now(), user.login, world, season, request, change, JSON.stringify({ name }));
+          if (!prior && type === 'removeResult') {
+            db.exec('SAVEPOINT remove_result');
+            try {
+              record(hall.archive.remove(world, season));
+              db.exec('RELEASE remove_result');
+            } catch (e) {
+              db.exec('ROLLBACK TO remove_result; RELEASE remove_result');
+              throw e;
+            }
+          } else if (!prior) hall.lifecycle(input, record);
+          reply(res, 200, { ok: true });
+          return;
+        }
         if (pathname !== '/api/edit') throw fail(404, 'Страница не найдена.');
         if (user.role !== 'owner') throw fail(403, 'Для изменений нужна роль владельца.');
         const { world, season, request, type, id, field, owner, before, value } = input;
@@ -157,6 +189,9 @@ export function startCRM({ db, hall, traffic, releases, body, host, bind = '0.0.
         if (user.role !== 'owner') throw fail(403,'Для запуска сервера нужна роль владельца.');
         data = {speed:worldSpeed, fields:editor({},'world',0).fields, builds:releases?.builds() || []};
       }
+      else if (pathname === '/api/users') data = hall.users(q.get('q') || '',number(q.get('page')||0,0,1000000));
+      else if (pathname === '/api/user') data = hall.userProfile(q.get('id') || '');
+      else if (pathname === '/api/archive') data = hall.archive.browse(q.get('world'),Number(q.get('season')),number(q.get('page')||0,0,1000000));
       else if (pathname === '/api/staff') data = { staff: auth.staff(token) };
       else if (pathname === '/api/overview') {
         const days = number(q.get('days') || 7, 1, 90);

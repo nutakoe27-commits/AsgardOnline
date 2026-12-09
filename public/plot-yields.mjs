@@ -29,6 +29,8 @@ for (const [name, improvement] of Object.entries(R.improvements)) {
   research.set(name, clauses);
 }
 
+export const improvementResearch = name => research.get(name) || [];
+
 const plotClauses = new Map();
 const bySource = new Map();
 for (const rule of [

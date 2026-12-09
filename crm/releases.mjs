@@ -190,7 +190,7 @@ export function releaseStore(db, root, source, label) {
       builds:builds(),
       worlds: db
         .prepare(
-          "SELECT w.world,max(w.season) season,w.build,m.title FROM release_worlds w LEFT JOIN managed_worlds m ON m.id=w.world WHERE w.world IN ('classic','swift') OR m.id IS NOT NULL GROUP BY w.world ORDER BY w.world",
+          "SELECT w.world,max(w.season) season,w.build,coalesce(n.title,m.title) AS title FROM release_worlds w LEFT JOIN world_names n ON n.world=w.world LEFT JOIN managed_worlds m ON m.id=w.world WHERE (w.world IN ('classic','swift') OR m.id IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM retired_worlds t WHERE t.world=w.world) GROUP BY w.world ORDER BY w.world",
         )
         .all(),
       history: history.slice(0, 25).map(({ change, ...row }) => ({ ...row, ...JSON.parse(change) })),

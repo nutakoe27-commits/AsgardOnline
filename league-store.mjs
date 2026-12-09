@@ -8,7 +8,7 @@ import { PERIOD, HOUR, valid } from './public/league-map.mjs';
 // Reads advance the deterministic clock without rewriting the world or generating journal entries.
 export function seasonService(
   db,
-  clock = Date.now,
+  baseClock = Date.now,
   scheduled = process.env.ASGARD_SEASON_START,
   options = {}
 ) {
@@ -16,7 +16,21 @@ export function seasonService(
   const scope = options.scope;
   const publicWorld = !options.roster && (!scope || scope === 'swift' || !!options.initialRules);
   const worldId = scope || 'classic';
-  const rewards = supplies(db, options.realClock || clock);
+  const wallClock = options.realClock || baseClock;
+  const rewards = supplies(db, wallClock);
+  db.exec(`CREATE TABLE IF NOT EXISTS world_runtime(world TEXT PRIMARY KEY, speed REAL NOT NULL,
+    anchor INTEGER NOT NULL, game INTEGER NOT NULL, round INTEGER NOT NULL, start INTEGER NOT NULL, opened INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS world_names(world TEXT PRIMARY KEY,title TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS season_dates(world TEXT NOT NULL, season INTEGER NOT NULL,
+    opened INTEGER NOT NULL, closed INTEGER NOT NULL, title TEXT, hidden INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(world,season));`);
+  const named = db.prepare('SELECT title FROM world_names WHERE world=?');
+  const title = () => named.get(worldId)?.title ?? options.title ?? 'Мидгард';
+  let runtime = db.prepare('SELECT * FROM world_runtime WHERE world=?').get(worldId);
+  const clock = () => runtime ? Math.round(runtime.game + (wallClock() - runtime.anchor) * runtime.speed) : baseClock();
+  const speed = () => runtime?.speed ?? options.speed ?? 1;
+  const gameStart = number => runtime ? runtime.start + (number - runtime.round) * PERIOD : epoch + (number - 1) * PERIOD;
+  const realAt = at => runtime ? runtime.anchor + (at - runtime.game) / runtime.speed : epoch + (at - epoch) / speed();
+  const openedAt = number => runtime?.round === number ? runtime.opened : realAt(gameStart(number));
   const prefix = scope ? 'realm_' : 'league_';
   const column = scope ? 'scope TEXT NOT NULL, ' : '';
   const key = scope ? 'scope,' : '';
@@ -49,7 +63,7 @@ export function seasonService(
     `CREATE INDEX IF NOT EXISTS ${prefix}player_orders ON ${prefix}orders(${key}actor,season,seq)`
   );
   const last = read('results', 'max(season) AS n', '1').get(...args()).n || 0;
-  let finished = !!(options.roster && last);
+  let finished = !!(options.roster && last >= (runtime?.round || 1));
   const checkpoint = read('checkpoint', '*', 'season=?');
   const journal = read('orders', '*', 'season=? AND seq>? ORDER BY seq');
   const hasOrders = read('orders', '1', 'season=? LIMIT 1');
@@ -58,10 +72,17 @@ export function seasonService(
   const archive = write('results', 'season,start,finish,standings', 'OR IGNORE');
   const history = read('results', '*', 'season=?');
   const save = write('checkpoint', 'season,seq,state', 'OR REPLACE');
+  const firstJoin = read(
+    'orders',
+    'at',
+    "actor=? AND season=? AND json_extract(payload,'$.action')='join' ORDER BY seq LIMIT 1"
+  );
   let w, sequence, lastSave, engine;
   function apply(actor, body) {
-    if (body.action === 'join') engine.enlist(w, actor, body.name, body.nation);
-    else {
+    if (body.action === 'join') {
+      const h = engine.enlist(w, actor, body.name, body.nation);
+      if (w.assistanceRules && !h.relanded) engine.openLandingReserve?.(w,h,h.joined);
+    } else {
       const h = w.houses[w.members[actor] - 1];
       if (!h) throw Error('Сначала займите место в сезоне.');
       if (body.action === 'supply') {
@@ -72,6 +93,7 @@ export function seasonService(
         engine.deliverSupply(w, h, city, body.kind);
       }
       else engine.command(w, h, body);
+      if (publicWorld) w.houses[h.seat-1].lastOrder=w.now;
     }
   }
   function restore(number) {
@@ -79,7 +101,7 @@ export function seasonService(
     const row = checkpoint.get(...args(number));
     w = row
       ? JSON.parse(row.state)
-      : engine.league(epoch + (number - 1) * PERIOD, number, (options.seed || 0) + number * 571);
+      : engine.league(gameStart(number), number, (options.seed || 0) + number * 571);
     if (!row && options.initialRules) {
       w.crmRules = { ...options.initialRules };
       w.crmRevision = 1;
@@ -142,17 +164,23 @@ export function seasonService(
     w.permanentVision = true;
     const migratedValleys = !w.valleys;
     w.valleys = true;
-    if (needsCheckpoint || retiredRules || migratedMap || migratedScouting || migratedVision || migratedValleys) persist();
+    // Older journals may contain an expedition order which was valid on a late landing.
+    // Replay those orders first, then record the switch to the new admission rules.
+    const enableAssistance = publicWorld && engine.openLandingReserve && !w.assistanceRules;
+    if (enableAssistance) {
+      for (const [actor, seat] of Object.entries(w.members)) {
+        const h = w.houses[seat-1];
+        const joined = h.relanded ? firstJoin.get(...args(actor,number))?.at ?? w.start : h.joined;
+        engine.openLandingReserve(w,h,joined);
+      }
+      w.assistanceRules = true;
+    }
+    if (enableAssistance || needsCheckpoint || retiredRules || migratedMap || migratedScouting || migratedVision || migratedValleys) persist();
   }
-  restore(options.roster ? 1 : last + 1);
+  restore(options.roster ? runtime?.round || 1 : Math.max(last + 1, runtime?.round || 1));
   const seasonDay = (at) => seasonDayAt(w.start, at);
-  const firstJoin = read(
-    'orders',
-    'at',
-    "actor=? AND season=? AND json_extract(payload,'$.action')='join' ORDER BY seq LIMIT 1"
-  );
   // Upgrade existing active houses from the original enlistment receipt, even after a second landing.
-  if (publicWorld && clock() < w.end) {
+  if (publicWorld && !engine.openLandingReserve && clock() < w.end) {
     const entries = read(
       'orders',
       'actor,min(at) AS joined',
@@ -160,8 +188,9 @@ export function seasonService(
     );
     db.exec('SAVEPOINT landing_backfill');
     try {
-      for (const e of entries.all(...args(w.number)))
+      for (const e of entries.all(...args(w.number))) {
         rewards.landing(e.actor, worldId, w.number, seasonDay(e.joined));
+      }
       db.exec('RELEASE landing_backfill');
     } catch (e) {
       db.exec('ROLLBACK TO landing_backfill; RELEASE landing_backfill');
@@ -194,11 +223,25 @@ export function seasonService(
       }))
     };
   }
+  function archiveSeason(end) {
+    db.exec('SAVEPOINT record_result');
+    try {
+      const stored = archive.run(...args(w.number, w.start, end, JSON.stringify(engine.ranks(w))));
+      if (stored.changes) {
+        db.prepare('INSERT INTO season_dates(world,season,opened,closed,title) VALUES(?,?,?,?,?)')
+          .run(worldId,w.number,Math.round(openedAt(w.number)),Math.round(realAt(end)),title());
+      }
+      db.exec('RELEASE record_result');
+    } catch (error) {
+      db.exec('ROLLBACK TO record_result; RELEASE record_result');
+      throw error;
+    }
+  }
   function tick() {
     const now = clock();
     while (now >= w.end) {
       engine.advanceLeague(w, w.end);
-      if (!finished) archive.run(...args(w.number, w.start, w.end, JSON.stringify(engine.ranks(w))));
+      if (!finished) archiveSeason(w.end);
       if (options.roster) {
         if (!finished) persist();
         finished = true;
@@ -225,10 +268,14 @@ export function seasonService(
       season.management = { ...w.crmRules };
     }
     season.publicLeague = publicWorld;
-    season.speed = options.speed || 1;
-    season.title = options.title || 'Мидгард';
-    season.realStart = epoch + (season.start - epoch) / season.speed;
-    season.realEnd = epoch + (season.end - epoch) / season.speed;
+    season.landingPlans = publicWorld && !!engine.openLandingReserve;
+    season.speed = speed();
+    season.title = title();
+    const savedDate = season.number === w.number ? null : db.prepare('SELECT opened,closed FROM season_dates WHERE world=? AND season=?').get(worldId,season.number);
+    season.realStart = savedDate?.opened ?? openedAt(season.number);
+    season.realEnd = savedDate?.closed ?? realAt(season.end);
+    season.realAnchor = runtime?.anchor ?? epoch;
+    season.gameAnchor = runtime?.game ?? epoch;
     if (options.roster) {
       season.limit = options.roster.length;
       season.finished = finished;
@@ -252,7 +299,7 @@ export function seasonService(
       if (body.action === 'join' && w.crmRules?.admissions === 0 && !w.members[actor])
         throw Error('В этом сезоне закрыт приём новых домов.');
       const redemption = body.action === 'supply';
-      if (redemption && !publicWorld) throw Error('Бустеры доступны только в публичных лигах.');
+      if (redemption && !publicWorld) throw Error('Усиления доступны только в публичных лигах.');
       const landing = publicWorld && body.action === 'join' && !Object.hasOwn(w.members, actor);
       const withRewards = landing || redemption;
       if (withRewards) db.exec('SAVEPOINT supply_order');
@@ -262,12 +309,12 @@ export function seasonService(
           if (body.source === 'season') rewards.spendReserve(actor, worldId, season, body.kind, body.id);
           else if (body.source === undefined || body.source === 'daily')
             rewards.spend(actor, worldId, season, body.kind, body.id);
-          else throw Error('Неизвестный запас бустеров.');
+          else throw Error('Неизвестный запас усилений.');
         }
         apply(actor, body);
         applied = true;
         sequence = Number(insert.run(...args(w.number, actor, request, w.now, payload)).lastInsertRowid);
-        if (landing) rewards.landing(actor, worldId, season, seasonDay(w.now));
+        if (landing && !engine.openLandingReserve) rewards.landing(actor, worldId, season, seasonDay(w.now));
         if (withRewards) db.exec('RELEASE supply_order');
       } catch (error) {
         if (withRewards) db.exec('ROLLBACK TO supply_order; RELEASE supply_order');
@@ -282,6 +329,8 @@ export function seasonService(
     tick();
     const active = !number || number === w.number;
     const past = active && !finished ? null : history.get(...args(number || w.number));
+    if (past && db.prepare('SELECT hidden FROM season_dates WHERE world=? AND season=?').get(worldId,past.season)?.hidden)
+      throw Error('Результат удалён из архива.');
     if (!active && !past) throw Error('Такого завершённого сезона нет.');
     const list = past ? JSON.parse(past.standings) : engine.ranks(w),
       pages = Math.max(1, Math.ceil(list.length / 25));
@@ -307,6 +356,62 @@ export function seasonService(
     lastSave = w.now;
   }
   return {
+    title,
+    seal() {
+      tick();
+      if (!finished && clock() >= w.start) archiveSeason(w.now);
+    },
+    reconfigure(action, newSpeed, record, beforeRestart) {
+      tick();
+      const previous = runtime,
+        wasFinished = finished,
+        previousSeason = w.number;
+      const restart = action === 'restart',
+        now = wallClock();
+      const rules = w.crmRules && { ...w.crmRules };
+      if (!restart && (finished || clock() < w.start)) throw Error('Скорость можно менять в идущей игре.');
+      db.exec('SAVEPOINT reconfigure_world');
+      try {
+        if (restart && !finished && clock() >= w.start) archiveSeason(w.now);
+        const start = restart ? now : w.start;
+        const config = {
+          speed: newSpeed ?? speed(),
+          anchor: now,
+          game: restart ? now : w.now,
+          round: w.number + Number(restart),
+          start,
+          opened: restart ? now : openedAt(w.number)
+        };
+        db.prepare('INSERT OR REPLACE INTO world_runtime VALUES(?,?,?,?,?,?,?)').run(
+          worldId,
+          config.speed,
+          config.anchor,
+          config.game,
+          config.round,
+          config.start,
+          Math.round(config.opened)
+        );
+        runtime = config;
+        if (restart) {
+          beforeRestart?.(config.round);
+          finished = false;
+          restore(config.round);
+          if (rules) {
+            w.crmRules = rules;
+            w.crmRevision = 1;
+            persist();
+          }
+        }
+        record(config.round, config.opened, realAt(w.end));
+        db.exec('RELEASE reconfigure_world');
+      } catch (error) {
+        db.exec('ROLLBACK TO reconfigure_world; RELEASE reconfigure_world');
+        runtime = previous;
+        finished = wasFinished;
+        if (restart) restore(previousSeason);
+        throw error;
+      }
+    },
     crmView(type, id, query, page, house) {
       tick();
       const season = describe({season:engine.overview(w)}).season;
@@ -317,7 +422,7 @@ export function seasonService(
       return {season, counts:{...counts, cities:Object.keys(w.cities).length, units:Object.keys(w.units).length},
         history:type === 'world' ? read('results',
           "season, json_array_length(standings) AS houses, json_extract(standings,'$[0].name') AS leader, json_extract(standings,'$[0].total') AS score",
-          '1 ORDER BY season DESC LIMIT 10').all(...args()) : [],
+          'season NOT IN (SELECT season FROM season_dates WHERE hidden=1 AND world=?) ORDER BY season DESC LIMIT 10').all(...args(worldId)) : [],
         selection:id === null ? null : editor(w,type,id),
         list:type === 'world' ? null : objectList(w,type,query,page,house),
         leaders:engine.ranks(w).slice(0,10).map(({rank,name,total}) => ({rank,name,total}))};
@@ -374,6 +479,7 @@ export function seasonService(
         city,
         ready: plan.tasks.filter((t, i) => !t.claimed && t.count >= supplyTasks[i].goal).map(t => t.id),
         name: c.name,
+        assistance:engine.landingChoices?.(w,h,c),
         items: Object.keys(boosters).map((kind) => {
           const local = reserve[kind] || 0,
             shared = daily.inventory[kind] || 0;
@@ -383,7 +489,7 @@ export function seasonService(
               ? 'Нет в запасе.'
               : engine.supplyRestriction(w, h, c, kind) ||
                 (!local && daily.usedToday
-                  ? 'Следующий ежедневный бустер можно применить в 00:00 UTC.'
+                  ? 'Следующее ежедневное усиление можно применить в 00:00 UTC.'
                   : null) ||
                 (daily.rareUses.some(
                   (r) => r.kind === kind && r.world === worldId && r.season === w.number
@@ -403,7 +509,7 @@ export function seasonService(
       ).all(...args(actor, w.number));
       return seasons.flatMap(({ season, first }) => {
         const archive = history.get(...args(season));
-        if (!archive) return [];
+        if (!archive || db.prepare('SELECT hidden FROM season_dates WHERE world=? AND season=?').get(worldId, season)?.hidden) return [];
         // Seats are allocated by first successful enlistment. Repeated joins keep the same seat.
         const seat = read(
           'orders',

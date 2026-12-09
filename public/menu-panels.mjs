@@ -116,8 +116,8 @@ export function profilePanel(profile, account, directory) {
       ['Дома в лигах', houses.length],
       ['Матчи с друзьями', matches.total],
       ['Завершено матчей', matches.finished],
-      ['Получено бустеров', supplies.total + profile.seasonalTotals.received],
-      ['Использовано бустеров', supplies.total - supplies.stock + profile.seasonalTotals.spent]
+      ['Получено усилений', supplies.total + profile.seasonalTotals.received],
+      ['Использовано усилений', supplies.total - supplies.stock + profile.seasonalTotals.spent]
     ]) +
     (houses.length
       ? '<div class="grid">' +
@@ -214,9 +214,10 @@ export function boosterPanel(profile, world, directory) {
   const s = profile.supplies;
   const house = profile.worlds[world];
   const plan = house?.supplyPlan;
-  const speed = directory.find(w => w.id === world).speed;
+  const league = directory.find(w => w.id === world);
+  const speed = league?.speed || 1;
   const nextDay = s.total % rewardCycle.length;
-  return (
+  const daily = (
     '<div class="section-head"><h2>Ежедневный запас</h2><b class="pill">' +
     s.stock +
     ' / ' +
@@ -247,18 +248,19 @@ export function boosterPanel(profile, world, directory) {
       )
       .join('') +
     '</ol>' +
-    details(Object.entries(boosters).map(([kind, b]) => [b.name, s.inventory[kind] || 0])) +
+    details(Object.entries(boosters).map(([kind, b]) => [b.name, s.inventory[kind] || 0]))
+  );
+  if (!league) return daily + '<p>Сейчас нет публичных лиг.</p>';
+  return daily + (
     '<div class="section-head"><h2>Сезонное снабжение</h2>' +
     leagueTabs(world, directory) +
     '</div>' +
-    '<details class="supply-tiers"><summary>Первая экспедиция</summary><p>В первые двое игровых суток после высадки столица может принять рабочего или разведчика с 15 золота. Откройте управление столицей и выберите «Снарядить экспедицию».</p></details>' +
-    '<details class="supply-tiers"><summary>Помощь при поздней высадке</summary><p>Все достигнутые ступени складываются. В этой лиге игровые сутки длятся ' + realDuration(86400000 / speed) + ' реального времени.</p>' +
-    details(landingSupplies.map((step) => ['С ' + step.day + '-го дня', '+1 · ' + boosters[step.kind].name])) + '</details>' +
+    '<details class="supply-tiers"><summary>Первая экспедиция</summary><p>При обычной высадке в первые двое игровых суток столица может принять рабочего или разведчика с 15 золота. Откройте управление столицей и выберите «Снарядить экспедицию».</p></details>' +
+    '<details class="supply-tiers"><summary>Помощь при поздней высадке</summary><p>В этой лиге игровые сутки длятся ' + realDuration(86400000 / speed) + ' реального времени.</p>' +
+    (league?.landingPlans ? '<p>С 4-го игрового дня доступен набор на выбор: поселенцы, мастера или дружина. С 10-го дня выдаются два заряда боевого резерва, с 20-го — три. Применяйте их через снабжение города.</p>' : details(landingSupplies.map((step) => ['С ' + step.day + '-го дня', '+1 · ' + boosters[step.kind].name]))) + '</details>' +
     (plan
       ? '<p>Ваша первая высадка — день ' +
         plan.landingDay +
-        '. Стартовых бустеров: ' +
-        landingSupplies.filter((step) => plan.landingDay >= step.day).length +
         '.</p>' +
         details([
           ['Еда в резерве', plan.inventory.food || 0],
@@ -291,7 +293,7 @@ export function boosterPanel(profile, world, directory) {
       })
       .join('') +
     '</ul>' +
-    '<p>Резерв действует до конца сезона в выбранной лиге. Применить бустер можно на карте: откройте свой город и нажмите «Снабжение». Сначала расходуется резерв, затем ежедневный запас.</p>' +
+    '<p>Резерв действует до конца сезона в выбранной лиге. Применить усиление можно на карте: откройте свой город и нажмите «Снабжение». Сначала расходуется резерв, затем ежедневный запас.</p>' +
     '<a class="action" href="' +
     (house ? '/play?world=' : '/?world=') +
     world +

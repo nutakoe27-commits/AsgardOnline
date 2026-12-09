@@ -6,9 +6,10 @@ const pages = {
   learn: ['Школа ярла', 'Освой управление домом на учебной карте. Прогресс хранится в этом браузере.'],
   worlds: ['Миры Асгарда', 'Выбери темп сезона или собери друзей для короткого матча.'],
   friends: ['Игра с друзьями', 'Собери от двух до шести участников по приглашению.'],
+  archive: ['Архив лиг','Итоговые таблицы завершённых публичных сезонов.'],
   honour: ['Зал славы', 'Десять сильнейших домов каждой лиги по очкам текущего сезона.'],
   profile: ['Мой профиль', 'Владения, достижения и результаты твоего аккаунта.'],
-  boosters: ['Бустеры', 'Ежедневные припасы, задания и помощь при поздней высадке.'],
+  boosters: ['Усиления', 'Ежедневные припасы, задания и помощь при поздней высадке.'],
   settings: ['Настройки', 'Выбор сохраняется на этом устройстве.']
 };
 function currentTab() {
@@ -22,6 +23,7 @@ const params = () => new URLSearchParams(location.search);
 let tab = currentTab(),
   activeUrl = location.href,
   roomId = params().get('room');
+let archiveData, archivePage=0, archiveWorld=null, archiveSeason=null;
 let league = 'classic',
   profile,
   leaders,
@@ -45,7 +47,7 @@ const date = (ms) =>
     hour: '2-digit',
     minute: '2-digit'
   });
-const plural = (n) => (n === 1 ? '1 час' : n + ' часа');
+const plural = (n) => [1,2,3].includes(n) ? (n===1?'1 час':n+' часа') : realDuration(n*3600000);
 const status = { waiting: 'Сбор игроков', playing: 'Идёт матч', finished: 'Матч завершён' };
 async function api(path, body) {
   const res = await fetch('/api/' + path, {
@@ -289,17 +291,81 @@ function render() {
     course.showCourse(content);
     return;
   }
+  if (tab === 'archive') {
+    const d = archiveData,
+      back = '<button data-tab="honour">К текущему рейтингу</button>';
+    const navigation = d
+      ? '<div class="switcher">' +
+        (archivePage ? '<button data-results-page="' + (archivePage - 1) + '">Назад</button>' : '') +
+        (d.more ? '<button data-results-page="' + (archivePage + 1) + '">Далее</button>' : '') +
+        '</div>'
+      : '';
+    if (!d) content.innerHTML = back + '<p role="status">Загружаем результаты…</p>';
+    else if (archiveWorld)
+      content.innerHTML =
+        '<button data-results-list>Все завершённые лиги</button><h2>' +
+        escape(d.title) +
+        ' · сезон ' +
+        d.season +
+        '</h2><p>' +
+        date(d.opened) +
+        ' — ' +
+        date(d.closed) +
+        ' · участников ' +
+        d.count +
+        '</p>' +
+        (d.rows.length
+          ? '<table class="ranking"><thead><tr><th>Место</th><th>Дом</th><th>Очки</th></tr></thead><tbody>' +
+            d.rows
+              .map(
+                (r) =>
+                  '<tr><td>' + r.rank + '</td><td>' + escape(r.name) + '</td><td>' + r.total + '</td></tr>'
+              )
+              .join('') +
+            '</tbody></table>'
+          : '<p>В сезоне не было участников.</p>') +
+        navigation;
+    else
+      content.innerHTML =
+        back +
+        (d.rows.length
+          ? '<div class="grid">' +
+            d.rows
+              .map(
+                (r) =>
+                  '<article class="card"><small>' +
+                  date(r.closed) +
+                  '</small><h2>' +
+                  escape(r.title) +
+                  ' · сезон ' +
+                  r.season +
+                  '</h2><p>' +
+                  (r.count
+                    ? 'Первое место · ' + escape(r.winner) + ' · ' + r.score + ' очк.'
+                    : 'В сезоне не было участников.') +
+                  '</p><button data-results-world="' +
+                  escape(r.world) +
+                  '" data-season="' +
+                  r.season +
+                  '">Итоговая таблица</button></article>'
+              )
+              .join('') +
+            '</div>'
+          : '<p>Завершённых лиг пока нет.</p>') +
+        navigation;
+    return;
+  }
   if (tab === 'honour') {
     content.innerHTML =
-      '<div class="section-head"><h2>Десятка лиги</h2>' +
+      '<button data-tab="archive">Архив завершённых лиг</button><div class="section-head"><h2>Десятка лиги</h2>' +
       leagueTabs(league, data.worlds) +
       '</div>' +
-      (leaders ? leaderboard(leaders) : '<p role="status">Загружаем рейтинг…</p>');
+      (!league ? '<p>Сейчас нет действующих лиг.</p>' : leaders ? leaderboard(leaders) : '<p role="status">Загружаем рейтинг…</p>');
     return;
   }
   if (tab === 'boosters' && !data.account) {
     content.innerHTML =
-      '<h2>Снабжение дома</h2><p>Войдите, чтобы получить ежедневный бустер и проверить задания своих домов. Поздняя высадка даёт дополнительную еду и инструменты для города.</p>' +
+      '<h2>Снабжение дома</h2><p>Войдите, чтобы получить ежедневное усиление и проверить задания своих домов. Поздняя высадка даёт дополнительную еду и инструменты для города.</p>' +
       authForm();
     return;
   }
@@ -319,7 +385,13 @@ async function refreshSection() {
       const module = await import('./course-view.mjs');
       if (version !== extraVersion) return;
       course = module;
-    } else if (tab === 'honour') {
+    } else if (tab === 'archive') {
+      const q=new URLSearchParams({page:archivePage});
+      if (archiveWorld) {q.set('world',archiveWorld);q.set('season',archiveSeason);}
+      const result=await api('hall/archive?'+q);
+      if(version!==extraVersion)return;
+      archiveData=result;
+    } else if (tab === 'honour' && league) {
       const result = await api('hall/leaders?world=' + league);
       if (version !== extraVersion) return;
       leaders = result;
@@ -332,7 +404,8 @@ async function refreshSection() {
   } catch (e) {
     if (version === extraVersion) {
       $('content').innerHTML =
-        '<p>' + escape(e.message) + '</p><button data-retry>Повторить загрузку</button>';
+        '<p>' + escape(e.message) + '</p><button data-retry>Повторить загрузку</button>' +
+        (tab==='archive' ? '<button data-results-list>Все завершённые лиги</button>' : '');
     }
   }
 }
@@ -368,14 +441,18 @@ function showRoom(id) {
   roomId = id;
   tab = 'friends';
 }
+function updateDirectory(fresh) {
+  data = fresh;
+  if (!data.worlds.some(w=>w.id===supplyWorld)) supplyWorld=data.worlds[0]?.id;
+  if (!data.worlds.some(w=>w.id===league)) league=data.worlds[0]?.id;
+}
 async function load() {
   const version = ++revision;
   const fresh = await api('hall');
   if (version !== revision) return;
   if (fresh.account) await api('account/visit', {});
   if (version !== revision) return;
-  data = fresh;
-  if (!data.worlds.some(w => w.id === supplyWorld)) supplyWorld = 'classic';
+  updateDirectory(fresh);
   render();
   await refreshSection();
 }
@@ -401,7 +478,13 @@ document.addEventListener('click', (e) => {
     void openHall();
     return;
   }
+  if (b.hasAttribute('data-results-list') || b.dataset.resultsWorld || b.hasAttribute('data-results-page')) {
+    if (b.hasAttribute('data-results-page')) archivePage=Number(b.dataset.resultsPage);
+    else {archivePage=0;archiveWorld=b.dataset.resultsWorld||null;archiveSeason=Number(b.dataset.season);}
+    archiveData=null; render(); void refreshSection(); return;
+  }
   if (b.dataset.tab) {
+    if (b.dataset.tab==='archive') { archiveData=null;archivePage=0;archiveWorld=null;archiveSeason=null; }
     location.assign(sectionUrl(b.dataset.tab));
     return;
   }
@@ -525,7 +608,7 @@ async function poll() {
     if (version !== revision || tab !== 'friends' || prior.id !== roomId || busy) return;
     const updated = fresh.rooms.find((r) => r.id === roomId);
     if (!fresh.account || JSON.stringify(prior) !== JSON.stringify(updated)) {
-      data = fresh;
+      updateDirectory(fresh);
       render();
     }
   } catch (e) {
@@ -542,13 +625,17 @@ async function refreshPublic() {
     if (expected === 'worlds') {
       const fresh = await api('hall');
       if (expected === tab && version === extraVersion && !busy) {
-        data = fresh;
+        updateDirectory(fresh);
         render();
       }
     } else if (expected === 'honour') {
-      const fresh = await api('hall/leaders?world=' + league);
+      const directory=await api('hall');
+      if(expected!==tab || version!==extraVersion || busy)return;
+      const oldDirectory=JSON.stringify(data.worlds);
+      updateDirectory(directory);
+      const fresh = league ? await api('hall/leaders?world=' + league) : null;
       if (expected === tab && version === extraVersion && !busy) {
-        const changed = JSON.stringify(fresh) !== JSON.stringify(leaders);
+        const changed = JSON.stringify(fresh) !== JSON.stringify(leaders) || oldDirectory!==JSON.stringify(data.worlds);
         leaders = fresh;
         if (changed) render();
       }

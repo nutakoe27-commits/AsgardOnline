@@ -57,10 +57,10 @@ test('a latecomer can equip immediately and bring the new economy online after s
   const order = (actor, body, request) => game.order(actor, { ...body, request, season: 1 });
   const first = order('a', { action: 'join' }, 'join-first');
   const id = order('a', { action: 'found', id: first.me.units[0].id }, 'found-first').me.cities[0].k;
-  const kit = { action: 'outfit', id, name: 'Scout' };
+  const kit = { action: 'reserve', id, kind: 'settlers' };
   order('a', kit, 'kit-first');
-  assert.equal(order('a', kit, 'kit-first').me.units.length, 2);
-  assert.throws(() => order('a', { ...kit, name: 'Worker' }, 'kit-second'), /один раз/);
+  assert.equal(order('a', kit, 'kit-first').me.units.length, 3);
+  assert.throws(() => order('a', { ...kit, kind: 'masters' }, 'kit-second'), /уже выбран/);
   order('a', { action: 'governor', id, name: 'production' }, 'assign-city');
   order('a', { action: 'garrison', id, unit: first.me.units[1].id }, 'assign-guard');
   order('a', { action: 'research', name: 'Pottery' }, 'choose-science');
@@ -69,7 +69,7 @@ test('a latecomer can equip immediately and bring the new economy online after s
   assert.ok(!game.citySupplies('a', id).ready.includes('scholars'));
   now += HOUR;
   const state = open().view('a').me;
-  assert.equal(state.outfit, 'Scout');
+  assert.equal(state.reserve.plan, 'settlers');
   assert.equal(state.cities[0].governor, 'production');
   assert.equal(state.guard.unit, first.me.units[1].id);
   assert.ok(state.cities[0].prod > 0);

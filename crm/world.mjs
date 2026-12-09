@@ -27,11 +27,15 @@ const fields = {
   unit: { hp: ['Здоровье', 1, 100], xp: ['Опыт', 0, 100000] },
 };
 export const worldSpeed = { min: 1, max: 240, value: 1 };
-export function worldSettings(input) {
+export function worldTitle(value) {
   const title =
-    typeof input.title === 'string' ? input.title.normalize('NFKC').trim().replace(/\s+/gu, ' ') : '';
+    typeof value === 'string' ? value.normalize('NFKC').trim().replace(/\s+/gu, ' ') : '';
   if (!title || title.length > 48 || /[\p{Cc}\p{Cf}]/u.test(title))
     throw Error('Укажите название до 48 символов.');
+  return title;
+}
+export function worldSettings(input) {
+  const title=worldTitle(input.title);
   const speed = input.speed;
   if (!Number.isInteger(speed) || speed < worldSpeed.min || speed > worldSpeed.max)
     throw Error('Скорость должна быть целым числом от 1 до 240.');

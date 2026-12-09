@@ -51,3 +51,9 @@ export const supplyTasks = [
 ];
 
 export const seasonDayAt = (start, at) => Math.max(1, 1 + Math.floor((at - start) / 86400000));
+
+export const landingPlans = {
+  settlers: {name:'Новые земли', effect:'Поселенец, рабочий и 20 пищи в выбранный город.'},
+  masters: {name:'Гильдия мастеров', effect:'Оплатите половину стоимости двух разных проектов. Завершение проверяется при городском сборе.'},
+  defenders: {name:'Дружина ярла', effect:'Два постоянных отряда — пехота и стрелки. Вооружение соответствует освоенным технологиям дома или большинства держав.'}
+};
