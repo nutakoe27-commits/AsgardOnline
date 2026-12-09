@@ -108,7 +108,8 @@ export function installHelp(describe, extra = '') {
     );
   }
   function enter(el, p, how) {
-    if (!el) return close();
+    if (source === 'click' && how === 'hover') return;
+    if (!el || el.hasAttribute('data-click-help')) return close();
     clearTimeout(hideTimer);
     hideTimer = null;
     if (anchor === el && source === how) {
@@ -175,6 +176,7 @@ export function installHelp(describe, extra = '') {
       swallow = null;
       if (e.pointerType === 'touch') touches.add(e.pointerId);
       if (tip.contains(e.target) && touches.size < 2) return;
+      if (source === 'click' && anchor === targetAt(e.target)) return;
       dismiss();
       if (e.pointerType !== 'touch' || touches.size !== 1 || !e.isPrimary) return;
       const el = targetAt(e.target);
@@ -221,7 +223,16 @@ export function installHelp(describe, extra = '') {
         e.stopImmediatePropagation();
         return;
       }
-      if (!tip.contains(e.target)) close();
+      const el = targetAt(e.target);
+      if (el?.hasAttribute('data-click-help')) {
+        if (anchor === el && source === 'click') return close();
+        close();
+        bind(el);
+        point = null;
+        source = 'click';
+        signature = key(el);
+        show();
+      } else if (!tip.contains(e.target)) close();
     },
     true
   );
@@ -255,6 +266,10 @@ export function installHelp(describe, extra = '') {
     (e) => {
       keyboard = true;
       swallow = null;
+      if (e.target.hasAttribute?.('data-click-help') && ['Enter',' '].includes(e.key)) {
+        e.preventDefault();
+        e.target.click();
+      }
       if (e.key === 'Escape' && anchor) {
         if (!tip.hidden) {
           e.preventDefault();
@@ -313,7 +328,7 @@ export function installHelp(describe, extra = '') {
     if (!anchor || anchor.isConnected) return;
     const host = document.querySelector('dialog[open]') || document;
     const replacement =
-      source === 'focus'
+      source === 'focus' || source === 'click'
         ? [...host.querySelectorAll(selector)].find((el) => key(el) === signature)
         : targetAt(document.elementFromPoint(point.x, point.y));
     if (!replacement || key(replacement) !== signature) return dismiss();

@@ -39,6 +39,7 @@ export function troopGroups(t, house, selected) {
 export const fieldLabels = { observe:'Наблюдать за рубежом', holdFord:'Держать переправу',
   fallBack:'При угрозе отойти в город', coverSettler:'Прикрывать поселенца' };
 export function troopDuty(u, house) {
+  if (u.chase) return {label:'Преследует цель',group:'battle'};
   if (u.combat || u.assault || u.job === 'shot') {
     const label = u.combat && !u.combat.attacking ? 'Под атакой' : u.assault ? 'В осаде' : 'Атакует';
     return { label, group: 'battle' };
@@ -67,6 +68,7 @@ export function nearbyAttackers(house, k, now) {
     if (u.combat || u.assault || u.due || u.trip || u.escortFor || u.hold || house.guard?.unit === u.id ||
         weapon.unitType.includes('Civilian') || (!weapon.strength && !weapon.rangedStrength)) return false;
     const d = distance(u.k, k);
+    if (house.pursuitOrders) return !(u.reloadUntil > now) && d <= 18 && !u.militiaUntil && !u.autoExplore;
     if (!weapon.rangedStrength) return d === 1;
     return !(u.reloadUntil > now) && d <= (weapon.range || 2) + Number(u.promotions?.includes('Extended Range') || false);
   }).sort((a, b) => distance(a.k, k) - distance(b.k, k) || a.id - b.id);

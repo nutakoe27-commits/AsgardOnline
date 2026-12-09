@@ -65,7 +65,7 @@ export function unitOrders(h, u, t, now, speed = 1) {
     add('Снять поручение · ' + fieldLabels[u.duty.kind], 'order', {action:'endDuty',id:u.id}, true);
     return orders;
   }
-  if (u.assault) {
+  if (u.chase || u.assault) {
     add('Прекратить атаку', 'order', { action: 'stop', id: u.id }, true);
     return orders;
   }
@@ -119,10 +119,15 @@ export function unitOrders(h, u, t, now, speed = 1) {
     add('Проложить тракт', 'target', { kind: 'tract', id: u.id }, true);
   if (u.type === 'Settler') add('Основать город', 'found', { id: u.id }, true);
   const weapon = R.units[u.type];
-  if (weapon.rangedStrength && !(u.reloadUntil > now))
+  if (h.pursuitOrders && !weapon.unitType.includes('Civilian') && (weapon.strength || weapon.rangedStrength))
+    add('Атаковать', 'target', {kind:'pursue', combatOnly:true, id:u.id}, !orders.length);
+  else if (weapon.rangedStrength && !(u.reloadUntil > now))
     add('Выбрать цель обстрела', 'target', { kind:'shot', id:u.id }, !orders.length);
   else if (!weapon.rangedStrength && weapon.strength && !weapon.unitType.includes('Civilian'))
     add('Атаковать', 'target', { kind:'move', combatOnly:true, id:u.id }, !orders.length);
+  const upgrade = R.units[R.units[u.type].upgradesTo];
+  if (u.promotionsAvailable.length || (upgrade && (!upgrade.requiredTech || h.tech.includes(upgrade.requiredTech))))
+    add('Улучшить', 'promotions', {id:u.id});
   add('Проложить маршрут', 'target', { kind: 'move', id: u.id }, !orders.length);
   add('План поручений', 'taskDesk', {id:u.id});
   for (const n of u.projects)
@@ -132,8 +137,6 @@ export function unitOrders(h, u, t, now, speed = 1) {
       name: n
     });
   add(u.fort ? 'Снять укрепление' : 'Укрепиться и лечиться', 'order', { action: 'fort', id: u.id });
-  for (const n of u.promotionsAvailable)
-    add(titleOf(n), 'order', { action: 'promote', id: u.id, name: n });
   if (u.faithOf && u.charges > 0) add('Распространить веру', 'target', { kind: 'spread', id: u.id });
   if (R.units[u.type].uniques?.includes('Spaceship part'))
     add('Собрать часть корабля', 'order', { action: 'assemble', id: u.id });
@@ -143,9 +146,6 @@ export function unitOrders(h, u, t, now, speed = 1) {
     if (['Great Scientist', 'Great Merchant', 'Great Engineer', 'Great Artist'].includes(u.type))
       add('Использовать способность', 'order', { action: 'great', id: u.id });
   }
-  const next = R.units[u.type].upgradesTo;
-  if (next && h.tech.includes(R.units[next].requiredTech))
-    add('Перевооружить · ' + titleOf(next), 'order', { action: 'upgrade', id: u.id });
   if (t?.work && t.owner !== h.seat)
     add('Разграбить улучшение', 'order', { action: 'pillage', id: u.id });
   return orders;
@@ -211,7 +211,13 @@ export function tilePanel(h, t, wallDate = at => at) {
   if (foreign && foreign !== h.seat)
     body += button('Открыть дипломатию', 'diplo', { id: foreign }, 'wide');
   if (t.c?.owner === 0)
-    body += group(
+    body += minorDiplomacy(h,t,wallDate);
+  if (t.c?.owner > 0 && h.tech.includes('Printing Press'))
+    body += button('Отправить разведчика', 'order', { action: 'spy', k: t.k }, 'wide');
+  return body;
+}
+export function minorDiplomacy(h,t,wallDate) {
+  return group(
       'Вольный город',
       row('Влияние', fmt(h.minor?.[t.k] || 0)) +
         (t.market
@@ -247,9 +253,6 @@ export function tilePanel(h, t, wallDate = at => at) {
         button('Посольство · 50 золота', 'order', { action: 'envoy', k: t.k }, 'wide') +
         '<p>Уничтожьте лагерь в этих землях, чтобы получить 50 влияния. Город можно захватить отрядом ближнего боя.</p>'
     );
-  if (t.c?.owner > 0 && h.tech.includes('Printing Press'))
-    body += button('Отправить разведчика', 'order', { action: 'spy', k: t.k }, 'wide');
-  return body;
 }
 export function stockBar(h) {
   const sign = n => (n >= 0 ? '+' : '') + fmt(n);
@@ -259,7 +262,7 @@ export function stockBar(h) {
     const local = key === 'food' || key === 'production';
     const value = local ? sign(total) : fmt(key === 'happiness' ? h.happy ?? 9 : h[key]);
     const gain = h.hourlyIncome?.[key]?.net ?? total;
-    return '<span tabindex="0" data-stat="'+key+'" aria-label="'+esc(name+' '+value+(local?' за игровой час':''))+'"><em>'+
+    return '<span tabindex="0" role="button" data-click-help data-stat="'+key+'" aria-label="'+esc(name+' '+value+(local?' за игровой час':''))+'"><em>'+
       yieldIcon(key)+'</em><small>'+name+'</small><b>'+value+'</b>'+
       (!local && key !== 'happiness' && gain ? '<i>('+sign(gain)+')</i>' : '')+'</span>';
   }).join('');

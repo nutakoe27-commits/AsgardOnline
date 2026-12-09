@@ -3641,3 +3641,39 @@ body.guided-landing { grid-template-rows: auto auto minmax(0,1fr) auto; }
 .project-effect strong { font:600 1.15rem/1.2 system-ui; }
 .project-effect .increase { color:#b9e7ab; }
 .project-effect .decrease { color:#ffc0a8; }
+
+/* The city keeps one navigator when moving between plots and projects. */
+#sheet[data-view="city"] .city-mobile-tabs {
+  display:flex; flex:none; gap:5px; padding:6px 10px; background:#172d37;
+  border-bottom:1px solid #56706f;
+}
+.city-mobile-tabs button { min-width:0; }
+#sheet[data-view="city"] .build-desk { flex:1; height:auto; }
+@media (min-width:721px) {
+  .city-mobile-tabs button { padding-inline:18px; }
+  .city-view[data-tab="stats"] { grid-template-columns:minmax(0,1fr) minmax(260px,1fr); }
+  .city-view[data-tab="stats"] .city-construction { display:none; }
+}
+.tech-view .research-detail {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(145px,25%);
+  gap:14px; padding:12px 18px; background:#213640; border-top:2px solid #a68b61;
+}
+.research-detail > :first-child { min-width:0; }
+.research-detail h3, .belief-detail h3, .promotion-options h3 { margin:3px 0 6px; color:var(--cream); }
+.tech-view .research-benefits { grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap:6px; }
+.tech-view .research-benefits > div { display:block; padding:6px 9px; border-left:2px solid #688c83; background:#192e38; }
+.tech-view .research-benefits dt { color:#e9d2a5; margin-bottom:2px; }
+.tech-view .research-benefits dd { line-height:1.35; }
+.tech-view .science-plan-action { display:grid; gap:5px; }
+.council-plan { display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:8px; }
+.belief-effect, .belief-detail { padding:7px 12px; border-left:2px solid #87a798; margin:6px 0 12px; background:#21383e; }
+.belief-effect p, .belief-detail p { margin:4px 0; }
+.promotion-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr)); gap:10px; }
+.promotion-options section { display:flex; flex-direction:column; padding:12px; border:1px solid #647b79; background:#253a42; }
+.promotion-options button { margin-top:auto; }
+[data-click-help] { cursor:pointer; }
+[data-click-help]:focus-visible { outline:2px solid var(--gold); outline-offset:-2px; }
+@media (max-width:600px) {
+  .tech-view .research-detail { grid-template-columns:1fr; gap:7px; padding:8px 10px; }
+  .tech-view .research-benefits { grid-template-columns:1fr 1fr; }
+}

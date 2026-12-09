@@ -60,16 +60,20 @@ export const bar = (n, total) =>
   Math.max(0, Math.min(100, (n / total) * 100)) +
   '%"></i></div>';
 export const fmt = (n) => new Intl.NumberFormat('ru', { maximumFractionDigits: 1 }).format(n);
-export function policyPanel(h) {
-  return group(
-    'Пантеон',
-    h.religion
-      ? row('Верование', titleOf(h.religion))
-      : row('Вера / основание', fmt(h.faith) + ' / 10') +
-          '<div class="gridlist">' +
-          h.pantheons.map((n) => button(titleOf(n), 'order', { action: 'pantheon', name: n })).join('') +
-          '</div>'
-  );
+export function beliefEffect(name) {
+  return (R.beliefs[name]?.notes || []).map(note => '<p>' + esc(note) + '</p>').join('');
+}
+export function policyPanel(h, choice) {
+  if (h.religion) return group('Пантеон',row('Верование',titleOf(h.religion)) + beliefEffect(h.religion));
+  const name = h.plannedPantheon || (h.pantheons.includes(choice) ? choice : null);
+  return group('Пантеон', row('Накоплено веры', fmt(h.faith) + ' / 10') +
+    (h.plannedPantheon ? '' : '<div class="gridlist">' + h.pantheons.map(n =>
+      button(titleOf(n),'beliefPick',{name:n},n === name ? 'active' : '',n === name)).join('') + '</div>') +
+    (name ? '<section class="belief-detail"><h3>' + esc(titleOf(name)) + '</h3>' + beliefEffect(name) +
+      (h.plannedPantheon ? '<p>В очереди · принятие при накоплении 10 веры</p>' +
+        button('Отменить план пантеона','order',{action:'cancelPantheon'}) :
+        button(h.councilPlans && h.faith < 10 ? 'В очередь · 10 веры' : 'Принять · 10 веры','order',
+          {action:h.councilPlans ? 'planPantheon' : 'pantheon',name},'primary')) + '</section>' : ''));
 }
 
 export function yieldDetails(tile, tech, centre) {

@@ -1,4 +1,4 @@
-import { researchPath, taskTimeline, harvestAt, productionRate } from './planning.mjs';
+import { policyPath, researchPath, taskTimeline, harvestAt, productionRate } from './planning.mjs';
 import { expeditionOutfits, expeditionWindow, landingPlans, seasonDayAt } from './booster-rules.mjs';
 import { createCommerce, logisticsKinds, road, DAY } from './commerce.mjs';
 import {
@@ -1461,6 +1461,44 @@ function foundCreed(h, c, plan) {
   c.faithOf = h.seat;
   delete h.plannedReligion;
 }
+function adoptPolicy(w, h, name) {
+  const price = policyPrice(h);
+  h.culture -= price;
+  if (h.freePolicies) h.freePolicies--;
+  h.policies.push(name);
+  policyGift(w, h, name);
+  const branch = R.policies[name].branch,
+    full = branch + ' Complete';
+  if (
+    objects(R.policies)
+      .filter((p) => p.branch === branch && p.name !== full)
+      .every((p) => h.policies.includes(p.name))
+  ) {
+    h.policies.push(full);
+    policyGift(w, h, full);
+  }
+}
+function advancePolicies(w, h) {
+  while (h.policyQueue?.length) {
+    const name = h.policyQueue[0];
+    if (h.policies.includes(name)) { h.policyQueue.shift(); continue; }
+    if (!optionsPolicy(h).includes(name)) {
+      h.policyQueue = [];
+      notice(h, 'План институтов остановлен · условия изменились');
+      return;
+    }
+    if (h.culture < policyPrice(h)) return;
+    h.policyQueue.shift();
+    adoptPolicy(w, h, name);
+    notice(h, 'Принят институт · ' + R.policies[name].ru);
+  }
+}
+function adoptPantheon(w, h, name) {
+  h.faith -= 10;
+  h.religion = name;
+  w.beliefs[name] = h.seat;
+  delete h.plannedPantheon;
+}
 function economy(w, h) {
   const balances = {gold:h.gold, culture:h.culture, faith:h.faith, science:h.science};
   const cityIncome = {gold:0, culture:0, faith:0, science:0};
@@ -1626,16 +1664,26 @@ function economy(w, h) {
     h.science += Math.min(researchAid,Math.max(0,R.tech[h.target].cost-h.science));
   h.hourlyIncome = Object.fromEntries(Object.keys(balances).map(key =>
     [key, {cities:cityIncome[key], net:h[key] - balances[key]}]));
+  advancePolicies(w, h);
+  if (h.plannedPantheon && !h.religion && h.faith >= 10)
+    adoptPantheon(w, h, h.plannedPantheon);
   if (h.plannedReligion) {
     const holy = w.cities[h.plannedReligion.holy];
-    if (holy?.owner !== h.seat || !h.religion || h.creed) {
+    if (holy?.owner !== h.seat || (!h.religion && !h.plannedPantheon) || h.creed) {
       delete h.plannedReligion;
+      delete h.plannedEnhancer;
       notice(h, 'План основания религии отменён: условия изменились.');
-    } else if (h.faith >= 100) {
+    } else if (h.religion && h.faith >= 100) {
       foundCreed(h, holy, h.plannedReligion);
       notice(h, 'Основана религия · ' + h.creed.name);
       w.revision++;
     }
+  }
+  if (h.plannedEnhancer && h.creed && !h.creed.enhancer && h.faith >= 150) {
+    h.faith -= 150;
+    h.creed.enhancer = h.plannedEnhancer;
+    delete h.plannedEnhancer;
+    notice(h, 'Усилена религия · ' + h.creed.name);
   }
   nextResearch(h);
   if (h.target && (h.freeTech || h.science >= R.tech[h.target].cost)) {
@@ -1675,6 +1723,7 @@ function stop(u, preservePlan = false) {
   delete u.orderIssue;
   delete u.plannedMarch;
   delete u.reinforcing;
+  delete u.chase;
   if (u.trip) u.trip.paused = true;
   u.path = [];
   delete u.marches;
@@ -2286,6 +2335,118 @@ function route(w, h, u, target, visible = sight(w, h)) {
   const path = [];
   for (let k = target; k !== u.k; k = seen.get(k)) path.unshift(k);
   return path;
+}
+// Search for the quickest firing position. Edge costs include roads and unit movement bonuses.
+function attackApproach(w, h, u, goal) {
+  const weapon = R.units[u.type], ranged = !!weapon.rangedStrength, air = sky(u.type);
+  const reach = ranged ? (weapon.range || 2) + Number(u.promotions.includes('Extended Range')) : 1;
+  if (!ranged && !openFor(w, h, u.type, goal)) return null;
+  const visible = sight(w, h);
+  const parent = new Map([[u.k, null]]), cost = new Map([[u.k, 0]]);
+  const pending = new Set([u.k]);
+  // Even a Danish Woodsman on a road takes at least one fifth of a normal step.
+  const estimate = k => air ? 0 : Math.max(0, distance(k, goal) - reach) * STEP / 5;
+  let finish, bestTotal = Infinity;
+  while (pending.size) {
+    let from, best = Infinity;
+    for (const k of pending) {
+      const weight = cost.get(k) + estimate(k);
+      if (weight < best) { from = k; best = weight; }
+    }
+    if (best >= bestTotal) break;
+    pending.delete(from);
+    if (distance(from, goal) <= reach) {
+      const total = cost.get(from) + (ranged ? STEP : duration(w, u, goal, from));
+      if (total < bestTotal) { finish = from; bestTotal = total; }
+      if (ranged) break;
+    }
+    const next = air ? h.cities.filter(k => distance(from,k) <= (weapon.range || 6)*2) : neighbours(from);
+    for (const k of next) {
+      if (!h.seen[k] || distance(u.k,k) > 36 || k === goal || !openFor(w,h,u.type,k)) continue;
+      if (visible.has(k)) {
+        const owner = ownerAt(w,k);
+        if (!freeSlot(w,h,u.type,k,u.id) || hostileSite(w,u,k) || raiderAt(w,k) ||
+            (w.cities[k] && w.cities[k].owner !== h.seat) || (owner && owner !== h.seat &&
+            !atWar(w,h.seat,owner) && !w.relations[keyPair(h.seat,owner)]?.open)) continue;
+      }
+      const ms = cost.get(from) + (air ? STEP : duration(w,u,k,from));
+      if (ms >= (cost.get(k) ?? Infinity)) continue;
+      cost.set(k,ms);
+      parent.set(k,from);
+      pending.add(k);
+    }
+  }
+  if (finish === undefined) return null;
+  const path = [];
+  for (let k = finish; k !== u.k; k = parent.get(k)) path.push(k);
+  return {path:path.reverse(), travel:cost.get(finish), windup:bestTotal-cost.get(finish)};
+}
+function attackMark(w,h,u,k) {
+  demand(valid(k) && sight(w,h).has(k),'Цель вне поля зрения.');
+  const id = aimedUnit(w,h.seat,k);
+  if (id != null) {
+    const foe = combatant(w,id);
+    demand(!foe.owner || atWar(w,h.seat,foe.owner),'Сначала объявите войну.');
+    return {id,owner:foe.owner || 0,k};
+  }
+  const site = hostileSite(w,u,k);
+  demand(site,'Выберите противника или вражеское укрепление.');
+  demand(!R.units[u.type].rangedStrength || (w.cities[k]?.hp ?? w.raids[k]) !== 1,
+    'Защита уже сломлена. Для захвата нужен отряд ближнего боя.');
+  return {site,k};
+}
+function pursuitPreview(w,h,u,k) {
+  demand(h && !h.defeated && u?.owner === h.seat && !citizen(u) && !u.militiaUntil &&
+    !u.due && !u.autoExplore && !u.trip && !u.escortFor && !engaged(u),'Выберите свободный боевой отряд.');
+  demand(valid(k) && distance(k,u.k) <= 18,'Выберите цель в пределах 18 переходов.');
+  const mark = attackMark(w,h,u,k), plan = attackApproach(w,h,u,k);
+  demand(plan,'Нет пути к позиции для атаки.');
+  const ranged = !!R.units[u.type].rangedStrength;
+  const ms = Math.max(plan.travel,ranged ? (u.reloadUntil || 0)-w.now : 0) + plan.windup;
+  return {mark,plan,ms};
+}
+function scheduleChase(w,u,plan) {
+  u.job = 'pursue';
+  u.fort = false;
+  u.path = plan.path;
+  const first = plan.path[0];
+  const delay = first == null ? plan.windup + (R.units[u.type].rangedStrength ? Math.max(0,(u.reloadUntil || 0)-w.now) : 0) :
+    sky(u.type) ? STEP : duration(w,u,first);
+  scheduleUnit(w,u,delay);
+}
+function advanceChase(w,u) {
+  const h = w.houses[u.owner-1], mark = u.chase;
+  const foe = mark.id != null ? combatant(w,mark.id) : null;
+  const goal = foe?.k ?? mark.k;
+  if (!sight(w,h).has(goal) || (mark.id != null && (!foe || (foe.owner || 0) !== mark.owner ||
+      (foe.owner && !atWar(w,h.seat,foe.owner)))) ||
+      (mark.site && hostileSite(w,u,goal) !== mark.site))
+    return interruptOrder(w,u,'Преследование завершено · цель потеряна');
+  let plan = attackApproach(w,h,u,goal);
+  if (!plan) return interruptOrder(w,u,'Путь к цели перекрыт');
+  const next = u.path[0];
+  if (next === undefined && !plan.path.length) {
+    if (mark.id != null && aimedUnit(w,h.seat,goal) !== mark.id)
+      return interruptOrder(w,u,'Цель прикрыта другим отрядом');
+    stop(u);
+    const ranged = !!R.units[u.type].rangedStrength;
+    if (mark.site) return strikeSite(w,u,{k:goal,site:mark.site,ranged,round:0,last:w.now});
+    if (!ranged) return movement(w,u,goal);
+    if (fight(w,u,goal,true) && w.units[u.id]) {
+      u.reloadStart = w.now;
+      u.reloadUntil = w.now + reloadTime(w,u);
+      if (['Missile','Atomic Bomber'].includes(R.units[u.type].unitType)) kill(w,u);
+    }
+    return;
+  }
+  if (next !== undefined && next === plan.path[0]) {
+    occupyHex(w,u,next);
+    if (u.k !== next) return interruptOrder(w,u,'Путь к цели перекрыт');
+    plan = attackApproach(w,h,u,goal);
+    if (!plan) return interruptOrder(w,u,'Путь к цели перекрыт');
+  }
+  mark.k = goal;
+  scheduleChase(w,u,plan);
 }
 function accompanyingGuard(w, h, u, from) {
   if (u.type !== 'Settler' || !h.guard) return null;
@@ -2947,6 +3108,7 @@ function advanceSurvey(w, u) {
 }
 
 function unitEvent(w, u) {
+  if (u.chase) return advanceChase(w,u);
   if (u.autoExplore) return advanceSurvey(w, u);
   if (u.job) {
     const j = u.job;
@@ -3649,6 +3811,15 @@ export function command(w, h, order) {
       idle();
       u.fort = !u.fort;
       break;
+    case 'pursue': {
+      idle();
+      const {mark,plan} = pursuitPreview(w,h,u,k);
+      demand((mark.id ?? null) === (order.expectedContact ?? null) && (mark.site ?? null) === (order.site ?? null),
+        'Цель изменилась. Выберите её снова.');
+      u.chase = mark;
+      scheduleChase(w,u,plan);
+      break;
+    }
     case 'attack': {
       idle();
       demand(!u.reloadUntil || w.now >= u.reloadUntil, 'Идёт перезарядка.');
@@ -3746,33 +3917,41 @@ export function command(w, h, order) {
       kill(w, u);
       break;
     }
+    case 'planPolicy': {
+      const path = policyPath(h, name);
+      demand(path.length, 'Институт уже выбран или его условия недоступны.');
+      (h.policyQueue ??= []).push(...path);
+      advancePolicies(w, h);
+      break;
+    }
+    case 'trimPolicy': {
+      const index = h.policyQueue?.indexOf(name) ?? -1;
+      demand(index >= 0, 'План институтов изменился.');
+      h.policyQueue.splice(index);
+      break;
+    }
     case 'policy': {
       demand(
         optionsPolicy(h).includes(name) && h.culture >= policyPrice(h),
         'Недостаточно культуры или не выполнены условия.'
       );
-      const price = policyPrice(h);
-      h.culture -= price;
-      if (h.freePolicies) h.freePolicies--;
-      h.policies.push(name);
-      policyGift(w, h, name);
-      const branch = R.policies[name].branch,
-        full = branch + ' Complete';
-      if (
-        objects(R.policies)
-          .filter((p) => p.branch === branch && p.name !== full)
-          .every((p) => h.policies.includes(p.name))
-      ) {
-        h.policies.push(full);
-        policyGift(w, h, full);
-      }
+      adoptPolicy(w, h, name);
       break;
     }
+    case 'cancelPantheon':
+      demand(h.plannedPantheon, 'Пантеон не запланирован.');
+      delete h.plannedPantheon;
+      delete h.plannedReligion;
+      delete h.plannedEnhancer;
+      break;
+    case 'planPantheon':
+      demand(!h.religion && !h.plannedPantheon && pantheons.includes(name), 'Пантеон недоступен.');
+      if (h.faith >= 10) adoptPantheon(w, h, name);
+      else h.plannedPantheon = name;
+      break;
     case 'pantheon':
       demand(!h.religion && pantheons.includes(name) && h.faith >= 10, 'Пантеон недоступен.');
-      h.faith -= 10;
-      h.religion = name;
-      w.beliefs[name] = h.seat;
+      adoptPantheon(w, h, name);
       break;
     case 'greatWork': {
       idle();
@@ -3811,29 +3990,42 @@ export function command(w, h, order) {
       break;
     }
     case 'cancelReligion':
+      if (h.plannedReligion) delete h.plannedEnhancer;
       delete h.plannedReligion;
       break;
     case 'planReligion':
     case 'religion': {
       needCity();
-      demand(h.religion && !h.creed && founders.includes(name) && followers.includes(order.follower),
+      demand((h.religion || action === 'planReligion' && h.plannedPantheon) && !h.creed && founders.includes(name) && followers.includes(order.follower),
         'Нужен пантеон, свой город и два верования.');
       demand(!h.plannedReligion, 'Основание религии уже запланировано.');
       const plan = {holy:c.k, name:String(order.label || h.name).slice(0,32),
         founder:name, follower:order.follower};
-      if (h.faith >= 100) foundCreed(h, c, plan);
+      if (h.religion && h.faith >= 100) foundCreed(h, c, plan);
       else {
         demand(action === 'planReligion', 'Для основания нужно 100 веры.');
         h.plannedReligion = plan;
       }
       break;
     }
+    case 'cancelEnhancer':
+      delete h.plannedEnhancer;
+      break;
+    case 'planEnhancer':
+      demand((h.creed || h.plannedReligion) && !h.creed?.enhancer && !h.plannedEnhancer &&
+        enhancers.includes(name), 'Усиление недоступно.');
+      if (h.creed && h.faith >= 150) {
+        h.creed.enhancer = name;
+        h.faith -= 150;
+      } else h.plannedEnhancer = name;
+      break;
     case 'enhance':
       demand(
         h.creed && !h.creed.enhancer && enhancers.includes(name) && h.faith >= 150,
         'Для усиления религии нужно 150 веры.'
       );
       h.creed.enhancer = name;
+      delete h.plannedEnhancer;
       h.faith -= 150;
       break;
     case 'faithBuy': {
@@ -4401,6 +4593,8 @@ export function snapshotLeague(w, identity, center, radius = 11) {
       valley: w.valleys ? valleySites(w,h) : [],
       stock,
       rank: ranks(w).find((r) => r.seat === h.seat)?.rank,
+      pursuitOrders: true,
+      councilPlans: true,
       canPlanReligion: true,
       alliedScience: Object.entries(h.minor || {}).reduce((sum, [k, influence]) =>
         sum + (neutral(w, Number(k)) ? alliedScience(h, influence) : 0), 0),
@@ -4422,6 +4616,17 @@ export function snapshotLeague(w, identity, center, radius = 11) {
 // Produce the same route as the order handler without reserving a tile or changing the clock.
 export function previewMove(w, identity, id, k, kind, via = [], escort = 0) {
   const h = w.houses[w.members[identity] - 1];
+  if (kind === 'pursue') {
+    const u = w.units[id], {mark,plan,ms} = pursuitPreview(w,h,u,k);
+    // Use the normal battle forecast from the eventual attack position.
+    const from = plan.path.at(-1) ?? u.k;
+    const shot = !!R.units[u.type].rangedStrength;
+    const forecast = previewOrder(w,h,id,k,shot ? 'shot' : 'move',null,{...u,k:from,reloadUntil:0});
+    return {...forecast,path:[...plan.path,k],from:u.k,ms,totalMs:ms,arrival:w.now+ms,combat:true,
+      expectedContact:mark.id,site:mark.site,orderLabel:forecast.orderLabel || 'Атаковать',
+      message:mark.site ? 'Отряд подойдёт и атакует укрепление.' :
+        'Отряд будет следовать за целью, пока она в поле зрения.'};
+  }
   if (fieldOrders.includes(kind)) return fieldPlan(w,h,w.units[id],kind,k);
   if (kind === 'task' || kind === 'suggest') {
     const u = w.units[id];
@@ -4455,8 +4660,8 @@ function planWaypoints(w, h, id, stops) {
   }
   return plans;
 }
-function previewOrder(w, h, id, k, kind, previousLeg) {
-  let u = w.units[id];
+function previewOrder(w, h, id, k, kind, previousLeg, actor = w.units[id]) {
+  let u = actor;
   if (kind === 'retreat') {
     demand(
       u && h && u.owner === h.seat && u.pursuers?.length && u.hp > 1 && canRetreat(w, u, k),

@@ -18,6 +18,28 @@ export function researchPath(h, name) {
   return path;
 }
 
+// Build the same prerequisite chain for the catalogue and the authoritative order.
+export function policyPath(h, name) {
+  if (typeof name !== 'string' || !Object.hasOwn(R.policies, name) || name.endsWith(' Complete')) return [];
+  const path = [], known = new Set([...h.policies, ...(h.policyQueue || [])]);
+  const eras = Object.keys(R.eras);
+  const era = Math.max(0, ...h.tech.map(n => eras.indexOf(R.tech[n].era)));
+  function visit(n) {
+    if (known.has(n)) return true;
+    const p = R.policies[n];
+    if (eras.indexOf(p.era) > era || (p.uniques || []).some(line => {
+      const conflict = line.match(/before adopting \[([^\]]+)\]/);
+      return conflict && known.has(conflict[1]);
+    })) return false;
+    if (p.branch !== n && !visit(p.branch)) return false;
+    if (!(p.requires || []).every(visit)) return false;
+    known.add(n);
+    path.push(n);
+    return true;
+  }
+  return visit(name) ? path : [];
+}
+
 export function harvestAt(h, now, amount, perHour) {
   if (amount > 0 && !(perHour > 0)) return null;
   const next = h.joined + (1 + Math.floor((now - h.joined) / HOUR)) * HOUR;

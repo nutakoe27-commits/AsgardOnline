@@ -1,5 +1,5 @@
 import { improvementResearch } from './plot-yields.mjs';
-import { researchTimes, researchPath, cityAttention } from './planning.mjs';
+import { researchTimes, researchPath, policyPath, cityAttention } from './planning.mjs';
 import { timeTag } from './orders-desk.mjs';
 import { portraitClass } from './field-desk.mjs';
 import { rules as R } from './season-rules.mjs';
@@ -29,7 +29,11 @@ const pill = (mark, name, val) =>
   '</i> ' +
   fmt(val) +
   '</span>';
-export function cityScreen(s, c, k, tab = 'land') {
+export function cityScreen(s, c, k, tab = 'land', projects = '') {
+  const tabs = '<nav class="city-mobile-tabs" aria-label="Разделы города">' +
+    [['land','Земли'],['queue','Производство и найм'],['stats','Горожане']]
+      .map(([key,label]) => button(label,'cityTab',{tab:key},key === tab ? 'active' : '',key === tab)).join('') + '</nav>';
+  if (tab === 'queue') return tabs + projects;
   const h = s.me,
     sel = k ?? c.k,
     lookup = new Map([...s.tiles, ...(c.remotePlots || [])].map((t) => [t.k, t])),
@@ -51,7 +55,7 @@ export function cityScreen(s, c, k, tab = 'land') {
   };
   const left = '<aside class="city-construction"><h3>Производство</h3><div class="build-summary">' +
     productionSummary(h,c,s.season.now) + '</div>' +
-    button(c.queue.length ? 'Добавить в очередь' : 'Выбрать проект', 'production', {id:c.k}, 'primary wide') +
+    button('Производство и найм', 'cityTab', {tab:'queue'}, 'primary wide') +
     '</aside>';
   const hexes = plots
     .map((n) => {
@@ -239,15 +243,7 @@ export function cityScreen(s, c, k, tab = 'land') {
     button(c.governor ? 'Наместник · назначен' : 'Назначить наместника', 'governor', {id:c.k}) +
     (c.pioneers ? button('Получить поселенца', 'order', {action:'pioneers',id:c.k}) : '') +
     (c.outfits ? button('Снарядить экспедицию', 'outfit', {id:c.k}, 'council-next') : '') +
-    '</nav><div class="city-mobile-tabs">' +
-    [
-      ['land', 'Земли'],
-      ['queue', 'Производство'],
-      ['stats', 'Горожане']
-    ]
-      .map(([key, n]) => button(n, 'cityTab', { tab: key }, key === tab ? 'active' : ''))
-      .join('') +
-    '</div><div class="city-view" data-tab="' +
+    '</nav>' + tabs + '<div class="city-view" data-tab="' +
     tab +
     '">' +
     left +
@@ -415,17 +411,7 @@ export function navigateResearch(tree) {
       tree.scrollLeft = e.key === 'Home' ? 0 : tree.scrollWidth;
     }
   });
-  const select = tree.parentNode.querySelector('[data-era-jump]');
-  select.onchange = () => {
-    tree.scrollTo(Number(select.value) * 198, 0);
-    tree.focus({ preventScroll: true });
-  };
-  tree.onscroll = () => {
-    const entries = [...select.options];
-    select.value = (
-      entries.filter((o) => Number(o.value) * 198 <= tree.scrollLeft + 5).at(-1) || entries[0]
-    ).value;
-  };
+
 }
 export function scienceScreen(h, choice, now = h.joined) {
   const selected = R.tech[choice] || R.tech[h.target] || R.tech[h.research[0]] || R.tech.Agriculture;
@@ -438,11 +424,6 @@ export function scienceScreen(h, choice, now = h.joined) {
   const nextStudy = line.includes(selected.name) && nextChoices.length
     ? '<div class="research-follow"><small>Следующее исследование</small>' +
       nextChoices.slice(0, 3).map(t => button(titleOf(t.name), 'nextResearch', {name:t.name})).join('') + '</div>' : '';
-  const schedule = line.length ? '<details class="science-queue"><summary>План исследований · ' +
-    line.length + (times[0] ? ' · ближайшее ≈ ' + timeTag(times[0]) : '') + '</summary><ol>' +
-    line.map((n, i) => '<li>' + button(titleOf(n),'techPick',{name:n}) +
-      '<small>≈ ' + timeTag(times[i]) + '</small>' +
-      button(i === line.length - 1 ? 'Убрать' : 'Убрать это и следующие','order',{action:'trimResearch',name:n}) + '</li>').join('') + '</ol></details>' : '';
   const eras = [];
   for (const t of researchList) {
     const last = eras.at(-1);
@@ -513,17 +494,16 @@ export function scienceScreen(h, choice, now = h.joined) {
     '</div>';
   return (
     '<div class="tech-view">' +
-    studyProgress(
-      h.target ? titleOf(h.target) : 'Запас науки',
-      h.science,
-      h.target ? R.tech[h.target].cost : null
-    ) +
-    schedule + '<div class="research-navigation"><label>Перейти к эпохе <select data-era-jump>'+eras.map(e=>'<option value="'+e.first+'">'+esc(R.eras[e.name])+'</option>').join('')+'</select></label><small>Перетаскивайте древо пальцем или мышью</small></div><div class="tree-scroll" tabindex="0" aria-label="Древо технологий. Перемещение клавишами со стрелками"><div class="tree-field">' +
+    '<div class="study-progress"><strong>' + esc(h.target ? titleOf(h.target) : 'Исследование не выбрано') +
+    '</strong>' + (h.target ? '<span>Открытие · ' + timeTag(times[0]) + '</span>' : '') + '</div>' +
+    '<div class="tree-scroll" tabindex="0" aria-label="Древо технологий. Перемещение клавишами со стрелками"><div class="tree-field">' +
     bg +
     '<canvas id="tech-links" width="3580" height="490"></canvas>' +
     nodes +
     '</div></div>' +
-    bottom + nextStudy +
+    bottom + (line.includes(selected.name) ? '<div class="research-follow">' +
+      button('Снять с плана' + (line.at(-1) === selected.name ? '' : ' вместе с последующими'),'order',
+        {action:'trimResearch',name:selected.name}) + '</div>' : '') + nextStudy +
     '</div>'
   );
 }
@@ -570,9 +550,13 @@ function studyProgress(label, current, cost) {
 }
 export function institutions(h, choice) {
   const chosen = R.policies[choice] || R.policies[h.policiesAvailable[0]] || R.policies.Tradition;
+  const path = h.councilPlans ? policyPath(h,chosen.name) : [];
+  const queue = h.policyQueue || [];
   const branches = Object.values(R.policies).filter((p) => p.name === p.branch);
   return (
     studyProgress('Следующий институт', h.culture, h.policyCost) +
+    (queue.length ? '<div class="council-plan"><strong>План принятия</strong>' +
+      queue.map((name,i) => button((i+1) + ' · ' + titleOf(name),'policyPick',{name})).join('') + '</div>' : '') +
     '<div class="policy-branches">' +
     branches
       .map((p) => {
@@ -623,6 +607,11 @@ export function institutions(h, choice) {
     '</div>' +
     (h.policies.includes(chosen.name)
       ? '<span>Принято</span>'
+      : queue.includes(chosen.name) ? button('Снять с плана вместе с последующими','order',{action:'trimPolicy',name:chosen.name})
+      : h.councilPlans && path.length ? '<div class="science-plan-action">' + (path.length > 1 ? '<small>' +
+        esc(path.map(titleOf).join(' → ')) + '</small>' : '') +
+        button(!queue.length && path.length === 1 && h.culture >= h.policyCost ? 'Принять · '+h.policyCost+' культуры' : 'Добавить в очередь',
+          'order',{action:'planPolicy',name:chosen.name},'primary') + '</div>'
       : h.policiesAvailable.includes(chosen.name)
         ? button(
             'Принять · ' + h.policyCost + ' культуры',
