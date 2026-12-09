@@ -1,9 +1,10 @@
+import { firstArrival, guideUrl } from './landing-guide.mjs';
 import { beginSoundAction, sound } from './game-audio.mjs';
 import { settingsPanel } from './settings.mjs';
 import { boosterPanel, leaderboard, leagueTabs, profilePanel, realDuration } from './menu-panels.mjs';
 const $ = (id) => document.getElementById(id);
 const pages = {
-  learn: ['Школа ярла', 'Освой управление домом на учебной карте. Прогресс хранится в этом браузере.'],
+  lessons: ['Учебные сценарии', 'Освой управление домом на учебной карте. Прогресс хранится в этом браузере.'],
   worlds: ['Миры Асгарда', 'Выбери темп сезона или собери друзей для короткого матча.'],
   friends: ['Игра с друзьями', 'Собери от двух до шести участников по приглашению.'],
   archive: ['Архив лиг','Итоговые таблицы завершённых публичных сезонов.'],
@@ -20,6 +21,7 @@ function currentTab() {
   return Object.hasOwn(pages, id) ? id : 'home';
 }
 const params = () => new URLSearchParams(location.search);
+let checkingArrival = firstArrival(location, null);
 let tab = currentTab(),
   activeUrl = location.href,
   roomId = params().get('room');
@@ -265,6 +267,11 @@ function friends() {
 }
 function render() {
   const home = tab === 'home';
+  if (checkingArrival && home && firstArrival(location, null)) {
+    $('hall-home').hidden = $('section-view').hidden = true;
+    message('Открываем Асгард…');
+    return;
+  }
   $('hall-home').hidden = !home;
   $('section-view').hidden = home;
   document.body.classList.toggle('at-gate', home);
@@ -281,13 +288,13 @@ function render() {
     if (!content.firstElementChild?.classList.contains('game-settings')) content.innerHTML = settingsPanel();
     return;
   }
-  if (!data && tab !== 'learn') {
+  if (!data && tab !== 'lessons') {
     content.innerHTML = hallError
       ? '<p>Не удалось загрузить данные игры.</p><button data-reload>Повторить загрузку</button>'
       : '<p role="status">Загружаем данные…</p>';
     return;
   }
-  if (tab === 'learn' && course) {
+  if (tab === 'lessons' && course) {
     course.showCourse(content);
     return;
   }
@@ -371,7 +378,7 @@ function render() {
   }
   if (tab === 'worlds') content.innerHTML = worlds();
   else if (tab === 'friends') content.innerHTML = friends();
-  else if (tab === 'learn') content.innerHTML = '<p role="status">Открываем учебную карту…</p>';
+  else if (tab === 'lessons') content.innerHTML = '<p role="status">Открываем учебную карту…</p>';
   else if (!data?.account) content.innerHTML = authForm();
   else if (!profile) content.innerHTML = '<p role="status">Загружаем данные аккаунта…</p>';
   else
@@ -381,7 +388,7 @@ function render() {
 async function refreshSection() {
   const version = ++extraVersion;
   try {
-    if (tab === 'learn') {
+    if (tab === 'lessons') {
       const module = await import('./course-view.mjs');
       if (version !== extraVersion) return;
       course = module;
@@ -415,6 +422,7 @@ function sectionUrl(id) {
 function routeChanged() {
   if (activeUrl === location.href) return;
   activeUrl = location.href;
+  if (location.hash === '#learn') { location.replace(guideUrl); return; }
   const previous = tab;
   tab = currentTab();
   roomId = params().get('room');
@@ -450,6 +458,11 @@ async function load() {
   const version = ++revision;
   const fresh = await api('hall');
   if (version !== revision) return;
+  if (checkingArrival) {
+    checkingArrival = false;
+    message();
+    if (firstArrival(location, fresh.account)) { location.replace(guideUrl); return; }
+  }
   if (fresh.account) await api('account/visit', {});
   if (version !== revision) return;
   updateDirectory(fresh);
@@ -492,7 +505,7 @@ document.addEventListener('click', (e) => {
     void refreshSection();
     return;
   }
-  if (tab === 'learn' && course) {
+  if (tab === 'lessons' && course) {
     try {
       course.courseClick(b, $('content'));
     } catch (err) {
@@ -676,12 +689,15 @@ async function openHall() {
     const next = params().get('world');
     if (next && data?.account && !params().has('invite')) location.replace(play(next));
   } catch (e) {
+    if (checkingArrival && firstArrival(location, null)) { location.replace(guideUrl); return; }
+    checkingArrival = false;
     hallError = true;
     render();
-    if (!['home', 'learn', 'settings'].includes(tab)) message(e.message);
+    if (!['home', 'lessons', 'settings'].includes(tab)) message(e.message);
   }
 }
+if (location.hash === '#learn') location.replace(guideUrl);
 render();
-if (tab === 'learn') void refreshSection();
+if (tab === 'lessons') void refreshSection();
 void openHall();
 setInterval(poll, 3000);

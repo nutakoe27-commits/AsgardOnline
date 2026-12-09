@@ -7,6 +7,7 @@ import { expeditionOutfits } from './booster-rules.mjs';
 
 const planNames = { food: 'Рост населения', production: 'Ремесло' };
 const exercises = [
+  ['guide', 'Высадка с наставником'],
   ['1', 'Новая высадка'],
   ['realm', 'Учебная держава'],
   ['valley', 'Спор за долину'],

@@ -32,6 +32,19 @@
         </button>
       </nav>
     </header>
+    <div id="guide-slot" hidden>
+      <section id="landing-guide" aria-labelledby="guide-title">
+        <div class="guide-copy" aria-live="polite" aria-atomic="true">
+          <small id="guide-label"></small><strong id="guide-title"></strong><p id="guide-text"></p>
+        </div>
+        <div class="guide-actions">
+          <button type="button" id="guide-action"></button>
+          <a href="/#lessons" id="guide-lessons" hidden>Другие уроки</a>
+          <button type="button" id="guide-replay" hidden>Пройти заново</button>
+          <a href="/#home" id="guide-exit">В меню</a>
+        </div>
+      </section>
+    </div>
     <main class="atlas" aria-label="Игровое поле">
       <canvas
         id="map"
@@ -165,6 +178,7 @@
         <button type="button" id="city-supply" data-help="Посмотреть запасы и применить усиление к этому городу." hidden>Снабжение</button>
         <button id="close" aria-label="Закрыть">×</button>
       </div>
+      <div id="guide-in-sheet"></div>
       <div id="review-bar" hidden><span id="review-reason"></span><button type="button" id="review-next">К следующему →</button></div>
       <div id="sheet-body"></div>
       <div id="sheet-feedback" role="status" hidden></div>

@@ -15,6 +15,7 @@ const license =
 const ruleSource = Buffer.from(await read('public/season-rules.mjs')).toString('base64');
 const imports = {};
 for (const name of [
+  'landing-guide',
   'booster-rules',
   'planning',
   'orders-desk',

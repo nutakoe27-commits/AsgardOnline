@@ -3543,3 +3543,36 @@ button.council-tile:hover, button.council-tile:focus-visible { background: #3150
 .tech-view .research-detail { max-height:42%; overflow:auto; align-items:flex-start; }
 .tech-view .science-queue[open] { max-height:22%; overflow:auto; }
 .tree-scroll:focus-visible { outline:2px solid var(--cream); outline-offset:-2px; }
+
+/* The lesson has its own row so the map and its controls remain reachable. */
+body.guided-landing { grid-template-rows: auto auto minmax(0,1fr) auto; }
+.guided-landing .worldbar { min-height:44px; }
+#guide-in-sheet:empty { display:none; }
+#landing-guide {
+  display:flex; align-items:center; justify-content:space-between; gap:16px;
+  padding:9px clamp(12px,3vw,36px); background:linear-gradient(105deg,#263d43,#192e38);
+  color:#fff1ce; border-bottom:1px solid #af9163; box-shadow:inset 4px 0 #d5aa68;
+}
+.guide-copy { min-width:0; }
+.guide-copy small { color:#e4be80; font:600 .73rem/1.3 system-ui; letter-spacing:.05em; }
+.guide-copy strong { margin-left:.9em; font:600 1.13rem/1.35 var(--serif,Georgia,serif); }
+.guide-copy p { margin:3px 0 0; color:#e2e8e2; font:normal .9rem/1.35 system-ui; }
+.guide-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; flex-shrink:0; }
+.guide-actions button,.guide-actions a {
+  padding:5px 10px; min-height:34px; display:inline-flex; align-items:center;
+  border:1px solid #83918c; border-radius:3px; background:#243944; color:#f0e5cb;
+  text-decoration:none; font:600 .8rem/1.2 system-ui; cursor:pointer;
+}
+.guide-actions #guide-action { background:#ecd6a6; color:#243539; border-color:#edcc92; }
+.guide-actions [hidden] { display:none; }
+.guide-target { outline:2px solid #f4c778; outline-offset:-2px; }
+@media(max-width:760px) {
+  #landing-guide { align-items:flex-start; flex-direction:column; gap:4px; padding:6px 12px; }
+  .guide-copy strong { margin-left:.55em; font-size:1rem; }
+  .guide-copy p { font-size:.82rem; }
+  .guide-actions button,.guide-actions a { min-height:31px; }
+}
+@media(max-height:520px) and (orientation:landscape) {
+  #landing-guide { flex-direction:row; align-items:center; padding:3px 10px; }
+  .guide-copy p { font-size:.77rem; margin:0; }
+}

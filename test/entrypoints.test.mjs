@@ -30,8 +30,11 @@ test('season bookmarks reach the current client and archived campaigns keep thei
   const origin = 'http://127.0.0.1:' + port;
   const menu = await (await fetch(origin + '/')).text();
   const launchers = menu.match(/<nav id="sections"[^>]*>([\s\S]*?)<\/nav>/)[1];
-  assert.deepEqual([...launchers.matchAll(/href="\/#(\w+)"/g)].map((match) => match[1]),
-    ['learn', 'worlds', 'honour', 'profile', 'boosters', 'settings']);
+  assert.deepEqual([...launchers.matchAll(/href="([^"]+)"/g)].map(match => match[1]),
+    ['/?training=guide', '/#worlds', '/#honour', '/#profile', '/#boosters', '/#settings']);
+  const training = await (await fetch(origin + '/?training=guide')).text();
+  assert.match(training, /name="asgard-edition" content="season"/);
+  assert.match(training, /id="landing-guide"/);
   assert.match(menu, /id="section-view" hidden/);
   for (const [bookmark, target] of [
     ['/?mode=practice', '/?training=1'],
