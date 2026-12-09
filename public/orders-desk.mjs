@@ -53,7 +53,7 @@ export function choicePanel(plan, id, duration, guided, suggestion, intent) {
     (choices.length > 1 ? '<div class="task-picker" aria-label="Действие на земле">' +
       choices.map((t, i) => button(taskName(t), 'chooseTask', {i}, t === pick ? 'active' : '', t === pick)).join('') + '</div>' : '') +
     lines.map(text => '<p>' + esc(text) + '</p>').join('') + '</div><footer>' +
-    button('В очередь', 'issueTask', order, 'primary') + (guided ? button('Другой участок', 'firstChoices') : '') + button(guided ? 'Пропустить' : 'Отмена', 'cancelTarget') +
+    button(pick.kind === 'work' ? 'Поручить улучшение' : combat ? 'Подтвердить атаку' : 'Добавить поручение', 'issueTask', order, 'primary') + (guided ? button('Другой участок', 'firstChoices') : '') + button(guided ? 'Пропустить' : 'Отмена', 'cancelTarget') +
     '</footer></div>';
 }
 
@@ -114,7 +114,8 @@ export function taskDesk(u, now) {
       : '') +
     (followingOrder(u) ? button('Добавить поручение на карте', 'target', { kind: 'task', id: u.id }, 'primary wide') : '') +
     (u.due ? button('Отменить приказ и план', 'order', { action: 'stop', id: u.id }, 'wide') : '') +
-    '<p class="plan-note">Выберите землю, затем действие. Рабочий сам дойдёт до места. Бой, основание города и оборона завершают план.</p>'
+    (line.length ? '<p class="plan-note">Приказы идут сверху вниз. Можно убрать последний приказ или весь оставшийся путь.</p>' :
+      '<p class="plan-note">Сначала выберите землю, затем действие. Отряд сам дойдёт до места выполнения.</p>')
   );
 }
 

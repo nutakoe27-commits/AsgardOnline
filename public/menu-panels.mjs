@@ -54,7 +54,7 @@ export function leagueTabs(current, directory) {
     '</div>'
   );
 }
-export function leaderboard(result) {
+export function leaderboard(result, accountName, houseName) {
   if (!result.rows.length)
     return (
       '<div class="empty"><h3>В этой лиге пока нет игроков</h3><p>Первый высадившийся дом откроет рейтинг сезона ' +
@@ -70,12 +70,12 @@ export function leaderboard(result) {
     result.rows
       .map(
         (r) =>
-          '<tr><td><span class="rank rank-' +
+          '<tr' + (houseName && r.house === houseName && r.name === accountName ? ' class="own-ranking"' : '') + '><td><span class="rank rank-' +
           r.rank +
           '">' +
           r.rank +
           '</span></td><td><strong>' +
-          esc(r.name) +
+          esc(r.name) + (houseName && r.house === houseName && r.name === accountName ? ' · вы' : '') +
           '</strong><small>' +
           esc(r.house) +
           '</small></td><td>' +
@@ -112,13 +112,6 @@ export function profilePanel(profile, account, directory) {
     '<div class="section-head"><h2>' +
     esc(account.name) +
     '</h2><button class="atlas-action" data-logout>Выйти из аккаунта</button></div>' +
-    details([
-      ['Дома в лигах', houses.length],
-      ['Матчи с друзьями', matches.total],
-      ['Завершено матчей', matches.finished],
-      ['Получено усилений', supplies.total + profile.seasonalTotals.received],
-      ['Использовано усилений', supplies.total - supplies.stock + profile.seasonalTotals.spent]
-    ]) +
     (houses.length
       ? '<div class="grid">' +
         houses
@@ -136,7 +129,7 @@ export function profilePanel(profile, account, directory) {
               esc(titleOf(h.nation)) +
               ' · ' +
               (h.defeated ? 'Дом разгромлен' : h.relanded ? 'Повторная высадка' : 'Дом в игре') +
-              '</p>' +
+              '</p><a class="action" href="/play?world=' + encodeURIComponent(id) + '">На карту</a>' +
               details([
                 ['Очки', fmt(h.total)],
                 ['Города / жители', h.cities.length + ' / ' + h.population],
@@ -180,13 +173,18 @@ export function profilePanel(profile, account, directory) {
                   details(Object.entries(h.army).map(([type, n]) => [titleOf(type), n])) +
                   '</details>'
                 : '') +
-              '<a class="action" href="/play?world=' +
-              id +
-              '">На карту</a></article>'
+              '</article>'
           )
           .join('') +
         '</div>'
       : '<div class="empty"><h3>Первый дом ещё впереди</h3><p>После высадки здесь появятся место в лиге, владения, экономика и состав войска.</p><button class="primary" data-tab="worlds">Выбрать мир</button></div>') +
+    details([
+      ['Дома в лигах', houses.length],
+      ['Матчи с друзьями', matches.total],
+      ['Завершено матчей', matches.finished],
+      ['Получено усилений', supplies.total + profile.seasonalTotals.received],
+      ['Использовано усилений', supplies.total - supplies.stock + profile.seasonalTotals.spent]
+    ]) +
     (matches.results.length
       ? '<h2>Итоги матчей с друзьями</h2><table class="ranking"><thead><tr><th>Матч</th><th>Место</th><th>Очки</th></tr></thead><tbody>' +
         matches.results
@@ -229,7 +227,7 @@ export function boosterPanel(profile, world, directory) {
       : s.stock >= inventoryLimit
         ? 'Склад полон. Освободи место, чтобы принять следующую поставку.'
         : 'Ближайшая поставка: ' + boosters[s.next].name + '.') +
-    ' Новый день начинается в 00:00 UTC. Пропуски сохраняют место в цикле.</p>' +
+    ' Следующий день снабжения · ' + new Date(s.reset).toLocaleString('ru-RU', {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) + ' по вашему времени.</p>' +
     '<p class="next-supply">Следующая награда: <strong>' +
     boosters[s.next].name +
     '</strong></p><ol class="week" aria-label="Цикл наград за посещения">' +

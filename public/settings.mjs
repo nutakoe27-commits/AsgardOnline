@@ -26,6 +26,9 @@ export function setDetailedGraphics(enabled) {
   applyGraphics(enabled);
 }
 
+const graphicsHint = () => detailedGraphics
+  ? 'На карте видны фактуры местности и объёмные знаки.'
+  : 'На карте видны условные знаки войск, городов и ресурсов.';
 export function graphicsPanel() {
   return `<fieldset class="game-settings">
     <legend>Карта мира</legend>
@@ -33,7 +36,7 @@ export function graphicsPanel() {
       <span>Детализированная графика</span>
       <input type="checkbox" data-detailed-graphics aria-describedby="graphics-hint" ${detailedGraphics ? 'checked' : ''}>
     </label>
-    <p id="graphics-hint">Снимите флажок, чтобы видеть схематичную карту с условными знаками.</p>
+    <p id="graphics-hint" aria-live="polite">${graphicsHint()}</p>
   </fieldset>`;
 }
 
@@ -45,6 +48,8 @@ if (typeof window !== 'undefined') {
   });
   graphicsChanges.addEventListener('change', () => {
     for (const input of document.querySelectorAll(checkboxSelector)) input.checked = detailedGraphics;
+    const hint = document.getElementById('graphics-hint');
+    if (hint) hint.textContent = graphicsHint();
   });
   const sync = () => applyGraphics(readDetailedGraphics(detailedGraphics));
   window.addEventListener('storage', event => {

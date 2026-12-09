@@ -96,7 +96,7 @@ export function governorDesk(h, c) {
     ${
       c.governor === key
         ? '<b class="mandate-active">Назначен</b>'
-        : button('Поручить', 'order', { action: 'governor', id: c.k, name: key })
+        : button(key === 'food' ? 'Поручить рост' : 'Поручить ремесло', 'order', { action: 'governor', id: c.k, name: key })
     }</div>`;
   const guards = h.units.filter((u) => u.k === c.k && u.canGarrison);
   const post = h.guard && h.cities.find((v) => v.k === h.guard.city);
@@ -148,7 +148,7 @@ export function expeditionDesk(c, remaining) {
   return (
     button('К управлению городом', 'city', { id: c.k }, 'atlas-action action-back') +
     (c.outfits
-      ? `<p>Выберите одну команду для высадки. Она появится сразу в столице или на соседней городской земле. Осталось ${esc(remaining)} реального времени.</p>
+      ? `<p>Можно снарядить одну экспедицию. Для хозяйства выберите рабочего, для поиска земель — разведчика. Отряд появится сразу. Осталось ${esc(remaining)} реального времени.</p>
     <div class="kit-list">${Object.entries(expeditionOutfits)
       .map(
         ([name, pack]) =>

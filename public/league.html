@@ -36,8 +36,8 @@
       <section id="landing-guide" aria-labelledby="guide-title">
         <div class="guide-copy" aria-live="polite" aria-atomic="true">
           <small id="guide-label">Железо для гавани</small><strong id="guide-title"></strong><p id="guide-text"></p>
+          <progress id="voyage-progress" max="5" value="1" aria-label="Глава похода"></progress>
         </div>
-        <ul class="story-goals" aria-label="Цели похода"><li id="story-port">Столица</li><li id="story-barn">Амбар</li><li id="story-mine">Рудник</li></ul>
         <div class="guide-actions">
           <button type="button" id="guide-action"></button>
           <button type="button" id="guide-recenter">К цели</button>
@@ -176,6 +176,7 @@
           <small id="sheet-kicker">Асгард</small>
           <h2 id="sheet-title"></h2>
         </div>
+        <button type="button" id="sheet-back" aria-label="Назад" hidden>←</button>
         <button type="button" id="city-supply" data-help="Посмотреть запасы и применить усиление к этому городу." hidden>Снабжение</button>
         <button id="close" aria-label="Закрыть">×</button>
       </div>

@@ -507,6 +507,26 @@ export function tileHelp(tile, k, tech, eras) {
   return { name: name + ' · ' + col(k) + ' / ' + row(k), text: lines.join('\n') };
 }
 const statByLabel = Object.fromEntries(Object.entries(statName).map(([k, label]) => [label, k]));
+export function resourceReport(h,key) {
+  const lines = [];
+  const sign = n => (n > 0 ? '+' : '') + fmt(n);
+  if (h && key === 'happiness') {
+    const labels = {base:'Основа', luxuries:'Роскошь', cities:'Содержание городов',
+      residents:'Население', buildings:'Бонусы городов', beliefs:'Верования'};
+    if (h.happinessSources) for (const [source,value] of Object.entries(h.happinessSources)) {
+      if (value) lines.push(labels[source]+' '+sign(value));
+    } else lines.push('Текущее счастье '+fmt(h.happy ?? 9)+'. Разбивка появится после первого сбора.');
+  } else if (h) {
+    const last = h.hourlyIncome?.[key];
+    if (last) {
+      lines.push('За последний сбор: города '+sign(last.cities)+', прочие доходы и расходы '+sign(last.net-last.cities)+'.');
+    }
+    for (const c of h.cities.slice(0,5)) lines.push(c.name+' '+sign(c.yields[key] || 0)+'/ч');
+    if (h.cities.length > 5) lines.push('Остальные города '+sign(h.cities.slice(5).reduce((n,c)=>n+(c.yields[key]||0),0))+'/ч');
+    if (key === 'food') lines.push('Потребление жителей −'+h.cities.reduce((n,c)=>n+2*c.pop,0)+'/ч');
+  }
+  return {name:key === 'production' ? 'Производство' : statName[key], lines:[...lines,stats[key]]};
+}
 export function installLeagueHelp(context) {
   return installHelp((el, point) => {
     const { s, chart, practice, target, bookType, unit, selected, preview } = context(),
@@ -521,25 +541,8 @@ export function installLeagueHelp(context) {
     if (el.dataset.rule)
       return answer(ruleHelp(el.dataset.rule, el.dataset.key, h?.nation), titleOf(el.dataset.key));
     if (el.dataset.stat) {
-      const key = el.dataset.stat;
-      const lines = [];
-      const sign = n => (n > 0 ? '+' : '') + fmt(n);
-      if (h && key === 'happiness') {
-        const labels = {base:'Основа', luxuries:'Роскошь', cities:'Содержание городов',
-          residents:'Население', buildings:'Бонусы городов', beliefs:'Верования'};
-        if (h.happinessSources) for (const [source,value] of Object.entries(h.happinessSources)) {
-          if (value) lines.push(labels[source]+' '+sign(value));
-        } else lines.push('Текущее счастье '+fmt(h.happy ?? 9)+'. Разбивка появится после первого сбора.');
-      } else if (h) {
-        const last = h.hourlyIncome?.[key];
-        if (last) {
-          lines.push('За последний сбор: города '+sign(last.cities)+', прочие доходы и расходы '+sign(last.net-last.cities)+'.');
-        }
-        for (const c of h.cities.slice(0,5)) lines.push(c.name+' '+sign(c.yields[key] || 0)+'/ч');
-        if (h.cities.length > 5) lines.push('Остальные города '+sign(h.cities.slice(5).reduce((n,c)=>n+(c.yields[key]||0),0))+'/ч');
-        if (key === 'food') lines.push('Потребление жителей −'+h.cities.reduce((n,c)=>n+2*c.pop,0)+'/ч');
-      }
-      return answer([...lines,stats[key]].join('\n'), key === 'production' ? 'Производство' : statName[key]);
+      const {name, lines} = resourceReport(h, el.dataset.stat);
+      return answer(lines.join('\n'), name);
     }
     if (id === 'map') {
       const rect = chart.el.getBoundingClientRect();

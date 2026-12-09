@@ -777,3 +777,11 @@ progress {
 .supply-quests li > span { color: var(--gold); }
 
 .supply-tiers { margin-block: 6px; }
+
+#gate-return { display: block; width: fit-content; margin: .7rem auto; }
+#gate-return[hidden] { display: none; }
+.password-field { display: flex; gap: .5rem; align-items: stretch; }
+.password-field input { flex: 1; min-width: 0; }
+.password-field button { flex: none; }
+.entry-state { color: var(--gold, #e4c48c); }
+.own-ranking { background: #6c928137; box-shadow: inset 3px 0 #b5c99b; }

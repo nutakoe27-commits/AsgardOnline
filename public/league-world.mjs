@@ -249,6 +249,10 @@ export function tilePanel(h, t, wallDate = at => at) {
     );
   if (t.c?.owner > 0 && h.tech.includes('Printing Press'))
     body += button('Отправить разведчика', 'order', { action: 'spy', k: t.k }, 'wide');
+  const references = [['terrain',t.g],['resources',t.n],['improvements',t.work?.improvement]]
+    .filter(([type,name]) => name && R[type]?.[name]);
+  if (references.length) body += group('В энциклопедии', '<div class="line-buttons">' +
+    references.map(([type,name]) => button(titleOf(name),'tileArticle',{type,name})).join('') + '</div>');
   return body;
 }
 export function stockBar(h) {
@@ -259,7 +263,7 @@ export function stockBar(h) {
     const local = key === 'food' || key === 'production';
     const value = local ? sign(total) : fmt(key === 'happiness' ? h.happy ?? 9 : h[key]);
     const gain = h.hourlyIncome?.[key]?.net ?? total;
-    return '<span tabindex="0" data-stat="'+key+'" aria-label="'+esc(name+' '+value+(local?' за игровой час':''))+'"><em>'+
+    return '<span role="button" aria-haspopup="dialog" tabindex="0" data-stat="'+key+'" aria-label="'+esc(name+' '+value+(local?' за игровой час':''))+'"><em>'+
       yieldIcon(key)+'</em><small>'+name+'</small><b>'+value+'</b>'+
       (!local && key !== 'happiness' && gain ? '<i>('+sign(gain)+')</i>' : '')+'</span>';
   }).join('');

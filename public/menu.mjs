@@ -66,6 +66,14 @@ function message(text = '') {
   $('feedback').textContent = text;
   $('feedback').hidden = !text;
 }
+function worldEntry(w) {
+  const now = data.now ?? Date.now();
+  if (now < w.start) return '<p class="entry-state">Открытие · ' + date(w.start) + '</p>';
+  if (!w.house && (w.count >= w.limit || w.rules?.admissions === 0 || w.rules?.orders === 0))
+    return '<p class="entry-state">' + (w.count >= w.limit ? 'Все места заняты' : 'Приём новых домов закрыт') + '</p>';
+  return '<a class="action primary" href="' + (data.account ? play(w.id) : '/?world=' + encodeURIComponent(w.id)) +
+    '">' + (w.house ? 'Продолжить игру' : 'Войти в мир') + '</a>';
+}
 function authForm() {
   const signup = auth === 'register';
   return (
@@ -73,11 +81,11 @@ function authForm() {
     (signup ? 'Регистрация' : 'Вход в Асгард') +
     '</h2><form class="form" id="auth-form">' +
     '<label>Имя игрока<input name="name" autocomplete="username" minlength="3" maxlength="32" required></label>' +
-    '<label>Пароль<input type="password" name="password" autocomplete="' +
+    '<label for="hall-password">Пароль' + (signup ? ' · от 8 символов' : '') + '</label><div class="password-field"><input id="hall-password" type="password" name="password" autocomplete="' +
     (signup ? 'new-password' : 'current-password') +
-    '" minlength="8" maxlength="128" required></label>' +
+    '" minlength="8" maxlength="128" required><button type="button" data-peek aria-controls="hall-password" aria-pressed="false">Показать пароль</button></div>' +
     (signup
-      ? '<p class="hint">Имя от 3 до 32 символов, пароль от 8. Дом из этого браузера будет привязан к аккаунту.</p><details><summary>Перенести дом с другого устройства</summary><label>Прежний ключ дома<input name="key" type="password" maxlength="32" autocomplete="off"></label></details>'
+      ? '<p class="hint">Дом, основанный в этом браузере, будет привязан к аккаунту.</p><details><summary>Перенести дом с другого устройства</summary><label>Прежний ключ дома<input name="key" type="password" maxlength="32" autocomplete="off"></label></details>'
       : '') +
     '<div class="tools"><button class="primary">' +
     (signup ? 'Зарегистрироваться' : 'Войти') +
@@ -136,11 +144,7 @@ function worldCards(list) {
           date(w.end) +
           '</dd>' +
           (w.house ? '<dt>Ваш дом</dt><dd>' + escape(w.house) + '</dd>' : '') +
-          '</dl>' + serverRules(w.rules) + '<a class="action primary" href="' +
-          (data.account ? play(w.id) : '/?world=' + w.id) +
-          '">' +
-          (w.house ? 'Продолжить игру' : 'Войти в мир') +
-          '</a></article>'
+          '</dl>' + serverRules(w.rules) + worldEntry(w) + '</article>'
       )
       .join('') +
     '</div>'
@@ -197,7 +201,7 @@ function lobby(room) {
       '<a class="action primary" href="' +
       play(room.id) +
       '">' +
-      (room.state === 'finished' ? 'Посмотреть итоги' : 'На карту') +
+      (room.state === 'finished' ? 'Посмотреть итоги' : 'Продолжить матч') +
       '</a>';
   return (
     '<button class="back atlas-action action-back" data-list>Мои матчи</button><h2>' +
@@ -207,7 +211,8 @@ function lobby(room) {
     '</b><span>' +
     plural(room.hours) +
     '</span></div><p class="hint">' +
-    (room.end ? 'Финиш в ' + date(room.end) : 'Для старта нужно от 2 до ' + room.limit + ' игроков.') +
+    (room.end ? 'Финиш в ' + date(room.end) : (room.members.length < 2 ? 'Ждём ещё одного игрока. Отправьте другу ссылку ниже.' :
+      'Можно начинать. В лобби ' + room.members.length + ' из ' + room.limit + ' игроков.')) +
     '</p><ul class="members">' +
     room.members
       .map(
@@ -242,7 +247,7 @@ function friends() {
     return room ? lobby(room) : '<h2>Лобби недоступно</h2><button data-list>Мои матчи</button>';
   }
   return (
-    '<h2>Короткий матч</h2><form class="form" id="new-room"><label>Название матча<input name="title" maxlength="48" placeholder="Например, Битва за пролив" required></label><label>Время игры<select name="hours"><option value="1">1 час</option><option value="2">2 часа</option><option value="3">3 часа</option></select></label><p class="hint">От 2 до 6 друзей. Все высаживаются одновременно. Побеждает дом с наибольшим числом очков.</p><button class="primary">Создать лобби</button></form>' +
+    '<h2>Короткий матч</h2><form class="form" id="new-room"><label>Название матча<input name="title" maxlength="48" placeholder="Например, Битва за пролив" required></label><label>Время игры<select name="hours"><option value="1">1 час</option><option value="2">2 часа</option><option value="3">3 часа</option></select></label><p class="hint">После создания лобби появится ссылка для друзей. Начать можно вдвоём, максимум — шесть игроков. Через выбранное время победит дом с наибольшим числом очков.</p><button class="primary">Создать лобби</button></form>' +
     (data.rooms.length
       ? '<h2>Мои матчи</h2><div class="rooms">' +
         data.rooms
@@ -283,6 +288,18 @@ function render() {
     $('hint-worlds').textContent = data ? 'Активных миров: ' + activeWorlds(data).length : hallError ? 'Миры недоступны' : 'Загрузка миров…';
     const learn = $('gate-learn').closest('a');
     learn.href = guideUrl;
+    try {
+      const state = localStorage.getItem('asgard.first-landing.v1');
+      $('hint-learn').textContent = state === 'complete' ? 'Вернуться в учебную державу' :
+        state === 'active' ? 'Продолжить учебный поход' : 'Железо для гавани · твоя первая высадка';
+    } catch {}
+    const owned = data && activeWorlds(data).filter(w => w.house);
+    const back = $('gate-return');
+    back.hidden = !owned?.length;
+    if (owned?.length) {
+      back.href = owned.length === 1 ? play(owned[0].id) : '/#worlds';
+      back.textContent = owned.length === 1 ? 'На карту · ' + owned[0].house : 'Вернуться к своим мирам';
+    }
     content.replaceChildren();
     return;
   }
@@ -315,7 +332,7 @@ function render() {
         escape(d.title) +
         ' · сезон ' +
         d.season +
-        '</h2><p>' +
+        '</h2><p>' + (d.rows?.length ? 'Первое место · ' + escape(d.rows[0].name) + ' · ' + d.rows[0].total + ' очк.</p><p>' : '') +
         date(d.opened) +
         ' — ' +
         date(d.closed) +
@@ -347,7 +364,7 @@ function render() {
                   escape(r.title) +
                   ' · сезон ' +
                   r.season +
-                  '</h2><p>' +
+                  '</h2><p>Участников · ' + r.count + '</p><p>' +
                   (r.count
                     ? 'Первое место · ' + escape(r.winner) + ' · ' + r.score + ' очк.'
                     : 'В сезоне не было участников.') +
@@ -359,7 +376,7 @@ function render() {
               )
               .join('') +
             '</div>'
-          : '<p>Завершённых лиг пока нет.</p>') +
+          : '<div class="empty"><h3>Завершённых лиг пока нет</h3><p>Когда лига завершится, здесь появятся победитель и итоговая таблица.</p><button data-tab="worlds">Посмотреть сроки лиг</button></div>') +
         navigation;
     return;
   }
@@ -368,7 +385,7 @@ function render() {
       '<button data-tab="archive">Архив завершённых лиг</button><div class="section-head"><h2>Десятка лиги</h2>' +
       leagueTabs(league, data.worlds) +
       '</div>' +
-      (!league ? '<p>Сейчас нет действующих лиг.</p>' : leaders ? leaderboard(leaders) : '<p role="status">Загружаем рейтинг…</p>');
+      (!league ? '<p>Сейчас нет действующих лиг.</p>' : leaders ? leaderboard(leaders, data.account?.name, data.worlds.find(w => w.id === league)?.house) : '<p role="status">Загружаем рейтинг…</p>');
     return;
   }
   if (tab === 'boosters' && !data.account) {
@@ -483,6 +500,14 @@ async function act(job) {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || busy) return;
+  if (b.hasAttribute('data-peek')) {
+    const field = $('hall-password');
+    const reveal = field.type === 'password';
+    field.type = reveal ? 'text' : 'password';
+    b.setAttribute('aria-pressed', String(reveal));
+    b.textContent = reveal ? 'Скрыть пароль' : 'Показать пароль';
+    return;
+  }
   if (b.hasAttribute('data-reload')) {
     void openHall();
     return;

@@ -37,15 +37,16 @@ function queueView(s, c, selected) {
         controls.push(button('Позже', 'order', {...args, action:'moveBuild', to:i+1}));
       controls.push(button('Убрать', 'order', {...args, action:'cancelBuild'}));
     }
-    const buy = !i && !item.isWonder && !item.isNationalWonder
-      ? button('Завершить за ' + Math.ceil(Math.max(0, item.cost-c.prod)*2*(s.season.management?.hurry ?? 100)/100) +
-        ' зол.', 'order', {action:'hurry',id:c.k,expected:c.queue}) : '';
+    const price = Math.ceil(Math.max(0,item.cost-c.prod) * 2 * (s.season.management?.hurry ?? 100) / 100);
+    const buy = i || item.isWonder || item.isNationalWonder ? '' : price > s.me.gold
+      ? '<small>Для срочного выпуска не хватает ' + Math.ceil(price - s.me.gold) + ' зол.</small>'
+      : button('Завершить за ' + price + ' зол.', 'order', {action:'hurry',id:c.k,expected:c.queue});
     return '<li>' + button(label, 'buildSlot', {i}, '', active) +
       '<small>Готовность ≈ ' + (i === 0 && c.productionHold ? esc(c.productionHold) : timeTag(times[i])) + '</small>' +
       (!i ? bar(c.prod,item.cost) + '<small>' + fmt(c.prod) + ' / ' + item.cost + ' производства' +
         (governorStarted(c) ? ' · выбран наместником' : '') + '</small>' : '') +
-      (controls.length ? '<div class="build-controls">' + controls.join('') + buy + '</div>' : '') +
-      (!i ? '<div id="production-supply" class="production-supply" hidden></div>' : '') + '</li>';
+      (controls.length ? '<div class="build-controls">' + controls.join('') + '</div>' : '') +
+      buy + (!i ? '<div id="production-supply" class="production-supply" hidden></div>' : '') + '</li>';
   });
   return '<section class="build-queue" aria-label="Очередь города"><h3>Очередь <small>' +
     c.queue.length + ' / 6</small></h3>' + (items.length ? '<ol>'+items.join('')+'</ol>' :
@@ -57,7 +58,7 @@ export function productionDesk(s, c, view) {
     (city.k === c.k ? ' selected' : '') + '>' + esc(city.name) + '</option>').join('');
   return '<div class="build-desk" data-pane="' + (view.queueOpen ? 'queue' : 'catalog') +
     '"><nav class="build-cities"><label>Город <select id="build-city">'+cities+'</select></label>' +
-    (next ? button('Следующий город без проекта', 'buildNext', {id:next.k}) : '') +
+    (next ? button('Без проекта · ' + next.name, 'buildNext', {id:next.k}) : '') +
     '</nav><div class="build-compact"><div>' + productionSummary(s.me,c,s.season.now) + '</div>' +
     button(view.queueOpen ? 'Каталог' : 'Очередь · '+c.queue.length,'buildPane',{},'',view.queueOpen) +
     '</div><div class="build-columns"><section class="build-catalog"><nav class="build-tabs" aria-label="Тип проекта">' +
