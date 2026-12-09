@@ -1,4 +1,4 @@
-"""Browser regression for resuming the old course, looking around and issuing the next order."""
+"""Walk the same house from first landing to independent play through the real atlas controls."""
 import os
 from pathlib import Path
 import re
@@ -15,7 +15,7 @@ except ImportError:
 
 @unittest.skipUnless(sync_playwright, "requires Python Playwright and Chromium")
 class TutorialBrowserTest(unittest.TestCase):
-    def test_continue_expedition_on_the_atlas(self):
+    def test_fjord_campaign_on_the_atlas(self):
         done = ["Основать первый город", "Разведка и очередь марша", "Вид карты", "Снарядить первую экспедицию"]
         progress = {"current": done[-1], "done": done, "success": True, "confirmed": 2}
         with tempfile.TemporaryDirectory() as data, sync_playwright() as playwright:
@@ -35,8 +35,8 @@ class TutorialBrowserTest(unittest.TestCase):
                             page.goto(origin + "/#home")
                             page.evaluate("s => localStorage.setItem('asgard.course.v1', JSON.stringify(s))", progress)
                             page.goto(origin + "/#lessons")
-                            expect(page).to_have_url(origin + "/?training=course")
-                            expect(page.locator("#guide-title")).to_have_text("Самостоятельная разведка")
+                            expect(page).to_have_url(origin + "/?training=guide")
+                            expect(page.locator("#guide-title")).to_have_text("Берег для будущей столицы")
                             marker = page.locator("#guide-land")
                             expect(marker).to_be_visible()
                             self.assertGreater(page.locator("#map").bounding_box()["height"], 422)
@@ -67,18 +67,58 @@ class TutorialBrowserTest(unittest.TestCase):
                             expect(page.locator(".tutor-warning")).to_be_hidden()
                             page.locator("#guide-recenter").click()
                             expect(page.locator(".tutor-arrow")).to_be_visible()
-                            page.locator("#ranking").click()
+                            page.locator("#menu").click()
                             expect(page.locator(".tutor-warning")).to_be_visible()
                             expect(page.locator("dialog[open]")).to_have_count(0)
-                            marker.click()
-                            page.reload()
-                            command = page.locator(".tutor-target")
-                            expect(command).to_have_text("Авторазведка")
+                            key = "asgard.training.fjord.v1"
+                            def save():
+                                return page.evaluate("key => JSON.parse(localStorage.getItem(key))", key)
+
                             page.emulate_media(reduced_motion="reduce")
                             expect(page.locator(".tutor-ring")).to_have_css("animation-name", "none")
-                            command.click()
-                            expect(page.locator("#landing-guide")).to_have_attribute("data-step", "result")
-                            self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('asgard.course.v1')).done.length"), 5)
+                            returned = False
+                            for _ in range(65):
+                                control = page.locator(".tutor-target:visible")
+                                expect(control).to_have_count(1)
+                                step = page.locator("#landing-guide").get_attribute("data-step")
+                                if control.get_attribute("data-act") == "confirmFound":
+                                    page.locator("#city-name").fill("Вестхавн")
+                                if step == "study" and not returned:
+                                    before = save()
+                                    self.assertEqual(len(before["w"]["cities"]), 1)
+                                    page.locator("#guide-exit").click()
+                                    page.locator("#gate-learn").click()
+                                    expect(page.locator("#landing-guide")).to_have_attribute("data-step", "study")
+                                    resumed = save()["w"]
+                                    self.assertEqual(before["w"]["start"], resumed["start"])
+                                    self.assertEqual(before["w"]["members"], resumed["members"])
+                                    self.assertEqual(before["w"]["houses"][0]["units"], resumed["houses"][0]["units"])
+                                    returned = True
+                                    continue
+                                if width == 390:
+                                    control.tap()
+                                else:
+                                    control.click()
+                                if step == "home":
+                                    break
+                            self.assertTrue(returned)
+                            checkpoint = save()
+                            self.assertTrue(checkpoint["story"]["free"])
+                            world = checkpoint["w"]
+                            house = world["houses"][0]
+                            city = world["cities"][str(house["home"])]
+                            self.assertEqual(city["name"], "Вестхавн")
+                            self.assertIn("Granary", city["buildings"])
+                            self.assertIn("Pottery", house["tech"])
+                            self.assertGreater(house["villagePoints"], 0)
+                            self.assertTrue(any(u["xp"] > 0 and u["k"] == house["home"] for u in world["units"].values()))
+                            self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('asgard.course.v1'))"), progress)
+                            page.goto(origin + "/?training=course")
+                            expect(page).to_have_url(origin + "/?training=guide")
+                            expect(page.locator("#guide-slot")).to_be_hidden()
+                            page.locator("#empire").click()
+                            expect(page.locator("#sheet")).to_have_attribute("data-view", "empire")
+                            expect(page.locator("#landing-guide")).to_be_hidden()
                         finally:
                             page.close()
                 browser.close()

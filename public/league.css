@@ -3561,6 +3561,11 @@ body.guided-landing { grid-template-rows: auto auto minmax(0,1fr) auto; }
 .guide-copy small { color:#e4be80; font:600 .73rem/1.3 system-ui; letter-spacing:.05em; }
 .guide-copy strong { margin-left:.9em; font:600 1.13rem/1.35 var(--serif,Georgia,serif); }
 .guide-copy p { margin:3px 0 0; color:#e2e8e2; font:normal .9rem/1.35 system-ui; }
+.story-goals { display:flex; gap:.65em; align-items:center; margin:0; padding:0; list-style:none;
+  color:#d3ddd5; font:600 .76rem/1.25 system-ui; }
+.story-goals li { white-space:nowrap; }
+.story-goals li::before { content:'◇'; margin-right:.28em; color:#c8ae81; }
+.story-goals .secured::before { content:'✓'; color:#94dabe; }
 .guide-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; flex-shrink:0; }
 .guide-actions button,.guide-actions a {
   padding:5px 10px; min-height:34px; display:inline-flex; align-items:center;
@@ -3574,22 +3579,19 @@ body.guided-landing { grid-template-rows: auto auto minmax(0,1fr) auto; }
   .guide-copy strong { margin-left:.55em; font-size:1rem; }
   .guide-copy p { font-size:.82rem; }
   .guide-actions button,.guide-actions a { min-height:31px; }
+  .story-goals { font-size:.72rem; }
 }
 @media(max-height:520px) and (orientation:landscape) {
   #landing-guide { flex-direction:row; align-items:center; padding:3px 10px; }
   .guide-copy p { font-size:.77rem; margin:0; }
 }
 
-.field-course #course-brief { position: relative; flex: none; font-size: .83rem; }
-.field-course #course-brief summary { cursor: pointer; color: #efcf97; }
-.field-course #course-brief p { position: absolute; z-index: 15; top: 100%; right: 0;
-  width: min(22rem,85vw); margin: 5px 0; padding: 12px; border: 1px solid #a28b61;
-  background: #1c3038; color: #f4ecdb; line-height: 1.45; box-shadow: 0 3px 12px #13212699; }
-.field-course #course-answers:not([hidden]) { display:flex; flex-wrap:wrap; gap:5px; }
-.field-course #course-review { max-width: min(15rem,65vw); }
-.field-course #landing-guide .guide-copy { flex: 1 1 auto; }
 @media (max-width:760px) {
-  .field-course #landing-guide { display: grid; grid-template-columns: minmax(0,1fr) auto; }
-  .field-course .guide-actions { grid-column: 1 / -1; }
-  .field-course #selection, .field-course #target-panel { max-height: 29dvh; overflow-y: auto; }
+  .guided-landing #selection, .guided-landing #target-panel { max-height: 29dvh; overflow-y: auto; }
 }
+/* Introduce the same atlas controls as the settlement begins using them. */
+.guided-landing :is(.realm-nav, #policies, #faith) { display:none; }
+.guided-landing:is([data-story-step="shore"],[data-story-step="found"],[data-story-step="outfit"],[data-story-step="scout"]) .top-left,
+.guided-landing:not([data-story-step="ranking"],[data-story-step="home"]) .sub-tools,
+.guided-landing:not([data-story-step="occupy"],[data-story-step="waitGuard"],[data-story-step="fort"],[data-story-step="harvest"],[data-story-step="ranking"],[data-story-step="home"]) :is(#army-drawer,#army-toggle),
+.guided-landing:is([data-story-step="shore"],[data-story-step="found"],[data-story-step="outfit"],[data-story-step="scout"],[data-story-step="study"],[data-story-step="labor"],[data-story-step="waitStudy"]) #projects-toggle { display:none; }

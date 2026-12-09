@@ -9,9 +9,9 @@ import {
   previewMove,
   pantheons, founders, followers, enhancers, openLandingReserve,
   deliverSupply
-} from './league-engine.mjs';
-import { STEP, HOUR, col, row, tile } from './league-map.mjs';
-import { titleOf } from './league-council.mjs';
+} from '../../public/league-engine.mjs';
+import { STEP, HOUR, col, row, tile } from '../../public/league-map.mjs';
+import { titleOf } from '../../public/league-council.mjs';
 
 // Each exercise starts from a reproducible local position; it never sends a season order.
 const exercise = (group, title, scene, briefing, prompt, action, script) => ({

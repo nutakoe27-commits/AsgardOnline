@@ -190,11 +190,11 @@ export class Chart {
       ];
       if (step) {
         e.preventDefault();
-        const origin = guide ? nearest(this.x,this.y) : this.focus;
+        const origin = guide?.active() ? nearest(this.x,this.y) : this.focus;
         const k = tile(col(origin) + step[0], row(origin) + step[1]);
         if (k >= 0) {
           this.go(k);
-          if (!guide) onPick(k);
+          if (!guide?.active()) onPick(k);
         }
       } else if (['+', '='].includes(e.key)) this.zoom(1.2);
       else if (e.key === '-') this.zoom(1 / 1.2);

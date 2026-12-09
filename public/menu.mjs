@@ -1,4 +1,4 @@
-import { courseUrl, firstArrival, resumeArrival } from './landing-guide.mjs';
+import { guideUrl, firstArrival } from './landing-guide.mjs';
 import { beginSoundAction, sound } from './game-audio.mjs';
 import { settingsPanel } from './settings.mjs';
 import { boosterPanel, leaderboard, leagueTabs, profilePanel, realDuration } from './menu-panels.mjs';
@@ -277,9 +277,7 @@ function render() {
   const content = $('content');
   if (home) {
     const learn = $('gate-learn').closest('a');
-    const destination = resumeArrival();
-    learn.href = destination;
-    $('hint-learn').textContent = destination === courseUrl ? 'Продолжить задания наставника' : 'Высадка с наставником на учебной карте';
+    learn.href = guideUrl;
     content.replaceChildren();
     return;
   }
@@ -454,7 +452,7 @@ async function load() {
   if (checkingArrival) {
     checkingArrival = false;
     message();
-    if (firstArrival(location, fresh.account)) { location.replace(resumeArrival()); return; }
+    if (firstArrival(location, fresh.account)) { location.replace(guideUrl); return; }
   }
   if (fresh.account) await api('account/visit', {});
   if (version !== revision) return;
@@ -673,7 +671,7 @@ async function openHall() {
     const next = params().get('world');
     if (next && data?.account && !params().has('invite')) location.replace(play(next));
   } catch (e) {
-    if (checkingArrival && firstArrival(location, null)) { location.replace(resumeArrival()); return; }
+    if (checkingArrival && firstArrival(location, null)) { location.replace(guideUrl); return; }
     checkingArrival = false;
     hallError = true;
     render();
@@ -681,8 +679,7 @@ async function openHall() {
   }
 }
 function redirectLessonLink() {
-  if (location.hash === '#lessons') location.replace(courseUrl);
-  else if (location.hash === '#learn') location.replace(resumeArrival());
+  if (['#lessons','#learn'].includes(location.hash)) location.replace(guideUrl);
   else return false;
   return true;
 }

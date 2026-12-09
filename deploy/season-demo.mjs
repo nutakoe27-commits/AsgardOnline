@@ -2,7 +2,7 @@
 import { sheetNames } from '../public/map-art.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 const destination = process.argv[2];
-const scenario = ['trade', 'siege', 'valley'].includes(process.argv[3]) ? process.argv[3] : 'realm';
+const scenario = ['guide', 'trade', 'siege', 'valley'].includes(process.argv[3]) ? process.argv[3] : 'realm';
 if (!destination) throw Error('Укажите путь к HTML-файлу.');
 const root = new URL('../', import.meta.url),
   read = (p) => readFile(new URL(p, root), 'utf8');
@@ -16,9 +16,7 @@ const ruleSource = Buffer.from(await read('public/season-rules.mjs')).toString('
 const imports = {};
 for (const name of [
   'landing-guide',
-  'field-course',
-  'course-controls',
-  'menu-course',
+  'fjord-story',
   'tutorial-pointer',
   'booster-rules',
   'planning',

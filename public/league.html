@@ -35,15 +35,12 @@
     <div id="guide-slot" hidden>
       <section id="landing-guide" aria-labelledby="guide-title">
         <div class="guide-copy" aria-live="polite" aria-atomic="true">
-          <small id="guide-label"></small><strong id="guide-title"></strong><p id="guide-text"></p>
+          <small id="guide-label">Железо для гавани</small><strong id="guide-title"></strong><p id="guide-text"></p>
         </div>
-        <details id="course-brief" hidden><summary>О задании</summary><p></p></details>
+        <ul class="story-goals" aria-label="Цели похода"><li id="story-port">Столица</li><li id="story-barn">Амбар</li><li id="story-mine">Рудник</li></ul>
         <div class="guide-actions">
-          <span id="course-answers" hidden></span>
-          <select id="course-review" aria-label="Повторить задание" hidden></select>
           <button type="button" id="guide-action"></button>
-          <button type="button" id="guide-recenter">К заданию</button>
-          <button type="button" id="guide-replay" hidden>Пройти заново</button>
+          <button type="button" id="guide-recenter">К цели</button>
           <a href="/#home" id="guide-exit">В меню</a>
         </div>
       </section>

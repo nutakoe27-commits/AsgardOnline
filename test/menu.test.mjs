@@ -5,7 +5,7 @@ import { seasonService } from '../league-store.mjs';
 import { hallStore } from '../hall-store.mjs';
 import { supplies } from '../supplies.mjs';
 import { HOUR, PERIOD } from '../public/league-map.mjs';
-import { coursePosition, lessons, startExercise } from '../public/menu-course.mjs';
+import { coursePosition, lessons, startExercise } from './fixtures/legacy-exercises.mjs';
 import * as currentEngine from '../public/league-engine.mjs';
 const {deliverSupply}=currentEngine;
 
