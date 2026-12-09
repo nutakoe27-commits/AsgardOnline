@@ -332,7 +332,7 @@ function render() {
         escape(d.title) +
         ' · сезон ' +
         d.season +
-        '</h2><p>' + (d.rows?.length ? 'Первое место · ' + escape(d.rows[0].name) + ' · ' + d.rows[0].total + ' очк.</p><p>' : '') +
+        '</h2><p>' + (d.count ? 'Первое место · ' + escape(d.winner) + ' · ' + d.score + ' очк.</p><p>' : '') +
         date(d.opened) +
         ' — ' +
         date(d.closed) +
