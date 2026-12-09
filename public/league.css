@@ -3565,7 +3565,6 @@ body.guided-landing { grid-template-rows: auto auto minmax(0,1fr) auto; }
 }
 .guide-actions #guide-action { background:#ecd6a6; color:#243539; border-color:#edcc92; }
 .guide-actions [hidden] { display:none; }
-.guide-target { outline:2px solid #f4c778; outline-offset:-2px; }
 @media(max-width:760px) {
   #landing-guide { align-items:flex-start; flex-direction:column; gap:4px; padding:6px 12px; }
   .guide-copy strong { margin-left:.55em; font-size:1rem; }

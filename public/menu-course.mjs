@@ -7,22 +7,39 @@ import {
   score,
   snapshotLeague,
   previewMove,
-  pantheons,
+  pantheons, founders, followers, enhancers, openLandingReserve,
   deliverSupply
 } from './league-engine.mjs';
 import { STEP, HOUR, col, row, tile } from './league-map.mjs';
 import { titleOf } from './league-council.mjs';
 
 // Each exercise starts from a reproducible local position; it never sends a season order.
-const exercise = (group, title, scene, briefing, prompt, action, run) => ({
-  group,
-  title,
-  scene,
-  briefing,
-  prompt,
-  action,
-  run
+const exercise = (group, title, scene, briefing, prompt, action, script) => ({
+  group, title, scene, briefing, prompt, action, script,
+  run(position) {
+    const lesson = startExercise(this, position);
+    while (!lesson.done) lesson.confirm();
+    return lesson.result;
+  }
 });
+
+// A script stops before each player order. Only confirmation advances the simulation.
+// The same sequence is replayed against its original practice fixture on resume.
+export function startExercise(lesson, position) {
+  const sequence = lesson.script(position);
+  let next = sequence.next();
+  return {
+    get done() { return next.done; },
+    get order() { return next.done ? null : next.value; },
+    get result() { return next.done ? next.value : ''; },
+    confirm() {
+      if (next.done) return;
+      const { action, ...params } = next.value;
+      if (action) position.issue(action, params);
+      next = sequence.next();
+    }
+  };
+}
 const question = (group, title, scene, briefing, prompt, options, correct, explanation) => ({
   group,
   title,
@@ -34,13 +51,13 @@ const question = (group, title, scene, briefing, prompt, options, correct, expla
   explanation
 });
 
-function appoint({city,unit,issue}) {
-  issue('governor',{id:city.k,name:'food'});
+function* appoint({city,unit}) {
+  yield { action:'governor', id:city.k,name:'food' };
   const soldier = unit('Warrior');
-  issue('garrison',{id:city.k,unit:soldier.id});
+  yield { action:'garrison', id:city.k,unit:soldier.id };
   return soldier;
 }
-export const lessons = [
+const syllabus = [
   exercise(
     'Высадка',
     'Основать первый город',
@@ -48,8 +65,8 @@ export const lessons = [
     'Поселенец и воин высаживаются вместе. Воин может охранять гражданский отряд на одной земле. Для города нужна свободная суша минимум в четырёх переходах от другого города.',
     'На карте выбран поселенец. Основываем столицу там, где он стоит.',
     'Основать Хедебю',
-    ({ w, h, unit, issue }) => {
-      issue('found', { id: unit('Settler').id, name: 'Хедебю' });
+    function*({ w, h, unit }) {
+      yield { action:'found', id: unit('Settler').id, name: 'Хедебю' };
       return (
         'Хедебю основан. Поселенец стал первым жителем, а воин остался охранять город. Очки дома: ' +
         score(w, h).total +
@@ -64,10 +81,10 @@ export const lessons = [
     'Касание земли открывает её описание. Для перемещения выбери отряд, отдай приказ и подтверди маршрут. Стрелка показывает путь и время прибытия. Базовый шаг в длинной лиге занимает пять минут.',
     'Задай воину две точки. Учебные часы сразу пройдут до первой остановки.',
     'Сделать первый переход',
-    ({ w, h, unit, issue }) => {
+    function*({ w, h, unit }) {
       const u = unit('Warrior'),
         first = tile(col(u.k) + 1, row(u.k));
-      issue('marchRoute', { id: u.id, stops: [first, tile(col(u.k) + 2, row(u.k))] });
+      yield { action:'marchRoute', id: u.id, stops: [first, tile(col(u.k) + 2, row(u.k))] };
       advanceLeague(w, u.due);
       return 'Воин на первой точке. Вторая остаётся в очереди. Дом разведал земель: ' + h.known + '.';
     }
@@ -78,25 +95,26 @@ export const lessons = [
     'Открой «Настройки» в главном меню, в Совете дома или через шестерёнку на карте.'), mapStyle:true},
   exercise('Высадка','Снарядить первую экспедицию','landing',
     'В первые двое игровых суток столица может один раз снарядить рабочего или разведчика. Разведка помогает быстро найти переправу и рынок.',
-    'Основать столицу и снарядить разведчика.','Снарядить экспедицию',p => {
-      p.issue('found',{id:p.unit('Settler').id,name:'Ладога'});
-      p.issue('outfit',{id:p.h.cities[0],name:'Scout'});
+    'Основать столицу и снарядить разведчика.','Снарядить экспедицию',function*(p) {
+      yield { action:'found', id:p.unit('Settler').id,name:'Ладога' };
+      yield { action:'outfit', id:p.h.cities[0],name:'Scout' };
       p.focus = p.unit('Scout').k;
       return 'Разведчик готов к первому приказу. Дом получил 15 золота на экспедицию.';
     }),
   exercise('Высадка','Самостоятельная разведка','valley',
     'Авторазведка распределяет разведчиков вокруг земель дома. Открытая земля остаётся видна после их ухода вместе с войсками и городами.',
-    'Отправь разведчика к краю тумана.','Начать авторазведку',p => {
+    'Отправь разведчика к краю тумана.','Начать авторазведку',function*(p) {
       const scout = p.unit('Scout');
-      p.issue('autoExplore',{id:scout.id});
+      yield { action:'autoExplore', id:scout.id };
       advanceLeague(p.w,scout.due);
       p.focus = scout.k;
       return 'Первый переход выполнен. Следующий участок разведчик выберет самостоятельно.';
     }),
   exercise('Долина','Два пути к рынку','valley',
     'У соседей общий речной брод. Переправа ускоряет вход и выход каравана. Рудничный посёлок даёт железо и очки, а вольный рынок меняет зерно на золото и влияние.',
-    'Сравни платный путь и свободный обход до одного вольного рынка.','Сравнить маршруты',p => {
+    'Сравни платный путь и свободный обход до одного вольного рынка.','Сравнить маршруты',function*(p) {
       const goal = p.w.tradeLesson.market, wagon = p.unit('Caravan');
+      yield { k:goal };
       const plan = kind => previewMove(p.w,'practice',wagon.id,goal,kind);
       const fast = plan('caravan'), free = plan('freeCaravan');
       p.focus = snapshotLeague(p.w,'practice').me.valley.find(v=>v.name==='Переправа').k;
@@ -104,9 +122,9 @@ export const lessons = [
     }),
   exercise('Долина','Донесение с рубежа','valley',
     'Разведчику можно назначить открытый пост. Дозор замечает чужие войска в двух переходах и отличает мирного соседа от врага. В Совете дома оно открывает место на карте.',
-    'Выставь дозор у границы. В этой тренировке сосед объявит войну.','Выставить дозор',p => {
+    'Выставь дозор у границы. В этой тренировке сосед объявит войну.','Выставить дозор',function*(p) {
       const scout = p.unit('Scout');
-      p.issue('observe',{id:scout.id,k:scout.k});
+      yield { action:'observe', id:scout.id,k:scout.k };
       command(p.w,p.w.houses[1],{action:'war',seat:p.h.seat});
       const report = p.h.dispatches.findLast(v=>v.kind==='sighting');
       p.focus = report.k;
@@ -114,31 +132,31 @@ export const lessons = [
     }),
   exercise('Долина','Защита переправы','valley',
     'Наместник управляет одним боевым отрядом на дом. Назначь ему воина в своём городе, выбери «Держать переправу» и подтверди пост на карте.',
-    'Отправь воина на свободную переправу.','Занять переправу',p => {
-      const soldier = appoint(p);
+    'Отправь воина на свободную переправу.','Занять переправу',function*(p) {
+      const soldier = yield* appoint(p);
       const k = snapshotLeague(p.w,'practice').me.valley.find(v=>v.name==='Переправа').k;
       const plan = previewMove(p.w,'practice',soldier.id,k,'holdFord');
-      p.issue('holdFord',{id:soldier.id,k});
+      yield { action:'holdFord', id:soldier.id,k };
       advanceLeague(p.w,plan.arrival);
       p.focus = soldier.k;
       return 'Воин укрепился у брода. Владелец переправы — ' + p.w.houses[p.w.fords[k]-1].name + '.';
     }),
   exercise('Долина','Прикрытие поселенца','valley',
     'Выбери поселенца на карте в поручениях наместника. Гарнизонный отряд идёт за ним по разведанной суше. Вражеские войска должны одолеть охрану, чтобы захватить поселенца.',
-    'Посади охрану на одну землю с поселенцем.','Назначить охрану',p => {
-      const soldier = appoint(p), ward = p.unit('Settler');
-      p.issue('coverSettler',{id:soldier.id,k:ward.k,ward:ward.id});
+    'Посади охрану на одну землю с поселенцем.','Назначить охрану',function*(p) {
+      const soldier = yield* appoint(p), ward = p.unit('Settler');
+      yield { action:'coverSettler', id:soldier.id,k:ward.k,ward:ward.id };
       advanceLeague(p.w,STEP);
-      p.issue('move',{id:ward.id,k:tile(col(ward.k)-1,row(ward.k))});
+      yield { action:'move', id:ward.id,k:tile(col(ward.k)-1,row(ward.k)) };
       advanceLeague(p.w,ward.due);
       p.focus = ward.k;
       return 'Поселенец совершил переход вместе с охраной. Оба стоят на одной земле.';
     }),
   exercise('Долина','Отход при угрозе','valley',
     'Укажи землю для передового поста. При появлении угрозы рядом охрана вернётся в город наместника. Если бой уже начался, обычный отход стоит здоровья.',
-    'Поставь пост у соседней заставы, затем посмотри, куда отряд вернётся после объявления войны.','Проверить отход',p => {
-      const soldier = appoint(p), k = tile(col(p.city.k)+4,row(p.city.k));
-      p.issue('fallBack',{id:soldier.id,k});
+    'Поставь пост у соседней заставы, затем посмотри, куда отряд вернётся после объявления войны.','Проверить отход',function*(p) {
+      const soldier = yield* appoint(p), k = tile(col(p.city.k)+4,row(p.city.k));
+      yield { action:'fallBack', id:soldier.id,k };
       advanceLeague(p.w,6*STEP);
       command(p.w,p.w.houses[1],{action:'war',seat:1});
       const rival = p.w.houses[1];
@@ -150,7 +168,8 @@ export const lessons = [
     }),
   exercise('Долина','Обойти соседний дом','valley',
     'В рейтинге сезона видно, сколько очков отделяет тебя от ближайшего соперника. Подсказки учитывают текущие города, исследования и сохранённые после потерь очки.',
-    'Открой расчёт для учебного дома.','Сравнить очки',p => {
+    'Открой расчёт для учебного дома.','Сравнить очки',function*(p) {
+      yield {};
       const target = snapshotLeague(p.w,'practice').me.rankGoal;
       return 'Чтобы обойти дом «'+target.rival.name+'», нужно '+target.gap+' очк. '+target.goals[0].title+' · +'+target.goals[0].gain+'.';
     }),
@@ -161,8 +180,8 @@ export const lessons = [
     'Жители обрабатывают городские земли. Еда поддерживает жителей и рост, производство двигает очередь, золото пополняет казну. На экране города можно закрепить работника на земле или назначить специалиста в здание со свободным местом.',
     'Переключи столицу с еды на производство. Город перераспределит свободных жителей.',
     'Назначить приоритет',
-    ({ city, issue }) => {
-      issue('focus', { id: city.k, name: 'production' });
+    function*({ city }) {
+      yield { action:'focus', id: city.k, name: 'production' };
       return (
         'В городе ' +
         city.name +
@@ -177,8 +196,8 @@ export const lessons = [
     'Город выполняет до шести заказов по очереди. Здания меняют доход, военные отряды появляются на свободном участке. Ускорить обычный заказ можно за золото. Чудеса строятся обычным ходом и повышают счёт.',
     'Поставь лучника последним в очередь столицы.',
     'Заказать лучника',
-    ({ city, issue }) => {
-      issue('queue', { id: city.k, name: 'Archer' });
+    function*({ city }) {
+      yield { action:'queue', id: city.k, name: 'Archer' };
       return 'Очередь столицы: ' + city.queue.map(titleOf).join(' → ') + '.';
     }
   ),
@@ -189,9 +208,9 @@ export const lessons = [
     'На земле с ресурсом есть бонус к урожаю. Подходящее улучшение рабочего раскрывает дополнительную отдачу и может подключить ресурс к запасам. Дороги соединяют города и помогают караванам.',
     'Рабочий уже стоит на ферме. Проложи дорогу на той же земле и промотай строительство.',
     'Построить дорогу',
-    ({ w, unit, issue }) => {
+    function*({ w, unit }) {
       const u = unit('Worker');
-      issue('work', { id: u.id, name: 'Road' });
+      yield { action:'work', id: u.id, name: 'Road' };
       advanceLeague(w, u.due);
       return 'Дорога готова. На этой земле сохранилась ' + titleOf(w.works[u.k].improvement) + '.';
     }
@@ -203,9 +222,10 @@ export const lessons = [
     'Граница города растёт с накоплением культуры. Соседнюю свободную землю можно купить раньше за 35 золота. Назначай на приобретённые земли жителей, чтобы использовать их доход.',
     'Купи свободную землю у границы столицы.',
     'Присоединить землю',
-    ({ w, h, city, issue }) => {
+    function*({ w, h, city }) {
+      yield {};
       const target = snapshotLeague(w, 'practice').me.cities[0].buy[0];
-      issue('buyLand', { id: city.k, k: target });
+      yield { action:'buyLand', id: city.k, k: target };
       return (
         'Владения расширены. Земель у города — ' +
         city.land.length +
@@ -217,13 +237,13 @@ export const lessons = [
   ),
   exercise('Город','План работы артели','realm',
     'В плане поручений можно указать несколько работ подряд. Артель переходит к следующей земле, когда заканчивает предыдущую работу.',
-    'Закажи дорогу на ферме и переход на соседнюю землю.','Составить план',p => {
+    'Закажи дорогу на ферме и переход на соседнюю землю.','Составить план',function*(p) {
       const worker = p.unit('Worker');
       const jobs = [[worker.k,'work','Road'],[worker.k+1,'move',undefined]];
       for (const [k,kind,name] of jobs) {
         const plan = previewMove(p.w,'practice',worker.id,k,'task');
         const choice = plan.choices.find(v => v.kind===kind && v.name===name);
-        p.issue('queueTask',{id:worker.id,k,kind,name,from:plan.from,mark:choice.mark});
+        yield { action:'queueTask', id:worker.id,k,kind,name,from:plan.from,mark:choice.mark };
       }
       advanceLeague(p.w,worker.due);
       p.focus = worker.k;
@@ -231,8 +251,8 @@ export const lessons = [
     }),
   exercise('Развитие','Очередь исследований','realm',
     'Выбери технологию в дереве науки и добавь её в план. Дом поставит необходимые открытия перед целью и продолжит исследования во время твоего отсутствия.',
-    'Добавь строительство в научный план.','Запланировать открытия',p => {
-      p.issue('researchPlan',{name:'Construction'});
+    'Добавь строительство в научный план.','Запланировать открытия',function*(p) {
+      yield { action:'researchPlan', name:'Construction' };
       return [p.h.target,...p.h.researchQueue].map(titleOf).join(' → ');
     }),
   exercise(
@@ -242,8 +262,8 @@ export const lessons = [
     'Выбирай цели в дереве науки. Исследованные предшественники открывают новые отряды, здания и улучшения. Технологии более поздних эпох расширяют доступные приказы.',
     'В учебной столице уже изучена добыча руды. Выбери каменную кладку.',
     'Изучать каменную кладку',
-    ({ h, issue }) => {
-      issue('research', { name: 'Masonry' });
+    function*({ h }) {
+      yield { action:'research', name: 'Masonry' };
       return (
         'Исследование выбрано: ' +
         titleOf(h.target) +
@@ -258,8 +278,8 @@ export const lessons = [
     'Культура оплачивает общественные институты с постоянными эффектами. Вера позволяет выбрать пантеон, основать и развить религию. Миссионеры распространяют её в других городах.',
     'Потрать 10 веры на первый пантеон учебного дома.',
     'Принять пантеон',
-    ({ h, issue }) => {
-      issue('pantheon', { name: pantheons[0] });
+    function*({ h }) {
+      yield { action:'pantheon', name: pantheons[0] };
       return 'Пантеон «' + titleOf(h.religion) + '» принят. Осталось веры: ' + h.faith + '.';
     }
   ),
@@ -280,9 +300,9 @@ export const lessons = [
     'Рабочий может проложить тракт. Караван перевозит груз, а сопровождение прикрывает его. Перед отправкой сравни время, залог и пошлины. Вольный рынок принимает торговые поездки.',
     'Отправь караван к рынку по экономному маршруту и проверь, что он в пути.',
     'Отправить к рынку',
-    ({ w, unit, issue }) => {
+    function*({ w, unit }) {
       const u = unit('Caravan');
-      issue('freeCaravan', { id: u.id, k: w.tradeLesson.market });
+      yield { action:'freeCaravan', id: u.id, k: w.tradeLesson.market };
       return 'Караван вышел к вольному рынку. До доставки груз находится в пути.';
     }
   ),
@@ -293,8 +313,8 @@ export const lessons = [
     'С другими домами можно заключать мир, открывать границы, обмениваться ресурсами и предлагать торговые условия. Предложенные условия вступают в силу после согласия партнёра.',
     'Предложи соседнему дому проход с пошлиной 3 золота и разреши охрану.',
     'Предложить транзит',
-    ({ w, issue }) => {
-      issue('transit', { seat: 2, fee: 3, guard: true });
+    function*({ w }) {
+      yield { action:'transit', seat: 2, fee: 3, guard: true };
       command(w, w.houses[1], { action: 'acceptTransit', seat: 1 });
       return 'Учебный сосед принял предложение. Теперь его караваны могут пользоваться этим разрешением.';
     }
@@ -306,9 +326,9 @@ export const lessons = [
     'У независимого города есть совет. Посольства повышают влияние. Для заявки на покровительство нужно набрать минимум 60 и опередить соперников. Совет может поручить защиту от лагеря.',
     'Отправь посольство в разведанный вольный город за 50 золота.',
     'Направить посла',
-    ({ w, h, issue }) => {
+    function*({ w, h }) {
       const k = w.tradeLesson.market;
-      issue('envoy', { k });
+      yield { action:'envoy', k };
       return (
         'Отношения с советом: ' +
         h.minor[k] +
@@ -325,9 +345,9 @@ export const lessons = [
     'У рудничного посёлка есть своя земля. Боевой отряд занимает её при прибытии. Владение даёт железо и одно очко за каждый полный игровой час непрерывного контроля. Соперник может отобрать посёлок.',
     'Доведи воина до рудника и пропусти первый час владения.',
     'Занять рудник',
-    ({ w, h, unit, issue }) => {
+    function*({ w, h, unit }) {
       const mine = tile(col(h.home) + 5, row(h.home) + 1);
-      issue('move', { id: unit('Warrior').id, k: mine });
+      yield { action:'move', id: unit('Warrior').id, k: mine };
       advanceLeague(w, w.now + 8 * STEP);
       advanceLeague(w, w.villages[mine].since + HOUR);
       return 'Посёлок принадлежит дому. Начислено очков за владение: ' + h.villagePoints + '.';
@@ -340,10 +360,10 @@ export const lessons = [
     'После приказа атаки бой повторяется до гибели отряда или отмены. Лучники ведут огонь с расстояния и перезаряжаются. Гражданских можно пленить, когда враг больше их не прикрывает.',
     'Два воина стоят рядом. Атакуй охрану поселенца и посмотри на здоровье после первого обмена ударами.',
     'Атаковать охрану',
-    ({ w, issue }) => {
+    function*({ w }) {
       const u = w.units[w.drill.attacker],
         v = w.units[w.drill.defender];
-      issue('move', { id: u.id, k: v.k });
+      yield { action:'move', id: u.id, k: v.k };
       advanceLeague(w, w.now + STEP);
       return (
         'Здоровье атакующего: ' +
@@ -361,13 +381,13 @@ export const lessons = [
     'Атакующий может отменить атаку. Защитник выбирает отход на доступную соседнюю землю и теряет часть здоровья. Поселенцы и рабочие без охраны уязвимы.',
     'Противник вступает в бой. Выведи своего воина из схватки.',
     'Отойти из боя',
-    ({ w, h }) => {
+    function*({ w, h }) {
       const u = w.units[w.drill.attacker],
         v = w.units[w.drill.defender];
       command(w, w.houses[0], { action: 'move', id: u.id, k: v.k });
       advanceLeague(w, w.now + STEP);
       const exit = snapshotLeague(w, 'practice').me.units.find((x) => x.id === v.id).combat.exits[0];
-      command(w, h, { action: 'retreat', id: v.id, k: exit });
+      yield { action:'retreat', id:v.id, k:exit };
       return 'Отряд вышел из боя. После отхода у него ' + v.hp + ' здоровья.';
     }
   ),
@@ -378,9 +398,9 @@ export const lessons = [
     'Пехота удерживает осаду, лучники и катапульты помогают огнём. Защитник может вести обстрел из города. После потери столицы другой город принимает её роль. Разгромленный дом получает одну новую высадку с нулевым счётом.',
     'Вражеский мечник стоит у стен. Выстрели гарнизоном по осадному отряду.',
     'Приказать обстрел',
-    ({ w, city, issue }) => {
+    function*({ w, city }) {
       const enemy = Object.values(w.units).find((u) => u.type === 'Swordsman');
-      issue('bombard', { id: city.k, k: enemy.k });
+      yield { action:'bombard', id: city.k, k: enemy.k };
       return (
         'Гарнизон открыл огонь. У осаждающего отряда ' +
         enemy.hp +
@@ -415,7 +435,8 @@ export const lessons = [
     'Ежедневный вход пополняет общий запас. Поздняя высадка и задания дают отдельный резерв до конца сезона. Открой свой город и нажми «Снабжение». Из общего запаса доступна одна активация в сутки, резерв можно расходовать сразу.',
     'Посмотри, как учебные припасы изменяют амбар. Твой сетевой запас останется цел.',
     'Добавить припасы',
-    ({ w, h, city }) => {
+    function*({ w, h, city }) {
+      yield { k:city.k };
       deliverSupply(w, h, city, 'food');
       return (
         'Запас еды города вырос на 8 и теперь равен ' +
@@ -424,6 +445,139 @@ export const lessons = [
       );
     }
   ),
+  exercise('Город', 'Управлять очередью построек', 'realm',
+    'Город строит первый проект в очереди. Ожидающие заказы можно переставлять местами, а ненужный заказ можно снять.',
+    'Поставь два отряда в конец очереди. Затем передвинь разведчика вперёд и сними заказ на лучника.', 'Изменить очередь',
+    function*({city}) {
+      yield { action:'queue', id:city.k, name:'Archer', append:true };
+      yield { action:'queue', id:city.k, name:'Scout', append:true };
+      yield { action:'moveBuild', id:city.k, slot:2, to:1, expected:[...city.queue] };
+      yield { action:'cancelBuild', id:city.k, slot:2, expected:[...city.queue] };
+      return 'После рабочего город подготовит разведчика. Очередь — ' + city.queue.map(titleOf).join(' → ') + '.';
+    }),
+  exercise('Город', 'Резерв поздней высадки', 'realm',
+    'Дом, вошедший с четвёртого дня сезона, выбирает набор в снабжении своего города. Гильдия мастеров покрывает половину стоимости двух разных проектов.',
+    'Твой учебный дом получил право на набор. Выбери мастеров и используй помощь для текущего заказа.', 'Применить помощь мастеров',
+    function*({w,h,city}) {
+      openLandingReserve(w,h,w.start+3*24*HOUR);
+      city.prod = 0;
+      yield { action:'reserve', id:city.k, kind:'masters' };
+      yield { action:'reserve', id:city.k, kind:'project', project:city.queue[0] };
+      return 'В первый проект вложено ' + city.prod + ' производства. У мастеров осталась помощь для другого проекта.';
+    }),
+  exercise('Развитие', 'Открытие великого учёного', 'realm',
+    'Великий учёный может разово принести науку всему дому. После особого действия он покидает карту.',
+    'В учебном городе уже появился великий учёный. Выбери его и потрать на открытие.', 'Совершить открытие',
+    function*({h,unit}) {
+      const scholar = unit('Warrior');
+      scholar.type = 'Great Scientist';
+      yield { action:'great', id:scholar.id };
+      return 'Учёный принёс 160 науки. Новый запас дома — ' + h.science + '.';
+    }),
+  exercise('Торговля', 'Научное соглашение', 'trade',
+    'Два мирных дома с технологией «Образование» могут вложить по 50 золота в совместное исследование. Оба должны согласиться.',
+    'Предложи соглашение соседнему дому. В этом задании он готов участвовать.', 'Предложить научное соглашение',
+    function*({w,h}) {
+      const other = w.houses[1];
+      for (const house of [h,other]) { house.tech.push('Education'); house.gold = 100; }
+      yield { action:'agreement', seat:other.seat };
+      command(w,other,{action:'agreement',seat:h.seat});
+      return 'Договор принят. Дома оплатили совместное исследование. Награда ожидается через 24 игровых часа.';
+    }),
+  exercise('Война', 'Повысить ветерана', 'realm',
+    'За бои отряд получает опыт. Когда накоплено 10 опыта, доступно повышение. Раненый ветеран может потратить его на немедленное лечение.',
+    'Выбери раненого воина. Выдай ему повышение для восстановления здоровья.', 'Вылечить за опыт',
+    function*({unit}) {
+      const veteran = unit('Warrior');
+      veteran.hp = 40; veteran.xp = 10;
+      yield { action:'promote', id:veteran.id, name:'Heal Instantly' };
+      return 'Здоровье воина выросло до ' + veteran.hp + '. Опыт израсходован.';
+    }),
+  exercise('Развитие', 'Учёные в городе', 'realm',
+    'В университете горожанин может стать учёным. Он перестанет работать на земле и будет приносить науку и очки великого учёного.',
+    'В этой столице уже есть университет. Назначь одного учёного.', 'Назначить учёного',
+    function*({city}) {
+      city.buildings.push('University');
+      yield { action:'specialist', id:city.k, name:'Scientist', count:1 };
+      return 'В университете занят один стол. Доход города теперь учитывает работу специалиста.';
+    }),
+  exercise('Развитие', 'Культура и институты', 'realm',
+    'Культура накапливается для всего дома. Открытие института расходует её и даёт постоянное преимущество.',
+    'Выбери доступный институт для своего дома.', 'Принять институт',
+    function*({w,h}) {
+      h.culture = 180;
+      const name = snapshotLeague(w,'practice').me.policiesAvailable[0];
+      yield { action:'policy', name };
+      return 'Принят институт «' + titleOf(name) + '». Осталось культуры — ' + h.culture + '.';
+    }),
+  exercise('Развитие', 'Основать и укрепить религию', 'realm',
+    'Пантеон даёт первое верование. Затем город может стать священным, а накопленная вера позволит усилить религию.',
+    'В учебном доме накоплена вера для трёх последовательных решений.', 'Основать религию',
+    function*({h,city}) {
+      h.faith = 260;
+      yield { action:'pantheon', name:pantheons[0] };
+      yield { action:'religion', id:city.k, label:'Путь Ясеня', name:founders[0], follower:followers[0] };
+      yield { action:'enhance', name:enhancers[0] };
+      return 'Священный город — ' + city.name + '. Религия получила верование «' + titleOf(h.creed.enhancer) + '».';
+    }),
+  exercise('Торговля', 'Мир и открытые границы', 'realm',
+    'Мир прекращает войну, а отдельный договор открывает границы. Оба предложения должны принять два дома.',
+    'Договорись с Домом Ворона. В этом задании сосед ответит на каждое предложение.', 'Предложить мир',
+    function*({w,h}) {
+      const other = w.houses[1];
+      yield { action:'peace', seat:other.seat };
+      command(w,other,{action:'peace',seat:h.seat});
+      yield { action:'borders', seat:other.seat };
+      command(w,other,{action:'borders',seat:h.seat});
+      return 'Война окончена. Оба дома приняли договор об открытых границах.';
+    }),
+  exercise('Война', 'Выстрел и перезарядка', 'siege',
+    'Пехота удерживает город в осаде. Катапульта поддерживает её с расстояния. После залпа расчёту нужно время до следующего выстрела.',
+    'Выбери осаждённый город и прикажи катапульте стрелять.', 'Открыть огонь',
+    function*({w,unit}) {
+      const cat = unit('Catapult'), k = w.houses[1].cities[0];
+      yield { action:'attack', id:cat.id, k };
+      advanceLeague(w,STEP);
+      return 'Залп сделан. До следующего выстрела — ' + Math.ceil((cat.reloadUntil-w.now)/60000) + ' игровых минут.';
+    }),
+  exercise('Война', 'Пленение беззащитного рабочего', 'skirmish',
+    'Боевой отряд может захватить рабочего на соседней земле. Если с гражданским стоит вражеская охрана, сначала придётся одолеть её.',
+    'В этом упражнении воин уже подошёл к рабочему. Выбери его землю и отдай приказ.', 'Захватить рабочего',
+    function*({w,h}) {
+      const warrior = w.units[w.drill.attacker], worker = Object.values(w.units).find(u=>u.owner!==h.seat && u.type==='Worker');
+      yield { action:'move', id:warrior.id, k:worker.k };
+      advanceLeague(w, w.now+8*STEP);
+      return worker.owner===h.seat ? 'Рабочий перешёл в твой дом. Теперь ему можно поручить улучшение земли.' : 'Сверь положение отряда после перехода.';
+    }),
+  exercise('Война', 'Вторая высадка', 'defense',
+    'После потери последнего города и поселенца дом может один раз вернуться в сезон. Очки начнут считаться заново.',
+    'Посмотри исход осады. Затем используй право на новую высадку.', 'Посмотреть исход осады',
+    function*(p) {
+      yield { k:p.h.home };
+      advanceLeague(p.w,9*HOUR);
+      yield { action:'reland' };
+      const house = p.w.houses[p.w.members.practice-1];
+      p.focus = house.home;
+      return 'Дом вернулся с поселенцем. Очки после высадки — ' + score(p.w,house).total + '.';
+    }),
+  exercise('Поздняя игра', 'Отправить шпиона', 'realm',
+    'Печатный пресс открывает шпионаж. Для задания нужен уже разведанный город и свободный шпион.',
+    'У дома уже есть печатный пресс. Назначь шпиона в столицу соседа.', 'Назначить шпиона',
+    function*({w,h}) {
+      h.tech.push('Printing Press');
+      yield { action:'spy', k:w.houses[1].cities[0] };
+      return 'Шпион на задании. Донесение ожидается через 12 игровых часов.';
+    }),
+  exercise('Поздняя игра', 'Завершить космическую экспедицию', 'realm',
+    'Шесть доставленных в столицу частей приносят очки будущего. В учебной столице осталось собрать последний ускоритель.',
+    'Выбери последнюю часть корабля и подтверди сборку.', 'Собрать ускоритель',
+    function*({h,unit,city}) {
+      h.ship = {'SS Cockpit':1,'SS Engine':1,'SS Stasis Chamber':1,'SS Booster':2};
+      const part = unit('Warrior');
+      part.type = 'SS Booster';
+      yield { action:'assemble', id:part.id };
+      return city.name + ' отправил экспедицию. Дом заработал 10 очков будущего и продолжает сезон.';
+    }),
   question(
     'Поздняя игра',
     'Финиш и Зал славы',
@@ -435,6 +589,9 @@ export const lessons = [
     'При равных очках дома делят место. В Зале славы у каждой лиги своя десятка.'
   )
 ];
+
+export const lessons = [...new Set(syllabus.map(lesson => lesson.group))]
+  .flatMap(group => syllabus.filter(lesson => lesson.group === group));
 
 export function coursePosition(index) {
   const { scene } = lessons[index];

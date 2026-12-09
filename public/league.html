@@ -39,7 +39,6 @@
         </div>
         <div class="guide-actions">
           <button type="button" id="guide-action"></button>
-          <a href="/#lessons" id="guide-lessons" hidden>Другие уроки</a>
           <button type="button" id="guide-replay" hidden>Пройти заново</button>
           <a href="/#home" id="guide-exit">В меню</a>
         </div>
@@ -51,6 +50,7 @@
         tabindex="0"
         aria-label="Карта мира. Стрелки выбирают землю, плюс и минус меняют масштаб."
       ></canvas>
+      <button id="guide-land" type="button" class="tutor-land" hidden aria-label="Осмотреть отмеченную землю"></button>
       <canvas id="unit-glow" aria-hidden="true" hidden></canvas>
       <canvas id="world-atmosphere" aria-hidden="true"></canvas>
       <canvas id="march-routes" aria-hidden="true"></canvas>

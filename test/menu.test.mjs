@@ -5,7 +5,7 @@ import { seasonService } from '../league-store.mjs';
 import { hallStore } from '../hall-store.mjs';
 import { supplies } from '../supplies.mjs';
 import { HOUR, PERIOD } from '../public/league-map.mjs';
-import { coursePosition, lessons } from '../public/menu-course.mjs';
+import { coursePosition, lessons, startExercise } from '../public/menu-course.mjs';
 import * as currentEngine from '../public/league-engine.mjs';
 const {deliverSupply}=currentEngine;
 
@@ -139,6 +139,32 @@ test('all guided exercises run on isolated maps without a server or real waiting
   }
 });
 
+test('an expedition waits separately for founding and recruitment, and can resume between orders', () => {
+  const index = lessons.findIndex(l => l.title === 'Снарядить первую экспедицию');
+  for (const resume of [false,true]) {
+    const position = coursePosition(index);
+    const walk = startExercise(lessons[index],position);
+    assert.equal(walk.order.action, 'found');
+    assert.equal(position.h.cities.length, 0);
+    walk.confirm();
+    assert.equal(position.h.cities.length, 1);
+    assert.equal(walk.order.action, 'outfit');
+    assert.equal(position.unit('Scout'), undefined);
+    if (resume) {
+      const restored = coursePosition(index);
+      const replay = startExercise(lessons[index], restored);
+      replay.confirm();
+      assert.deepEqual(replay.order, walk.order);
+      assert.equal(restored.unit('Scout'), undefined);
+    }
+    walk.confirm();
+    assert.equal(walk.done, true);
+    const size = position.h.units.length;
+    walk.confirm();
+    assert.ok(position.unit('Scout'));
+    assert.equal(position.h.units.length, size);
+  }
+});
 test('first enlistment determines the cumulative landing kit in season time, including old houses', (t) => {
   const { db, classic, hall, rewards, start, time, open } = fixture(t,true);
   const day = 24 * HOUR;

@@ -1,4 +1,5 @@
-import { guideCard, guideStep, orderMilestones, setArrival } from './landing-guide.mjs';
+import { tutorialPointer } from './tutorial-pointer.mjs';
+import { guideCard, guideStep, orderMilestones, permitsGuideOrder, setArrival } from './landing-guide.mjs';
 import { orderCue, reportCue } from './action-sounds.mjs';
 import { beginSoundAction, sound } from './game-audio.mjs';
 import { settingsPanel } from './settings.mjs';
@@ -584,7 +585,7 @@ function render(updateDialog = false) {
   if (target?.kind === 'task' && (!actor || actor.combat || actor.trip || actor.assault || actor.autoExplore)) target = preview = null;
   chart.suggestions = target?.suggestions?.map(v => v.k);
   if (guidedLanding && h && !target && !saved.guide.includes('land')) {
-    chart.suggestions = s.tiles.filter(t => t.v && distance(t.k, h.home) === 1).slice(0, 2).map(t => t.k);
+    chart.suggestions = s.tiles.filter(t => t.v && distance(t.k, h.home) === 1).slice(0, 1).map(t => t.k);
   }
   chart.exits = target?.kind === 'retreat' ? actor?.combat?.exits : chart.suggestions;
   chart.plan =
@@ -1001,12 +1002,22 @@ async function beginTask(u, guided = false) {
   ++previewToken;
   preview = null;
   render();
-  if (!intent) return;
+  if (!intent && !guidedLanding) return;
   try {
     const advice = practice
-      ? previewMove(saved.w, 'practice', u.id, u.k, 'suggest')
+      ? (intent ? previewMove(saved.w, 'practice', u.id, u.k, 'suggest') : { options:[] })
       : await api('preview?kind=suggest&id=' + u.id + '&k=' + u.k);
     if (target !== plan) return;
+    // A returning trainee can have a worker with no improvements left or only
+    // their original garrison after the expedition offer expires.
+    if (guidedLanding && !advice.options.length && u.type !== 'Scout') {
+      for (const t of s.tiles.filter(t => t.v && distance(t.k, origin) === 1)) {
+        try {
+          const move = previewMove(saved.w, 'practice', u.id, t.k, 'task').choices.find(c => c.kind === 'move');
+          if (move) { advice.options.push({...move, k:t.k}); break; }
+        } catch { /* This neighbouring land cannot receive this unit. */ }
+      }
+    }
     plan.suggestions = advice.options;
     render();
     if (!plan.picking && advice.options.length) chart.frameExpedition(origin, advice.options.map((v) => v.k), $('target-panel'));
@@ -1216,6 +1227,7 @@ $('city-supply').onclick = () => cityStores(modalId);
 
 async function send(body, cue = orderCue(body)) {
   if (pending || !s) return;
+  if (guidedLanding && !permitsGuideOrder(guideStep(saved.guide), body.action)) { mentor.warn(); return; }
   pending = true;
   beginSoundAction();
   const issuedCue = body.action === 'queue' && Object.hasOwn(R.units, body.name) ? 'muster' : cue;
@@ -2183,6 +2195,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (kind === 'techPick') {
+    if (guidedLanding) guideTechPicked = true;
     techChoice = a.name;
     return open('science');
   }
@@ -2363,7 +2376,10 @@ for (const [id, delta] of [
       u = all[(index + delta + all.length) % all.length];
     fly(u.k, u.id);
   };
-$('close').onclick = () => dlg.close();
+$('close').onclick = () => {
+  dlg.close();
+  updateGuide();
+};
 dlg.onclose = () => {
   if (dlg.open) return;
   modal = '';
@@ -2444,68 +2460,76 @@ setInterval(updateCombatTimers, 500);
 $('in').onclick = () => chart.zoom(1.2);
 $('out').onclick = () => chart.zoom(1 / 1.2);
 function guideMilestone(id, persist = true) {
-  if (!guidedLanding || !id || saved.guide.includes(id)) return;
+  if (!guidedLanding || guideStep(saved.guide) !== id) return;
   saved.guide.push(id);
   if (persist) savePractice();
-  if (guideStep(saved.guide) === 'complete') setArrival('complete');
 }
 
-let guideTarget = null;
+let guideTechPicked = false, guideLand = null;
+const mentor = guidedLanding && tutorialPointer(
+  () => !!s?.me,
+  el => !!el.closest?.('#guide-exit, #guide-replay:not([hidden]), #city-name')
+);
+function guideLandPosition() {
+  if (guideLand == null) return;
+  const [x,y] = chart.screenPoint(guideLand);
+  const marker = $('guide-land');
+  marker.style.left = (chart.el.offsetLeft + x) + 'px';
+  marker.style.top = (chart.el.offsetTop + y) + 'px';
+  marker.style.width = (chart.z * Math.sqrt(3)) + 'px';
+  marker.style.height = (chart.z * 2) + 'px';
+}
 function updateGuide() {
   if (!guidedLanding || !s?.me || !saved?.guide) return;
-  const card = guideCard(saved.guide, dlg.open ? modal : '', target, preview);
+  const view = dlg.open ? modal : '';
+  const h = s.me, city = h.cities[0], settler = h.units.find(u => u.type === 'Settler');
+  const root = dlg.open ? dlg : document;
+  const visible = selector => [...root.querySelectorAll(selector)].find(el => !el.disabled && el.getClientRects().length);
+  const card = guideCard(saved.guide, view, target, preview, {
+    settlerSelected: !!settler && unit === settler.id && !inspecting,
+    citySelected: !!city && selected === city.k && !!visible('[data-act="city"]'),
+    drawer: !$('army-drawer').hidden, project: !!buildView?.name, pickedTech: guideTechPicked,
+    focusVisible: !!visible('.city-stats [data-act="order"][data-args*="focus"][data-args*="production"]'),
+    autoOnly: target?.suggestions?.length === 0 && h.units.some(u => u.id === target.id && u.type === 'Scout')
+  });
   const host = $(dlg.open ? 'guide-in-sheet' : 'guide-slot');
   const panel = $('landing-guide');
   if (panel.parentElement !== host) host.append(panel);
-  for (const [id, text] of [['guide-label', card.label], ['guide-title', card.title], ['guide-text', card.text], ['guide-action', card.action || '']]) {
+  guideLand = card.target === '#guide-land' ? (card.step === 'land' ? chart.suggestions?.[0] :
+    card.step === 'found' ? settler?.k : city?.k) : null;
+  const marker = $('guide-land');
+  marker.hidden = guideLand == null;
+  if (!marker.hidden) {
+    marker.setAttribute('aria-label',card.step === 'found' ? 'Выбрать поселенца' :
+      card.step === 'citizens' ? 'Выбрать столицу' : 'Осмотреть отмеченную землю');
+    guideLandPosition();
+  }
+  for (const [id, text] of [['guide-label', card.label], ['guide-title', card.title], ['guide-text', card.text], ['guide-action', card.action]]) {
     if ($(id).textContent !== text) $(id).textContent = text;
   }
   panel.dataset.step = card.step;
   $('guide-action').hidden = !card.action;
-  $('guide-replay').hidden = card.step !== 'complete' && !s.me.defeated;
-  $('guide-lessons').hidden = false;
-  const root = dlg.open ? dlg : document.querySelector('main.atlas');
-  // Prefer confirmation over a catalog item when a project is already selected.
-  const control = card.target?.split(', ').map(q => root.querySelector(q)).find(el => el?.getClientRects().length);
-  if (control !== guideTarget) {
-    guideTarget?.classList.remove('guide-target');
-    control?.classList.add('guide-target');
-    guideTarget = control;
+  const control = visible(card.target);
+  const unavailable = card.step === 'march' && !control && target?.suggestions?.length === 0;
+  $('guide-replay').hidden = card.step !== 'complete' && !s.me.defeated && !unavailable;
+  if (s.me.defeated || unavailable) {
+    $('guide-text').textContent = s.me.defeated ? 'Учебный дом потерял столицу. Начни новую высадку, чтобы продолжить обучение.' :
+      'Экспедиция исчерпала доступные цели в этом учебном мире. Можно начать высадку заново.';
+    mentor.point($('guide-replay'), $('guide-text').textContent);
+    return;
   }
+  mentor.point(control, card.text);
 }
 function guideAction() {
-  const step = guideStep(saved.guide);
-  if (step === 'complete') { location.assign(new URL('#worlds', $('guide-exit').href)); return; }
-  if (dlg.open) dlg.close();
-  const h = s.me, city = h.cities[0];
-  switch (step) {
-    case 'land':
-      fly(h.home);
-      $('map').focus({preventScroll:true});
-      break;
-    case 'found': {
-      const settler = h.units.find(u => u.type === 'Settler');
-      if (settler) fly(settler.k, settler.id);
-      break;
-    }
-    case 'march': {
-      if (city?.outfits?.length) { open('outfit', city.k); break; }
-      const u = h.units.find(u => u.id === h.expeditionUnit) || h.units.find(u => u.type === 'Warrior') || h.units[0];
-      if (u) { fly(u.k, u.id); beginTask(u, true); }
-      break;
-    }
-    case 'roster':
-      rosterPage = 'own';
-      rosterFilter = 'all';
-      toggleDesk('army', true);
-      renderDesk(h);
-      updateGuide();
-      break;
-    case 'citizens': if (city) open('city', city.k); break;
-    case 'queue': if (city) open('production', city.k); break;
-    case 'research': open('science'); break;
-    case 'ranking': open('ranking'); break;
+  if (guideStep(saved.guide) === 'complete') {
+    setArrival('course');
+    location.assign(new URL('#lessons', $('guide-exit').href));
+    return;
   }
+  const h = s.me, city = h.cities[0];
+  if (city?.outfits?.length) { open('outfit', city.k); return; }
+  const u = h.units.find(u => u.id === h.expeditionUnit) || h.units.find(u => u.type === 'Scout' || u.type === 'Worker') || h.units[0];
+  if (u) { fly(u.k, u.id); beginTask(u, true); }
 }
 
 if (practice) {
@@ -2530,17 +2554,24 @@ if (practice) {
   }
   if (guidedLanding) {
     saved.guide ??= [];
-    setArrival(guideStep(saved.guide) === 'complete' ? 'complete' : 'active');
+    if (guideStep(saved.guide) !== 'complete') setArrival('active');
     document.body.classList.add('guided-landing');
     $('guide-slot').hidden = false;
     if (document.documentElement.dataset.training || location.protocol === 'file:') {
       $('guide-exit').href = 'https://asgardmmo.online/#home';
-      $('guide-lessons').href = 'https://asgardmmo.online/#lessons';
     }
     $('guide-action').onclick = guideAction;
-    $('guide-lessons').onclick = $('guide-exit').onclick = () => setArrival(guideStep(saved.guide) === 'complete' ? 'complete' : 'paused');
+    $('guide-land').onclick = () => {
+      const step = guideStep(saved.guide);
+      if (guideLand == null) return;
+      if (step === 'found') fly(guideLand, s.me.units.find(u => u.type === 'Settler')?.id);
+      else if (step === 'citizens') fly(guideLand);
+      else select(guideLand);
+    };
+    new ResizeObserver(() => { guideLandPosition(); updateGuide(); }).observe(chart.el);
+    $('guide-exit').onclick = () => setArrival('paused');
     $('guide-replay').onclick = () => {
-      if (guideStep(saved.guide) !== 'complete' && !s.me?.defeated) return;
+      if ($('guide-replay').hidden) return;
       const now = Date.now();
       saved = { w:league(now,1,481), at:now, wall:now, guide:[] };
       enlist(saved.w,'practice','Дом Ясеня');

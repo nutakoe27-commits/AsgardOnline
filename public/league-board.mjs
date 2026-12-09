@@ -224,6 +224,11 @@ export class Chart {
     this.draw();
     this.shifted();
   }
+  screenPoint(k) {
+    const [x, y] = center(k);
+    return [(x - this.x) * this.z + this.el.clientWidth / 2,
+      (y - this.y) * this.z + this.el.clientHeight / 2];
+  }
   go(k) {
     this.focus = k;
     [this.x, this.y] = center(k);

@@ -16,6 +16,7 @@ const ruleSource = Buffer.from(await read('public/season-rules.mjs')).toString('
 const imports = {};
 for (const name of [
   'landing-guide',
+  'tutorial-pointer',
   'booster-rules',
   'planning',
   'orders-desk',

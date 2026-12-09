@@ -1,4 +1,4 @@
-import { firstArrival, guideUrl } from './landing-guide.mjs';
+import { firstArrival, resumeArrival } from './landing-guide.mjs';
 import { beginSoundAction, sound } from './game-audio.mjs';
 import { settingsPanel } from './settings.mjs';
 import { boosterPanel, leaderboard, leagueTabs, profilePanel, realDuration } from './menu-panels.mjs';
@@ -278,6 +278,9 @@ function render() {
   document.title = (home ? 'Главное меню' : pages[tab][0]) + ' — Асгард Онлайн';
   const content = $('content');
   if (home) {
+    const learn = $('gate-learn').closest('a');
+    learn.href = resumeArrival();
+    $('hint-learn').textContent = learn.hash === '#lessons' ? 'Продолжить задания наставника' : 'Высадка с наставником на учебной карте';
     content.replaceChildren();
     return;
   }
@@ -422,7 +425,7 @@ function sectionUrl(id) {
 function routeChanged() {
   if (activeUrl === location.href) return;
   activeUrl = location.href;
-  if (location.hash === '#learn') { location.replace(guideUrl); return; }
+  if (location.hash === '#learn') { location.replace(resumeArrival()); return; }
   const previous = tab;
   tab = currentTab();
   roomId = params().get('room');
@@ -461,7 +464,7 @@ async function load() {
   if (checkingArrival) {
     checkingArrival = false;
     message();
-    if (firstArrival(location, fresh.account)) { location.replace(guideUrl); return; }
+    if (firstArrival(location, fresh.account)) { location.replace(resumeArrival()); return; }
   }
   if (fresh.account) await api('account/visit', {});
   if (version !== revision) return;
@@ -689,14 +692,14 @@ async function openHall() {
     const next = params().get('world');
     if (next && data?.account && !params().has('invite')) location.replace(play(next));
   } catch (e) {
-    if (checkingArrival && firstArrival(location, null)) { location.replace(guideUrl); return; }
+    if (checkingArrival && firstArrival(location, null)) { location.replace(resumeArrival()); return; }
     checkingArrival = false;
     hallError = true;
     render();
     if (!['home', 'lessons', 'settings'].includes(tab)) message(e.message);
   }
 }
-if (location.hash === '#learn') location.replace(guideUrl);
+if (location.hash === '#learn') location.replace(resumeArrival());
 render();
 if (tab === 'lessons') void refreshSection();
 void openHall();

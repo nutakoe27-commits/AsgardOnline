@@ -875,3 +875,13 @@ progress {
 .supply-quests li > span { color: var(--gold); }
 
 .supply-tiers { margin-block: 6px; }
+
+.course-brief { padding: 16px 20px 0; }
+.course-brief small { color: #edcb8d; }
+.course-brief p { margin: .4em 0 .8em; }
+#course-instruction { margin: 0; padding: .65em 20px; background: #253c40; color: #ffe4aa; }
+.lesson-board .tutor-land { left: 50%; top: 50%; width: 50px; height: 58px; }
+.course-exit { margin-top: 1rem; }
+.course-itinerary { margin: 0; padding: 0 1rem 1rem 3rem; max-height: 56vh; overflow: auto; }
+.course-itinerary li { padding: .22em .2em; color: #b5c7c8; }
+.course-itinerary [aria-current] { color: #ffe4aa; font-weight: bold; }
