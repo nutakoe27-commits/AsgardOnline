@@ -49,12 +49,10 @@ export function armyGroups(house, contacts = [], view = {}) {
     }).join('');
     return tabs + (groups || '<p class="roster-empty">На разведанных землях чужих отрядов нет.</p>');
   }
-  const duties = house.units.map(u => ({u,duty:troopDuty(u,house)}));
-  const count = key => key === 'all' ? duties.length : duties.filter(item => item.duty.group === key).length;
   const filters = [['all','Все отряды'], ['orders','Нужен приказ'], ['battle','В бою']];
   const filter = '<select id="army-filter" aria-label="Состояние своих отрядов">' + filters.map(([key, label]) =>
-    '<option value="' + key + '"' + (view.filter === key ? ' selected' : '') + '>' + label + ' · ' + count(key) + '</option>').join('') + '</select>';
-  const entries = duties
+    '<option value="' + key + '"' + (view.filter === key ? ' selected' : '') + '>' + label + '</option>').join('') + '</select>';
+  const entries = house.units.map(u => ({u, duty:troopDuty(u, house)}))
     .filter(({duty}) => !view.filter || view.filter === 'all' || duty.group === view.filter);
   const groups = ['Дружина', 'Гражданские'].map((title, i) => {
     const group = entries.filter(({u}) => Boolean(i) === rules.units[u.type]?.unitType.includes('Civilian'));

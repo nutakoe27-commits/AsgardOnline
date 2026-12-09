@@ -15,7 +15,7 @@ import { articleList, articleText, codexLayout, findArticles } from './encyclope
 import { productionSummary, productionDesk, nextEmptyCity, futureProjects, projectDetail } from './production-desk.mjs';
 import { fieldLabels, landTroops, standards, troopSide, nearbyAttackers } from './troop-signals.mjs';
 import { armyGroups, portraitClass } from './field-desk.mjs';
-import { landFacts, installLeagueHelp, resourceReport, ruleHelp } from './league-help.mjs';
+import { landFacts, installLeagueHelp } from './league-help.mjs';
 import {
   league,
   enlist,
@@ -93,7 +93,6 @@ let moreOrders = false,
   cityPlot = null,
   techChoice = null,
   policyChoice = null,
-  pantheonChoice = null,
   cityTab = 'land';
 let supplyRead = 0,
   urgentOnly = false,
@@ -291,31 +290,6 @@ function councilState(view) {
 function practiceObjective(h) {
   const capital = h.cities.find(c => c.capital) || h.cities[0];
   const settler = h.units.find(u => u.type === 'Settler');
-  if (scenario === 'trade' && s.tradeLesson) {
-    const wagon = h.units.find(u => u.type === 'Caravan');
-    const influence = saved.w.houses[h.seat - 1].minor?.[s.tradeLesson.market] || 0;
-    if (influence > 0 && (!wagon?.trip || wagon.trip.returning))
-      return {title:'Рынок принял груз',text:'Дом получил влияние на вольном рынке · ' + fmt(influence) + '. Выберите рынок, чтобы посмотреть отношения с вольным домом.',k:s.tradeLesson.market};
-    if (wagon?.trip) return {title:'Доставить груз',text:'Караван в пути. Выберите его, чтобы посмотреть этап доставки и время прибытия.',k:wagon.k,unit:wagon.id};
-    return {title:'Торговый тракт',text:wagon ? 'В своём городе выберите караван и нажмите «Отправить груз». Сравните быстрый путь через заставу с дорогой без пошлин.' : 'Обучите караван в городе, чтобы доставить зерно на вольный рынок.',k:wagon?.k ?? capital?.k,unit:wagon?.id};
-  }
-  if (scenario === 'siege' || scenario === 'defense') {
-    const front = h.fronts[0], defend = scenario === 'defense';
-    return front ? {title:defend ? 'Защитить заставу' : 'Взять заставу',
-      text:defend ? 'В военном совете видны осаждающие. Выберите цель обстрела, пока противник пробивает стены.' :
-        'Откройте военный совет. Осадные орудия снижают прочность стен, а ближний отряд занимает город.',
-      k:front.k} : {title:'Осада завершена',text:'Посмотрите, чей стяг теперь над заставой. Итог операции отражён в уведомлениях дома.',k:capital?.k ?? h.home};
-  }
-  if (saved.w.drill) {
-    const defend = scenario === 'withdrawal', drill = saved.w.drill;
-    const actor = h.units.find(u => u.id === (defend ? drill.defender : drill.attacker));
-    const ongoing = actor?.combat || actor?.pursuers?.length;
-    return {title:!drill.started ? 'Начать учебный бой' : ongoing ? (defend ? 'Вывести охрану' : 'Прорвать охрану') : 'Разобрать исход боя',
-      text:!drill.started ? 'Оба отряда на исходных позициях. Кнопка начала боя запускает схватку за землю поселенца.' :
-        ongoing ? (defend ? 'Выберите охрану и землю для отхода. Отряд потеряет часть здоровья.' : 'Следите за здоровьем и временем удара. Пока приказ действует, воин продолжает атаку.') :
-        'Осмотрите землю столкновения и оставшиеся отряды. В уведомлениях записан результат.',
-      k:actor?.k ?? capital?.k ?? h.home,unit:actor?.id};
-  }
   if (!capital) return {title:'Основать столицу', text:'Выбери поселенца и заложи город. Его жители начнут добывать пищу и строить.', k:settler?.k, unit:settler?.id};
   if (h.cities.length < 2) return {title:'Второй город · 1/2',
     text:settler ? 'Отведи поселенца на свободную сушу минимум в четырёх переходах от других городов и нажми «Основать город».' :
@@ -675,8 +649,7 @@ function render(updateDialog = false) {
     if (dlg.open && !['ranking', 'book', 'menu', 'settings'].includes(modal)) dlg.close();
     $('eyebrow').textContent = 'Матч завершён';
     $('lobby-panel').innerHTML = '<p>Итоговый счёт вашего дома · <b>' + (h?.score.total ?? 0) +
-      '</b></p>' + button('Итоговый рейтинг', 'ranking', {}, 'primary wide') +
-      '<a class="atlas-action" href="/#worlds">Выбрать следующий мир</a>';
+      '</b></p>' + button('Итоговый рейтинг', 'ranking', {}, 'primary wide');
     return;
   }
   $('fronts').hidden = !h?.fronts?.length;
@@ -695,14 +668,12 @@ function render(updateDialog = false) {
       '.</p>' +
       (h.relanded
         ? '<p>Обе высадки использованы.</p>'
-        : '<p>Осталась одна высадка. Вы начнёте с поселенцем и нулём очков.</p>' +
-          button('Вторая высадка', 'reland', {}, 'primary wide')) +
-      button('Рейтинг сезона', 'ranking', {}, 'wide') +
-      '<a class="atlas-action" href="/#worlds">К другим мирам</a>';
+        : button('Вторая высадка', 'reland', {}, 'primary wide')) +
+      button('Рейтинг сезона', 'ranking', {}, 'wide');
     return;
   }
   $('training-clock').hidden = mentoring() || !practice || !h;
-  const showGoal = practice && !mentoring() && h;
+  const showGoal = practice && !mentoring() && h && !['skirmish','trade','siege','withdrawal','defense'].includes(scenario);
   $('practice-goal').hidden = !showGoal;
   if (showGoal) $('practice-goal').textContent = practiceObjective(h).title;
   $('realm-title').textContent = h?.name || 'Северный атлас';
@@ -735,7 +706,7 @@ function render(updateDialog = false) {
                 nations
                   .map((n) => '<option value="' + n + '">' + esc(titleOf(n)) + '</option>')
                   .join('') +
-                '</select><p id="nation-benefits" aria-live="polite">' + esc(ruleHelp('nations',nations[0])) + '</p>' +
+                '</select>' +
                 primary('Войти в сезон', 'join')
         ) +
         button('Открыть учебную державу', 'training', { scenario: 'realm' }, 'wide') +
@@ -1396,27 +1367,8 @@ function rankAdvice(goal) {
     '</div></section>'
   );
 }
-// Keep only navigable pages. Reopening a page must never repeat a game order.
-const sheetTrail = [];
-const returnPages = new Set(['menu','city','tile','production','governors','governor','outfit','science','policy','faith','empire','ranking','diplo','book','settings']);
-let currentPage = null;
 function sheet(kind, title, kicker, html) {
   const entering = !dlg.open || modal !== kind;
-  if (!dlg.open) sheetTrail.length = 0;
-  else if (entering && !mentoring()) {
-    const ancestor = sheetTrail.findIndex(page => page.kind === kind && page.id === modalId);
-    if (ancestor >= 0) sheetTrail.splice(ancestor);
-    else if (currentPage && returnPages.has(currentPage.kind)) {
-      currentPage.scroll = $('sheet-body').scrollTop;
-      currentPage.tab = cityTab;
-      currentPage.plot = cityPlot;
-      sheetTrail.push(currentPage);
-    }
-  }
-  currentPage = {kind, id:modalId, title};
-  const back = $('sheet-back');
-  back.hidden = !sheetTrail.length || mentoring();
-  if (!back.hidden) back.setAttribute('aria-label', 'Назад · ' + sheetTrail.at(-1).title);
   modal = kind;
   $('city-supply').hidden = !(['city','production'].includes(kind) && hasCitySupplies());
   dlg.dataset.view = kind;
@@ -1635,8 +1587,8 @@ async function open(kind, id = null) {
           .join('') +
         '</select>' +
         '<p>Свой город получит 8 пищи. Вольный рынок заплатит за зерно. Другому дому можно доставить ресурс по принятой сделке.</p>' +
-        button('Посмотреть быстрый путь', 'freightPlan', { id, policy: 'caravan' }, 'primary wide') +
-        button('Посмотреть путь без транзитных пошлин', 'freightPlan', { id, policy: 'freeCaravan' }, 'wide')
+        button('Быстрый путь', 'freightPlan', { id, policy: 'caravan' }, 'primary wide') +
+        button('Обойти транзитные пошлины', 'freightPlan', { id, policy: 'freeCaravan' }, 'wide')
     );
     return;
   }
@@ -1684,7 +1636,7 @@ async function open(kind, id = null) {
       'events',
       'Уведомления',
       h.name,
-      h.log.map((n,i) => '<div class="entry">' + (!i ? '<small class="latest-news">Последнее событие</small>' : '') + esc(n) + '</div>').join('') || '<p>Новых событий нет.</p>'
+      h.log.map((n) => '<div class="entry">' + esc(n) + '</div>').join('') || '<p>Новых событий нет.</p>'
     );
     return;
   }
@@ -1752,7 +1704,7 @@ async function open(kind, id = null) {
         (n > 1 ? button('Сезон ' + (n - 1), 'archive', { n: n - 1 }) : '') +
         (rankSeason ? button('Действующий сезон', 'archive', { n: 0 }) : '');
     } catch (e) {
-      if (token === rankToken && modal === kind && dlg.open) $('sheet-body').textContent = e.message;
+      $('sheet-body').textContent = e.message;
     }
     return;
   }
@@ -1838,7 +1790,7 @@ async function open(kind, id = null) {
       kind,
       'Религия',
       'Вера · ' + fmt(h.faith),
-      policyPanel(h, pantheonChoice, key => ruleHelp('beliefs',key)) +
+      policyPanel(h) +
         (h.creed
           ? group(
               'Религия',
@@ -1903,7 +1855,7 @@ function filterBook() {
 function showBookList() {
   $('book-entries').innerHTML = bookMatches.length
     ? articleList(bookMatches, bookLimit)
-    : '<p class="book-empty">Статей по этому запросу нет.</p>' + button('Сбросить поиск и раздел', 'resetIndex');
+    : '<p class="book-empty">Совпадений нет. Попробуйте другое название или выберите «Все разделы».</p>';
 }
 function readArticle(type, name, reading = true) {
   bookEntry = { type, name };
@@ -2236,22 +2188,9 @@ document.addEventListener('click', async (e) => {
     if (e.detail === 0) actions.querySelector('button')?.focus({preventScroll:true});
     return;
   }
-  if (kind === 'tileArticle') {
-    bookQuery = titleOf(a.name);
-    bookType = a.type;
-    await open('book');
-    return readArticle(a.type,a.name);
-  }
   if (kind === 'bookLink' || kind === 'article') {
     if (kind === 'article') bookListOrigin = el;
     return readArticle(a.type, a.name);
-  }
-  if (kind === 'resetIndex') {
-    $('index-search').value = bookQuery = '';
-    $('index-section').value = bookType = 'all';
-    filterBook();
-    $('index-search').focus();
-    return;
   }
   if (kind === 'bookMore') {
     const next = bookLimit;
@@ -2297,9 +2236,7 @@ document.addEventListener('click', async (e) => {
   }
   if (kind === 'policyPick') {
     policyChoice = a.name;
-    await open('policy');
-    if (matchMedia('(max-width:760px)').matches) dlg.querySelector('.policy-detail')?.scrollIntoView({block:'nearest'});
-    return;
+    return open('policy');
   }
   if (kind === 'cityPlot') {
     cityPlot = a.k;
@@ -2360,7 +2297,6 @@ document.addEventListener('click', async (e) => {
   if (kind === 'practiceGoal' && practice && !mentoring()) {
     const goal = practiceObjective(s.me);
     return sheet('practiceGoal',goal.title,'Свободная тренировка','<p>'+esc(goal.text)+'</p>'+
-      (['siege','defense'].includes(scenario) && s.me.fronts.length ? button('Военный совет', 'front', {k:goal.k}, 'primary wide') : '') +
       (valid(goal.k) ? button('Показать на карте','practiceFocus',{k:goal.k,id:goal.unit}) : '')+
       '<p>В тренировке время идёт в 60 раз быстрее. В сетевой лиге все играют по одним часам мира.</p>');
   }
@@ -2491,18 +2427,6 @@ for (const [id, delta] of [
       u = all[(index + delta + all.length) % all.length];
     fly(u.k, u.id);
   };
-$('sheet-back').onclick = async () => {
-  const previous = sheetTrail.at(-1);
-  if (!previous) return;
-  await open(previous.kind, previous.id);
-  if (modal !== previous.kind || !dlg.open) return;
-  if (modal === 'city') {
-    cityTab = previous.tab;
-    cityPlot = previous.plot;
-    await open('city', previous.id);
-  }
-  $('sheet-body').scrollTop = previous.scroll || 0;
-};
 $('close').onclick = () => {
   dlg.close();
   updateGuide();
@@ -2510,8 +2434,6 @@ $('close').onclick = () => {
 dlg.onclose = () => {
   if (dlg.open) return;
   modal = '';
-  currentPage = null;
-  sheetTrail.length = 0;
   modalId = null;
   updateGuide();
 };
@@ -2584,28 +2506,7 @@ $('start-skirmish').onclick = () => {
   }
 };
 $('fronts').onclick = () => drawFronts(selected);
-$('sheet-body').addEventListener('change', e => {
-  if (e.target.id === 'pantheon-choice') {
-    pantheonChoice = e.target.value;
-    void open('faith');
-    $('pantheon-choice')?.focus({preventScroll:true});
-  }
-});
-$('lobby-panel').addEventListener('change', e => {
-  if (e.target.id === 'nation') $('nation-benefits').textContent = ruleHelp('nations', e.target.value);
-});
-function showIncome(el) {
-  if (!s?.me || !el) return;
-  const report = resourceReport(s.me, el.dataset.stat);
-  sheet('income',report.name,'Экономика державы',
-    '<ul class="balance-lines">' + report.lines.slice(0,-1).map(line => '<li>'+esc(line)+'</li>').join('') +
-    '</ul><p>' + esc(report.lines.at(-1)) + '</p>' + button('Обзор державы','empire'));
-}
-$('currency').onclick = e => showIncome(e.target.closest('[data-stat]'));
-$('currency').onkeydown = e => {
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showIncome(e.target.closest('[data-stat]')); }
-};
-$('home').onclick = () => { closeMapDrawer(); home(); };
+$('home').onclick = home;
 setInterval(updateCombatTimers, 500);
 $('in').onclick = () => chart.zoom(1.2);
 $('out').onclick = () => chart.zoom(1 / 1.2);
@@ -2635,13 +2536,6 @@ function guideLandPosition() {
   marker.style.height = (chart.z * 2) + 'px';
   mentor.reposition();
 }
-const voyageChapters = [
-  ['Высадка', ['shore','found','outfit']],
-  ['Снабжение гавани', ['scout','study','labor','waitStudy','build','waitScout']],
-  ['Путь к руднику', ['report','occupy','waitGuard']],
-  ['Оборона гавани', ['returnHome','waitHome','fort','harvest','waitRaid','alarm','approach','battle']],
-  ['Итоги похода', ['ranking','home','free']]
-];
 function updateGuide() {
   if (!mentoring() || !s?.me || !saved.story) return;
   const state = fjordState(saved.w,saved.story);
@@ -2653,12 +2547,6 @@ function updateGuide() {
     view:dlg.open ? modal : '', unit, selected, inspect:inspecting, target, preview,
     technology:techChoice, project:buildView?.name, visible
   });
-  const chapter = voyageChapters.findIndex(([, steps]) => steps.includes(state.step));
-  if (chapter >= 0) {
-    const chapterText = (chapter + 1) + ' / ' + voyageChapters.length + ' · ' + voyageChapters[chapter][0];
-    if ($('guide-label').textContent !== chapterText) $('guide-label').textContent = chapterText;
-    $('voyage-progress').value = chapter + 1;
-  }
   const panel = $('landing-guide'), host = $(dlg.open ? 'guide-in-sheet' : 'guide-slot');
   if (panel.parentElement !== host) host.append(panel);
   const marker = $('guide-land'), previous = guideLand;
@@ -2672,6 +2560,11 @@ function updateGuide() {
   }
   for (const [id,text] of [['guide-title',card.title],['guide-text',card.text],['guide-action',card.label || '']]) {
     if ($(id).textContent !== text) $(id).textContent = text;
+  }
+  for (const [id,ready] of [['port',!!state.city],['barn',state.granary],['mine',state.house.villages?.includes(state.mine)]]) {
+    const item = $('story-'+id);
+    item.classList.toggle('secured',!!ready);
+    item.setAttribute('aria-label',item.textContent + (ready ? ' — готово' : ' — цель'));
   }
   panel.dataset.step = state.step;
   $('guide-action').hidden = !card.label;

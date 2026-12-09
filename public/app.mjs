@@ -331,11 +331,7 @@ function renderPanel(){
  if(['info','intel','rally','attack'].includes(panel)&&!c)panel='map';
  if(panel==='rally' && c.owner!==state.me)panel='info';
  const tray=$('#tray');tray.hidden=panel==='map';document.body.dataset.panel=panel;
- for(const b of document.querySelectorAll('.dock button')){
-   const active=b.dataset.panel===panel;
-   b.classList.toggle('active',active);
-   b.setAttribute('aria-pressed',String(active));
- }
+ for(const b of document.querySelectorAll('.dock button'))b.classList.toggle('active',b.dataset.panel===panel);
  if(tray.hidden||holding)return;
  const el=$('#details'),focused=el.contains(document.activeElement)?document.activeElement.id:null;
  let heading='',type='',html='';

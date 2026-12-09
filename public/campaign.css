@@ -652,6 +652,3 @@ button[hidden],
     max-width: 116px;
   }
 }
-
-#council .dialog-title, #guide .dialog-title { position:sticky; top:0; z-index:2; background:var(--paper,#ebe1c9); }
-#council-tabs button[aria-pressed="true"] { box-shadow:inset 0 -3px #ba9158; }

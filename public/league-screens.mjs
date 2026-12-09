@@ -49,13 +49,6 @@ export function cityScreen(s, c, k, tab = 'land') {
           : null
     };
   };
-  const cityArrow = delta => {
-    if (h.cities.length < 2) return '';
-    const index = h.cities.findIndex(city => city.k === c.k);
-    const next = h.cities[(index + delta + h.cities.length) % h.cities.length];
-    return '<button type="button" class="city-arrow" aria-label="' + esc('К городу ' + next.name) +
-      '" data-act="cycleCity" data-args="' + esc(JSON.stringify({d:delta})) + '">' + (delta < 0 ? '‹' : '›') + '</button>';
-  };
   const left = '<aside class="city-construction"><h3>Производство</h3><div class="build-summary">' +
     productionSummary(h,c,s.season.now) + '</div>' +
     button(c.queue.length ? 'Добавить в очередь' : 'Выбрать проект', 'production', {id:c.k}, 'primary wide') +
@@ -140,11 +133,11 @@ export function cityScreen(s, c, k, tab = 'land') {
     '</span> ' +
     (sel === c.k ? '♜' : landAction) +
     '</div><div class="city-legend"><span tabindex="0" data-help="С этой земли житель приносит городу пищу, производство и другие доступные доходы.">● Обрабатывается</span><span tabindex="0" data-help="Житель останется на этой земле при смене приоритета. Снять закрепление можно в карточке участка.">◆ Закреплено</span></div><div class="city-cycle">' +
-    cityArrow(-1) +
+    button('‹', 'cycleCity', { d: -1 }, 'city-arrow') +
     '<strong>' +
     esc(c.name) +
     '</strong>' +
-    cityArrow(1) +
+    button('›', 'cycleCity', { d: 1 }, 'city-arrow') +
     '</div></section>';
   const plotsDetail =
     '<div class="plot-detail context-actions"><small>Выбранная земля · ' +
@@ -252,7 +245,7 @@ export function cityScreen(s, c, k, tab = 'land') {
       ['queue', 'Производство'],
       ['stats', 'Горожане']
     ]
-      .map(([key, n]) => button(n, 'cityTab', { tab: key }, key === tab ? 'active' : '', key === tab))
+      .map(([key, n]) => button(n, 'cityTab', { tab: key }, key === tab ? 'active' : ''))
       .join('') +
     '</div><div class="city-view" data-tab="' +
     tab +
@@ -423,10 +416,6 @@ export function navigateResearch(tree) {
     }
   });
   const select = tree.parentNode.querySelector('[data-era-jump]');
-  tree.parentNode.querySelector('[data-selected-tech]').onclick = () => {
-    tree.querySelector('.tree-node.selected')?.scrollIntoView({block:'nearest', inline:'center'});
-    tree.focus({preventScroll:true});
-  };
   select.onchange = () => {
     tree.scrollTo(Number(select.value) * 198, 0);
     tree.focus({ preventScroll: true });
@@ -529,7 +518,7 @@ export function scienceScreen(h, choice, now = h.joined) {
       h.science,
       h.target ? R.tech[h.target].cost : null
     ) +
-    schedule + '<div class="research-navigation"><label>Перейти к эпохе <select data-era-jump>'+eras.map(e=>'<option value="'+e.first+'">'+esc(R.eras[e.name])+'</option>').join('')+'</select></label><button type="button" data-selected-tech>К выбранной технологии</button><small>Перетаскивайте древо пальцем или мышью</small></div><div class="tree-scroll" tabindex="0" aria-label="Древо технологий. Перемещение клавишами со стрелками"><div class="tree-field">' +
+    schedule + '<div class="research-navigation"><label>Перейти к эпохе <select data-era-jump>'+eras.map(e=>'<option value="'+e.first+'">'+esc(R.eras[e.name])+'</option>').join('')+'</select></label><small>Перетаскивайте древо пальцем или мышью</small></div><div class="tree-scroll" tabindex="0" aria-label="Древо технологий. Перемещение клавишами со стрелками"><div class="tree-field">' +
     bg +
     '<canvas id="tech-links" width="3580" height="490"></canvas>' +
     nodes +
@@ -635,7 +624,7 @@ export function institutions(h, choice) {
     (h.policies.includes(chosen.name)
       ? '<span>Принято</span>'
       : h.policiesAvailable.includes(chosen.name)
-        ? h.culture < h.policyCost ? '<span>До принятия нужно ещё ' + Math.ceil(h.policyCost - h.culture) + ' культуры.</span>' : button(
+        ? button(
             'Принять · ' + h.policyCost + ' культуры',
             'order',
             { action: 'policy', name: chosen.name },
@@ -664,7 +653,7 @@ export function empireScreen(h, tab, practice) {
       h.cities.map((c) => [
         button(c.name, 'city', { id: c.k }),
         c.pop,
-        c.queue.length ? esc(titleOf(c.queue[0])) : button('Выбрать проект', 'production', {id:c.k}),
+        esc(c.queue.length ? titleOf(c.queue[0]) : 'Свободно'),
         fmt(c.yields.science)
       ])
     );
@@ -720,7 +709,7 @@ export function empireScreen(h, tab, practice) {
   return (
     '<div class="index-tabs">' +
     Object.entries(tabs)
-      .map(([k, n]) => button(n, 'empireTab', { tab: k }, tab === k ? 'active' : '', tab === k))
+      .map(([k, n]) => button(n, 'empireTab', { tab: k }, tab === k ? 'active' : ''))
       .join('') +
     '</div><div class="overview-report">' +
     body +
@@ -735,14 +724,10 @@ export function diplomacyScreen(h, id, name, view, good, wallDate = at => at) {
     goods = Object.keys(h.stock).filter((n) => h.stock[n] > 0);
   const tabs =
     '<div class="index-tabs">' +
-    button('Отношения', 'diplomacyTab', { tab: 'talk' }, view === 'talk' ? 'active' : '', view === 'talk') +
-    button('Торговля', 'diplomacyTab', { tab: 'trade' }, view === 'trade' ? 'active' : '', view === 'trade') +
+    button('Отношения', 'diplomacyTab', { tab: 'talk' }, view === 'talk' ? 'active' : '') +
+    button('Торговля', 'diplomacyTab', { tab: 'trade' }, view === 'trade' ? 'active' : '') +
     '</div>';
-  if (view === 'trade' && rel?.war) {
-    return tabs + group('Торговля приостановлена', '<p>Между домами идёт война. Для обмена ресурсами и торгового прохода нужен мир.</p>' +
-      button('Перейти к переговорам','diplomacyTab',{tab:'talk'},'primary'));
-  }
-  if (view === 'trade') {
+  if (view === 'trade' && !rel?.war) {
     const offer = rel?.trade,
       price = offer?.price ?? 30,
       shipment = rel?.shipment;

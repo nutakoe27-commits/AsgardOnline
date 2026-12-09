@@ -60,19 +60,15 @@ export const bar = (n, total) =>
   Math.max(0, Math.min(100, (n / total) * 100)) +
   '%"></i></div>';
 export const fmt = (n) => new Intl.NumberFormat('ru', { maximumFractionDigits: 1 }).format(n);
-export function policyPanel(h, choice, effect) {
-  const chosen = h.pantheons?.includes(choice) ? choice : h.pantheons?.[0];
-  const decision = chosen ? '<section class="belief-choice"><h4>'+esc(titleOf(chosen))+'</h4><p>'+esc(effect(chosen))+'</p>' +
-    (h.faith >= 10 ? button('Принять за 10 веры','order',{action:'pantheon',name:chosen},'primary') :
-      '<small>До принятия нужно ещё ' + Math.ceil(10-h.faith) + ' веры.</small>') + '</section>' : '';
-
+export function policyPanel(h) {
   return group(
     'Пантеон',
     h.religion
       ? row('Верование', titleOf(h.religion))
       : row('Вера / основание', fmt(h.faith) + ' / 10') +
-          '<label for="pantheon-choice">Верование пантеона</label><select id="pantheon-choice">' +
-          h.pantheons.map(n => '<option value="' + esc(n) + '"' + (n === chosen ? ' selected' : '') + '>' + esc(titleOf(n)) + '</option>').join('') + '</select>' + decision
+          '<div class="gridlist">' +
+          h.pantheons.map((n) => button(titleOf(n), 'order', { action: 'pantheon', name: n })).join('') +
+          '</div>'
   );
 }
 

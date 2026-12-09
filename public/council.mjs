@@ -27,7 +27,7 @@ const nav = {
   victory: 'Победа'
 };
 const button = (action, value, label, disabled = false, active = false) =>
-  `<button data-strategy="${action}" data-key="${value}" ${disabled ? 'disabled' : ''} class="${active ? 'active' : ''}" ${action === 'view' ? 'aria-pressed="' + active + '"' : ''}>${label}</button>`;
+  `<button data-strategy="${action}" data-key="${value}" ${disabled ? 'disabled' : ''} class="${active ? 'active' : ''}">${label}</button>`;
 const row = (name, desc, control = '') =>
   `<article class="council-row"><div><b>${name}</b><p>${desc}</p></div>${control}</article>`;
 const meter = (value, max) => `<progress value="${Math.min(value, max)}" max="${max}"></progress>`;
