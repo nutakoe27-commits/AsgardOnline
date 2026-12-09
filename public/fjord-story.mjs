@@ -69,8 +69,8 @@ export const waitSteps = new Set(['waitStudy','waitScout','waitGuard','waitHome'
 export const waitLimit = 24 * HOUR;
 
 const phaseNames = {
-  shore:'Берег для будущей столицы', found:'Берег для будущей столицы', outfit:'Что лежит за холмами?',
-  scout:'Что лежит за холмами?', study:'Хлеб для поселения', labor:'Хлеб для поселения',
+  shore:'Заложи гавань', found:'Заложи гавань', outfit:'Разведай путь к руднику',
+  scout:'Разведай путь к руднику', study:'Хлеб для поселения', labor:'Хлеб для поселения',
   waitStudy:'Хлеб для поселения', build:'Хлеб для поселения', waitScout:'Вести с востока',
   report:'Вести с востока', occupy:'Дружина идёт к руднику', waitGuard:'Дружина идёт к руднику',
   returnHome:'Дозор возвращается', waitHome:'Дозор возвращается', fort:'Стража у ворот', harvest:'Первый урожай',
@@ -84,14 +84,14 @@ export function storyInstruction(s, ui) {
   const action = (label,text) => card('#guide-action',text,{label});
   const button = (act,name) => '[data-act="'+act+'"]'+(name ? '[data-args*="'+name+'"]' : '');
   const expected = {found:'found',outfit:'outfit',study:'science',labor:'city',build:'production',home:'ranking'}[step];
-  if (view && view !== expected) return card('#close','Приказ принят. Закрой окно, чтобы вернуться к происходящему на карте.');
+  if (view && view !== expected) return card('#close','Приказ принят. Закрой окно, чтобы вернуться на карту.');
   switch (step) {
     case 'shore':
-      return land(house.home+1,'Драккар доставил поселенца и воина. Им нужны хлеб для города и железо для дружины. Осмотри отмеченный берег рядом с местом высадки.');
+      return land(house.home+1,'Твоя цель — построить гавань, занять рудник и пережить набег. Осмотри берег для столицы.');
     case 'found':
-      if (view) return card(button('confirmFound'),'Дай столице имя и нажми «Заложить город». Здесь останутся жители, постройки и всё, что ты создашь в этом походе.');
+      if (view) return card(button('confirmFound'),'Дай гавани имя и нажми «Заложить город».');
       if (unit === settler.id && !inspect) return card(button('found'),'Поселенец выбран. Нажми «Основать город», чтобы заложить гавань.');
-      return land(settler.k,'Берег осмотрен. Выбери поселенца под стрелкой. Воин, который стоит рядом, останется охранять высадку.',settler.id);
+      return land(settler.k,'Выбери поселенца. Только он может основать город.',settler.id);
     case 'outfit':
       if (view) return card(button('order','Scout'),'Город «'+city.name+'» может снарядить одну экспедицию. Выбери разведчика: он откроет земли за границей города.');
       return action('Снарядить экспедицию','Город '+city.name+' основан. С восточного склона видно дорогу в долину. Снаряди разведчика в столице.');
@@ -104,8 +104,8 @@ export function storyInstruction(s, ui) {
         if (scouting) return land(actor.k,'Выбери разведчика, чтобы отправить его на восточный склон.',actor.id);
         if (returning) return land(guard.k,'У рудника уже поднят твой стяг. Выбери воина: он нужен у городских ворот.',guard.id);
         const roster = `[data-act="rosterPick"].own[data-args='${JSON.stringify({id:actor.id,side:"own"})}']`;
-        if (visible(roster)) return card(roster,'Выбери воина в дружине. Камера покажет его у столицы. Разведчик останется на наблюдательном посту.');
-        if (visible('#army-toggle') && !visible('#army-drawer')) return card('#army-toggle','Рудник открыт. Нужен воин, чтобы занять посёлок. Открой «Дружину» — там можно найти отряд, даже когда он за краем карты.');
+        if (visible(roster)) return card(roster,'Выбери воина. Он займёт посёлок, который нашёл разведчик.');
+        if (visible('#army-toggle') && !visible('#army-drawer')) return card('#army-toggle','Чтобы занять рудник, нужен воин. Найди его в «Дружине».');
         return land(actor.k,'Выбери воина у столицы. Он займёт рудник, который нашёл разведчик.',actor.id);
       }
       if (!target) {
@@ -142,11 +142,11 @@ export function storyInstruction(s, ui) {
         card(button('more'),'Воин у ворот. Раскрой остальные приказы, чтобы укрепить оборону.');
     case 'harvest': return action('Дождаться сбора',s.granary ? 'Амбар готов. Удержи рудник до первого начисления очка. Можно промотать ожидание.' :
       'Воин охраняет гавань. На амбар собрано '+Math.floor(city.prod)+' из '+rules.buildings.Granary.cost+' производства. Дождись конца стройки и первого очка за посёлок.');
-    case 'waitRaid': return action('Дождаться дозорных','Амбар готов, рудник работает. В конце первых игровых суток от ближайшего лагеря выйдут налётчики. Гарнизон уже на месте. Дождись, когда дозор увидит врага.');
+    case 'waitRaid': return action('Дождаться дозорных','К гавани идут налётчики. Дружина у ворот. Перемотай до донесения дозора.');
     case 'alarm': return land(s.raid.k,'Дозор заметил налётчиков возле столицы. Нажми на отмеченный вражеский отряд. Гарнизон встретит его у ворот.');
     case 'approach': return action('Дождаться столкновения','Враг идёт к городу. Укреплённый воин вступит в бой, как только противник подойдёт вплотную.');
     case 'battle': return action('Дождаться исхода','У ворот идёт бой. Здоровье воина — '+guard.hp+' из 100. Удары повторяются сами. Можно наблюдать за боем или дождаться исхода.');
     case 'ranking': return card('#ranking','Налёт отражён. В городе «'+city.name+'» готов амбар. Рудник даёт железо. Очки за удержание: '+house.villagePoints+'. Открой рейтинг с короной и посмотри общий счёт своего дома.');
-    case 'home': return action('Продолжить самостоятельно','У дома есть столица '+city.name+', амбар и рудник. Дружина отбила первый набег. Дальше ты решаешь, кого нанять и куда расширяться. Все твои владения останутся на этой карте.');
+    case 'home': return action('Продолжить самостоятельно','У дома есть столица '+city.name+', амбар и рудник. Дружина отбила первый набег. Дальше основай второй город. Столица может снарядить для него поселенца.');
   }
 }

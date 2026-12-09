@@ -146,9 +146,13 @@ function worldCards(list) {
     '</div>'
   );
 }
+function activeWorlds(directory) {
+  const now = directory.now ?? Date.now();
+  return directory.worlds.filter(w => w.start <= now && now < w.end);
+}
 function worlds() {
   const now = data.now || Date.now();
-  const active = data.worlds.filter((w) => w.start <= now && now < w.end);
+  const active = activeWorlds(data);
   const upcoming = data.worlds.filter((w) => w.start > now);
   const rooms = data.rooms.filter((r) => r.state !== 'finished');
   return (
@@ -276,6 +280,7 @@ function render() {
   document.title = (home ? 'Главное меню' : pages[tab][0]) + ' — Асгард Онлайн';
   const content = $('content');
   if (home) {
+    $('hint-worlds').textContent = data ? 'Активных миров: ' + activeWorlds(data).length : hallError ? 'Миры недоступны' : 'Загрузка миров…';
     const learn = $('gate-learn').closest('a');
     learn.href = guideUrl;
     content.replaceChildren();
@@ -617,7 +622,7 @@ async function refreshPublic() {
     version = extraVersion;
   refreshing = true;
   try {
-    if (expected === 'worlds') {
+    if (expected === 'worlds' || expected === 'home') {
       const fresh = await api('hall');
       if (expected === tab && version === extraVersion && !busy) {
         updateDirectory(fresh);

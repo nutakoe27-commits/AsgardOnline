@@ -57,7 +57,7 @@ function noise(x, y, scale, seed) {
   const n = (dx, dy) => hash(i + dx, j + dy, seed) / 4294967296;
   return (n(0, 0) * (1 - u) + n(1, 0) * u) * (1 - v) + (n(0, 1) * (1 - u) + n(1, 1) * u) * v;
 }
-export function ground(k, seed) {
+function rawGround(k, seed) {
   const x = col(k),
     y = row(k),
     dx = (x % 32) - 16,
@@ -81,6 +81,15 @@ export function ground(k, seed) {
   return wet > 0.61 ? 'Forest' : wet < 0.24 ? 'Desert' : wet < 0.48 ? 'Plains' : 'Grassland';
 }
 export const water = (g) => g === 'Coast' || g === 'Ocean';
+export function ground(k, seed) {
+  const terrain = rawGround(k, seed);
+  if (terrain !== 'Ocean') return terrain;
+  for (let i = 0; i < 6; i++) {
+    const n = edgeNeighbour(col(k), row(k), i);
+    if (n >= 0 && !water(rawGround(n, seed))) return 'Coast';
+  }
+  return terrain;
+}
 export function landmark(k, seed) {
   const x = col(k),
     y = row(k);

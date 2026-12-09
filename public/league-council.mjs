@@ -1,4 +1,4 @@
-import { plotYields, yieldText } from './plot-yields.mjs';
+import { plotYields, yieldText, yieldMarks } from './plot-yields.mjs';
 import { rules as R } from './season-rules.mjs';
 export const esc = (v) =>
   String(v ?? '').replace(
@@ -31,6 +31,9 @@ export const statName = {
   faith: 'Вера',
   happiness: 'Счастье'
 };
+const icons = Object.fromEntries(yieldMarks.map(([key,color,path]) => [key,
+  '<svg class="yield-icon" aria-hidden="true" viewBox="-1 -1 13 13"><path fill="'+color+'" fill-rule="evenodd" d="'+path+'"/></svg>']));
+export const yieldIcon = key => icons[key] || '';
 export const row = (key, value) =>
   '<div class="line" tabindex="0"><span>' +
   esc(key) +

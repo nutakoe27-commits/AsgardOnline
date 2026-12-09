@@ -37,7 +37,7 @@ class TutorialBrowserTest(unittest.TestCase):
                             page.evaluate("s => localStorage.setItem('asgard.course.v1', JSON.stringify(s))", progress)
                             page.goto(origin + "/#lessons")
                             expect(page).to_have_url(origin + "/?training=guide")
-                            expect(page.locator("#guide-title")).to_have_text("Берег для будущей столицы")
+                            expect(page.locator("#guide-title")).to_have_text("Заложи гавань")
                             marker = page.locator("#guide-land")
                             expect(marker).to_be_visible()
                             self.assertGreater(page.locator("#map").bounding_box()["height"], 422)

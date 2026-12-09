@@ -1,5 +1,5 @@
 import { rules } from './season-rules.mjs';
-import { button, esc, titleOf } from './league-council.mjs';
+import { button, esc, titleOf, statName, yieldIcon } from './league-council.mjs';
 import { unitMark } from './league-world.mjs';
 import { standards, troopDuty, troopSide } from './troop-signals.mjs';
 import { position } from './orders-desk.mjs';
@@ -84,6 +84,11 @@ export function projectGrid(city, chosen, mode) {
               .map((name) => {
                 const type = rules.units[name] ? 'units' : 'buildings';
                 const args = esc(JSON.stringify({ name }));
+                const item = rules[type][name];
+                const gains = Object.keys(statName).filter(key => item[key]).map(key =>
+                  '<span aria-label="'+esc(statName[key])+'">'+yieldIcon(key)+' '+(item[key]>0?'+':'')+item[key]+'</span>');
+                const summary = gains.length ? gains.join(' ') : rules.units[name] && item.strength ? '⚔ '+item.strength : '';
+
                 return (
                   '<button type="button" data-act="projectPick" data-args="' +
                   args +
@@ -97,7 +102,7 @@ export function projectGrid(city, chosen, mode) {
                   icon(type, name) +
                   '<span>' +
                   esc(titleOf(name)) +
-                  '</span></button>'
+                  '</span><small class="catalog-cost">' + (summary ? summary+' · ' : '') + '<span aria-label="Стоимость: '+item.cost+' производства">'+yieldIcon('production')+' '+item.cost+'</span></small></button>'
                 );
               })
               .join('') +

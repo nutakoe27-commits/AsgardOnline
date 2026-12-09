@@ -80,17 +80,43 @@ function revealFrontier(seen, fringe, k) {
   fringe.delete(k);
   for (const n of neighbours(k)) if (!seen[n] && !fringe.has(n)) fringe.set(n, null);
 }
-const watch = (w, h, k, r) => {
-  const fringe = scoutFrontiers.get(h.seen)?.gaps;
-  for (const p of around(k, r)) {
-    if (!h.seen[p]) {
-      h.known++;
-      if (fringe) revealFrontier(h.seen, fringe, p);
-    }
-    surveyPlot(w, h, p);
-    h.atlas[(row(p) >> 4) * 64 + (col(p) >> 4)] = 1;
+function markSurveyed(w, h, p) {
+  if (!h.seen[p]) {
+    h.known++;
+    const fringe = scoutFrontiers.get(h.seen)?.gaps;
+    if (fringe) revealFrontier(h.seen, fringe, p);
   }
-};
+  surveyPlot(w, h, p);
+  h.atlas[(row(p) >> 4) * 64 + (col(p) >> 4)] = 1;
+}
+function chartHighlands(w,h,rim) {
+  // A mountain hollow can be charted from its rim once no unknown route leads out.
+  const checked = new Set();
+  for (const p of rim) {
+    if (climate(w, p) !== 'Mountain') continue;
+    for (const start of neighbours(p)) {
+      if (h.seen[start] || checked.has(start)) continue;
+      const pocket = new Set([start]);
+      let enclosed = true, hasLowland = false, openRim = false;
+      for (const n of pocket) {
+        if (checked.has(n) || pocket.size > 512) { enclosed = false; break; }
+        hasLowland ||= climate(w,n) !== 'Mountain';
+        for (const next of neighbours(n)) {
+          if (!h.seen[next]) pocket.add(next);
+          else openRim ||= climate(w,next) !== 'Mountain';
+        }
+        if (hasLowland && openRim) { enclosed = false; break; }
+      }
+      for (const n of pocket) checked.add(n);
+      if (enclosed) for (const n of pocket) markSurveyed(w,h,n);
+    }
+  }
+}
+function watch(w,h,k,r) {
+  const surveyed = around(k,r), expanded = surveyed.some(n => !h.seen[n]);
+  for (const p of surveyed) markSurveyed(w,h,p);
+  if (expanded) chartHighlands(w,h,surveyed.filter(n => distance(k,n) === r));
+}
 function dispatch(w, h, kind, k, text, unit) {
   const id = (h.dispatchId = (h.dispatchId || 0) + 1);
   const entries = (h.dispatches ??= []);
@@ -119,6 +145,7 @@ export function league(start, number = 1, seed = number * 571) {
     settlementMemory: true,
     permanentVision: true,
     valleys: true,
+    chartedHighlands: true,
     persistentScouting: territorialScouting,
     combatRules: 1,
     fieldCombat: true,
@@ -858,6 +885,10 @@ function canOutfit(w, h, c) {
   return !h.reserve && !h.relanded && !h.outfit && isCapital(h, c) && !c.siege &&
     w.now < Math.min(h.joined + expeditionWindow, w.end);
 }
+function pioneerOffer(w, h, c) {
+  return !h.relanded && !h.reserve && !h.pioneerId && h.cities.length === 1 && h.home === c.k &&
+    isCapital(h, c) && !c.siege && w.now < Math.min(h.joined + expeditionWindow, w.end);
+}
 function landingSlot(w, h, c, type) {
   return [c.k, ...neighbours(c.k)].find((k) =>
     w.land[k] === c.k && !water(climate(w, k)) && w.barbs[k] === undefined &&
@@ -1336,6 +1367,7 @@ function complete(w, h, c) {
   c.queue.shift();
   delete c.governorProject;
   delete c.formerGovernorProject;
+  h.finishedProjects = (h.finishedProjects || 0) + 1;
   dispatch(w, h, 'build', c.k, c.name + ' · завершено производство «' + d.ru + '»');
   notice(h, c.name + ' · готово: ' + d.ru);
   w.revision++;
@@ -1423,7 +1455,15 @@ function cityHarvest(w, h, c, rates = catchupRates(w,h)) {
 }
 const alliedScience = (h, influence) => influence >= 60 && h.policies.includes('Scholasticism') ? 2 : 0;
 
+function foundCreed(h, c, plan) {
+  h.faith -= 100;
+  h.creed = {...plan, cities:[c.k]};
+  c.faithOf = h.seat;
+  delete h.plannedReligion;
+}
 function economy(w, h) {
+  const balances = {gold:h.gold, culture:h.culture, faith:h.faith, science:h.science};
+  const cityIncome = {gold:0, culture:0, faith:0, science:0};
   const rates = catchupRates(w,h);
   const cityRates = {production:rates.production,science:0};
   let researchAid = 0;
@@ -1432,6 +1472,7 @@ function economy(w, h) {
     9 +
     Object.keys(stock).filter((n) => stock[n] > 0 && R.resources[n].resourceType === 'Luxury').length *
       4;
+  const welfare = {base:9, luxuries:happy-9, cities:0, residents:0, buildings:0, beliefs:0};
   for (const c of ownCities(w, h)) {
     if (c.governor) govern(w, h, c, stock);
     const { yields: v, great } = cityHarvest(w, h, c, cityRates);
@@ -1454,6 +1495,10 @@ function economy(w, h) {
       }
     }
     const net = v.food - 2 * c.pop;
+    welfare.buildings += v.happiness;
+    welfare.cities -= 2;
+    welfare.residents -= c.pop;
+    for (const key of Object.keys(cityIncome)) cityIncome[key] += v[key] || 0;
     happy += v.happiness - 2 - c.pop;
     h.gold += v.gold;
     h.faith += v.faith;
@@ -1565,6 +1610,8 @@ function economy(w, h) {
     0,
     h.gold - Math.max(0, h.units.length - freeUnits) * (h.policies.includes('Autocracy') ? 0.67 : 1)
   );
+  welfare.beliefs = happy - (welfare.base + welfare.luxuries + welfare.cities + welfare.residents + welfare.buildings);
+  h.happinessSources = welfare;
   h.happy = happy;
   if (h.policies.includes('Mandate Of Heaven')) h.culture += Math.max(0, happy) * 0.5;
   if (w.now >= h.golden) {
@@ -1577,12 +1624,26 @@ function economy(w, h) {
   }
   if (h.target && researchAid>0 && !h.freeTech)
     h.science += Math.min(researchAid,Math.max(0,R.tech[h.target].cost-h.science));
+  h.hourlyIncome = Object.fromEntries(Object.keys(balances).map(key =>
+    [key, {cities:cityIncome[key], net:h[key] - balances[key]}]));
+  if (h.plannedReligion) {
+    const holy = w.cities[h.plannedReligion.holy];
+    if (holy?.owner !== h.seat || !h.religion || h.creed) {
+      delete h.plannedReligion;
+      notice(h, 'План основания религии отменён: условия изменились.');
+    } else if (h.faith >= 100) {
+      foundCreed(h, holy, h.plannedReligion);
+      notice(h, 'Основана религия · ' + h.creed.name);
+      w.revision++;
+    }
+  }
   nextResearch(h);
   if (h.target && (h.freeTech || h.science >= R.tech[h.target].cost)) {
     if (h.freeTech) h.freeTech--;
     else h.science -= R.tech[h.target].cost;
     if (h.target === 'Future Tech') h.future++;
     if (!h.tech.includes(h.target)) h.tech.push(h.target);
+    h.finishedStudies = (h.finishedStudies || 0) + 1;
     dispatch(w, h, 'research', h.home, 'Изучено · ' + R.tech[h.target].ru);
     notice(h, 'Открыта технология: ' + R.tech[h.target].ru);
     h.target = null;
@@ -2820,7 +2881,12 @@ function waitForSurvey(w, u) {
 }
 
 export function upgradeScouting(w) {
-  if (w.persistentScouting === territorialScouting) return false;
+  const needsSurvey = !w.chartedHighlands;
+  if (needsSurvey) {
+    for (const h of w.houses) chartHighlands(w,h,Object.keys(h.seen).map(Number));
+    w.chartedHighlands = true;
+  }
+  if (w.persistentScouting === territorialScouting) return needsSurvey;
   w.persistentScouting = territorialScouting;
   for (const u of objects(w.units)) {
     if (u.autoExplore && u.due) {
@@ -3206,6 +3272,16 @@ export function command(w, h, order) {
       if (h.guard?.unit === u.id) standDown(w,h,h.guard.city);
       else u.fort = false;
       break;
+    case 'pioneers': {
+      needCity();
+      demand(pioneerOffer(w,h,c), 'Обоз доступен один раз в первой столице в первые 48 игровых часов, вне осады.');
+      const spot = landingSlot(w,h,c,'Settler');
+      demand(spot !== undefined, 'Освободите городскую землю для поселенца.');
+      h.pioneerId = spawn(w,h,'Settler',spot).id;
+      c.prod += 12;
+      w.revision++;
+      break;
+    }
     case 'outfit': {
       needCity();
       demand(canOutfit(w, h, c), 'Экспедицию можно снарядить один раз в столице в первые двое игровых суток после высадки, вне осады.');
@@ -3734,25 +3810,22 @@ export function command(w, h, order) {
       }
       break;
     }
+    case 'cancelReligion':
+      delete h.plannedReligion;
+      break;
+    case 'planReligion':
     case 'religion': {
       needCity();
-      demand(
-        h.religion &&
-          !h.creed &&
-          h.faith >= 100 &&
-          founders.includes(name) &&
-          followers.includes(order.follower),
-        'Нужен пантеон, город и 100 веры.'
-      );
-      h.faith -= 100;
-      h.creed = {
-        name: String(order.label || h.name).slice(0, 32),
-        founder: name,
-        follower: order.follower,
-        holy: c.k,
-        cities: [c.k]
-      };
-      c.faithOf = h.seat;
+      demand(h.religion && !h.creed && founders.includes(name) && followers.includes(order.follower),
+        'Нужен пантеон, свой город и два верования.');
+      demand(!h.plannedReligion, 'Основание религии уже запланировано.');
+      const plan = {holy:c.k, name:String(order.label || h.name).slice(0,32),
+        founder:name, follower:order.follower};
+      if (h.faith >= 100) foundCreed(h, c, plan);
+      else {
+        demand(action === 'planReligion', 'Для основания нужно 100 веры.');
+        h.plannedReligion = plan;
+      }
       break;
     }
     case 'enhance':
@@ -4291,6 +4364,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
     remotePlots: c.land
       .filter((k) => !currentPlots.has(k))
       .map((k) => economicTile(w, h, k, plotRules.get(c.k))),
+    ...(pioneerOffer(w,h,c) ? {pioneers:true} : {}),
     ...(canOutfit(w, h, c) ? { outfits: Object.keys(expeditionOutfits).filter((type) =>
       landingSlot(w, h, c, type) !== undefined) } : {}),
     ...(c.governor && !c.queue.length ? {governorHasProject: governorPlans[c.governor].some(n =>
@@ -4327,6 +4401,7 @@ export function snapshotLeague(w, identity, center, radius = 11) {
       valley: w.valleys ? valleySites(w,h) : [],
       stock,
       rank: ranks(w).find((r) => r.seat === h.seat)?.rank,
+      canPlanReligion: true,
       alliedScience: Object.entries(h.minor || {}).reduce((sum, [k, influence]) =>
         sum + (neutral(w, Number(k)) ? alliedScience(h, influence) : 0), 0),
       research: optionsTech(h),

@@ -1,5 +1,24 @@
 import { rules as R } from './season-rules.mjs';
 
+// Small filled marks remain legible on a phone without relying on an emoji font.
+export const yieldMarks = [
+  [
+    'food',
+    '#d5efa0',
+    'M5 11V5H6V11Z M5.5 5Q2 2 5.5 0Q9 2 5.5 5Z M5 8Q1 8 1 4Q5 4 5 8Z M6 8Q6 4 10 4Q10 8 6 8Z'
+  ],
+  ['production', '#ffd099', 'M1 9L6 4L8 6L3 11Z M3 2L5 0L10 4L11 7L9 8L6 5L5 6Z'],
+  ['gold', '#ffe479', 'M5.5 0A5.5 5.5 0 1 1 5.49 0Z M5.5 2L3.5 5.5L5.5 9L7.5 5.5Z'],
+  ['science', '#92dced', 'M4 0H8V1H7V4L11 9Q12 11 10 11H2Q0 11 1 9L5 4V1H4Z M5.5 5L4 7H8L6.5 5Z'],
+  [
+    'culture',
+    '#dec1ec',
+    'M0 3L5.5 0L11 3V4H0Z M1 5H3V9H1Z M4.5 5H6.5V9H4.5Z M8 5H10V9H8Z M0 10H11V11H0Z'
+  ],
+  ['faith', '#efdcbd', 'M5.5 0L7 4L11 5.5L7 7L5.5 11L4 7L0 5.5L4 4Z'],
+  ['happiness', '#ffd3a8', 'M5.5 0A5.5 5.5 0 1 1 5.49 0Z M2 5.5Q5.5 12 9 5.5Q5.5 8 2 5.5Z']
+];
+
 export const stats = ['food', 'production', 'gold', 'science', 'culture', 'faith', 'happiness'];
 export function addStats(total, source, multiplier = 1) {
   if (source)

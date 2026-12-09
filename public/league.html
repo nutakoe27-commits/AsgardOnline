@@ -120,10 +120,10 @@
           </button>
           <div class="map-dock">
             <div class="map-tools">
-              <button id="home" title="К столице" aria-label="К столице">⌖</button
-              ><button id="in" aria-label="Приблизить">+</button
-              ><button id="out" aria-label="Отдалить">−</button
-              ><button id="map-settings" title="Настройки" aria-label="Настройки">⚙</button><button id="layers" title="Урожай" aria-label="Урожай" aria-pressed="false">♧</button
+              <button id="in" aria-label="Приблизить">+</button>
+              <button id="out" aria-label="Отдалить">−</button>
+              <button id="home" title="К столице" aria-label="К столице">⌖</button>
+              <button id="map-settings" title="Настройки" aria-label="Настройки">⚙</button><button id="layers" title="Урожай" aria-label="Урожай" aria-pressed="false">♧</button
               ><button
                 id="mini-scale"
                 aria-label="Показать весь мир на мини-карте"
@@ -144,7 +144,7 @@
               tabindex="0"
               width="155"
               height="117"
-              aria-label="Мини-карта. Нажмите, чтобы перейти к участку мира."
+              aria-label="Мини-карта. Нажмите или перетащите рамку для обзора мира."
             ></canvas>
           </div>
         </div>
@@ -159,9 +159,9 @@
         </div>
       </section>
       <div id="training-clock" class="training-clock hud" hidden>
-        <small>Тренировка ×60</small
-        ><button data-act="skip" data-args='{"hours":1}' aria-label="Пропустить 1 час">+1 ч</button
-        ><button data-act="skip" data-args='{"hours":8}' aria-label="Пропустить 8 часов">+8 ч</button>
+        <small>Тренировка ×60</small><button id="practice-goal" data-act="practiceGoal" data-args="{}" hidden>Цель похода</button
+        ><button data-act="skip" data-args='{"hours":1}' data-name="Перемотка тренировки" data-help="Пройдут все выбранные игровые часы до конца сезона. Города выполняют поставленные в очередь проекты. В сетевой лиге время общее для всех." aria-label="Пропустить 1 час">+1 ч</button
+        ><button data-act="skip" data-args='{"hours":8}' data-name="Перемотка тренировки" data-help="Пройдут все восемь игровых часов или остаток сезона. Пустая очередь простаивает. В сетевой лиге перемотки нет." aria-label="Пропустить 8 часов">+8 ч</button>
       </div>
       <div id="tile-tag" hidden></div>
     </main>

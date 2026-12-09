@@ -3595,3 +3595,49 @@ body.guided-landing { grid-template-rows: auto auto minmax(0,1fr) auto; }
 .guided-landing:not([data-story-step="ranking"],[data-story-step="home"]) .sub-tools,
 .guided-landing:not([data-story-step="occupy"],[data-story-step="waitGuard"],[data-story-step="fort"],[data-story-step="harvest"],[data-story-step="ranking"],[data-story-step="home"]) :is(#army-drawer,#army-toggle),
 .guided-landing:is([data-story-step="shore"],[data-story-step="found"],[data-story-step="outfit"],[data-story-step="scout"],[data-story-step="study"],[data-story-step="labor"],[data-story-step="waitStudy"]) #projects-toggle { display:none; }
+
+/* The catalogue and the decision about a project share one reading level. */
+.build-side { min-height:0; min-width:0; overflow:auto; background:#192c36; }
+.build-side .build-detail { max-height:none; overflow:visible; border-top:0; border-bottom:2px solid #ae996e; }
+.build-side .build-queue { overflow:visible; }
+.build-side #build-preview { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+.building-properties { padding-block:6px; color:#d6e0d7; }
+.catalog-cost { color:#d7d5bc; font-variant-numeric:tabular-nums; }
+.yield-icon { display:inline-block; width:1em; height:1em; vertical-align:-.12em; flex:none; }
+.worldbar #currency .yield-icon { width:.86em; height:.86em; }
+.land-income { display:flex; flex-wrap:wrap; gap:4px 14px; }
+.land-income > div { display:inline-flex; align-items:center; gap:4px; }
+.yield-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+#unit-status { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; line-height:1.35; }
+#unit-status > span { display:inline-flex; align-items:center; gap:3px; }
+#unit-status .build-summary { display:inline-block; }
+#actor-card #panel button { display:grid; place-items:center; text-align:center; line-height:1.2; }
+#actor-card .unit-title button { display:grid; place-items:center; padding:0; line-height:1; font:0/1 system-ui; }
+#actor-card .unit-title button::after { content:""; width:7px; height:7px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(135deg); }
+#actor-card #next-unit::after { transform:rotate(-45deg); }
+#mini { touch-action:none; cursor:grab; }
+#mini:active { cursor:grabbing; }
+@media (min-width:960px) and (min-height:520px) {
+  #selection:has(#actor-card:not([hidden])) { width:min(54vw,780px); max-width:none; }
+  #actor-card #panel { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); overflow-y:auto; }
+}
+@media (max-width:760px), (max-height:519px) {
+  .build-desk[data-pane=catalog]:has(.build-detail) .build-catalog,
+  .build-desk[data-pane=catalog]:not(:has(.build-detail)) .build-side { display:none; }
+  .build-side { flex:1; }
+  .build-side .build-queue { height:auto; }
+}
+@media (max-width:850px) {
+  .worldbar #currency { grid-template-columns:repeat(7,minmax(0,1fr)); }
+  .worldbar #currency [data-stat] { min-width:0; padding-inline:2px; gap:0 2px; }
+  .worldbar #currency small { display:none; }
+  .worldbar #currency b { font-size:clamp(10px,2.6vw,13px); }
+  .worldbar #currency em { display:block; font-size:14px; }
+}
+
+.project-effects { display:flex; flex-wrap:wrap; gap:6px; margin-block:6px; }
+.project-effect { flex:0 1 auto; min-width:5rem; display:grid; gap:1px; padding:6px 10px; border-inline-start:2px solid #8ea9a4; background:#20343e; }
+.project-effect > span { font-size:.85rem; color:#e0e7dd; }
+.project-effect strong { font:600 1.15rem/1.2 system-ui; }
+.project-effect .increase { color:#b9e7ab; }
+.project-effect .decrease { color:#ffc0a8; }

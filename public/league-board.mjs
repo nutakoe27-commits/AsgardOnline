@@ -3,7 +3,7 @@ import { drawStandard, standards, troopGroups, troopSide } from './troop-signals
 import { baseForPiece, citySymbol, groundSymbol } from './plot-materials.mjs';
 import { taskName } from './orders-desk.mjs';
 import { unitSchedule } from './planning.mjs';
-import { plotYields, addStats } from './plot-yields.mjs';
+import { plotYields, addStats, yieldMarks } from './plot-yields.mjs';
 import { rules as R } from './season-rules.mjs';
 import {
   WorldPaint,
@@ -31,24 +31,6 @@ export const colors = {
   Ocean: '#2a607d',
   Desert: '#cf955b'
 };
-// Small filled marks remain legible on a phone without relying on an emoji font.
-const yieldMarks = [
-  [
-    'food',
-    '#d5efa0',
-    'M5 11V5H6V11Z M5.5 5Q2 2 5.5 0Q9 2 5.5 5Z M5 8Q1 8 1 4Q5 4 5 8Z M6 8Q6 4 10 4Q10 8 6 8Z'
-  ],
-  ['production', '#ffd099', 'M1 9L6 4L8 6L3 11Z M3 2L5 0L10 4L11 7L9 8L6 5L5 6Z'],
-  ['gold', '#ffe479', 'M5.5 0A5.5 5.5 0 1 1 5.49 0Z M5.5 2L3.5 5.5L5.5 9L7.5 5.5Z'],
-  ['science', '#92dced', 'M4 0H8V1H7V4L11 9Q12 11 10 11H2Q0 11 1 9L5 4V1H4Z M5.5 5L4 7H8L6.5 5Z'],
-  [
-    'culture',
-    '#dec1ec',
-    'M0 3L5.5 0L11 3V4H0Z M1 5H3V9H1Z M4.5 5H6.5V9H4.5Z M8 5H10V9H8Z M0 10H11V11H0Z'
-  ],
-  ['faith', '#efdcbd', 'M5.5 0L7 4L11 5.5L7 7L5.5 11L4 7L0 5.5L4 4Z'],
-  ['happiness', '#ffd3a8', 'M5.5 0A5.5 5.5 0 1 1 5.49 0Z M2 5.5Q5.5 12 9 5.5Q5.5 8 2 5.5Z']
-];
 const SQ = Math.sqrt(3),
   center = (k) => [SQ * (col(k) + (row(k) % 2) * 0.5), 1.5 * row(k)];
 function nearest(x, y) {
@@ -213,7 +195,7 @@ export class Chart {
     const standard = this.standards?.find(b =>
       Math.abs(x - b.x) <= b.w / 2 + 2 && Math.abs(y - b.y) <= b.h / 2 + 2);
     if (standard) return { k: standard.k, standard };
-    const label = this.banners?.findLast(b => Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= 9);
+    const label = this.banners?.findLast(b => Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= b.h / 2);
     if (label) return { k: label.k };
     const figure = this.figures?.findLast(f => Math.hypot(x - f.x, y - f.y) <= f.r);
     if (figure) return { k: figure.k, standard: figure };
@@ -637,11 +619,10 @@ export class Chart {
       focus = this.s?.me?.home ?? startHex(1);
     // At continent scale, explored hexes remain legible even on a one-million-cell map.
     const span = this.overviewWorld ? SIZE : 64,
-      k = nearest(this.x, this.y),
-      cx = k >= 0 ? col(k) : col(focus),
-      cy = k >= 0 ? row(k) : row(focus);
-    const left = Math.max(0, Math.min(SIZE - span, cx - span / 2)),
-      top = Math.max(0, Math.min(SIZE - span, cy - span / 2));
+      cx = Number.isFinite(this.x) ? this.x / SQ : col(focus),
+      cy = Number.isFinite(this.y) ? this.y / 1.5 : row(focus);
+    const left = this.miniDrag?.left ?? Math.max(0, Math.min(SIZE - span, cx - span / 2)),
+      top = this.miniDrag?.top ?? Math.max(0, Math.min(SIZE - span, cy - span / 2));
     a.fillStyle = '#1b2d23';
     a.fillRect(0, 0, w, h);
     a.strokeStyle = '#485343';
@@ -706,14 +687,52 @@ export class Chart {
     a.strokeStyle = '#e8d8af';
     a.lineWidth = 1;
     a.strokeRect(((cx - left) * w) / span - vw / 2, ((cy - top) * h) / span - vh / 2, vw, vh);
-    mini.onclick = (e) => {
-      const b = mini.getBoundingClientRect(),
-        k = tile(
-          Math.min(SIZE - 1, Math.floor(left + ((e.clientX - b.left) / b.width) * span)),
-          Math.min(SIZE - 1, Math.floor(top + ((e.clientY - b.top) / b.height) * span))
-        );
-      if (k >= 0) this.go(k);
-    };
+    this.miniExtent = {left, top, span, cx, cy, halfWidth:vw*span/w/2, halfHeight:vh*span/h/2};
+    if (!mini.onpointerdown) {
+      const location = (e, extent) => {
+        const box = mini.getBoundingClientRect();
+        return [extent.left + (e.clientX-box.left)/box.width*extent.span,
+          extent.top + (e.clientY-box.top)/box.height*extent.span];
+      };
+      const pan = (x,y) => {
+        this.x = SQ*x;
+        this.y = 1.5*y;
+        this.clamp();
+        this.focus = nearest(this.x,this.y);
+        this.draw();
+        this.shifted();
+      };
+      mini.onkeydown = e => {
+        const delta = {ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key];
+        if (!delta) return;
+        e.preventDefault();
+        const step = this.overviewWorld ? 16 : 1;
+        pan(this.x/SQ + delta[0]*step,this.y/1.5 + delta[1]*step);
+      };
+      mini.onpointerdown = e => {
+        if (e.button !== 0 || this.miniDrag) return;
+        const extent = this.miniExtent, [x,y] = location(e,extent);
+        const inside = Math.abs(x-extent.cx)<=extent.halfWidth && Math.abs(y-extent.cy)<=extent.halfHeight;
+        this.miniDrag = {...extent, id:e.pointerId, startX:e.clientX, startY:e.clientY,
+          offsetX:inside ? extent.cx-x : 0, offsetY:inside ? extent.cy-y : 0};
+        mini.setPointerCapture(e.pointerId);
+      };
+      mini.onpointermove = e => {
+        const drag = this.miniDrag;
+        if (!drag || e.pointerId !== drag.id) return;
+        if (!drag.moved && Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)<3) return;
+        drag.moved = true;
+        const [x,y] = location(e,drag);
+        pan(x+drag.offsetX,y+drag.offsetY);
+      };
+      mini.onpointerup = e => {
+        const drag = this.miniDrag;
+        if (drag?.id === e.pointerId && !drag.moved) pan(...location(e,drag));
+      };
+      mini.onlostpointercapture = e => {
+        if (this.miniDrag?.id === e.pointerId) { this.miniDrag = null; this.draw(); }
+      };
+    }
   }
   paint() {
     const { el, a, z } = this,
@@ -1107,19 +1126,20 @@ export class Chart {
       if (t.village) labels.push(['Рудничный посёлок', sx, labelY, t.k]);
     }
     for (const [name, x, y, k, pop, remembered] of labels) {
-      a.font = '600 ' + Math.max(11, z * 0.28) + 'px system-ui';
+      const fontSize = Math.max(11, z * 0.28);
+      a.font = '600 ' + fontSize + 'px system-ui';
       a.textAlign = 'center';
       a.textBaseline = 'middle';
       const label = (pop ? pop + '  ' : '') + name,
-        size = a.measureText(label).width + 15;
-      this.banners.push({ k, x, y, w: size });
-      badges.rect(x - size / 2 - 1, y - 10, size + 2, 20);
+        size = a.measureText(label).width + 15, height = Math.ceil(fontSize * 1.4) + 3;
+      this.banners.push({ k, x, y, w: size, h: height });
+      badges.rect(x - size / 2 - 1, y - height / 2 - 1, size + 2, height + 2);
       a.fillStyle = remembered ? '#263840eb' : '#172d32ed';
-      a.fillRect(x - size / 2, y - 9, size, 18);
+      a.fillRect(x - size / 2, y - height / 2, size, height);
       a.strokeStyle = remembered ? '#a4b9c3' : '#d4b67e';
       a.lineWidth = 1;
       if (remembered) a.setLineDash([3, 3]);
-      a.strokeRect(x - size / 2, y - 9, size, 18);
+      a.strokeRect(x - size / 2, y - height / 2, size, height);
       if (remembered) a.setLineDash([]);
       a.fillStyle = remembered ? '#dce6e9' : '#fff1d1';
       a.fillText(label, x, y);
@@ -1148,9 +1168,9 @@ export class Chart {
         for (const banner of this.banners) {
           if (
             Math.abs(sx - banner.x) < (width + banner.w) / 2 + 3 &&
-            Math.abs(cy - banner.y) < 10 + size * 0.65
+            Math.abs(cy - banner.y) < banner.h / 2 + size * 0.65
           ) {
-            cy = banner.y + 11 + size * 0.65;
+            cy = banner.y + banner.h / 2 + 2 + size * 0.65;
           }
         }
         let left = sx - width / 2;

@@ -34,7 +34,7 @@ import {
   followers,
   nations
 } from './league-engine.mjs';
-import { STEP, HOUR, MAX_WAYPOINTS, distance, col, row as latitude, valid, water } from './league-map.mjs';
+import { STEP, HOUR, MAX_WAYPOINTS, distance, campHex, col, row as latitude, valid, water } from './league-map.mjs';
 import { rules as R } from './season-rules.mjs';
 import {
   cityScreen,
@@ -286,6 +286,24 @@ function councilState(view) {
       h.units.find(u => u.id === h.guard?.unit)?.duty,
       h.units.filter((u) => u.k === modalId).map((u) => [u.id, u.type, u.hp, u.canGarrison])
     ]);
+}
+function practiceObjective(h) {
+  const capital = h.cities.find(c => c.capital) || h.cities[0];
+  const settler = h.units.find(u => u.type === 'Settler');
+  if (!capital) return {title:'Основать столицу', text:'Выбери поселенца и заложи город. Его жители начнут добывать пищу и строить.', k:settler?.k, unit:settler?.id};
+  if (h.cities.length < 2) return {title:'Второй город · 1/2',
+    text:settler ? 'Отведи поселенца на свободную сушу минимум в четырёх переходах от других городов и нажми «Основать город».' :
+      capital.pioneers ? 'Выбери столицу и нажми «Получить поселенца». Он сразу сможет отправиться за землёй для второго города.' :
+      'Открой строительство в столице. Во вкладке «Обучить» выбери поселенца для второго города.',
+    k:settler?.k ?? capital.k, unit:settler?.id};
+  const village = h.valley?.find(v=>v.name==='Рудничный посёлок');
+  if (!h.villages?.length) return {title:'Занять рудник',text:village ? 'Приведи на рудник отряд ближнего боя. Каждый час владения приносит очко.' :
+    'Разведай земли к востоку от места высадки. Рудничный посёлок даёт железо и очки за удержание.',k:village?.k ?? h.home};
+  if ((h.villagePoints || 0) < 8) return {title:'Удержать рудник · '+(h.villagePoints || 0)+'/8',
+    text:'Сохрани рудник за своим домом до восьми очков за удержание. Дружину можно вернуть к городу.',k:h.villages[0]};
+  const camp = campHex(h.home);
+  if (!saved.w.settled[camp]) return {title:'Остановить набеги',text:'Варвары выходят из лагеря к северо-востоку от гавани. Разведай подход и разгроми лагерь отрядом ближнего боя. Награда — 40 золота.',k:saved.w.houses[h.seat-1].seen[camp] ? camp : h.home};
+  return {title:'Поход завершён',text:'Два города обеспечивают дом, рудник принёс восемь очков, лагерь варваров разбит. Можно продолжить свободную игру или вступить в сетевую лигу.', k:capital.k};
 }
 function advancePractice() {
   if (mentoring()) {
@@ -549,7 +567,7 @@ function resetDesk() {
   toggleDesk('army', wideDesk.matches);
   if (s?.me) renderDesk(s.me);
 }
-wideDesk.addEventListener('change', resetDesk);
+wideDesk.addEventListener('change', () => { resetDesk(); if (s) render(); });
 resetDesk();
 function primary(text, act, args = {}) {
   return button(text, act, args, 'primary wide');
@@ -655,8 +673,11 @@ function render(updateDialog = false) {
     return;
   }
   $('training-clock').hidden = mentoring() || !practice || !h;
+  const showGoal = practice && !mentoring() && h && !['skirmish','trade','siege','withdrawal','defense'].includes(scenario);
+  $('practice-goal').hidden = !showGoal;
+  if (showGoal) $('practice-goal').textContent = practiceObjective(h).title;
   $('realm-title').textContent = h?.name || 'Северный атлас';
-  $('currency').innerHTML = h ? stockBar(h) : '';
+  setDeskHtml($('currency'), h ? stockBar(h) : '');
   if (!h) {
     $('eyebrow').textContent = practice
       ? 'Учебный мир'
@@ -783,6 +804,7 @@ function render(updateDialog = false) {
     : city
       ? [
           primary(city.queue.length ? 'Добавить в очередь' : 'Выбрать проект', 'production', {id:city.k}),
+          ...(city.pioneers && !mentoring() ? [button('Получить поселенца', 'order', {action:'pioneers', id:city.k})] : []),
           button('Управлять городом', 'city', { id: city.k }),
           ...(city.lastShot <= world.now
             ? [button('Выбрать цель обстрела', 'target', { kind: 'bombard', id: city.k })]
@@ -791,8 +813,8 @@ function render(updateDialog = false) {
       : [];
   setDeskHtml($('panel'), target
     ? ''
-    : options.slice(0, moreOrders ? options.length : 3).join('') +
-      (options.length > 3 ? button(moreOrders ? 'Свернуть' : 'Ещё приказы', 'more') : ''));
+    : options.slice(0, wideDesk.matches || moreOrders ? options.length : 3).join('') +
+      (!wideDesk.matches && options.length > 3 ? button(moreOrders ? 'Свернуть' : 'Ещё приказы', 'more') : ''));
   $('unit-status').innerHTML = u
     ? '<span tabindex="0" data-name="Здоровье" data-help="Раненый отряд сражается слабее. При нуле здоровья он погибает.">♥ ' +
       u.hp +
@@ -1053,7 +1075,7 @@ function showProduction(c) {
   if (buildView.signature !== signature) buildView.slot = null;
   buildView.signature = signature;
   if (!c.options.includes(buildView.name) || (R.buildings[buildView.name] && c.queue.includes(buildView.name))) buildView.name = null;
-  sheet('production',c.name,'Производство города',productionDesk(s,c,buildView));
+  sheet('production',c.name,'Строительство и отряды',productionDesk(s,c,buildView));
   $('build-city').onchange = e => open('production',Number(e.target.value));
   [...dlg.querySelectorAll('.build-catalog,.build-queue,.build-detail')].forEach((el,i)=>el.scrollTop=scroll[i] || 0);
   if (focus?.id === 'build-city') $('build-city').focus({preventScroll:true});
@@ -1290,6 +1312,11 @@ async function send(body, cue = orderCue(body)) {
     if (body.action === 'found' && s.me.cities.at(-1)?.outfits) open('outfit', selected);
     else if (body.action==='found' && s.me.cities.length===1 && s.me.reserve && !s.me.reserve.plan)
       await cityStores(selected);
+    if (body.action === 'pioneers') {
+      const recruit = s.me.units.find(u => u.id === s.me.pioneerId);
+      if (dlg.open) dlg.close();
+      if (recruit) fly(recruit.k,recruit.id);
+    }
     if (body.action === 'outfit') {
       const recruit = s.me.units.find((u) => u.id === s.me.expeditionUnit);
       if (!recruit) return;
@@ -1299,7 +1326,7 @@ async function send(body, cue = orderCue(body)) {
     }
     if (['reserve','supply'].includes(body.action) && modal === 'supplies' && modalId === body.id && dlg.open) await cityStores(body.id);
     toast(
-      body.action === 'queueTask' ? 'Поручение принято' : body.action === 'outfit' ? titleOf(body.name) + ' готов к приказам'
+      body.action === 'pioneers' ? 'Столица получила 12 производства. Отведи поселенца минимум на четыре перехода от других городов.' : body.action === 'queueTask' ? 'Поручение принято' : body.action === 'outfit' ? titleOf(body.name) + ' готов к приказам'
         : body.action === 'supply' ? 'Город получил усиление «' + boosters[body.kind].name + '»'
         : body.action === 'found'
         ? 'Город основан'
@@ -1778,6 +1805,10 @@ async function open(kind, id = null) {
                     button('Усилить · 150 веры', 'enhance', {}, 'wide')) +
                 row('Верования', [h.creed.founder, h.creed.follower].map(titleOf).join(' · '))
             )
+          : h.plannedReligion ? group('Основание запланировано',
+              row('Религия',h.plannedReligion.name) + row('Священный город',h.cities.find(c=>c.k===h.plannedReligion.holy)?.name || 'Город утрачен') +
+              row('Накоплено веры',fmt(h.faith)+' / 100') + '<p>Религия будет основана при сборе 100 веры.</p>' +
+              button('Отменить план','order',{action:'cancelReligion'}))
           : h.religion && h.cities.length
             ? group(
                 'Основать религию',
@@ -1790,7 +1821,7 @@ async function open(kind, id = null) {
                     .map((n) => '<option value="' + n + '">' + esc(titleOf(n)) + '</option>')
                     .join('') +
                   '</select>' +
-                  button('Основать · 100 веры', 'religion', { id: h.cities[0].k }, 'wide')
+                  button(h.canPlanReligion && h.faith < 100 ? 'Запланировать · 100 веры' : 'Основать · 100 веры', 'religion', { id: h.cities[0].k }, 'wide')
               )
             : '')
     );
@@ -1891,7 +1922,7 @@ function nextOrder() {
   }
   open(d.kind);
 }
-document.addEventListener('click', (e) => {
+document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const a = JSON.parse(el.dataset.args),
@@ -2231,7 +2262,7 @@ document.addEventListener('click', (e) => {
   if (kind === 'enhance') return send({ action: 'enhance', name: $('enhancer').value });
   if (kind === 'religion')
     return send({
-      action: 'religion',
+      action: s.me.canPlanReligion && s.me.faith < 100 ? 'planReligion' : 'religion',
       id: a.id,
       label: $('faith-name').value,
       name: $('founder').value,
@@ -2263,12 +2294,28 @@ document.addEventListener('click', (e) => {
     } else location.assign('/?training=' + (a.scenario || '1'));
     return;
   }
-  if (kind === 'skip') {
-    saved.at = simNow() + a.hours * HOUR;
+  if (kind === 'practiceGoal' && practice && !mentoring()) {
+    const goal = practiceObjective(s.me);
+    return sheet('practiceGoal',goal.title,'Свободная тренировка','<p>'+esc(goal.text)+'</p>'+
+      (valid(goal.k) ? button('Показать на карте','practiceFocus',{k:goal.k,id:goal.unit}) : '')+
+      '<p>В тренировке время идёт в 60 раз быстрее. В сетевой лиге все играют по одним часам мира.</p>');
+  }
+  if (kind === 'practiceFocus' && practice) { dlg.close(); fly(a.k,a.id); return; }
+  if (kind === 'skip' && practice && !mentoring() && [1,8].includes(a.hours)) {
+    advancePractice();
+    const start = saved.w.now;
+    const h = saved.w.houses[saved.w.members.practice-1];
+    const builds = h.finishedProjects || 0, studies = h.finishedStudies || 0;
+    saved.at = Math.min(saved.w.end, start + a.hours * HOUR);
     saved.wall = Date.now();
-    if (saved.at >= saved.w.end) saved.at = saved.w.end;
+    advanceLeague(saved.w,saved.at);
     savePractice();
-    refresh(true);
+    await refresh(true);
+    const hold = s.me.cities.find(c=>c.productionHold);
+    const idle = s.me.cities.filter(c=>!c.queue.length).length;
+    toast('Прошло '+marchTime(saved.at-start,1)+' игрового времени. Завершено проектов: '+((h.finishedProjects||0)-builds)+
+      ', исследований: '+((h.finishedStudies||0)-studies)+'.'+(hold ? ' '+hold.name+' · '+hold.productionHold+'.' : '')+
+      (idle ? ' Свободные очереди городов: '+idle+'.' : ''));
     return;
   }
   if (kind === 'target') {
@@ -2557,7 +2604,8 @@ function guideAction() {
     mentor.point(null,'');
     if (dlg.open) dlg.close();
     fly(state.city.k);
-    toast('Теперь ты правишь самостоятельно. Город и отряды сохранены.');
+    render();
+    toast('Гавань выстояла. Следующая цель — основать второй город.');
   }
 }
 

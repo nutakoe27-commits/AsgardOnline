@@ -1,7 +1,7 @@
 import { fieldLabels } from './troop-signals.mjs';
 import { cityAttention, followingOrder } from './planning.mjs';
 import { rules as R } from './season-rules.mjs';
-import { esc, button, fmt, group, row, titleOf, yieldDetails } from './league-council.mjs';
+import { esc, button, fmt, group, row, titleOf, yieldDetails, yieldIcon, statName } from './league-council.mjs';
 import { col, row as latitude, MAX_WAYPOINTS } from './league-map.mjs';
 export function marchTime(ms, speed = 1) {
   const seconds = Math.max(0, Math.ceil(ms / (1000 * speed)));
@@ -154,7 +154,7 @@ export function landSummary({ incomeTitle, income, features, notice }) {
   const sections = [];
   if (income) {
     const amounts = income.map(([label, value]) =>
-      '<div><dt>' + esc(label) + '</dt><dd>' + (value > 0 ? '+' : '') + esc(value) + '</dd></div>');
+      '<div><dt aria-label="' + esc(label) + '">' + yieldIcon(Object.keys(statName).find(key => (key === 'production' ? 'производство' : statName[key].toLowerCase()) === label)) + '<span class="yield-label">' + esc(label) + '</span></dt><dd>' + (value > 0 ? '+' : '') + esc(value) + '</dd></div>');
     sections.push('<section><h4>' + esc(incomeTitle) + '</h4>' + (amounts.length
       ? '<dl class="land-income">' + amounts.join('') + '</dl>'
       : '<span>Нет выработки</span>') + '</section>');
@@ -252,34 +252,17 @@ export function tilePanel(h, t, wallDate = at => at) {
   return body;
 }
 export function stockBar(h) {
-  const items = [
-    ['◈', 'Золото', 'gold'],
-    ['✧', 'Наука', 'science'],
-    ['❖', 'Культура', 'culture'],
-    ['✦', 'Вера', 'faith'],
-    ['☼', 'Счастье', 'happiness']
-  ];
-  return items
-    .map(([mark, name, k]) => {
-      const gain = h.cities.reduce((sum, c) => sum + (c.yields[k] || 0), 0);
-      const stock = k === 'happiness' ? (h.happy ?? 9) : h[k];
-      return (
-        '<span tabindex="0" data-stat="' +
-        k +
-        '" aria-label="' +
-        esc(name + ' ' + fmt(stock)) +
-        '"><em>' +
-        mark +
-        '</em><small>' +
-        name +
-        '</small><b>' +
-        fmt(stock) +
-        '</b>' +
-        (k !== 'happiness' && gain ? '<i>(' + (gain >= 0 ? '+' : '') + fmt(gain) + ')</i>' : '') +
-        '</span>'
-      );
-    })
-    .join('');
+  const sign = n => (n >= 0 ? '+' : '') + fmt(n);
+  return ['gold','science','culture','faith','happiness','production','food'].map(key => {
+    const name = key === 'production' ? 'Производство' : statName[key];
+    const total = h.cities.reduce((sum,c) => sum + (c.yields[key] || 0),0);
+    const local = key === 'food' || key === 'production';
+    const value = local ? sign(total) : fmt(key === 'happiness' ? h.happy ?? 9 : h[key]);
+    const gain = h.hourlyIncome?.[key]?.net ?? total;
+    return '<span tabindex="0" data-stat="'+key+'" aria-label="'+esc(name+' '+value+(local?' за игровой час':''))+'"><em>'+
+      yieldIcon(key)+'</em><small>'+name+'</small><b>'+value+'</b>'+
+      (!local && key !== 'happiness' && gain ? '<i>('+sign(gain)+')</i>' : '')+'</span>';
+  }).join('');
 }
 
 export function combatTimer(label, start, end, done) {

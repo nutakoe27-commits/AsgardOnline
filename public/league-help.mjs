@@ -4,7 +4,7 @@ import { plotYields } from './plot-yields.mjs';
 import { installHelp } from './hover-help.mjs';
 import { basicWorks } from './league-engine.mjs';
 import { rules as R } from './season-rules.mjs';
-import { titleOf, statName } from './league-council.mjs';
+import { titleOf, statName, fmt } from './league-council.mjs';
 import { col, row, valid, travelDistance } from './league-map.mjs';
 
 const stats = {
@@ -156,6 +156,7 @@ const orders = {
   trimTasks: 'Убирает выбранное поручение и все следующие. Текущий приказ продолжится.',
   researchPlan: 'Добавляет технологию и недостающие открытия в порядке зависимостей.',
   trimResearch: 'Убирает это исследование и всё после него. Накопленная наука сохраняется.',
+  pioneers: 'Один бесплатный поселенец и 12 производства столице в первые 48 игровых часов. Нужно свободное место рядом со столицей.',
   outfit: 'Сразу создаёт выбранный отряд. На дом доступна одна экспедиция.',
   governor: 'Выбирает хозяйственную задачу или возвращает город под ручное управление.',
   garrison: 'Передаёт один отряд под охрану города или возвращает его под ваше управление.',
@@ -519,7 +520,27 @@ export function installLeagueHelp(context) {
       return answer(el.dataset.help, el.dataset.name || el.getAttribute('aria-label') || '');
     if (el.dataset.rule)
       return answer(ruleHelp(el.dataset.rule, el.dataset.key, h?.nation), titleOf(el.dataset.key));
-    if (el.dataset.stat) return answer(stats[el.dataset.stat], statName[el.dataset.stat]);
+    if (el.dataset.stat) {
+      const key = el.dataset.stat;
+      const lines = [];
+      const sign = n => (n > 0 ? '+' : '') + fmt(n);
+      if (h && key === 'happiness') {
+        const labels = {base:'Основа', luxuries:'Роскошь', cities:'Содержание городов',
+          residents:'Население', buildings:'Бонусы городов', beliefs:'Верования'};
+        if (h.happinessSources) for (const [source,value] of Object.entries(h.happinessSources)) {
+          if (value) lines.push(labels[source]+' '+sign(value));
+        } else lines.push('Текущее счастье '+fmt(h.happy ?? 9)+'. Разбивка появится после первого сбора.');
+      } else if (h) {
+        const last = h.hourlyIncome?.[key];
+        if (last) {
+          lines.push('За последний сбор: города '+sign(last.cities)+', прочие доходы и расходы '+sign(last.net-last.cities)+'.');
+        }
+        for (const c of h.cities.slice(0,5)) lines.push(c.name+' '+sign(c.yields[key] || 0)+'/ч');
+        if (h.cities.length > 5) lines.push('Остальные города '+sign(h.cities.slice(5).reduce((n,c)=>n+(c.yields[key]||0),0))+'/ч');
+        if (key === 'food') lines.push('Потребление жителей −'+h.cities.reduce((n,c)=>n+2*c.pop,0)+'/ч');
+      }
+      return answer([...lines,stats[key]].join('\n'), key === 'production' ? 'Производство' : statName[key]);
+    }
     if (id === 'map') {
       const rect = chart.el.getBoundingClientRect();
       const { k, standard } = point ? chart.pickAt(point.x - rect.left, point.y - rect.top) : { k: chart.focus };

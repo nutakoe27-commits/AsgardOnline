@@ -1,5 +1,5 @@
 import { rules as R } from './season-rules.mjs';
-import { button, esc, titleOf, fmt, statName, bar, row } from './league-council.mjs';
+import { button, esc, titleOf, fmt, statName, yieldIcon, bar, row } from './league-council.mjs';
 import { availableProjects, projectGrid, projectOrder } from './field-desk.mjs';
 import { productionTimes } from './planning.mjs';
 import { position, timeTag } from './orders-desk.mjs';
@@ -68,10 +68,11 @@ export function productionDesk(s, c, view) {
       button('Нанять караван · 40 зол.', 'order', {action:'hireCaravan',id:c.k}) : '') +
     '<div class="build-later">' + button(view.later ? 'Скрыть будущие проекты' : 'Будущие проекты',
       'buildLater',{},'',view.later) + (view.later ? '<div id="build-locked">Загрузка условий…</div>' : '') +
-    '</div></section>' + queueView(s,c,view.slot) + '</div>' +
-    (view.name ? '<section class="build-detail" aria-label="Выбранный проект"><header><h3>' +
-      esc(titleOf(view.name)) + '</h3>' + button('Закрыть описание','buildDismiss') +
-      '</header><div id="build-preview" aria-live="polite">Расчёт проекта…</div></section>' : '') + '</div>';
+    '</div></section><div class="build-side">' +
+    (view.name && !view.queueOpen ? '<section class="build-detail" aria-label="Выбранный проект"><header><h3>' +
+      esc(titleOf(view.name)) + '</h3>' + button('К каталогу','buildDismiss') +
+      '</header><div id="build-preview" aria-live="polite">Расчёт проекта…</div></section>' : '') +
+    queueView(s,c,view.slot) + '</div></div></div>';
 }
 
 export function futureProjects(data, mode, h) {
@@ -97,13 +98,18 @@ export function projectDetail(s, c, name, data, speed) {
       data.spawn === c.k ? 'В центре города ' + c.name : 'Рядом с городом · ' + position(data.spawn);
     impact = '<p>' + esc(role) + '</p>' + row('Место выхода сейчас',site) +
       '<small>Для выпуска понадобится свободное место в городе или рядом.</small>';
-    if (item.unitType.includes('Civilian')) impact += '<p>' + esc(ruleHelp('units',name)) + '</p>';
+    impact += '<p class="building-properties">' + esc(ruleHelp('units',name)) + '</p>';
   } else {
-    impact = data.changes.map(([key,before,after]) =>
-      row(key === 'defense' ? 'Оборона' : key === 'happiness' ? 'Счастье' : key === 'production' ? 'Производство за час' : statName[key] + ' за час',
-        fmt(before)+' → '+fmt(after))).join('');
+    impact = data.changes.length ? '<div class="project-effects">' + data.changes.map(([key,before,after]) => {
+      const delta = after-before;
+      const label = key === 'defense' ? 'Оборона' : key === 'production' ? 'Производство' : statName[key];
+      const rate = ['defense','happiness'].includes(key) ? '' : '/ч';
+      return '<div class="project-effect"><span>'+yieldIcon(key)+' '+esc(label)+'</span><strong class="'+
+        (delta<0?'decrease':'increase')+'">'+(delta>0?'+':'')+fmt(delta)+rate+'</strong>'+
+        '<small>'+fmt(before)+' → '+fmt(after)+'</small></div>';
+    }).join('') + '</div>' : '';
     if (!impact) impact = '<p>При нынешнем распределении жителей часовая выработка сохранится.</p>';
-    impact += '<details><summary>Свойства здания</summary><p>' + esc(ruleHelp('buildings',name)) + '</p></details>';
+    impact += '<p class="building-properties">' + esc(ruleHelp('buildings',name)) + '</p>';
   }
   return '<div class="build-impact">'+impact+'</div><div class="build-estimate">' +
     row('Стоимость',item.cost+' производства') + row('Работа займёт ≈',duration) +

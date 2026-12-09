@@ -237,6 +237,7 @@ export function cityScreen(s, c, k, tab = 'land') {
   return (
     '<nav class="city-council" aria-label="Совет города">' +
     button(c.governor ? 'Наместник · назначен' : 'Назначить наместника', 'governor', {id:c.k}) +
+    (c.pioneers ? button('Получить поселенца', 'order', {action:'pioneers',id:c.k}) : '') +
     (c.outfits ? button('Снарядить экспедицию', 'outfit', {id:c.k}, 'council-next') : '') +
     '</nav><div class="city-mobile-tabs">' +
     [
