@@ -1,3 +1,4 @@
+import { setEnemyInView } from './game-audio.mjs';
 import { resourceAt, landmarkAt } from './rules.mjs';
 import { idOf, disc, biome, ITEMS, LIMIT, valid, neighbours } from './rules.mjs';
 
@@ -418,12 +419,14 @@ export class Board {
         label(g, c.name, x, y + r * 0.55 + 7, '#f4edda', 11, true);
       }
     }
+    let enemyVisible = false;
     for (const [key, u] of units) {
       const p = this.pixel(u),
         over = towns.has(key) || world.villages.some((v) => idOf(v) === key),
         x = p.x + (over ? r * 0.43 : 0),
         y = p.y - (over ? r * 0.36 : 0),
         s = Math.max(8, r * 0.35);
+      if (visible.has(key) && world.council?.e?.relations?.[u.owner] === 'war' && x >= 0 && x < w && y >= 0 && y < h) enemyVisible = true;
       g.beginPath();
       g.arc(x, y, s, 0, 7);
       g.fillStyle = u.owner === world.me ? '#23615c' : '#8d4940';
@@ -433,6 +436,7 @@ export class Board {
       g.stroke();
       label(g, ITEMS[u.type].mark, x, y, '#fff2cd', Math.max(10, r * 0.36), true);
     }
+    setEnemyInView(enemyVisible);
     for (const [i, p] of [selected, cursor, this.keyAt].entries())
       if (p) {
         const { x, y } = this.pixel(p);

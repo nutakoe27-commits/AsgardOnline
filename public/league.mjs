@@ -1,3 +1,4 @@
+import { tutorialRecorder } from './tutorial-stats.mjs';
 import { tutorialPointer } from './tutorial-pointer.mjs';
 import { storyKey, setArrival } from './landing-guide.mjs';
 import { fjordState, acceptsStoryOrder, advanceFjord, waitLimit, waitSteps, storyInstruction } from './fjord-story.mjs';
@@ -2462,10 +2463,11 @@ $('home').onclick = home;
 setInterval(updateCombatTimers, 500);
 $('in').onclick = () => chart.zoom(1.2);
 $('out').onclick = () => chart.zoom(1 / 1.2);
-let guideLand = null, guideActor = null;
+let guideLand = null, guideActor = null, storyStats;
 const mentor = guidedLanding && tutorialPointer(
   () => mentoring() && !!s?.me,
-  el => !!el.closest?.('#map, #in, #out, #map-controls-toggle, #mini, #mini-toggle, #mini-scale, #guide-recenter, #guide-exit, #city-name')
+  el => !!el.closest?.('#map, #in, #out, #map-controls-toggle, #mini, #mini-toggle, #mini-scale, #guide-recenter, #guide-exit, #city-name'),
+  () => storyStats?.warning()
 );
 function inspectTrainingLand(k) {
   if (k === guideLand && guideLand != null) { $('guide-land').click(); return; }
@@ -2490,6 +2492,7 @@ function guideLandPosition() {
 function updateGuide() {
   if (!mentoring() || !s?.me || !saved.story) return;
   const state = fjordState(saved.w,saved.story);
+  storyStats?.step(state.step);
   document.body.dataset.storyStep = state.step;
   const root = dlg.open ? dlg : document;
   const visible = selector => [...root.querySelectorAll(selector)].find(el => !el.disabled && el.getClientRects().length);
@@ -2544,6 +2547,7 @@ function guideAction() {
   }
   if (state.step === 'home') {
     saved.story.free = true;
+    storyStats?.step('free');
     savePractice(); setArrival('complete');
     guideLand = null;
     $('guide-slot').append($('landing-guide'));
@@ -2585,6 +2589,7 @@ if (practice) {
       history.replaceState(null,'',url);
     }
     if (mentoring()) {
+      storyStats = tutorialRecorder(saved.w.start);
       setArrival('active');
       document.body.classList.add('guided-landing');
       $('guide-slot').hidden = false;
@@ -2593,7 +2598,7 @@ if (practice) {
       new ResizeObserver(() => { guideLandPosition(); updateGuide(); }).observe(chart.el);
     }
     if (document.documentElement.dataset.training || location.protocol === 'file:') $('guide-exit').href = 'https://asgardmmo.online/#home';
-    $('guide-exit').onclick = () => setArrival(mentoring() ? 'paused' : 'complete');
+    $('guide-exit').onclick = () => { storyStats?.exit(); setArrival(mentoring() ? 'paused' : 'complete'); };
     window.addEventListener('pagehide', savePractice);
   }
   const migratedMap = restoreSettlementMemory(saved.w);

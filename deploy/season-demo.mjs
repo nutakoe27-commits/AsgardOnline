@@ -18,6 +18,8 @@ for (const name of [
   'landing-guide',
   'fjord-story',
   'tutorial-pointer',
+  'tutorial-stats',
+  'tutorial-stages',
   'booster-rules',
   'planning',
   'orders-desk',
@@ -56,8 +58,10 @@ for (const name of [
     .replace('href="/season-rules.mjs"', 'href="data:text/javascript;base64,' + ruleSource + '"')
     .replace('/rules-notices.txt', 'data:text/plain;base64,' + Buffer.from(license).toString('base64'));
   if (name === 'game-audio') {
-    const theme = await readFile(new URL('../public/audio/fjord-watch.flac', import.meta.url));
-    code = code.replace('/audio/fjord-watch.flac', 'data:audio/flac;base64,' + theme.toString('base64'));
+    for (const file of ['urd.flac', 'fenrir.flac']) {
+      const theme = await readFile(new URL('../public/audio/' + file, import.meta.url));
+      code = code.replace('/audio/' + file, 'data:audio/flac;base64,' + theme.toString('base64'));
+    }
   }
   imports['atlas/' + name] = 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
 }

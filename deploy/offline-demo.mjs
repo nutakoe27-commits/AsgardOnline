@@ -26,8 +26,10 @@ function register(name, source) {
 for (const [name, path] of Object.entries(files)) {
   let code = await read(path);
   if (name === 'game-audio') {
-    const theme = await readFile(new URL('../public/audio/fjord-watch.flac', import.meta.url));
-    code = code.replace('/audio/fjord-watch.flac', 'data:audio/flac;base64,' + theme.toString('base64'));
+    for (const file of ['urd.flac', 'fenrir.flac']) {
+      const theme = await readFile(new URL('../public/audio/' + file, import.meta.url));
+      code = code.replace('/audio/' + file, 'data:audio/flac;base64,' + theme.toString('base64'));
+    }
   }
   register(name, code);
 }

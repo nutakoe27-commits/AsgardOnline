@@ -1,3 +1,4 @@
+import { retryTutorialReports } from './tutorial-stats.mjs';
 // Send only the referring hostname. Heartbeats follow visible tabs, including guests in the hall.
 if (/^https?:$/.test(location.protocol) && !document.documentElement.hasAttribute('data-training')) {
   const query = new URLSearchParams(location.search);
@@ -31,6 +32,8 @@ if (/^https?:$/.test(location.protocol) && !document.documentElement.hasAttribut
       pending = false;
     }
   }
+  retryTutorialReports();
+  window.addEventListener('online', retryTutorialReports);
   beat();
   setInterval(beat, 45000);
   document.addEventListener('visibilitychange', beat);

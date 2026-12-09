@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import unittest
@@ -104,6 +105,23 @@ class TutorialBrowserTest(unittest.TestCase):
                             self.assertTrue(returned)
                             checkpoint = save()
                             self.assertTrue(checkpoint["story"]["free"])
+                            page.wait_for_function(
+                                "!Object.keys(localStorage).some(k => k.startsWith('asgard.tutorial.report.1.'))"
+                            )
+                            with sqlite3.connect(Path(data) / "world.sqlite") as db:
+                                run = db.execute(
+                                    "SELECT id,guest,finished FROM crm_tutorial_runs WHERE world=?",
+                                    (checkpoint["w"]["start"],),
+                                ).fetchone()
+                                self.assertIsNotNone(run)
+                                self.assertEqual(run[1], 1)
+                                self.assertIsNotNone(run[2])
+                                self.assertEqual(db.execute(
+                                    "SELECT count(*),sum(exited) FROM crm_tutorial_opens WHERE run=?", (run[0],),
+                                ).fetchone(), (2, 1))
+                                self.assertGreater(db.execute(
+                                    "SELECT sum(warnings) FROM crm_tutorial_marks WHERE run=?", (run[0],),
+                                ).fetchone()[0], 0)
                             world = checkpoint["w"]
                             house = world["houses"][0]
                             city = world["cities"][str(house["home"])]

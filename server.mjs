@@ -1,4 +1,5 @@
 import {startCRM} from './crm/server.mjs';
+import {tutorialStore} from './crm/tutorial.mjs';
 import {trafficStore} from './crm/traffic.mjs';
 import http from 'node:http';
 import {releaseStore} from './crm/releases.mjs';
@@ -23,6 +24,7 @@ const releaseRoot=join(dir,'releases');
 const releases=releaseStore(db,releaseRoot,fileURLToPath(new URL('./public/',import.meta.url)),process.env.ASGARD_BUILD_REF);
 const hall=hallStore(db,()=>seasonService(db,Date.now,undefined,{engineFor:releases.engine}),Date.now,releases);
 const traffic=trafficStore(db);
+const tutorials=tutorialStore(db);
 const readCampaign=db.prepare('SELECT state FROM campaigns WHERE id=?');
 const writeCampaign=db.prepare('INSERT OR REPLACE INTO campaigns VALUES(?,?)');
 db.exec('CREATE TABLE IF NOT EXISTS league_recovery (player TEXT PRIMARY KEY, proof TEXT UNIQUE NOT NULL)');
@@ -75,14 +77,19 @@ async function body(req,limit=2048) {
 const server=http.createServer(async(req,res)=>{
   try {
     const u=new URL(req.url,'http://localhost');
-    if(u.pathname==='/api/visit'){
+    if(u.pathname==='/api/visit' || u.pathname==='/api/tutorial-progress'){
       if(req.method!=='POST' || req.headers['content-type']?.split(';')[0]!=='application/json' ||
         !req.headers.origin || new URL(req.headers.origin).host!==req.headers.host) throw problem(403,'Запрос с другого сайта.');
       const visitor=traffic.visitor(req.headers.cookie);
+      if(!visitor && u.pathname==='/api/tutorial-progress') throw problem(403,'Для записи нужен идентификатор посещения.');
       if(visitor){
         const input=await body(req);
         const token=(req.headers.cookie||'').match(/(?:^|; *)asgard=([a-f0-9]{64})(?:;|$)/)?.[1];
-        const actor=token && db.prepare('SELECT player FROM sessions JOIN accounts USING(player) WHERE token=?').get(digest(token))?.player;
+        const actor=token && lookupAccount.get(digest(token))?.player;
+        if(u.pathname==='/api/tutorial-progress'){
+          tutorials.record(visitor, actor || null, input);
+          res.writeHead(204,{'Cache-Control':'no-store'});res.end();return;
+        }
         let area=input.area;
         if(!['hall','archive','training'].includes(area) && !hall.isPublic(area) &&
             !(actor && typeof area==='string' && area.length===36 && db.prepare('SELECT 1 FROM match_members WHERE match=? AND player=?').get(area,actor))) area='hall';
@@ -300,9 +307,9 @@ const server=http.createServer(async(req,res)=>{
     json(res,200,view(w,me,rx,ry,radius,focus));
   }catch(e){json(res,e.status || 400,{error:e instanceof SyntaxError?'Некорректные данные.':e.message});}
 });
-const crm=process.env.ASGARD_CRM_HOST ? startCRM({db,hall,traffic,releases,body,host:process.env.ASGARD_CRM_HOST,
+const crm=process.env.ASGARD_CRM_HOST ? startCRM({db,hall,traffic,tutorials,releases,body,host:process.env.ASGARD_CRM_HOST,
   port:Number(process.env.ASGARD_CRM_PORT || 3102), bind:process.env.HOST || '0.0.0.0'}) : null;
-const timer=setInterval(()=>{advance(w,Date.now());save();hall.maintain();traffic.maintain();},5000);
+const timer=setInterval(()=>{advance(w,Date.now());save();hall.maintain();traffic.maintain();tutorials.maintain();},5000);
 server.listen(Number(process.env.PORT||3000),process.env.HOST||'0.0.0.0',()=>console.log('Asgard Online on port '+server.address().port));
 let closing=false;
 function shutdown() {

@@ -77,7 +77,7 @@ const pager = (page, more, action) =>
       button('Далее', action, page + 1, !more) +
       '</div>'
     : '';
-let usersPage = 0, usersQuery = '', archivePage = 0;
+let usersPage = 0, usersQuery = '', archivePage = 0, tutorialPage = 0, tutorialAudience = 'all';
 const operations = {rename:'Переименовать игру',speed:'Изменить скорость',restart:'Перезапустить игру',removeWorld:'Удалить игру',removeResult:'Удалить результат'};
 let user,
   generation = 0,
@@ -199,6 +199,52 @@ function drawChart() {
     const height = ((bottom - top) * d.visits) / max;
     c.fillRect(left + (i + 0.15) * slot, bottom - height, Math.max(1, 0.7 * slot), height);
   });
+}
+function tutorialTime(ms) {
+  const seconds = Math.round(ms/1000);
+  return seconds < 60 ? seconds+' с' : Math.floor(seconds/60)+' мин '+seconds%60+' с';
+}
+const share = (n,total) => total ? (100*n/total).toLocaleString('ru-RU',{maximumFractionDigits:1})+' %' : '—';
+const audienceName = run => run.guest ? 'Гость' : 'С аккаунтом';
+
+function tutorialReport(d) {
+  const filter = (id,label,options,selected) => '<label>'+label+'<select id="'+id+'">'+
+    options.map(([key,text])=>'<option value="'+key+'"'+(key===selected?' selected':'')+'>'+text+'</option>').join('')+'</select></label>';
+  header('Прохождение обучения','Железо для гавани · обновлено '+date(d.now),
+    filter('days','Начали за период',[1,7,30,90].map(n=>[n,n+' сут.']),days)+
+    filter('tutorial-audience','При первом наблюдении',[['all','Все'],['guest','Гости'],['account','С аккаунтом']],tutorialAudience));
+  const counts = '<div class="metrics">'+metric('Прохождения',num(d.total),'Браузеров · '+num(d.browsers))+
+    metric('Завершили',num(d.completed),share(d.completed,d.total)+' от прохождений')+
+    metric('Открыли повторно',num(d.reopened),'Учитываются перезагрузки и новые вкладки')+
+    metric('Без активности сутки',num(d.inactive),'Незавершённые прохождения')+'</div>';
+  if (!d.total) {
+    $('view').innerHTML=counts+box('Учебный поход',empty('За выбранный период и для этой группы пока нет прохождений. Данные поступают из обновлённого игрового клиента.'));
+    return;
+  }
+  const audiences=[['Гости',d.guests,d.completed-d.registeredCompleted],['С аккаунтом',d.total-d.guests,d.registeredCompleted]];
+  const funnel=table(['Этап','Дошли','Доля','Среднее время на этапе','Предупреждения','Остановились¹'],
+    d.stages.map(stage=>[escape(stage.label),num(stage.reached),'<span class="funnel-share">'+share(stage.reached,d.total)+'<progress aria-label="Доля прохождений на этапе" max="'+d.total+'" value="'+stage.reached+'"></progress></span>',
+      stage.reached?tutorialTime(stage.ms/stage.reached):'—',num(stage.warnings),num(stage.inactive)]));
+  const runs=table(['Поход','При первом входе','Последний этап','Время на карте','Последняя активность'],
+    d.runs.map(r=>['<a href="#tutorial/'+r.id+'">Поход № '+r.id+'</a>',audienceName(r),escape(d.stages[r.step].label),tutorialTime(r.ms),date(r.seen)]));
+  $('view').innerHTML=counts+box('Гости и игроки с аккаунтом',
+    table(['Кто начал','Прохождения','Завершили','Доля завершивших'],audiences.map(([label,total,done])=>[label,num(total),num(done),share(done,total)]))+
+    '<p class="empty">Выходили в меню · '+num(d.exited)+'. Впервые замечены уже во время похода · '+num(d.continued)+'.</p>'+
+    (d.meanFinishMs==null?'':'<p class="empty">Среднее время в видимой вкладке от берега до свободной игры · '+tutorialTime(d.meanFinishMs)+'.</p>'))+
+    box('Воронка учебного похода',funnel+'<p class="empty">¹ Последний этап незавершённых походов без активности более суток. Время считается в видимой вкладке. Для старых сохранений показаны только наблюдавшиеся этапы.</p>')+
+    box('Последние прохождения',runs+pager(tutorialPage,d.more,'tutorial-page'));
+}
+function tutorialRun({run,stages,title}) {
+  header('Поход № '+run.id,'Прохождение обучения','<a class="button-link" href="#tutorial">К статистике</a>');
+  const status=run.finished?'Завершён':Date.now()-run.seen>=86400000?'Перерыв ≥ суток':'В процессе';
+  const player=run.accountId ? '<p><a class="button-link" href="#user/'+encodeURIComponent(run.accountId)+'">Профиль · '+escape(run.name)+'</a></p>' : '';
+  $('view').innerHTML='<div class="metrics">'+metric('При первом входе',audienceName(run),run.name||'')+
+    metric('Время на карте',tutorialTime(run.ms),'Открытий · '+num(run.opens))+
+    metric('Результат',status,title)+
+    metric('Предупреждения',num(run.warnings),'Выходов в меню · '+num(run.exits))+'</div>'+
+    box('Ход прохождения',player+table(['Этап','Время в видимой вкладке','Предупреждения'],
+      stages.map(stage=>[escape(stage.label),tutorialTime(stage.ms),num(stage.warnings)]))+
+      '<p class="empty">Первое наблюдение · '+date(run.started)+' · Последняя активность · '+date(run.seen)+'</p>');
 }
 function overview(d) {
   const total = d.series.reduce((n, r) => n + r.visits, 0),
@@ -683,7 +729,7 @@ async function render({ reset = false, message = '' } = {}) {
   const route =
     section === 'world' && id
       ? 'world'
-      : ['worlds', 'audit', 'access', 'releases', 'launch','users','user','archive','result'].includes(section)
+      : ['worlds', 'tutorial', 'audit', 'access', 'releases', 'launch','users','user','archive','result'].includes(section)
         ? section
         : 'overview';
   const first = reset || (route === 'world' && id !== worldId);
@@ -712,7 +758,7 @@ async function render({ reset = false, message = '' } = {}) {
         world: 'Мир',
         worlds: 'Миры и матчи',
         users:'Игроки',user:'Профиль игрока',archive:'Архив лиг',result:'Итоги сезона',launch: 'Новый сервер',
-        overview: 'Обзор',
+        overview: 'Обзор', tutorial:'Прохождение обучения',
         audit: 'Журнал изменений',
         releases: 'Версии',
         access: accessTitle(),
@@ -734,6 +780,10 @@ async function render({ reset = false, message = '' } = {}) {
     } else if (route === 'worlds') {
       const [data, rooms] = await Promise.all([api('overview?days=1'), api('rooms?page=' + roomPage)]);
       draw = () => worlds(data, rooms);
+    } else if (route==='tutorial') {
+      const q = id ? new URLSearchParams({id}) : new URLSearchParams({days,audience:tutorialAudience,page:tutorialPage});
+      const data = await api('tutorial?'+q);
+      draw = () => id ? tutorialRun(data) : tutorialReport(data);
     } else if (route==='users') {
       const d=await api('users?'+new URLSearchParams({q:usersQuery,page:usersPage}));
       draw=()=>usersPageView(d);
@@ -867,6 +917,9 @@ document.addEventListener('click', (e) => {
       objectPage = Number(val);
       item = null;
       break;
+    case 'tutorial-page':
+      tutorialPage = Number(val);
+      break;
     case 'rooms-page':
       roomPage = Number(val);
       break;
@@ -885,9 +938,10 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'days') {
-    days = +e.target.value;
+    days = +e.target.value; tutorialPage=0;
     render();
   }
+  if (e.target.id === 'tutorial-audience') { tutorialAudience=e.target.value; tutorialPage=0; render(); }
   if (e.target.name === 'field') fieldChanged();
 });
 document.addEventListener('submit', (e) => {

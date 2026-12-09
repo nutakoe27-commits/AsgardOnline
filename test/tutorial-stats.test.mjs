@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { tutorialStore } from '../crm/tutorial.mjs';
+
+test('tutorial cohorts preserve guests, exact retries, resumes, visible time and observed milestones', () => {
+  const db=new DatabaseSync(':memory:');
+  db.exec("CREATE TABLE accounts(player TEXT PRIMARY KEY,name TEXT); INSERT INTO accounts VALUES('acct','Ярл')");
+  let now=Date.UTC(2026, 11, 1, 12);
+  const store=tutorialStore(db,()=>now);
+  const first={world:17, session:'a'.repeat(32),seq:1,exited:false,steps:[['shore',1200,1]]};
+  store.record('visitorA',null,first);
+  const later={...first,seq:4,exited:true,steps:[['shore',2000,2],['found',4000,1]]};
+  store.record('visitorA',null,later);
+  store.record('visitorA',null,first);
+  store.record('visitorA',null,later);
+  now+=1000;
+  store.record('visitorA','acct',{...first,session:'b'.repeat(32),steps:[['found',1000,0],['free',0,0]]});
+  store.record('visitorB','acct',{...first,steps:[['build',900,0]]});
+  const all=store.report(7,'all',0);
+  assert.deepEqual([all.total,all.completed,all.guests,all.reopened,all.exited,all.continued],[2,1,1,1,1,1]);
+  assert.equal(all.stages.find(s=>s.label==='Основание столицы').ms,5000);
+  const guest=store.report(7,'guest',0).runs[0];
+  assert.deepEqual([guest.opens,guest.ms,guest.warnings,guest.name,guest.guest],[2,7000,3,'Ярл',1]);
+  const detail=store.detail(guest.id);
+  assert.equal(detail.stages.length,3);
+  assert.equal(detail.run.finished,now);
+  assert.throws(()=>store.record('visitorC',null,{...first,steps:[['impossible',3,2]]}),/шаг/);
+  assert.throws(()=>store.record('visitorC',null,{...first,steps:[['shore',-1,2]]}),/шаг/);
+  now+=86400001;
+  assert.equal(store.report(7,'account',0).inactive,1);
+  assert.equal(store.report(7,'guest',0).inactive,0);
+  assert.equal(store.report(1,'all',0).total,0);
+  now+=91*86400000;
+  assert.equal(store.report(90,'all',0).total,0);
+  assert.equal(db.prepare('SELECT count(*) n FROM crm_tutorial_marks').get().n,0);
+  db.close();
+});

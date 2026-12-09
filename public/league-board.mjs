@@ -1,3 +1,4 @@
+import { setEnemyInView } from './game-audio.mjs';
 import { drawStandard, standards, troopGroups, troopSide } from './troop-signals.mjs';
 import { baseForPiece, citySymbol, groundSymbol } from './plot-materials.mjs';
 import { taskName } from './orders-desk.mjs';
@@ -719,7 +720,7 @@ export class Chart {
       w = el.clientWidth,
       h = el.clientHeight,
       dpr = Math.min(2, devicePixelRatio || 1);
-    if (!w || !h) return;
+    if (!w || !h) { setEnemyInView(false); return; }
     if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) {
       el.width = Math.round(w * dpr);
       el.height = Math.round(h * dpr);
@@ -919,6 +920,7 @@ export class Chart {
       a.fillText(mark, (x + tx) / 2, (y + ty) / 2);
       a.restore();
     }
+    let enemyVisible = false;
     for (const { t, sx, sy, grain, symbol } of objects) {
       this.art.era = eraFor(t.c?.owner ?? t.owner);
       if (!t.v) continue;
@@ -988,6 +990,7 @@ export class Chart {
         particles('hearth', sx + z * 0.12, sy - z * 0.32, grain);
       }
       if (groups.some(g => g.side === 'hostile')) {
+        if (sx >= 0 && sx < w && sy >= 0 && sy < h) enemyVisible = true;
         // Short split brackets mark the dangerous land without covering its figure or the border.
         const danger = new Path2D();
         for (const dir of [-1, 1]) {
@@ -1203,6 +1206,7 @@ export class Chart {
     }
     for (const badge of this.standards) drawStandard(a, badge, badges);
     if (this.glow) paintUnitGlows(this.glow, el, dpr, unitGlows, badges, cooldowns);
+    setEnemyInView(enemyVisible);
     this.atmosphere.update(ambient, z, habitat);
     this.paintRoutes();
     this.overview();

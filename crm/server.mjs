@@ -22,7 +22,7 @@ function number(value, min, max) {
     throw fail(400, 'Некорректное число.');
   return +value;
 }
-export function startCRM({ db, hall, traffic, releases, body, host, bind = '0.0.0.0', port = 3102 }) {
+export function startCRM({ db, hall, traffic, tutorials, releases, body, host, bind = '0.0.0.0', port = 3102 }) {
   const auth = access(db);
   const seen = db.prepare('SELECT change,world,season FROM crm_audit WHERE actor=? AND request=?');
   const insert = db.prepare(
@@ -191,6 +191,9 @@ export function startCRM({ db, hall, traffic, releases, body, host, bind = '0.0.
       }
       else if (pathname === '/api/users') data = hall.users(q.get('q') || '',number(q.get('page')||0,0,1000000));
       else if (pathname === '/api/user') data = hall.userProfile(q.get('id') || '');
+      else if (pathname === '/api/tutorial' && tutorials) data = q.has('id')
+        ? tutorials.detail(number(q.get('id'),1,Number.MAX_SAFE_INTEGER))
+        : tutorials.report(number(q.get('days') || 7,1,90),q.get('audience') || 'all',number(q.get('page') || 0,0,1000000));
       else if (pathname === '/api/archive') data = hall.archive.browse(q.get('world'),Number(q.get('season')),number(q.get('page')||0,0,1000000));
       else if (pathname === '/api/staff') data = { staff: auth.staff(token) };
       else if (pathname === '/api/overview') {

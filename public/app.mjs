@@ -1,5 +1,5 @@
 import { orderCue } from './action-sounds.mjs';
-import { beginSoundAction, sound } from './game-audio.mjs';
+import { beginSoundAction, sound, setEnemyInView } from './game-audio.mjs';
 import { installArchiveHelp } from './archive-help.mjs';
 import {settlementSprite} from './settlement-art.mjs';
 import {RALLY_RANGE,SCOUT_COST,SCOUT_RANGE,wallBonus,defensePower,hexDistance,travel,price,district,plotCount,PLOT_NAMES,BUILDINGS,FOUND_COST,IMPROVE_COST} from './terrain.mjs';
@@ -181,11 +181,17 @@ function paintWorld(g,{cell,w,h,x,y,zoom,strategic}){
      bar.style.top=Math.max(65,Math.min(h-115,p.y+Math.min(28,zoom*2.3)))+'px';}
  }
  const now=state.time+performance.now()-syncTime;
+ let enemyVisible=false;
  for(const m of state.marches){
    const a=cell(m.ax,m.ay),b=cell(m.bx,m.by);route(a,b,m.owner===state.me?'#fff0ac':'#e5a490');
    const f=Math.min(1,Math.max(0,(now-m.depart)/(m.arrive-m.depart)));
-   const el=travelers.get(m.id);if(el)position(el,{x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f},w,h);
+   const el=travelers.get(m.id), p={x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f};
+   if(el){
+     position(el,p,w,h);
+     if(m.owner!==state.me && p.x>=0 && p.x<w && p.y>=0 && p.y<h)enemyVisible=true;
+   }
  }
+ setEnemyInView(enemyVisible);
  if(panel==='attack' && home && target)route(cell(home.x,home.y),cell(target.x,target.y),'#fff1bd');
  $('#regioncode').textContent=Math.floor(x)+' · '+Math.floor(y);
  const units=strategic?50:5;$('#scale-text').textContent=units+' переходов';$('#ruler').style.width=(units*zoom)+'px';$('#board').classList.toggle('overview',zoom<7);

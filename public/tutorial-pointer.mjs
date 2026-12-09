@@ -1,6 +1,6 @@
 // A tutor owns input only while its current lesson is on screen. Capture precedes the
 // canvas pointer handlers, delegated commands, keyboard shortcuts and dialog dismissal.
-export function tutorialPointer(active, exception) {
+export function tutorialPointer(active, exception, onWarning) {
   const arrow = document.createElement('span');
   arrow.className = 'tutor-arrow';
   arrow.setAttribute('aria-hidden', 'true');
@@ -34,6 +34,7 @@ export function tutorialPointer(active, exception) {
     if (!frame) frame = requestAnimationFrame(place);
   }
   function warn(placeName = '') {
+    onWarning?.();
     warning.textContent = (placeName ? placeName + '. ' : '') +
       (description ? 'Сейчас другой шаг. ' + description : 'Подожди, наставник выбирает цель.');
     warning.hidden = false;

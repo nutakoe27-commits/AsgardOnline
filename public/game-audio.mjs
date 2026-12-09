@@ -1,7 +1,10 @@
 import { strike } from './action-sounds.mjs';
 
-const themeURL = '/audio/fjord-watch.flac';
-const prefKey = 'asgard.sound.1', positionKey = 'asgard.fjord-watch.position';
+const prefKey = 'asgard.sound.1';
+const layers = [
+  { url: '/audio/urd.flac', position: 'asgard.urd.position' },
+  { url: '/audio/fenrir.flac', position: 'asgard.fenrir.position' }
+];
 const defaults = { music: 42, effects: 66 };
 function readLevels() {
   let saved;
@@ -11,9 +14,27 @@ function readLevels() {
   ]));
 }
 let levels = readLevels();
-let context, music, effects, buffer, loading, source, startedAt, offset = 0, retryAfter = 0;
+let context, music, effects, enemyVisible = false, danger = false, transitionTimer;
 let actionCount = 0, lastCue = '', lastAt = -Infinity, awake = false;
-try { offset = Math.max(0, Number(sessionStorage.getItem(positionKey)) || 0); } catch {}
+for (const layer of layers) {
+  layer.offset = 0;
+  try {
+    const saved = Number(sessionStorage.getItem(layer.position));
+    if (Number.isFinite(saved) && saved > 0) layer.offset = saved;
+  } catch {}
+}
+
+// A brief pass over a map edge should not interrupt the score.
+export function setEnemyInView(visible) {
+  if (visible === enemyVisible) return;
+  enemyVisible = visible;
+  clearTimeout(transitionTimer);
+  if (visible === danger) return;
+  transitionTimer = setTimeout(() => {
+    danger = visible;
+    syncTheme();
+  }, visible ? 400 : 1750);
+}
 
 function updateGains() {
   if (!context) return;
@@ -21,40 +42,70 @@ function updateGains() {
     bus.gain.setTargetAtTime((levels[key] / 100) ** 1.6 * (key === 'effects' ? .64 : .83), context.currentTime, .018);
   }
 }
-function savePosition() {
-  if (source) offset = (context.currentTime - startedAt) % buffer.duration;
-  try { sessionStorage.setItem(positionKey, String(offset)); } catch {}
-}
 function stopTheme() {
-  if (!source) return;
-  savePosition();
-  source.stop();
-  source.disconnect();
-  source = null;
+  for (const layer of layers) {
+    if (!layer.source) continue;
+    layer.offset = (context.currentTime - layer.startedAt) % layer.buffer.duration;
+    try { sessionStorage.setItem(layer.position, String(layer.offset)); } catch {}
+    layer.source.stop();
+    layer.source.disconnect();
+    layer.gain.disconnect();
+    layer.source = null;
+  }
+}
+function startLayer(layer) {
+  if (layer.source) return;
+  if (!layer.buffer) {
+    if (layer.loading || layer.retryAfter > Date.now()) return;
+    layer.loading = true;
+    fetch(layer.url).then(response => {
+      if (!response.ok) throw Error('theme');
+      return response.arrayBuffer();
+    }).then(bytes => context.decodeAudioData(bytes)).then(buffer => {
+      layer.buffer = buffer;
+      syncTheme();
+    }).catch(() => {
+      layer.retryAfter = Date.now() + 15000;
+      setTimeout(syncTheme, 15050);
+    }).finally(() => { layer.loading = false; });
+    return;
+  }
+  layer.gain = context.createGain();
+  layer.gain.gain.value = 0;
+  layer.gain.connect(music);
+  layer.source = context.createBufferSource();
+  layer.source.buffer = layer.buffer;
+  layer.source.loop = true;
+  layer.source.connect(layer.gain);
+  layer.from = layer.to = 0;
+  layer.when = context.currentTime;
+  const offset = layer.offset % layer.buffer.duration;
+  layer.startedAt = context.currentTime - offset;
+  layer.source.start(0, offset);
+}
+function fade(layer, to, seconds) {
+  if (!layer.source || layer.to === to) return;
+  const now = context.currentTime;
+  const fraction = Math.min(1, (now-layer.when) / (layer.seconds || 1));
+  const from = layer.from + (layer.to-layer.from)*fraction;
+  const gain = layer.gain.gain;
+  gain.cancelScheduledValues(now);
+  gain.setValueAtTime(from, now);
+  gain.linearRampToValueAtTime(to, now + seconds);
+  Object.assign(layer, {from, to, when:now, seconds});
 }
 function syncTheme() {
   if (!context || context.state !== 'running' || document.hidden || !levels.music || !awake) {
     stopTheme();
     return;
   }
-  if (source) return;
-  if (buffer) {
-    source = context.createBufferSource();
-    source.buffer = buffer;
-    source.loop = true;
-    source.connect(music);
-    const position = offset % buffer.duration;
-    startedAt = context.currentTime - position;
-    source.start(0, position);
-  } else if (!loading && Date.now() >= retryAfter) {
-    loading = fetch(themeURL).then(response => {
-      if (!response.ok) throw Error('theme');
-      return response.arrayBuffer();
-    }).then(bytes => context.decodeAudioData(bytes)).then(decoded => {
-      buffer = decoded;
-      syncTheme();
-    }).catch(() => { retryAfter = Date.now() + 15000; }).finally(() => { loading = null; });
-  }
+  const [main, threat] = layers;
+  startLayer(main);
+  if (danger) startLayer(threat);
+  // Keep the main theme audible until the threat track has actually decoded.
+  const alert = !!threat.source && (danger || !main.source);
+  fade(main, alert ? 0 : 1, alert || threat.source ? 3 : .45);
+  fade(threat, alert ? 1 : 0, 3);
 }
 function wake() {
   if (document.hidden || (!levels.music && !levels.effects)) return;
@@ -131,7 +182,7 @@ if (typeof window !== 'undefined') {
   if (archivePanel) archivePanel.outerHTML = audioPanel();
   for (const event of ['pointerup','click','keydown']) window.addEventListener(event, wake, {capture:true});
   window.addEventListener('pagehide', sleep);
-  const restore = () => { if (context || offset > 0 || navigator.userActivation?.hasBeenActive) wake(); };
+  const restore = () => { if (context || layers.some(layer => layer.offset > 0) || navigator.userActivation?.hasBeenActive) wake(); };
   window.addEventListener('pageshow', restore);
   document.addEventListener('visibilitychange', () => document.hidden ? sleep() : restore());
   window.addEventListener('storage', event => {
