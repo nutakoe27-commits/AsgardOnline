@@ -4,6 +4,9 @@ export function tutorialPointer(active, exception) {
   const arrow = document.createElement('span');
   arrow.className = 'tutor-arrow';
   arrow.setAttribute('aria-hidden', 'true');
+  const ring = document.createElement('span');
+  ring.className = 'tutor-ring';
+  ring.setAttribute('aria-hidden', 'true');
   const warning = document.createElement('div');
   warning.className = 'tutor-warning';
   warning.setAttribute('role', 'alert');
@@ -11,9 +14,17 @@ export function tutorialPointer(active, exception) {
   let pointerStart, target, description = '', frame, timeout;
   function place() {
     frame = 0;
-    arrow.hidden = !active() || !target?.isConnected || !target.getClientRects().length;
+    arrow.hidden = ring.hidden = !active() || !target?.isConnected || !target.getClientRects().length;
     if (arrow.hidden) { if (!active()) warning.hidden = true; return; }
     const r = target.getBoundingClientRect();
+    if (target.classList.contains('tutor-land')) {
+      const map = target.parentElement.getBoundingClientRect();
+      if (r.right <= map.left || r.left >= map.right || r.bottom <= map.top || r.top >= map.bottom) {
+        arrow.hidden = ring.hidden = true;
+        return;
+      }
+    }
+    Object.assign(ring.style, {left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
     const above = r.top >= 38;
     arrow.dataset.side = above ? 'above' : 'below';
     arrow.style.left = Math.max(16, Math.min(innerWidth - 16, r.left + r.width / 2)) + 'px';
@@ -22,15 +33,16 @@ export function tutorialPointer(active, exception) {
   function schedule() {
     if (!frame) frame = requestAnimationFrame(place);
   }
-  function warn() {
-    warning.textContent = description ? 'Сейчас другой шаг. ' + description : 'Подожди, наставник выбирает цель.';
+  function warn(placeName = '') {
+    warning.textContent = (placeName ? placeName + '. ' : '') +
+      (description ? 'Сейчас другой шаг. ' + description : 'Подожди, наставник выбирает цель.');
     warning.hidden = false;
     clearTimeout(timeout);
     timeout = setTimeout(() => { warning.hidden = true; }, 3600);
   }
   function tabToControl(event) {
     const scope = document.querySelector('dialog[open]') || document;
-    const controls = [...scope.querySelectorAll('button, a[href], input, select, [tabindex="0"]')].filter(el =>
+    const controls = [...scope.querySelectorAll('button, a[href], input, select, summary, [tabindex="0"]')].filter(el =>
       !el.disabled && el.getClientRects().length && (target?.contains(el) || exception(el)));
     if (!controls.length) return;
     event.preventDefault();
@@ -50,8 +62,7 @@ export function tutorialPointer(active, exception) {
     const allowed = event.type !== 'cancel' && event.key !== 'Escape' &&
       (target?.contains(node) || exception(node));
     if (allowed) return;
-    // Wheel and touch scrolling of long panels remain native. The map's wheel
-    // handler also moves the camera, so it is intercepted separately.
+    // Long panels keep their native scrolling.
     if (event.type === 'wheel' && !node.closest?.('canvas')) return;
     if (event.type === 'keydown' && !node.matches?.('input,select,textarea') && !['Enter',' ','Escape','+','=','-','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) return;
     event.preventDefault();
@@ -71,21 +82,26 @@ export function tutorialPointer(active, exception) {
   window.addEventListener('scroll', schedule, true);
   return {
     warn,
+    reposition: schedule,
     point(next, instruction) {
       const host = next?.closest('dialog[open]') || document.querySelector('dialog[open]') || document.body;
-      if (arrow.parentNode !== host) host.append(arrow, warning);
+      if (arrow.parentNode !== host) host.append(ring, arrow, warning);
       const needsScroll = !target || description !== instruction;
       const changed = next !== target;
       if (changed) {
         target?.classList.remove('tutor-target');
         next?.classList.add('tutor-target');
         target = next;
+        if (target) {
+          ring.classList.toggle('hex',target.matches('.tutor-land, .city-hex'));
+          ring.style.borderRadius = getComputedStyle(target).borderRadius;
+        }
       }
       if (description !== instruction) warning.hidden = true;
       description = instruction;
       if (needsScroll && next) requestAnimationFrame(() => {
         if (next !== target || !active()) return;
-        next.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'instant' });
+        if (!next.classList.contains('tutor-land')) next.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'instant' });
         schedule();
       });
       schedule();

@@ -79,7 +79,7 @@ function outline(a, x, y, z) {
   a.closePath();
 }
 export class Chart {
-  constructor(canvas, onPick, onPan) {
+  constructor(canvas, onPick, onPan, guide) {
     this.el = canvas;
     this.a = canvas.getContext('2d');
     this.glow = document.getElementById('unit-glow');
@@ -106,6 +106,7 @@ export class Chart {
       this.frame = requestAnimationFrame(() => {
         this.frame = 0;
         this.paint();
+        guide?.position();
       });
     };
     this.art = new WorldPaint(this.draw);
@@ -119,7 +120,7 @@ export class Chart {
     canvas.onpointerdown = (e) => {
       tappedTile = null;
       const p = point(e);
-      canvas.setPointerCapture(e.pointerId);
+      e.currentTarget.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, p);
       this.drag = p;
       this.dragged = this.pointers.size > 1;
@@ -150,21 +151,19 @@ export class Chart {
     canvas.onpointerup = (e) => {
       const p = point(e);
       this.pointers.delete(e.pointerId);
-      if (!this.dragged) {
+      if (!this.dragged && e.currentTarget === canvas) {
         const pick = this.pickAt(...p);
         if (pick.k >= 0) {
-          if (e.pointerType === 'touch') tappedTile = pick;
+          if (guide || e.pointerType === 'touch') tappedTile = pick;
           else onPick(pick.k, pick.standard);
         }
       } else if (!this.pointers.size) this.shifted();
     };
     // Opening the card on touch release can place a new button under the ensuing click.
-    canvas.onclick = () => {
-      if (tappedTile !== null) {
-        const pick = tappedTile;
-        tappedTile = null;
-        onPick(pick.k, pick.standard);
-      }
+    canvas.onclick = e => {
+      const pick = tappedTile || (guide && !e.detail && !this.dragged ? this.pickAt(...point(e)) : null);
+      tappedTile = null;
+      if (pick) onPick(pick.k, pick.standard);
     };
     canvas.onpointercancel = (e) => {
       tappedTile = null;
@@ -176,16 +175,26 @@ export class Chart {
       const [mx, my] = point(e);
       this.zoom(e.deltaY < 0 ? 1.12 : 1 / 1.12, mx, my);
     };
+    if (guide) {
+      // Starting a zoom or drag on the highlighted hex uses the same camera
+      // and pointer set as starting in empty terrain.
+      for (const type of ['pointerdown','pointermove','pointerup','pointercancel','wheel'])
+        guide.marker.addEventListener(type, canvas['on'+type], {passive:false});
+      guide.marker.addEventListener('click', e => {
+        if (e.detail && this.dragged) { e.preventDefault(); e.stopImmediatePropagation(); }
+      }, true);
+    }
     canvas.onkeydown = (e) => {
       const step = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[
         e.key
       ];
       if (step) {
         e.preventDefault();
-        const k = tile(col(this.focus) + step[0], row(this.focus) + step[1]);
+        const origin = guide ? nearest(this.x,this.y) : this.focus;
+        const k = tile(col(origin) + step[0], row(origin) + step[1]);
         if (k >= 0) {
           this.go(k);
-          onPick(k);
+          if (!guide) onPick(k);
         }
       } else if (['+', '='].includes(e.key)) this.zoom(1.2);
       else if (e.key === '-') this.zoom(1 / 1.2);

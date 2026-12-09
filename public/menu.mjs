@@ -1,10 +1,9 @@
-import { firstArrival, resumeArrival } from './landing-guide.mjs';
+import { courseUrl, firstArrival, resumeArrival } from './landing-guide.mjs';
 import { beginSoundAction, sound } from './game-audio.mjs';
 import { settingsPanel } from './settings.mjs';
 import { boosterPanel, leaderboard, leagueTabs, profilePanel, realDuration } from './menu-panels.mjs';
 const $ = (id) => document.getElementById(id);
 const pages = {
-  lessons: ['Учебные сценарии', 'Освой управление домом на учебной карте. Прогресс хранится в этом браузере.'],
   worlds: ['Миры Асгарда', 'Выбери темп сезона или собери друзей для короткого матча.'],
   friends: ['Игра с друзьями', 'Собери от двух до шести участников по приглашению.'],
   archive: ['Архив лиг','Итоговые таблицы завершённых публичных сезонов.'],
@@ -29,7 +28,6 @@ let archiveData, archivePage=0, archiveWorld=null, archiveSeason=null;
 let league = 'classic',
   profile,
   leaders,
-  course,
   extraVersion = 0,
   supplyWorld = params().get('league') || 'classic';
 let auth = 'login',
@@ -279,8 +277,9 @@ function render() {
   const content = $('content');
   if (home) {
     const learn = $('gate-learn').closest('a');
-    learn.href = resumeArrival();
-    $('hint-learn').textContent = learn.hash === '#lessons' ? 'Продолжить задания наставника' : 'Высадка с наставником на учебной карте';
+    const destination = resumeArrival();
+    learn.href = destination;
+    $('hint-learn').textContent = destination === courseUrl ? 'Продолжить задания наставника' : 'Высадка с наставником на учебной карте';
     content.replaceChildren();
     return;
   }
@@ -291,14 +290,10 @@ function render() {
     if (!content.firstElementChild?.classList.contains('game-settings')) content.innerHTML = settingsPanel();
     return;
   }
-  if (!data && tab !== 'lessons') {
+  if (!data) {
     content.innerHTML = hallError
       ? '<p>Не удалось загрузить данные игры.</p><button data-reload>Повторить загрузку</button>'
       : '<p role="status">Загружаем данные…</p>';
-    return;
-  }
-  if (tab === 'lessons' && course) {
-    course.showCourse(content);
     return;
   }
   if (tab === 'archive') {
@@ -381,7 +376,6 @@ function render() {
   }
   if (tab === 'worlds') content.innerHTML = worlds();
   else if (tab === 'friends') content.innerHTML = friends();
-  else if (tab === 'lessons') content.innerHTML = '<p role="status">Открываем учебную карту…</p>';
   else if (!data?.account) content.innerHTML = authForm();
   else if (!profile) content.innerHTML = '<p role="status">Загружаем данные аккаунта…</p>';
   else
@@ -391,11 +385,7 @@ function render() {
 async function refreshSection() {
   const version = ++extraVersion;
   try {
-    if (tab === 'lessons') {
-      const module = await import('./course-view.mjs');
-      if (version !== extraVersion) return;
-      course = module;
-    } else if (tab === 'archive') {
+    if (tab === 'archive') {
       const q=new URLSearchParams({page:archivePage});
       if (archiveWorld) {q.set('world',archiveWorld);q.set('season',archiveSeason);}
       const result=await api('hall/archive?'+q);
@@ -425,7 +415,7 @@ function sectionUrl(id) {
 function routeChanged() {
   if (activeUrl === location.href) return;
   activeUrl = location.href;
-  if (location.hash === '#learn') { location.replace(resumeArrival()); return; }
+  if (redirectLessonLink()) return;
   const previous = tab;
   tab = currentTab();
   roomId = params().get('room');
@@ -506,15 +496,6 @@ document.addEventListener('click', (e) => {
   }
   if (b.hasAttribute('data-retry')) {
     void refreshSection();
-    return;
-  }
-  if (tab === 'lessons' && course) {
-    try {
-      course.courseClick(b, $('content'));
-    } catch (err) {
-      sound('error');
-      message(err.message);
-    }
     return;
   }
   if (!data) return;
@@ -696,11 +677,17 @@ async function openHall() {
     checkingArrival = false;
     hallError = true;
     render();
-    if (!['home', 'lessons', 'settings'].includes(tab)) message(e.message);
+    if (!['home', 'settings'].includes(tab)) message(e.message);
   }
 }
-if (location.hash === '#learn') location.replace(resumeArrival());
-render();
-if (tab === 'lessons') void refreshSection();
-void openHall();
+function redirectLessonLink() {
+  if (location.hash === '#lessons') location.replace(courseUrl);
+  else if (location.hash === '#learn') location.replace(resumeArrival());
+  else return false;
+  return true;
+}
+if (!redirectLessonLink()) {
+  render();
+  void openHall();
+}
 setInterval(poll, 3000);

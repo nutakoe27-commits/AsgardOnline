@@ -35,6 +35,10 @@ test('season bookmarks reach the current client and archived campaigns keep thei
   const training = await (await fetch(origin + '/?training=guide')).text();
   assert.match(training, /name="asgard-edition" content="season"/);
   assert.match(training, /id="landing-guide"/);
+  const course = await (await fetch(origin + '/?training=course')).text();
+  assert.match(course, /name="asgard-edition" content="season"/);
+  assert.match(course, /id="map"/);
+  assert.doesNotMatch(course, /class="lesson-board"|id="section-view"/);
   assert.match(menu, /id="section-view" hidden/);
   for (const [bookmark, target] of [
     ['/?mode=practice', '/?training=1'],

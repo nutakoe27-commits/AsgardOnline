@@ -328,116 +328,21 @@ small {
   font-size: 0.73rem;
   font-weight: 720;
 }
-.learn-progress {
-  display: grid;
-  gap: 4px;
-  text-align: right;
-  font-size: 0.85rem;
-  color: var(--soft);
-}
 progress {
   width: 112px;
   height: 7px;
   accent-color: var(--gold);
 }
-.lesson-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 2.4fr) minmax(225px, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-.lesson-card,
-.syllabus,
 .empty {
   background: #192b31;
   border: 1px solid var(--line);
   border-radius: 6px;
   overflow: hidden;
-}
-.lesson-board {
-  height: clamp(178px, 23vw, 255px);
-  position: relative;
-  background: #263f43;
-  overflow: hidden;
-}
-.lesson-board canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.lesson-board .lesson-terrain {
-  pointer-events: auto;
-  touch-action: none;
-  cursor: grab;
-}
-.hex-label {
-  position: absolute;
-  bottom: 9px;
-  left: 11px;
-  padding: 3px 10px;
-  background: #102123ed;
-  border: 1px solid #718a80;
-  border-radius: 20px;
-  color: #e6ecdc;
-  font-size: 0.77rem;
-  pointer-events: none;
-}
-.lesson-copy,
-.empty {
   padding: clamp(16px, 2.4vw, 27px);
-}
-.lesson-copy p {
-  margin: 0.3rem 0 0.9rem;
-}
-.lesson-copy .overline {
-  margin-bottom: 8px;
-  color: var(--gold);
-}
-.lesson-copy .tools {
-  margin-top: 13px;
-}
-.lesson-result:not(:empty) {
-  margin: 16px 0 8px;
-  padding: 10px 14px;
-  border-left: 3px solid var(--accent);
-  background: #213b3d;
 }
 .tools a {
   font-size: 0.89rem;
   text-underline-offset: 3px;
-}
-.syllabus h3 {
-  padding: 15px 17px;
-  font-size: 1.35rem;
-  margin: 0;
-}
-.syllabus details { margin: 4px 7px; }
-.syllabus button {
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  text-align: left;
-  margin-top: 4px;
-  min-height: 44px;
-  border: 1px solid #52666a;
-  border-left: 3px solid #718a87;
-  border-radius: 3px;
-  background: #21383f;
-  font-size: 0.89rem;
-  padding: 0.7rem 1rem;
-}
-.syllabus button:hover { background: #314b51; }
-.syllabus button[aria-current] {
-  border-left-color: var(--gold);
-  color: var(--gold);
-  background: #293b3c;
-}
-.syllabus button b {
-  color: #a7c3b4;
 }
 .switcher {
   display: inline-flex;
@@ -564,9 +469,6 @@ progress {
   overflow: auto;
 }
 @media (max-width: 700px) {
-  .lesson-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .week {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -875,13 +777,3 @@ progress {
 .supply-quests li > span { color: var(--gold); }
 
 .supply-tiers { margin-block: 6px; }
-
-.course-brief { padding: 16px 20px 0; }
-.course-brief small { color: #edcb8d; }
-.course-brief p { margin: .4em 0 .8em; }
-#course-instruction { margin: 0; padding: .65em 20px; background: #253c40; color: #ffe4aa; }
-.lesson-board .tutor-land { left: 50%; top: 50%; width: 50px; height: 58px; }
-.course-exit { margin-top: 1rem; }
-.course-itinerary { margin: 0; padding: 0 1rem 1rem 3rem; max-height: 56vh; overflow: auto; }
-.course-itinerary li { padding: .22em .2em; color: #b5c7c8; }
-.course-itinerary [aria-current] { color: #ffe4aa; font-weight: bold; }

@@ -1344,6 +1344,8 @@ dialog[open].game-screen {
 }
 
 .land-choice {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -3547,7 +3549,9 @@ button.council-tile:hover, button.council-tile:focus-visible { background: #3150
 /* The lesson has its own row so the map and its controls remain reachable. */
 body.guided-landing { grid-template-rows: auto auto minmax(0,1fr) auto; }
 .guided-landing .worldbar { min-height:44px; }
+.guided-landing #next-action { display: none; }
 #guide-in-sheet:empty { display:none; }
+#guide-in-sheet #guide-recenter { display:none; }
 #landing-guide {
   display:flex; align-items:center; justify-content:space-between; gap:16px;
   padding:9px clamp(12px,3vw,36px); background:linear-gradient(105deg,#263d43,#192e38);
@@ -3574,4 +3578,18 @@ body.guided-landing { grid-template-rows: auto auto minmax(0,1fr) auto; }
 @media(max-height:520px) and (orientation:landscape) {
   #landing-guide { flex-direction:row; align-items:center; padding:3px 10px; }
   .guide-copy p { font-size:.77rem; margin:0; }
+}
+
+.field-course #course-brief { position: relative; flex: none; font-size: .83rem; }
+.field-course #course-brief summary { cursor: pointer; color: #efcf97; }
+.field-course #course-brief p { position: absolute; z-index: 15; top: 100%; right: 0;
+  width: min(22rem,85vw); margin: 5px 0; padding: 12px; border: 1px solid #a28b61;
+  background: #1c3038; color: #f4ecdb; line-height: 1.45; box-shadow: 0 3px 12px #13212699; }
+.field-course #course-answers:not([hidden]) { display:flex; flex-wrap:wrap; gap:5px; }
+.field-course #course-review { max-width: min(15rem,65vw); }
+.field-course #landing-guide .guide-copy { flex: 1 1 auto; }
+@media (max-width:760px) {
+  .field-course #landing-guide { display: grid; grid-template-columns: minmax(0,1fr) auto; }
+  .field-course .guide-actions { grid-column: 1 / -1; }
+  .field-course #selection, .field-course #target-panel { max-height: 29dvh; overflow-y: auto; }
 }

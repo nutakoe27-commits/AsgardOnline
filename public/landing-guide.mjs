@@ -1,8 +1,13 @@
 // The marker controls entry from the hall. Actual milestones live with the practice world.
 const arrivalKey = 'asgard.first-landing.v1';
 export const guideUrl = '/?training=guide';
+export const courseUrl = '/?training=course';
 export function resumeArrival() {
-  try { if (['course','course-paused','complete'].includes(localStorage.getItem(arrivalKey))) return '/#lessons'; } catch {}
+  try {
+    const stage = localStorage.getItem(arrivalKey);
+    if (['course','course-paused','complete'].includes(stage)) return courseUrl;
+    if (!stage && JSON.parse(localStorage.getItem('asgard.course.v1'))?.current) return courseUrl;
+  } catch {}
   return guideUrl;
 }
 export function setArrival(status) {
@@ -37,7 +42,7 @@ export function guideCard(done, view, targeting, preview, state = {}) {
     label:step === 'complete' ? 'Школа ярла · практика' :
       'Школа ярла · ' + (Object.keys(chapters).indexOf(step) + 1) + ' из ' + Object.keys(chapters).length
   });
-  if (step === 'complete') return card('#guide-action', 'Теперь попробуй управлять державой в учебных ситуациях. Начни с приказа на карте.', 'Перейти к заданиям');
+  if (step === 'complete') return card('#guide-action', 'Продолжи поход на карте. Наставник покажет, как отдавать приказы в разных ситуациях.', 'Продолжить на карте');
   if (view && view !== ({found:'found', march:'outfit', citizens:'city', queue:'production', research:'science'})[step])
     return card('#close', 'Закрой это окно крестиком. Следующий приказ отдаётся с карты.');
   switch (step) {

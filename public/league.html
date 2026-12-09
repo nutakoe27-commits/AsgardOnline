@@ -37,8 +37,12 @@
         <div class="guide-copy" aria-live="polite" aria-atomic="true">
           <small id="guide-label"></small><strong id="guide-title"></strong><p id="guide-text"></p>
         </div>
+        <details id="course-brief" hidden><summary>О задании</summary><p></p></details>
         <div class="guide-actions">
+          <span id="course-answers" hidden></span>
+          <select id="course-review" aria-label="Повторить задание" hidden></select>
           <button type="button" id="guide-action"></button>
+          <button type="button" id="guide-recenter">К заданию</button>
           <button type="button" id="guide-replay" hidden>Пройти заново</button>
           <a href="/#home" id="guide-exit">В меню</a>
         </div>

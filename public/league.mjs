@@ -1,5 +1,5 @@
 import { tutorialPointer } from './tutorial-pointer.mjs';
-import { guideCard, guideStep, orderMilestones, permitsGuideOrder, setArrival } from './landing-guide.mjs';
+import { courseUrl, guideCard, guideStep, orderMilestones, permitsGuideOrder, setArrival } from './landing-guide.mjs';
 import { orderCue, reportCue } from './action-sounds.mjs';
 import { beginSoundAction, sound } from './game-audio.mjs';
 import { settingsPanel } from './settings.mjs';
@@ -70,9 +70,10 @@ const $ = (id) => document.getElementById(id),
       ? document.documentElement.dataset.scenario || 'realm'
       : 'landing'),
   guidedLanding = practice && scenario === 'guide',
+  courseMode = practice && scenario === 'course',
   trainingKey =
     'asgard.training.league.1.' +
-    (['guide', 'realm', 'siege', 'defense', 'skirmish', 'withdrawal', 'trade', 'valley'].includes(scenario)
+    (['guide', 'course', 'realm', 'siege', 'defense', 'skirmish', 'withdrawal', 'trade', 'valley'].includes(scenario)
       ? scenario
       : 'landing');
 let bookType = 'all',
@@ -104,7 +105,7 @@ function storeVisit() {
   } catch {}
 }
 function trackVisit() {
-  if (document.hidden || !s?.me) return;
+  if (courseMode || document.hidden || !s?.me) return;
   const key = [
     'asgard.visit',
     practice ? trainingKey : worldId,
@@ -146,6 +147,7 @@ const hasCitySupplies = () => !practice && (s?.season?.publicLeague ?? ['classic
 let receivedAt = performance.now(),
   lastTimerSync = -Infinity;
 let guidePaused = guidedLanding && document.hidden;
+let course = null, courseKey, makeCoursePrompt, courseMatches;
 let saved = null,
   s = null,
   selected = null,
@@ -166,14 +168,15 @@ let saved = null,
   panTimer = null;
 const requestId = () =>
   globalThis.crypto?.randomUUID?.() || String(Date.now()) + '-' + Math.random().toString(36).slice(2);
-const chart = new Chart($('map'), select, (k) => {
+const teaching = guidedLanding || courseMode;
+const chart = new Chart($('map'), teaching ? inspectTrainingLand : select, (k) => {
   if (center === k) return;
   center = k;
   clearTimeout(panTimer);
   panTimer = setTimeout(() => {
-    if (s?.me && !pending) refresh();
+    if (s?.me && !pending) { if (course) displayCourse(); else refresh(); }
   }, 220);
-});
+}, teaching ? {marker:$('guide-land'), position:guideLandPosition} : null);
 const refreshHelp = installLeagueHelp(() => ({
   s,
   chart,
@@ -234,6 +237,7 @@ async function api(path, method = 'GET', body) {
   return data;
 }
 function savePractice() {
+  if (courseMode) return;
   try {
     localStorage.setItem(trainingKey, JSON.stringify(saved));
   } catch {
@@ -241,6 +245,7 @@ function savePractice() {
   }
 }
 function simNow() {
+  if (courseMode) return saved.w.now;
   return guidePaused ? saved.at : saved.at + (Date.now() - saved.wall) * 60;
 }
 function viewRadius() {
@@ -285,7 +290,7 @@ function councilState(view) {
     ]);
 }
 function practiceView() {
-  advanceLeague(saved.w, simNow());
+  if (!courseMode) advanceLeague(saved.w, simNow());
   return snapshotLeague(saved.w, 'practice', center, viewRadius());
 }
 async function refresh(session = false) {
@@ -585,7 +590,8 @@ function render(updateDialog = false) {
   if (target?.kind === 'task' && (!actor || actor.combat || actor.trip || actor.assault || actor.autoExplore)) target = preview = null;
   chart.suggestions = target?.suggestions?.map(v => v.k);
   if (guidedLanding && h && !target && !saved.guide.includes('land')) {
-    chart.suggestions = s.tiles.filter(t => t.v && distance(t.k, h.home) === 1).slice(0, 1).map(t => t.k);
+    chart.suggestions = guideLand != null ? [guideLand] :
+      s.tiles.filter(t => t.v && distance(t.k, h.home) === 1).slice(0, 1).map(t => t.k);
   }
   chart.exits = target?.kind === 'retreat' ? actor?.combat?.exits : chart.suggestions;
   chart.plan =
@@ -612,12 +618,12 @@ function render(updateDialog = false) {
   $('position').textContent = valid(selected)
     ? groundName + ' ' + col(selected) + ' / ' + latitude(selected)
     : 'Северные земли';
-  $('clock').textContent = practice
+  $('clock').textContent = courseMode ? 'Школа ярла' : practice
     ? 'Тренировка · 5 секунд на переход'
     : world.waiting
       ? 'До старта · ' + left((world.start - world.now) / gameSpeed())
       : 'До конца · ' + left((world.end - world.now) / gameSpeed());
-  $('counter').textContent = practice ? '×60' : '×' + world.speed + ' · ' + world.count + ' / ' + world.limit;
+  $('counter').textContent = courseMode ? 'Учебное время' : practice ? '×60' : '×' + world.speed + ' · ' + world.count + ' / ' + world.limit;
   document.body.classList.toggle('in-lobby', !h || !!h.defeated || !!world.finished);
   if (world.finished) {
     target = preview = null;
@@ -648,7 +654,7 @@ function render(updateDialog = false) {
       button('Рейтинг сезона', 'ranking', {}, 'wide');
     return;
   }
-  $('training-clock').hidden = !practice || !h;
+  $('training-clock').hidden = courseMode || !practice || !h;
   $('realm-title').textContent = h?.name || 'Северный атлас';
   $('currency').innerHTML = h ? stockBar(h) : '';
   if (!h) {
@@ -707,7 +713,7 @@ function render(updateDialog = false) {
     '--fill',
     Math.min(100, h.target ? (h.science / R.tech[h.target].cost) * 100 : 0) + '%'
   );
-  $('start-skirmish').hidden = !(practice && saved.w.drill && !saved.w.drill.started);
+  $('start-skirmish').hidden = !(practice && !courseMode && saved.w.drill && !saved.w.drill.started);
   $('last-event').textContent = visits.missed.length ? 'Пока вас не было · '+visits.missed.length : h.log[0] || 'События';
   $('title').textContent = u ? titleOf(u.type) : city?.name || 'Выберите отряд';
   $('unit-icon').textContent = u ? unitMark(u.type) : city ? '♜' : '⌖';
@@ -1227,6 +1233,11 @@ $('city-supply').onclick = () => cityStores(modalId);
 
 async function send(body, cue = orderCue(body)) {
   if (pending || !s) return;
+  if (courseMode) {
+    if (!courseMatches(course.order,body) || course.point) { mentor.warn(); return; }
+    completeCourseOrder();
+    return;
+  }
   if (guidedLanding && !permitsGuideOrder(guideStep(saved.guide), body.action)) { mentor.warn(); return; }
   pending = true;
   beginSoundAction();
@@ -2466,10 +2477,21 @@ function guideMilestone(id, persist = true) {
 }
 
 let guideTechPicked = false, guideLand = null;
-const mentor = guidedLanding && tutorialPointer(
+const mentor = teaching && tutorialPointer(
   () => !!s?.me,
-  el => !!el.closest?.('#guide-exit, #guide-replay:not([hidden]), #city-name')
+  el => !!el.closest?.('#map, #in, #out, #map-controls-toggle, #mini, #mini-toggle, #mini-scale, #guide-recenter, #guide-exit, #guide-replay:not([hidden]), #course-brief summary, #course-review:not([hidden])') ||
+    (guidedLanding && el.id === 'city-name')
 );
+function inspectTrainingLand(k) {
+  if (k === guideLand && guideLand != null) { $('guide-land').click(); return; }
+  const t = chart.data.get(k);
+  const name = t?.g ? titleOf(t.g) : 'Неразведанная земля';
+  mentor.warn(valid(k) ? name + ' · ' + col(k) + ' / ' + latitude(k) : '');
+}
+$('guide-recenter').onclick = () => {
+  const k = guideLand ?? preview?.k ?? selected ?? s?.me?.home;
+  if (valid(k)) chart.frameExpedition(k,[k],$('target-panel').hidden ? $('selection') : $('target-panel'));
+};
 function guideLandPosition() {
   if (guideLand == null) return;
   const [x,y] = chart.screenPoint(guideLand);
@@ -2478,8 +2500,10 @@ function guideLandPosition() {
   marker.style.top = (chart.el.offsetTop + y) + 'px';
   marker.style.width = (chart.z * Math.sqrt(3)) + 'px';
   marker.style.height = (chart.z * 2) + 'px';
+  mentor.reposition();
 }
 function updateGuide() {
+  if (course) return updateCourse();
   if (!guidedLanding || !s?.me || !saved?.guide) return;
   const view = dlg.open ? modal : '';
   const h = s.me, city = h.cities[0], settler = h.units.find(u => u.type === 'Settler');
@@ -2523,7 +2547,7 @@ function updateGuide() {
 function guideAction() {
   if (guideStep(saved.guide) === 'complete') {
     setArrival('course');
-    location.assign(new URL('#lessons', $('guide-exit').href));
+    location.replace(new URL(courseUrl, $('guide-exit').href));
     return;
   }
   const h = s.me, city = h.cities[0];
@@ -2532,7 +2556,169 @@ function guideAction() {
   if (u) { fly(u.k, u.id); beginTask(u, true); }
 }
 
-if (practice) {
+function persistCourse() {
+  try { localStorage.setItem(courseKey, JSON.stringify(course.snapshot())); }
+  catch { toast('Не удалось сохранить задание в этом браузере.'); }
+}
+function restoreCourseWorld() {
+  if (dlg.open) dlg.close();
+  saved = {w:course.world, at:course.world.now, wall:Date.now()};
+  chart.s = null;
+  chart.unit = null;
+  chart.bursts = []; chart.trails = [];
+  target = preview = buildView = review = inspectedPiece = null;
+  moreOrders = inspecting = false;
+  guideLand = null;
+  const first = course.points[0];
+  selected = course.picked && first ? first.k : course.focus;
+  unit = course.picked ? first?.id ?? null : null;
+  center = course.point?.k ?? selected;
+  chart.go(center);
+  const stops = course.order?.stops;
+  if (stops && course.picked > 1) {
+    target = {kind:'move',id:course.order.id,legs:[]};
+    for (const k of stops.slice(0,course.picked-1)) {
+      if (preview) target.legs.push(preview);
+      preview = {...previewMove(saved.w,'practice',target.id,k,'move',target.legs.map(v=>v.k)), k};
+    }
+  }
+  displayCourse();
+}
+function displayCourse() {
+  s = practiceView();
+  receivedAt = performance.now();
+  $('connection').textContent = 'Учебный мир';
+  render();
+  if (s.me?.defeated || s.season.finished) updateGuide();
+}
+function completeCourseOrder() {
+  const before = course.order;
+  if (!course.confirm()) { mentor.warn(); return; }
+  if (dlg.open) dlg.close();
+  target = preview = null;
+  ++previewToken;
+  persistCourse();
+  sound(course.done ? 'reward' : before?.action ? orderCue(before) : 'accept');
+  if (course.done && course.graduated) setArrival('complete');
+  if (course.done) {
+    const k = course.resultLand ?? before?.k ?? selected;
+    if (valid(k)) { selected = center = k; chart.go(k); }
+  }
+  displayCourse();
+}
+async function pickCourseLand() {
+  const p = course.point, k = guideLand;
+  if (k == null || (p && !course.pick(k))) { mentor.warn(); return; }
+  persistCourse();
+  if (p?.id != null || p?.city) {
+    selected = k; unit = p.id ?? null; inspecting = false;
+    moreOrders = false;
+  } else if (target) {
+    await destination(k);
+    updateGuide();
+    return;
+  } else if (!unit) {
+    selected = k;
+  }
+  sound(p?.id != null ? 'unit' : 'land');
+  displayCourse();
+}
+function nextCourse() {
+  if (course.graduated) { location.assign(new URL('#worlds',$('guide-exit').href)); return; }
+  course.next();
+  persistCourse();
+  restoreCourseWorld();
+}
+function updateCourse() {
+  if (!s?.me) return;
+  const view = dlg.open ? modal : '', lesson = course.lesson;
+  const host = $(dlg.open ? 'guide-in-sheet' : 'guide-slot');
+  const panel = $('landing-guide');
+  if (panel.parentElement !== host) host.append(panel);
+  const brief = $('course-brief');
+  brief.hidden = false;
+  if (panel.dataset.lesson !== lesson.title) {
+    brief.open = false;
+    brief.querySelector('p').textContent = lesson.briefing;
+    panel.dataset.lesson = lesson.title;
+    $('course-answers').replaceChildren(...(lesson.options || []).map((text,i) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = text;
+      b.dataset.answer = i;
+      b.onclick = () => {
+        if (!course.answer(i)) { mentor.warn(); return; }
+        persistCourse();
+        if (course.graduated) setArrival('complete');
+        sound('reward'); updateCourse();
+      };
+      return b;
+    }));
+  }
+  $('course-answers').hidden = !lesson.options || course.done || (lesson.mapStyle && !course.toggled);
+  $('course-review').hidden = !course.graduated;
+  $('guide-title').textContent = lesson.title;
+  $('guide-label').textContent = lesson.group + ' · ' + (course.index+1) + ' / ' + course.total;
+  panel.dataset.step = course.done ? 'result' : 'course';
+  // The fixture supplies the exercise's requested name and treaty terms in the ordinary forms.
+  const o = course.order;
+  if (view === 'freight' && o?.action === 'freeCaravan') $('freight-goal').value = '-1';
+  if (view === 'found' && o?.action === 'found') $('city-name').value = o.name;
+  if (view === 'faith' && o?.action === 'religion' && $('faith-name')) $('faith-name').value = o.label;
+  if (view === 'diplo' && o?.action === 'transit' && $('transit-fee')) {
+    $('transit-fee').value = o.fee; $('transit-escort').checked = o.guard;
+  }
+  const hint = makeCoursePrompt(course,{view,target,preview,more:moreOrders,open,confirm:completeCourseOrder,next:nextCourse});
+  const lastLand = guideLand;
+  guideLand = hint.land?.k ?? null;
+  $('guide-land').hidden = guideLand == null;
+  if (guideLand != null) {
+    $('guide-land').setAttribute('aria-label',hint.text);
+    if (lastLand !== guideLand) {
+      chart.frameExpedition(guideLand,[guideLand],$('target-panel').hidden ? $('selection') : $('target-panel'));
+    }
+    guideLandPosition();
+  }
+  $('guide-action').hidden = !hint.activate;
+  $('guide-action').textContent = hint.label || '';
+  $('guide-action').onclick = hint.activate || null;
+  $('guide-text').textContent = hint.text;
+  mentor.point(hint.control,hint.text);
+}
+
+if (courseMode) {
+  const module = await import('./field-course.mjs');
+  ({coursePrompt:makeCoursePrompt} = await import('./course-controls.mjs'));
+  courseKey = module.progressKey;
+  courseMatches = module.matchesOrder;
+  let progress;
+  try { progress = JSON.parse(localStorage.getItem(courseKey)); } catch {}
+  if (!progress) {
+    try { progress = module.creditsFromLanding(JSON.parse(localStorage.getItem('asgard.training.league.1.guide'))); } catch {}
+  }
+  course = module.fieldCourse(progress);
+  persistCourse();
+  setArrival(course.graduated ? 'complete' : 'course');
+  document.body.classList.add('guided-landing','field-course');
+  $('guide-slot').hidden = false;
+  if (location.protocol === 'file:' || document.documentElement.dataset.training)
+    $('guide-exit').href = 'https://asgardmmo.online/#home';
+  $('guide-exit').onclick = () => setArrival(course.graduated ? 'complete' : 'course-paused');
+  $('guide-land').onclick = pickCourseLand;
+  const repeat = $('course-review');
+  repeat.add(new Option('Повторить задание…',''));
+  course.titles.forEach((t,i) => repeat.add(new Option(t,String(i))));
+  repeat.onchange = () => {
+    if (repeat.value === '') return;
+    course.repeat(Number(repeat.value)); repeat.value = '';
+    persistCourse(); restoreCourseWorld();
+  };
+  document.addEventListener('change',e => {
+    if (course.lesson.mapStyle && !course.toggled && e.target.matches('[data-detailed-graphics]')) {
+      course.toggle(); persistCourse(); dlg.close(); updateGuide();
+    }
+  });
+  new ResizeObserver(() => { guideLandPosition(); updateGuide(); }).observe(chart.el);
+  restoreCourseWorld();
+} else if (practice) {
   try {
     saved = JSON.parse(localStorage.getItem(trainingKey));
   } catch {}
@@ -2601,11 +2787,11 @@ if (practice) {
   saved.w.valleys = true;
   if (migrateCombat || migratedMap || migratedScouting || migratedVision || migratedValleys) savePractice();
 }
-await refresh(true);
+if (!courseMode) await refresh(true);
 if (new URLSearchParams(location.search).get('view') === 'encyclopedia') open('book');
 setInterval(
   () => {
-    if (!refreshing && !pending && !document.hidden && !s?.season.finished && (!s || s.me || !dlg.open)) refresh();
+    if (!courseMode && !refreshing && !pending && !document.hidden && !s?.season.finished && (!s || s.me || !dlg.open)) refresh();
   },
   practice ? 1800 : Math.max(1000, 12000 / gameSpeed())
 );

@@ -24,7 +24,7 @@ test('a guest continues their landing, while menu exits, league invites and play
   for (const status of ['active', 'course', 'paused', 'course-paused', 'complete']) {
     setArrival(status);
     assert.equal(firstArrival(url('/'), null), ['active','course'].includes(status));
-    assert.equal(resumeArrival(), ['course','course-paused','complete'].includes(status) ? '/#lessons' : '/?training=guide');
+    assert.equal(resumeArrival(), ['course','course-paused','complete'].includes(status) ? '/?training=course' : '/?training=guide');
   }
 });
 
