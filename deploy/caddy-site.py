@@ -10,9 +10,9 @@ import sys
 import tempfile
 import time
 
-DOMAIN = "attackdefence.online"
+DOMAIN = "asgardmmo.online"
 UPSTREAM = "asgard-online-game:3000"
-CRM_DOMAIN = "admin.attackdefence.online"
+CRM_DOMAIN = "admin.asgardmmo.online"
 CRM_UPSTREAM = "asgard-online-game:3102"
 CRM_BLOCK = f"\n# Asgard CRM\n{CRM_DOMAIN} {{\n\treverse_proxy {CRM_UPSTREAM}\n}}\n".encode()
 CONFIG = "/etc/caddy/Caddyfile"
@@ -32,8 +32,41 @@ RETIRED_ROUTES = """	@asgard_admin path /admin /admin/*
 	handle {
 		reverse_proxy asgard-online-game:3000
 	}""".encode()
-RETIRED_SITE = DOMAIN.encode() + b" {\n" + RETIRED_ROUTES + b"\n}"
+OLD_DOMAIN = "attackdefence.online"
+RETIRED_SITE = OLD_DOMAIN.encode() + b" {\n" + RETIRED_ROUTES + b"\n}"
 
+
+def legacy_routes():
+    for host, new_block in ((DOMAIN, BLOCK), (CRM_DOMAIN, CRM_BLOCK)):
+        alias = host.replace(DOMAIN, OLD_DOMAIN)
+        old_block = new_block.replace(host.encode(), alias.encode(), 1)
+        marker = old_block.split(alias.encode(), 1)[0]
+        redirect = marker + f"{alias} {{\n\tredir https://{host}{{uri}} 308\n}}\n".encode()
+        yield host, new_block, alias, old_block, redirect
+
+
+def migrate_routes(contents, active, redirect):
+    # Only replace complete Asgard-managed site blocks, preserving other sites byte-for-byte.
+    config = json.dumps(active)
+    result = contents
+    for host, canonical, alias, legacy, moved in legacy_routes():
+        if contents.count(canonical) > 1 or (canonical not in contents and f'"{host}"' in config):
+            raise ValueError(f"Для {host} найден другой маршрут. Сверьте его владельца в Caddyfile.")
+        variants = [legacy, moved]
+        if host == DOMAIN:
+            variants.append(MARKER + RETIRED_SITE + b"\n")
+        count = sum(contents.count(block) for block in variants)
+        if count > 1 or (not count and f'"{alias}"' in config):
+            raise ValueError(f"Маршрут {alias} отличается от блока установщика. Проверьте Caddyfile.")
+        if canonical not in contents:
+            if redirect:
+                raise ValueError(f"Сначала подключите {host} командой prepare-domains.")
+            result += canonical
+        if redirect:
+            for block in variants:
+                if block != moved and block in result:
+                    result = result.replace(block, moved, 1)
+    return result
 
 
 def docker(*args, capture=False):
@@ -44,7 +77,8 @@ def docker(*args, capture=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["add", "remove", "game-only", "crm-add", "crm-remove"])
+    parser.add_argument("action", choices=["add", "remove", "game-only", "crm-add", "crm-remove",
+                                                   "prepare-domains", "redirect-domains"])
     parser.add_argument("--container", default="praktika-caddy-1")
     args = parser.parse_args()
     proxy = args.container
@@ -109,7 +143,12 @@ def main():
 
         if active != adapted:
             sys.exit("Файл отличается от активной конфигурации Caddy. Требуется сверка администратором.")
-        if args.action == "crm-add":
+        if args.action in ("prepare-domains", "redirect-domains"):
+            new = migrate_routes(old, active, args.action == "redirect-domains")
+            if new == old:
+                print("Маршруты уже соответствуют этому этапу.")
+                return
+        elif args.action == "crm-add":
             html = caddy("wget", "-Y", "off", "-qO-", "--header", f"Host: {CRM_DOMAIN}",
                          f"http://{CRM_UPSTREAM}/", capture=True)
             if b'name="asgard-edition" content="crm"' not in html:
@@ -126,7 +165,7 @@ def main():
             new = old.replace(CRM_BLOCK, b"", 1)
         elif args.action == "game-only":
             if RETIRED_SITE in old and old.count(RETIRED_SITE) == 1:
-                new = old.replace(RETIRED_SITE, GAME_SITE, 1)
+                new = old.replace(RETIRED_SITE, GAME_SITE.replace(DOMAIN.encode(), OLD_DOMAIN.encode()), 1)
             elif "asgard-online-game:3101" in json.dumps(active):
                 sys.exit("В Caddy найден нестандартный маршрут панели. Существующий файл сохранён без правок.")
             else:
@@ -146,6 +185,11 @@ def main():
             if old.count(BLOCK) != 1:
                 sys.exit("Точный блок Asgard не найден в единственном экземпляре. Файл сохранён без правок.")
             new = old.replace(BLOCK, b"", 1)
+
+        if args.action in ("remove", "crm-remove"):
+            for host, _, _, _, moved in legacy_routes():
+                if domain == host and new.count(moved) == 1:
+                    new = new.replace(moved, b"", 1)
 
         # Keep backups outside the source tree so Caddy imports cannot include them.
         backup_dir = Path(os.environ.get("ASGARD_BACKUP_DIR") or Path.home() / "asgard-backups")

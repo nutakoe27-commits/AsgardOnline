@@ -6,7 +6,7 @@ services:
     environment:
       ASGARD_SEASON_START: ${ASGARD_SEASON_START:-}
       ASGARD_BUILD_REF: ${ASGARD_BUILD_REF:-}
-      ASGARD_CRM_HOST: admin.attackdefence.online
+      ASGARD_CRM_HOST: ${ASGARD_CRM_HOST:-admin.asgardmmo.online}
       ASGARD_SECURE_COOKIE: "1"
     volumes:
       - world:/var/lib/asgard

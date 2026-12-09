@@ -1,10 +1,10 @@
 # Управление мирами Асгарда
 
-Панель работает на отдельном адресе https://admin.attackdefence.online/. Первую учётную запись владельца создаёт установщик. Дальше владелец добавляет сотрудников прямо в панели. У владельца есть права на изменения, у аналитика — доступ к отчётам и журналу.
+Панель работает на отдельном адресе https://admin.asgardmmo.online/. Первую учётную запись владельца создаёт установщик. Дальше владелец добавляет сотрудников прямо в панели. У владельца есть права на изменения, у аналитика — доступ к отчётам и журналу.
 
 ## Установить на VPS рядом с Praktika
 
-1. Проверьте, что в DNS зоны `attackdefence.online` запись типа `A` с именем `admin` указывает на `89.111.184.88`. Если записи ещё нет, добавьте её. Если для `admin` уже опубликована запись `AAAA`, она должна вести на рабочий IPv6 того же VPS.
+1. Проверьте, что в DNS зоны `asgardmmo.online` запись типа `A` с именем `admin` указывает на `89.111.184.88`. Если записи ещё нет, добавьте её. Если для `admin` уже опубликована запись `AAAA`, она должна вести на рабочий IPv6 того же VPS.
 2. Откройте SSH-сеанс на VPS и выполните одну строку.
 
    ```bash
@@ -18,8 +18,8 @@
 Если проверка HTTPS ещё не проходит, посмотрите ответы DNS и сообщения о выпуске сертификата, затем повторите установку.
 
 ```bash
-getent ahosts admin.attackdefence.online
-docker logs --since 10m praktika-caddy-1 2>&1 | grep -F admin.attackdefence.online | tail -20
+getent ahosts admin.asgardmmo.online
+docker logs --since 10m praktika-caddy-1 2>&1 | grep -F admin.asgardmmo.online | tail -20
 ```
 
 ## Доступ сотрудников
@@ -84,7 +84,7 @@ docker compose -f compose.shared.yaml exec -T asgard-online-game node crm/provis
 cd /root/AsgardOnline
 git pull --ff-only origin main
 docker compose -f compose.shared.yaml up -d --build --no-deps --wait asgard-online-game
-curl -fsS https://attackdefence.online/api/release
+curl -fsS https://asgardmmo.online/api/release
 ```
 
 ### Добавление тестовой сборки без перезапуска игры

@@ -1963,13 +1963,13 @@ document.addEventListener('click', (e) => {
   if (kind === 'resumeMap') return dlg.close();
   if (kind === 'councilNext') { review = null; return nextOrder(); }
   if (kind === 'hall') {
-    location.assign(document.documentElement.dataset.training || location.protocol === 'file:' ? 'https://attackdefence.online/' : '/');
+    location.assign(document.documentElement.dataset.training || location.protocol === 'file:' ? 'https://asgardmmo.online/' : '/');
     return;
   }
   if (kind === 'mode') {
     location.assign(
       location.protocol === 'file:' || document.documentElement.dataset.training
-        ? 'https://attackdefence.online/'
+        ? 'https://asgardmmo.online/'
         : practice
           ? '/'
           : '/?training=1'

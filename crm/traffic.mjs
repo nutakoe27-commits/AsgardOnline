@@ -6,6 +6,9 @@ const minute = 60000,
   day = 86400000,
   horizon = 90;
 const ownSites = new Set([
+  'asgardmmo.online',
+  'www.asgardmmo.online',
+  'admin.asgardmmo.online',
   'attackdefence.online',
   'www.attackdefence.online',
   'admin.attackdefence.online',

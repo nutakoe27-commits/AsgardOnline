@@ -1,9 +1,17 @@
-attackdefence.online {
+asgardmmo.online {
 	encode zstd gzip
 	reverse_proxy game:3000
 }
 
-admin.attackdefence.online {
+admin.asgardmmo.online {
 	encode zstd gzip
 	reverse_proxy game:3102
+}
+
+attackdefence.online {
+	redir https://asgardmmo.online{uri} 308
+}
+
+admin.attackdefence.online {
+	redir https://admin.asgardmmo.online{uri} 308
 }

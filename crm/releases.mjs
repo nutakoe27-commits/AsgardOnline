@@ -148,7 +148,7 @@ export function releaseStore(db, root, source, label) {
       throw error;
     }
   }
-  function settings(rev) {
+  function settings(rev = active().rev) {
     const row = snapshot.get(rev);
     if (!row) throw fail(404, 'Состояние не найдено.');
     const { stable, rollout, pins } = JSON.parse(row.policy);
@@ -181,7 +181,7 @@ export function releaseStore(db, root, source, label) {
       .map((row) => ({ ...row, label: displayReleaseName(row) }));
   }
   function report(before) {
-    const state = settings(active().rev);
+    const state = settings();
     const history = db
       .prepare('SELECT rev,at,actor,change FROM release_history WHERE rev<? ORDER BY rev DESC LIMIT 26')
       .all(before);
@@ -204,6 +204,7 @@ export function releaseStore(db, root, source, label) {
     ).run(baseline);
   }
   return {
+    installed: first,
     change,
     report,
     builds,

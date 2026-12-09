@@ -8,7 +8,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ["docker", "compose", "-f", "compose.shared.yaml"]
 SERVICE = "asgard-online-game"
-HOST = "admin.attackdefence.online"
+HOST = "admin.asgardmmo.online"
 
 
 def run(*args, capture=False):
@@ -38,7 +38,7 @@ def main():
                  f"https://{HOST}/api/me", capture=True)
     if status != "401":
         sys.exit(f"Проверка закрытого API CRM вернула HTTP {status}, ожидался 401.")
-    run("curl", "-fsS", "--max-time", "10", "-o", "/dev/null", "https://attackdefence.online/")
+    run("curl", "-fsS", "--max-time", "10", "-o", "/dev/null", "https://asgardmmo.online/")
     print(f"Игра отвечает. Панель доступна по https://{HOST}/")
 
 

@@ -49,7 +49,7 @@ for (const name of [
   let code = (await read('public/' + name + '.mjs'))
     .replace(/from (['"])\.\/([\w-]+)\.mjs\1/g, "from 'atlas/$2'")
     .replace(/import\((['"])\.\/([\w-]+)\.mjs\1\)/g, "import('atlas/$2')")
-    .replaceAll('href="/chronicles"', 'href="https://attackdefence.online/chronicles"')
+    .replaceAll('href="/chronicles"', 'href="https://asgardmmo.online/chronicles"')
     .replace('href="/season-rules.mjs"', 'href="data:text/javascript;base64,' + ruleSource + '"')
     .replace('/rules-notices.txt', 'data:text/plain;base64,' + Buffer.from(license).toString('base64'));
   if (name === 'game-audio') {
@@ -83,8 +83,8 @@ const html = (await read('public/league.html'))
   .replace(/<link rel="stylesheet" href="\/settings.css"\s*\/?>/, '')
   .replace(/<link rel="stylesheet" href="\/actions.css"\s*\/?>/, '')
   .replace('/favicon.svg', 'data:image/svg+xml;base64,' + Buffer.from(icon).toString('base64'))
-  .replace('href="/"', 'href="https://attackdefence.online/"')
-  .replace('href="/chronicles"', 'href="https://attackdefence.online/chronicles"')
+  .replace('href="/"', 'href="https://asgardmmo.online/"')
+  .replace('href="/chronicles"', 'href="https://asgardmmo.online/chronicles"')
   .replace(
     /<script type="module" src="\/league.mjs"><\/script>/,
     () =>
