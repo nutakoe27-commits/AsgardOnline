@@ -125,10 +125,10 @@ export function unitOrders(h, u, t, now, speed = 1) {
     add('Выбрать цель обстрела', 'target', { kind:'shot', id:u.id }, !orders.length);
   else if (!weapon.rangedStrength && weapon.strength && !weapon.unitType.includes('Civilian'))
     add('Атаковать', 'target', { kind:'move', combatOnly:true, id:u.id }, !orders.length);
+  add('Проложить маршрут', 'target', { kind: 'move', id: u.id }, !orders.length);
   const upgrade = R.units[R.units[u.type].upgradesTo];
   if (u.promotionsAvailable.length || (upgrade && (!upgrade.requiredTech || h.tech.includes(upgrade.requiredTech))))
     add('Улучшить', 'promotions', {id:u.id});
-  add('Проложить маршрут', 'target', { kind: 'move', id: u.id }, !orders.length);
   add('План поручений', 'taskDesk', {id:u.id});
   for (const n of u.projects)
     add(titleOf(n) + ' · ' + marchTime((R.improvements[n].turnsToBuild || 3) * 300000, speed), 'order', {

@@ -13,7 +13,7 @@ import { boosters, landingPlans, landingSupplies, seasonDayAt, expeditionWindow,
 import { logisticsKinds } from './commerce.mjs';
 import { articleList, articleText, codexLayout, findArticles } from './encyclopedia.mjs';
 import { productionSummary, productionDesk, mapProductionList, nextEmptyCity, futureProjects, projectDetail } from './production-desk.mjs';
-import { fieldLabels, landTroops, standards, troopSide, nearbyAttackers } from './troop-signals.mjs';
+import { fieldLabels, landTroops, standards, troopDuty, troopSide, nearbyAttackers } from './troop-signals.mjs';
 import { armyGroups, portraitClass } from './field-desk.mjs';
 import { landFacts, installLeagueHelp } from './league-help.mjs';
 import {
@@ -511,6 +511,7 @@ async function destination(k) {
     { kind, id } = target;
   if (target.contact && target.contact.k !== k) delete target.contact;
   target.picking = true;
+  delete target.error;
   preview = null;
   render();
   if (['task', 'pursue', 'move', 'queueMove', 'shot', 'bombard', 'retreat', 'observe','holdFord','fallBack','coverSettler', ...logisticsKinds].includes(kind)) {
@@ -544,7 +545,7 @@ async function destination(k) {
           delete target.fallback;
         }
         sound('error');
-        toast(e.message);
+        if (target) target.error = e.message;
       }
       render();
       return;
@@ -949,6 +950,9 @@ function render(updateDialog = false) {
   $('start-skirmish').hidden = !(practice && saved.w.drill && !saved.w.drill.started);
   $('last-event').textContent = visits.missed.length ? 'Пока вас не было · '+visits.missed.length : h.log[0] || 'События';
   $('title').textContent = u ? titleOf(u.type) : city?.name || 'Выберите отряд';
+  const duty = $('unit-duty');
+  duty.hidden = !u;
+  duty.textContent = u ? troopDuty(u, h).label : '';
   $('unit-icon').textContent = u ? unitMark(u.type) : city ? '♜' : '⌖';
   const inspectGround = !u && (inspecting || !city) && valid(selected) && !target;
   $('selection').hidden = !u && !city && !inspectGround;
@@ -963,7 +967,11 @@ function render(updateDialog = false) {
     tab(groundName, 'pickGround', {}, inspectGround && !observed && !otherCity),
     ...(city ? [tab(city.name, 'pickCity', {k:city.k}, !inspectGround && !u)] :
        t?.v && t.c ? [tab(t.c.name, 'observePiece', {key:'city'}, otherCity)] : []),
-    ...stack.map(v => tab(titleOf(v.type), 'pickUnit', {id:v.id}, v.id === unit)),
+    ...stack.map(v => {
+      const twins = stack.filter(other => other.type === v.type);
+      const label = titleOf(v.type) + (twins.length > 1 ? ' №' + (twins.indexOf(v) + 1) + ' · ' + v.hp + ' ОЗ' : '');
+      return tab(label, 'pickUnit', {id:v.id}, v.id === unit);
+    }),
     ...otherUnits.map(v => {
       const side = troopSide(h, v.owner);
       return button(standards[side].mark + ' ' + (v.owner ? titleOf(v.type) : 'Варвары'),
@@ -1023,10 +1031,10 @@ function render(updateDialog = false) {
             : [])
         ]
       : [];
-  setDeskHtml($('panel'), target
-    ? ''
-    : options.slice(0, wideDesk.matches || moreOrders ? options.length : 3).join('') +
-      (!wideDesk.matches && options.length > 3 ? button(moreOrders ? 'Свернуть' : 'Ещё приказы', 'more') : ''));
+  const limit = mentoring() && wideDesk.matches ? options.length : 3;
+  const more = options.length > limit ? '<button type="button" class="more-orders" data-act="more" data-args="{}" aria-expanded="' +
+    moreOrders + '">' + (moreOrders ? 'Свернуть' : 'Ещё приказы · ' + (options.length - limit)) + '</button>' : '';
+  setDeskHtml($('panel'), target ? '' : options.slice(0, moreOrders ? options.length : limit).join('') + more);
   $('unit-status').innerHTML = u
     ? '<span tabindex="0" data-name="Здоровье" data-help="Раненый отряд сражается слабее. При нуле здоровья он погибает.">♥ ' +
       u.hp +
@@ -1087,7 +1095,7 @@ function render(updateDialog = false) {
       u.reloadUntil > world.now
         ? combatTimer('Перезарядка', u.reloadStart, u.reloadUntil, 'Готов к залпу')
         : '<span tabindex="0" data-help="Перезарядка завершена. Выберите вражескую цель в пределах дальности, чтобы начать подготовку выстрела." class="weapon-ready">● Готов к залпу</span>';
-  else if (city)
+  else if (city && !u)
     status =
       wallMeter(city) +
       (city.lastShot > world.now
@@ -1228,6 +1236,7 @@ function render(updateDialog = false) {
       arrival + '</header><div class="route-details">' + details + extras.join(' ') + '</div><footer>' +
       confirm + button('Отмена', 'cancelTarget') + '</footer></div>';
   }
+  if (target?.error) targetContent += '<p class="field-order-error" role="alert">' + esc(target.error) + '</p>';
   setDeskHtml($('target-panel'), targetContent);
   if (
     updateDialog &&

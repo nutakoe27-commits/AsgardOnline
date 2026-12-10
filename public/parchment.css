@@ -84,3 +84,20 @@
   #map-production:has(#city-tab-land[aria-pressed=true]) { max-height: 55%; }
   #map-production:has(#city-tab-land[aria-pressed=true]) > header { padding-block: 8px; }
 }
+
+.unit-caption { display: grid; min-width: 0; gap: 1px; align-content: center; }
+#unit-duty { font-size: .79rem; line-height: 1.15; font-weight: 500; color: var(--ui-ice); }
+.atlas #actor-card #unit-status { color: var(--ui-soft); }
+.atlas #actor-card #panel .more-orders { color: var(--ui-ice); font-weight: 600; background: transparent; border-style: dashed; }
+.atlas #weapon-status :is(.weapon-ready,.plan-blocked), .atlas #weapon-status small { color: var(--ui-soft); }
+.atlas #weapon-status .plan-blocked { color: var(--ui-danger); }
+#target-panel .field-order-error { margin: 0; padding: 8px 12px; text-align: left; background: #f0dfc8; border-inline-start: 3px solid var(--ui-danger); color: var(--ui-danger); }
+#target-panel .march-panel :is(h2,h2 span,h2 b,dd), .route-order strong { color: var(--ui-text); }
+#target-panel .march-panel :is(dt,header small,.march-note,.march-note p), .atlas .route-details { color: var(--ui-soft); }
+#target-panel .march-panel footer .primary { color: #fff7e2; background: #315d5a; border-color: #244b4b; }
+#target-panel .march-panel button:hover { color: var(--ui-text); background: var(--ui-active); }
+#target-panel .march-panel footer .primary:hover { color: #fff7e2; background: #214e4e; }
+.atlas #actor-card :is(.stack-switch button.active,.stack-switch button[aria-pressed=true]) { color: var(--ui-text); background: var(--ui-active); }
+#target-panel .march-panel footer { background: var(--ui-panel); color: var(--ui-text); }
+#target-panel .march-panel footer button:not(.primary), #target-panel .march-panel .march-cancel { color: var(--ui-text); }
+#target-panel .march-panel footer button:not(.primary) { background: var(--ui-base); }
