@@ -926,7 +926,7 @@ export class Chart {
         a.stroke();
       }
     }
-    if (this.focus >= 0 && !this.preview) {
+    if (this.focus >= 0 && !this.preview && !this.cityLand) {
       const [x, y] = px(col(this.focus), row(this.focus));
       paintSelection(a, x, y, z);
     }
@@ -1236,6 +1236,30 @@ export class Chart {
       a.textAlign = 'center';
       a.textBaseline = 'middle';
       a.fillText(String(index + 1), x, y - z * 0.42);
+      a.restore();
+    }
+    if (this.cityLand) {
+      const {city, plot} = this.cityLand;
+      a.save();
+      for (const k of [...city.land, ...city.buy]) {
+        const [x,y] = px(col(k), row(k));
+        if (x < -z || x > w + z || y < -z || y > h + z) continue;
+        const outside = !city.land.includes(k);
+        outline(a, x, y, z - 2);
+        a.strokeStyle = outside ? '#816549' : '#275b58';
+        a.lineWidth = k === plot ? 3 : 1.5;
+        a.setLineDash(outside ? [3,4] : []);
+        a.stroke();
+        if (k === plot) paintSelection(a, x, y, z * .91);
+        a.setLineDash([]);
+        if (!city.worked.includes(k) && !city.locks.includes(k)) continue;
+        const markY = y + z * .27;
+        a.beginPath();
+        if (city.locks.includes(k)) {
+          a.moveTo(x,markY-5); a.lineTo(x+5,markY); a.lineTo(x,markY+5); a.lineTo(x-5,markY); a.closePath();
+        } else a.arc(x,markY,4,0,Math.PI*2);
+        a.fillStyle = '#224d4e'; a.fill(); a.strokeStyle = '#fff3d4'; a.lineWidth = 1.3; a.stroke();
+      }
       a.restore();
     }
     for (const badge of this.standards) drawStandard(a, badge, badges);

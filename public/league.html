@@ -117,7 +117,11 @@
       </section>
       <section id="target-panel" class="target-panel plate context-actions" hidden aria-live="polite"></section>
       <section id="map-production" aria-labelledby="map-city-title" hidden>
-        <header><span>Производство</span><h2 id="map-city-title" tabindex="-1"></h2></header>
+        <header><h2 id="map-city-title" tabindex="-1"></h2></header>
+        <nav class="city-field-tabs" aria-label="Действия города">
+          <button type="button" id="city-tab-projects" aria-pressed="true">Производство</button>
+          <button type="button" id="city-tab-land" aria-pressed="false">Земли и жители</button>
+        </nav>
         <div id="map-city-projects"></div>
         <footer>
           <button type="button" id="map-city-return"></button>

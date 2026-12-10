@@ -69,3 +69,18 @@
 #sheet[open] .dialog-top #sheet-return { flex: 0 0 auto; width: auto; height: auto; min-height: 36px; margin-inline-start: auto; font: 600 .85rem/1.2 var(--ui-font); white-space: nowrap; }
 #sheet[data-view=fronts] #sheet-body :is(p,strong,b), #review-reason { color: var(--ui-text); }
 @media (pointer:coarse) { #sheet[open] .dialog-top #sheet-return { min-height: 44px; } }
+
+.city-field-tabs { display: flex; padding: 0 12px; border-bottom: 1px solid var(--ui-line); }
+#map-production .city-field-tabs button { flex: 1; background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; min-height: 42px; color: var(--ui-soft); }
+#map-production .city-field-tabs button[aria-pressed=true] { border-color: var(--ui-ice); color: var(--ui-text); font-weight: 700; }
+.city-land-detail { display: grid; gap: 7px; padding: 10px 14px; }
+#map-city-projects .city-land-detail p { border-top: 1px solid var(--ui-line); padding: 7px 0 0; font-size: .84rem; color: var(--ui-soft); }
+.city-land-detail label { display: flex; align-items: center; gap: 8px; }
+.city-land-detail select { min-width: 0; max-width: 100%; }
+.city-land-detail :is(button,select) { min-height: 42px; }
+#sheet .city-record footer { display: flex; flex-wrap: wrap; gap: 4px; }
+#map-production:has(.city-receipt) #map-city-return { color: #fff8e9; background: #315d5a; border-color: #244b4b; }
+@media (max-width:959px) and (min-height:520px) {
+  #map-production:has(#city-tab-land[aria-pressed=true]) { max-height: 55%; }
+  #map-production:has(#city-tab-land[aria-pressed=true]) > header { padding-block: 8px; }
+}

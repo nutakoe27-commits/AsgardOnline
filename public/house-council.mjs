@@ -78,7 +78,7 @@ export function governorRoster(h, onlyUrgent = false) {
           esc(status) + (h.guard?.city === c.k ? ' · есть гарнизон' : '') + '</span></header>' +
           '<dl><div><dt>Жители</dt><dd>' + fmt(c.pop) + '</dd></div><div><dt>Производство</dt><dd>' +
           esc(project) + '</dd></div></dl><footer>' +
-          button('Город', 'city', {id:c.k}) + (onlyUrgent
+          button('Город', 'city', {id:c.k}) + button(c.queue.length ? 'Очередь · ' + c.queue.length : 'Очередь пуста', 'cityQueue', {id:c.k}) + (onlyUrgent
             ? button('К решению', 'cityDecision', {id:c.k}, 'primary')
             : button('Наместник', 'governor', {id:c.k})) + '</footer></article>';
       })

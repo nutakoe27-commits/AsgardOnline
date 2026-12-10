@@ -1,4 +1,4 @@
-import { improvementResearch } from './plot-yields.mjs';
+import { improvementResearch, plotYields, yieldText } from './plot-yields.mjs';
 import { researchTimes, researchPath, policyPath, cityAttention } from './planning.mjs';
 import { timeTag } from './orders-desk.mjs';
 import { portraitClass } from './field-desk.mjs';
@@ -29,6 +29,38 @@ const pill = (mark, name, val) =>
   '</i> ' +
   fmt(val) +
   '</span>';
+function cityLandAction(h, c, t, sel) {
+  const owned = c.land.includes(sel),
+    locked = c.locks.includes(sel);
+  let landAction = '';
+  if (owned && sel !== c.k) {
+    const assigned = c.locks.length + Object.values(c.specialists).reduce((sum, n) => sum + n, 0);
+    if (t.g === 'Mountain')
+      landAction = '<small>Горы нельзя обрабатывать</small>';
+    else if (!locked && assigned >= c.pop)
+      landAction = '<small>Сначала освободите жителя</small>';
+    else landAction = button(locked ? 'Освободить жителя' : 'Закрепить жителя', 'order',
+      { action: 'citizen', id: c.k, k: sel });
+  } else if (c.buy.includes(sel)) {
+    landAction = h.gold < 35 ? '<small>Для покупки нужно 35 золота</small>' :
+      button('Купить землю · 35 зол.', 'order', { action: 'buyLand', id: c.k, k: sel });
+  }
+  return landAction;
+}
+
+export function mapLandDetails(s, c, k, tile) {
+  const centre = k === c.k;
+  const status = centre ? 'Центр города' : c.locks.includes(k) ? 'Житель закреплён' :
+    c.worked.includes(k) ? 'Обрабатывается' : c.land.includes(k) ? 'Свободный участок' : 'Можно купить';
+  const action = s.season.management?.orders === 0 ? '<small>Приём приказов приостановлен.</small>' :
+    tile ? cityLandAction(s.me, c, tile, k) : '';
+  return '<div class="city-land-detail"><label>Участок <select id="work-plot">' +
+    [...new Set([c.k,...c.land,...c.buy])].map(n => '<option value="' + n + '"' + (n === k ? ' selected' : '') + '>' +
+      col(n) + ' / ' + latitude(n) + (n === c.k ? ' · Центр' : c.locks.includes(n) ? ' · Закреплён' : c.buy.includes(n) ? ' · Купить' : '') +
+      '</option>').join('') + '</select></label><strong role="status">' + esc(tile ? titleOf(tile.g) + ' · ' + status : status) + '</strong>' +
+    (tile ? '<small>' + esc(yieldText(plotYields(tile, s.me.tech, centre).total) || 'Нет выработки') + ' за час</small>' : '') +
+    action + '<p>Город за час · ' + esc(yieldText(c.yields)) + '</p></div>';
+}
 export function cityScreen(s, c, k, tab = 'land', projects = '') {
   const tabs = '<nav class="city-mobile-tabs" aria-label="Разделы города">' +
     [['land','Земли'],['queue','Производство и найм'],['stats','Горожане']]
@@ -111,22 +143,8 @@ export function cityScreen(s, c, k, tab = 'land', projects = '') {
       );
     })
     .join('');
-  const t = data(sel),
-    owned = c.land.includes(sel),
-    locked = c.locks.includes(sel);
-  let landAction = '';
-  if (owned && sel !== c.k) {
-    const assigned = c.locks.length + Object.values(c.specialists).reduce((sum, n) => sum + n, 0);
-    if (t.g === 'Mountain')
-      landAction = '<small>Горы нельзя обрабатывать</small>';
-    else if (!locked && assigned >= c.pop)
-      landAction = '<small>Сначала освободите жителя</small>';
-    else landAction = button(locked ? 'Освободить жителя' : 'Закрепить жителя', 'order',
-      { action: 'citizen', id: c.k, k: sel });
-  } else if (c.buy.includes(sel)) {
-    landAction = h.gold < 35 ? '<small>Для покупки нужно 35 золота</small>' :
-      button('Купить землю · 35 зол.', 'order', { action: 'buyLand', id: c.k, k: sel });
-  }
+  const t = data(sel);
+  const landAction = cityLandAction(h, c, t, sel);
   const map =
     '<section class="city-map-area"><div class="city-map-title"><small>Владения города</small><strong>' +
     esc(c.name) +
@@ -648,7 +666,7 @@ export function empireScreen(h, tab, practice) {
       h.cities.map((c) => [
         button(c.name, 'city', { id: c.k }),
         c.pop,
-        esc(c.queue.length ? titleOf(c.queue[0]) : 'Свободно'),
+        button(c.queue.length ? titleOf(c.queue[0]) : 'Очередь пуста', 'cityQueue', {id:c.k}),
         fmt(c.yields.science)
       ])
     );

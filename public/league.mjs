@@ -37,7 +37,7 @@ import {
 import { STEP, HOUR, MAX_WAYPOINTS, distance, campHex, col, row as latitude, valid, water } from './league-map.mjs';
 import { rules as R } from './season-rules.mjs';
 import {
-  cityScreen,
+  cityScreen, mapLandDetails,
   scienceScreen, navigateResearch,
   drawTechLinks,
   drawPolicyLinks,
@@ -193,7 +193,7 @@ function fieldView() {
 }
 function saveFieldView() {
   if (!visitKey || !s?.me || mentoring()) return;
-  try { localStorage.setItem(visitKey + '.field', JSON.stringify(dispatchOrigin || fieldView())); } catch {}
+  try { localStorage.setItem(visitKey + '.field', JSON.stringify(dispatchOrigin || mapProduction?.view || fieldView())); } catch {}
 }
 window.addEventListener('pagehide', saveFieldView);
 function restoreFieldView(view) {
@@ -564,6 +564,14 @@ async function destination(k) {
 }
 function select(k, standard, cityBanner) {
   if (!s?.me) return;
+  if (mapProduction?.tab === 'land' && !target) {
+    const city = s.me.cities.find(c => c.k === mapProduction.city);
+    if (city && (city.land.includes(k) || city.buy.includes(k) || city.k === k)) {
+      mapProduction.plot = k;
+      render();
+    } else toast('Выберите выделенный участок города');
+    return;
+  }
   closeMapProduction();
   beginSoundAction();
   sound(standard ? 'unit' : 'land');
@@ -608,32 +616,22 @@ let cityFeedbackTimer = 0;
 const mapCityPanel = $('map-production');
 function closeMapProduction() {
   mapProduction = null;
+  chart.cityLand = null;
   mapCityPanel.hidden = true;
 }
-function openMapProduction(city) {
+function openMapProduction(city, from = null) {
   if (!city) return;
   cityConfirmation.hidden = true;
-  mapProduction = { city: city.k, receipt: null, origin: selected, x: chart.x, y: chart.y, z: chart.z };
+  mapProduction = { city: city.k, receipt: null, tab: 'projects', plot: city.k, view: fieldView(), from };
   render();
   $('map-city-projects').scrollTop = 0;
   $('map-city-title').focus({preventScroll:true});
 }
 function returnFromCity() {
   if (!mapProduction) return;
-  const {city, receipt, origin, x, y, z} = mapProduction;
+  const {city, receipt, view, from} = mapProduction;
   const c = s.me.cities.find(v => v.k === city);
-  const troop = s.me.units.find(v => v.id === unit);
-  if (troop) selected = troop.k;
-  chart.x = x;
-  chart.y = y;
-  chart.z = z;
-  chart.clamp();
-  if (troop && troop.k !== origin) {
-    const [tx, ty] = chart.screenPoint(troop.k);
-    if (tx < z || tx > chart.el.clientWidth - z || ty < z || ty > chart.el.clientHeight - z)
-      chart.go(troop.k);
-  }
-  chart.shifted();
+  restoreFieldView(view);
   closeMapProduction();
   if (receipt && c) {
     const status = c.queue[0] === receipt && !c.productionHold ? ' строится' :
@@ -647,6 +645,7 @@ function returnFromCity() {
     }, 4000);
   }
   render();
+  if (from) return open(from);
   $('map').focus({preventScroll:true});
 }
 function renderMapProduction(h) {
@@ -666,16 +665,51 @@ function renderMapProduction(h) {
   $('map-city-title').textContent = city.name + (city === h.cities[0] ? ' · Столица' : '');
   const list = $('map-city-projects');
   const focus = list.contains(document.activeElement) ? document.activeElement : null;
-  setDeskHtml(list, mapProductionList(s, city, mapProduction.receipt));
+  const land = mapProduction.tab === 'land';
+  if (!city.land.includes(mapProduction.plot) && !city.buy.includes(mapProduction.plot)) mapProduction.plot = city.k;
+  const plot = mapProduction.plot;
+  chart.cityLand = land ? { city, plot } : null;
+  chart.draw();
+  $('city-tab-land').setAttribute('aria-pressed', String(land));
+  $('city-tab-projects').setAttribute('aria-pressed', String(!land));
+  $('map-city-details').textContent = land ? 'Управление городом' : 'Все проекты и найм';
+  setDeskHtml(list, land ? mapLandDetails(s, city, plot, city.remotePlots?.find(t => t.k === plot) || chart.data.get(plot)) :
+    mapProductionList(s, city, mapProduction.receipt));
   if (focus && !focus.isConnected) {
-    const next = [...list.querySelectorAll('button')].find(b => b.dataset.args === focus.dataset.args);
+    const next = focus.id ? $(focus.id) : [...list.querySelectorAll('button')].find(b => b.dataset.args === focus.dataset.args);
     (next || $('map-city-return')).focus({preventScroll:true});
   }
-  $('map-city-return').textContent = h.units.some(v => v.id === unit) ? '← К отряду' : '← К карте';
+  $('map-city-return').textContent = mapProduction.from ? '← К городам' : h.units.some(v => v.id === unit) ? '← К отряду' : '← К карте';
 }
 cityNotice.onclick = () => openMapProduction(s.me.cities.find(c => c.k === Number(cityNotice.dataset.city)));
 $('map-city-return').onclick = returnFromCity;
-$('map-city-details').onclick = () => open('production', mapProduction.city);
+$('map-city-details').onclick = () => {
+  const panel = mapProduction;
+  dispatchOrigin ??= panel.view;
+  updateFieldReturn();
+  open(panel.tab === 'land' ? 'city' : 'production', panel.city);
+};
+function showCityTab(tab) {
+  if (!mapProduction) return;
+  mapProduction.tab = tab;
+  if (tab === 'land') {
+    chart.go(mapProduction.plot);
+    if (!wideDesk.matches) {
+      chart.y += mapCityPanel.offsetHeight / (2 * chart.z);
+      chart.clamp();
+      chart.shifted();
+    }
+  }
+  render();
+}
+$('city-tab-projects').onclick = () => showCityTab('projects');
+$('city-tab-land').onclick = () => showCityTab('land');
+mapCityPanel.onchange = event => {
+  if (mapProduction && event.target.id === 'work-plot') {
+    mapProduction.plot = Number(event.target.value);
+    showCityTab('land');
+  }
+};
 function toggleDesk(section, expanded) {
   $(section + '-toggle').setAttribute('aria-expanded', String(expanded));
   $(section + '-drawer').hidden = !expanded;
@@ -2162,6 +2196,15 @@ document.addEventListener('click', async (e) => {
     render();
     return open(view);
   }
+  if (kind === 'cityQueue') {
+    const city = s.me.cities.find(c => c.k === a.id);
+    if (!city) return open('governors');
+    if (mentoring() || s.season.finished || s.me.defeated) return open('city', city.k);
+    const from = modal === 'governors' ? 'governors' : 'empire';
+    dlg.close();
+    openMapProduction(city, from);
+    return;
+  }
   if (kind === 'agendaItem') return nextOrder(a.key);
   if (kind === 'visitDispatch') {
     if (!valid(a.k)) return;
@@ -2364,12 +2407,13 @@ document.addEventListener('click', async (e) => {
     if (!mapCityPanel.contains(el)) return send(a);
     if (pending) return;
     mapCityPanel.setAttribute('aria-busy', 'true');
+    const previousLabel = el.textContent;
     el.textContent = 'Отправляем…';
     try {
       await send(a);
     } finally {
       mapCityPanel.removeAttribute('aria-busy');
-      if (el.isConnected) el.textContent = 'В очередь';
+      if (el.isConnected) el.textContent = previousLabel;
     }
     return;
   }
