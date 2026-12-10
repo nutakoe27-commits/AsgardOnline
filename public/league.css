@@ -3677,3 +3677,68 @@ body.guided-landing { grid-template-rows: auto auto minmax(0,1fr) auto; }
   .tech-view .research-detail { grid-template-columns:1fr; gap:7px; padding:8px 10px; }
   .tech-view .research-benefits { grid-template-columns:1fr 1fr; }
 }
+/* Movement orders share one strip with the map. The route and its destination stay visible. */
+#target-panel:has(.march-panel) {
+  --order-ink:#182932;
+  --order-rule:#546267;
+  --order-muted:#c0cccb;
+  --order-text:#fff4db;
+  --order-gold:#e5c187;
+  left:50%; right:auto; bottom:14px; transform:translateX(-50%);
+  width:min(520px,calc(100% - 24px)); max-height:56%; padding:0;
+  overflow:auto; text-align:left; color:var(--order-text); background:var(--order-ink);
+  border:1px solid #838784; border-top:3px solid var(--order-gold); border-radius:3px;
+  box-shadow:0 4px 16px #09151c66; overscroll-behavior:contain;
+}
+.march-panel { font-family:system-ui,sans-serif; }
+.march-panel>header {
+  display:grid; grid-template-columns:46px minmax(0,1fr) 44px; align-items:center;
+  gap:12px; padding:11px 12px 10px 14px; background:#20343d; border-bottom:1px solid var(--order-rule);
+}
+.march-panel>header>div { min-width:0; }
+.march-panel .march-unit { display:block; width:46px; height:46px; border:1px solid #8a795c; border-radius:3px; }
+.march-panel header small { display:block; margin-bottom:2px; color:var(--order-muted); font:550 12px/1.3 system-ui,sans-serif; }
+.march-panel h2 {
+  display:flex; flex-wrap:wrap; align-items:baseline; gap:0 9px; margin:0;
+  font:550 clamp(20px,2vw,27px)/1.13 system-ui,sans-serif; letter-spacing:-.025em; color:var(--order-text); overflow-wrap:anywhere;
+}
+.march-panel h2 b { font-weight:600; }
+.march-panel h2 i { font:400 .78em/1 system-ui,sans-serif; color:var(--order-gold); }
+#target-panel .march-panel button { margin:0; min-height:44px; border-radius:2px; font:600 14px/1.15 system-ui,sans-serif; }
+#target-panel .march-panel .march-cancel {
+  align-self:center; width:44px; padding:0; font:400 25px/1 system-ui,sans-serif;
+  color:var(--order-muted); background:transparent; border:1px solid transparent; box-shadow:none;
+}
+.march-stats { display:grid; grid-template-columns:1.2fr 1fr 1fr; gap:0; margin:0; padding:10px 14px; }
+.march-stats>div { min-width:0; }
+.march-stats>div+div { padding-inline-start:13px; border-inline-start:1px solid var(--order-rule); }
+.march-stats dt { margin:0; color:var(--order-muted); font:400 12px/1.3 system-ui,sans-serif; }
+.march-stats dd { margin:2px 0 0; color:var(--order-text); font:600 16px/1.2 system-ui,sans-serif; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.march-note { padding:5px 14px 9px; }
+#target-panel .march-note p { margin:3px 0; color:var(--order-text); font:400 14px/1.35 system-ui,sans-serif; }
+.march-panel footer { display:flex; justify-content:space-between; gap:8px; padding:0 14px 12px; }
+#target-panel .march-panel footer button { padding:8px 14px; background:transparent; color:var(--order-text); border:1px solid #718489; box-shadow:none; }
+#target-panel .march-panel footer .primary { margin-inline-start:auto; color:#25251e; background:var(--order-gold); border-color:var(--order-gold); flex:0 1 57%; }
+#target-panel .march-panel button:focus-visible { outline:3px solid #f8dda6; outline-offset:-4px; }
+#target-panel .march-panel footer .primary:focus-visible { outline-color:#302b20; }
+@media(hover:hover) {
+  #target-panel .march-panel button:hover { background:#344953; border-color:#abb6b3; }
+  #target-panel .march-panel footer .primary:hover { background:#f3d9ac; }
+}
+#target-panel .march-panel button:active { filter:brightness(.88); }
+@media(max-width:680px) {
+  #target-panel:has(.march-panel) { left:6px; right:6px; bottom:max(6px,env(safe-area-inset-bottom)); width:auto; max-height:44%; transform:none; }
+  .march-panel>header { grid-template-columns:40px minmax(0,1fr) 44px; gap:9px; padding:5px 7px 5px 10px; }
+  .march-panel .march-unit { width:40px; height:40px; }
+  .march-stats { padding:7px 10px 9px; }
+  .march-panel footer { padding:0 10px 9px; }
+  #target-panel .march-panel footer button { flex:1 1 auto; padding:7px; }
+  .atlas:has(.march-panel) .right-dock { bottom:calc(var(--march-height, 160px) + 12px + env(safe-area-inset-bottom)); }
+}
+@media(max-height:500px) and (min-width:560px) {
+  #target-panel:has(.march-panel) { bottom:4px; width:min(500px,80%); max-height:50%; }
+  .march-panel>header { padding-block:2px; }
+  .march-panel .march-unit { width:36px; height:36px; }
+  .march-stats { padding-block:3px; }
+  .march-panel footer { padding-bottom:5px; }
+}

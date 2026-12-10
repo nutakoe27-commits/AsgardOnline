@@ -1,5 +1,6 @@
 import { button, esc, fmt, statName, titleOf } from './league-council.mjs';
-import { col, row } from './league-map.mjs';
+import { artClass } from './map-art.mjs';
+import { col, row, travelDistance } from './league-map.mjs';
 import { taskTimeline, followingOrder, productionRate, harvestAt } from './planning.mjs';
 import { rules as R } from './season-rules.mjs';
 
@@ -55,6 +56,30 @@ export function choicePanel(plan, id, duration, guided, suggestion, intent) {
     lines.map(text => '<p>' + esc(text) + '</p>').join('') + '</div><footer>' +
     button('В очередь', 'issueTask', order, 'primary') + (guided ? button('Другой участок', 'firstChoices') : '') + button(guided ? 'Пропустить' : 'Отмена', 'cancelTarget') +
     '</footer></div>';
+}
+
+// A movement order stays on the map while the player chooses its destination.
+export function marchPanel(unit, target, preview, place, duration, clock, details, confirm, extras) {
+  const legs = [...(target.legs || []), ...(preview ? [preview] : [])];
+  const last = legs.at(-1);
+  const from = legs[0]?.from ?? (target.kind === 'queueMove' ? unit.itinerary?.at(-1)?.path.at(-1) : null) ?? unit.k;
+  const mode = target.combatOnly || last?.combat ? 'Атака' : target.kind === 'queueMove' ? 'Продление маршрута' : 'Марш';
+  const end = last ? place(last.k) : 'Выберите цель';
+  const start = place(from);
+  const heading = last ? 'Откуда — ' + start + '. Куда — ' + end : start + '. ' + end;
+  const title = '<span>' + esc(start) + '</span><i aria-hidden="true">→</i><b>' + esc(end) + '</b>';
+  const via = legs.slice(0,-1).map(leg => esc(place(leg.k)));
+  const stops = via.length ? '<p>Через ' + via.join(' → ') + '</p>' : '';
+  const cancel = '<button type="button" class="march-cancel" data-act="cancelTarget" data-args="{}" aria-label="Отменить приказ" aria-keyshortcuts="Escape" title="Отменить приказ (Esc)">×</button>';
+  const stats = last ? '<dl class="march-stats"><div><dt>Расстояние</dt><dd>' +
+    travelDistance(legs.reduce((count,leg) => count + leg.path.length,0)) +
+    '</dd></div><div><dt>В пути</dt><dd>' + esc(duration(legs.reduce((ms,leg) => ms + leg.ms,0))) +
+    '</dd></div><div><dt>Прибытие</dt><dd>' + clock + '</dd></div></dl>' : '';
+  return '<div class="march-panel"><header><i aria-hidden="true" class="march-unit desk-icon ' +
+    artClass('units',unit.type) + '"></i><div><small>' + esc(titleOf(unit.type)) + ' · ' + mode +
+    '</small><h2 aria-label="' + esc(heading) + '">' + title + '</h2></div>' + cancel + '</header>' + stats +
+    (stops || details ? '<div class="march-note">' + stops + details + '</div>' : '') +
+    (confirm ? '<footer>' + extras.join('') + confirm + '</footer>' : '') + '</div>';
 }
 
 export function taskDesk(u, now) {

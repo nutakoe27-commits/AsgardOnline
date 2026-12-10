@@ -6,7 +6,7 @@ import { orderCue, reportCue } from './action-sounds.mjs';
 import { beginSoundAction, sound } from './game-audio.mjs';
 import { settingsPanel } from './settings.mjs';
 import { citySymbol } from './plot-materials.mjs';
-import { taskDesk, choicePanel, fieldBattleHint, taskName, position, timeTag, toolsForecast, visitRecord } from './orders-desk.mjs';
+import { taskDesk, marchPanel, choicePanel, fieldBattleHint, taskName, position, timeTag, toolsForecast, visitRecord } from './orders-desk.mjs';
 import { cityAttention, unitSchedule } from './planning.mjs';
 import { councilMenu, governorRoster, governorDesk, expeditionDesk } from './house-council.mjs';
 import { boosters, landingPlans, landingSupplies, seasonDayAt, expeditionWindow, supplyTasks } from './booster-rules.mjs';
@@ -419,6 +419,12 @@ async function refresh(session = false) {
     if (generation === pollToken) refreshing = false;
   }
 }
+const marchSize = new ResizeObserver(([entry]) => {
+  if (!entry.target.querySelector('.march-panel')) return;
+  const height = entry.target.getBoundingClientRect().height;
+  entry.target.parentElement.style.setProperty('--march-height', height+'px');
+});
+marchSize.observe($('target-panel'));
 const reducedActionMotion = matchMedia('(prefers-reduced-motion: reduce)');
 function revealActions(area) {
   if (!area || reducedActionMotion.matches) return;
@@ -477,7 +483,15 @@ async function destination(k) {
   } else preview = { k, path: [], message: col(k) + ' / ' + latitude(k) };
   chart.focus = k;
   render();
-  if (target && preview) revealActions($('target-panel'));
+  if (target && preview) {
+    const panel = $('target-panel');
+    if (!guidedLanding && panel.querySelector('.march-panel')) {
+      const legs = [...(target.legs || []), preview];
+      const route = [legs[0].from, ...legs.flatMap(leg => leg.path)];
+      chart.keepMarchVisible(route, panel);
+    }
+    revealActions(panel);
+  }
 }
 function select(k, standard) {
   if (!s?.me) return;
@@ -971,6 +985,7 @@ function render(updateDialog = false) {
       patron: 'Покровительство',
       spread: 'Распространить веру'
     };
+    const marching = actor && ['move','queueMove'].includes(target.kind);
     const leg = preview || target.legs?.at(-1);
     const heading = esc(captions[target.kind]) + (leg ? ' · ' + position(leg.k) : '');
     let details = '', arrival = '', confirm = '';
@@ -978,21 +993,22 @@ function render(updateDialog = false) {
     if (leg) {
       if (leg.arrival != null) {
         const delay = target.kind === 'queueMove' ? leg.ms : (leg.totalMs ?? leg.ms);
-        arrival = '<small>Прибытие через <time data-arrival="' + leg.arrival +
-          (delay == null ? '' : '" data-depart="' + (leg.arrival - delay) + '" data-delay="' + delay) +
-          '"></time></small>';
+        const time = '<time ' + (marching ? 'data-march-clock ' : '') + 'data-arrival="' + leg.arrival +
+          (delay == null ? '' : '" data-depart="' + (leg.arrival - delay) + '" data-delay="' + delay) + '"></time>';
+        arrival = marching ? time : '<small>Прибытие через ' + time + '</small>';
       }
       const label = target.kind === 'queueMove' ? 'Добавить в очередь' : target.legs?.length ? 'Отправить маршрут' :
         leg.orderLabel || (leg.combat ? 'Атаковать' : target.kind === 'move' ? 'Отправить отряд' : 'Подтвердить');
       confirm = button(label, 'confirmTarget', {}, 'primary');
     }
     if (preview) {
-      const message = logisticsKinds.includes(target.kind)
-        ? marchTime(preview.ms, gameSpeed()) + ' · ' + preview.message
-        : preview.message.replace(/(\d+) мин/, (_, minutes) => marchTime(preview.ms ?? Number(minutes) * 60000, gameSpeed()))
+      // Movement distance and duration have their own fields. Keep any additional forecast from the server.
+      const forecast = marching ? preview.message.replace(/^\d+ переход(?:а|ов)? · \d+ мин(?: · )?/, '') : preview.message;
+      const notice = logisticsKinds.includes(target.kind)
+        ? marchTime(preview.ms, gameSpeed()) + ' · ' + forecast
+        : forecast.replace(/(\d+) мин/, (_, minutes) => marchTime(preview.ms ?? Number(minutes) * 60000, gameSpeed()))
           .replace(/осада на (\d+) ч/, (_, hours) => 'осада на ' + marchTime(Number(hours) * HOUR, gameSpeed()));
-      details = '<p>' + esc(message) + '</p>';
-      if (target.legs?.length) details += '<p>Весь маршрут · ' + (target.legs.length + 1) + ' точек</p>';
+      details = notice ? '<p>' + esc(notice) + '</p>' : '';
       if (preview.fieldDuel) details += '<p>' + fieldBattleHint + '</p>';
       if (preview.battle) {
         const b = preview.battle;
@@ -1012,7 +1028,12 @@ function render(updateDialog = false) {
         coverSettler:'Выберите своего поселенца.', observe:'Выберите землю. Радиус наблюдения — два перехода.'};
       details = '<p>'+prompts[target.kind]+'</p>' + (target.suggestions || []).map(v=>button(position(v.k),'fieldPoint',{k:v.k})).join(' ');
     } else details = '<p>' + (leg ? 'Выберите следующую точку или отправьте маршрут' : target.combatOnly || target.kind === 'shot' ? 'Выберите противника или вражеское укрепление' : 'Выберите землю на карте') + '</p>';
-    targetContent = '<div class="route-order"><header><strong>' + heading + '</strong>' +
+    const place = k => {
+      const tile = chart.data.get(k);
+      return h.cities.find(c => c.k === k)?.name || tile?.c?.name || tile?.remembered?.name || position(k);
+    };
+    targetContent = marching ? marchPanel(actor,target,preview,place,ms => marchTime(ms,gameSpeed()),
+      arrival,details,confirm,extras) : '<div class="route-order"><header><strong>' + heading + '</strong>' +
       arrival + '</header><div class="route-details">' + details + extras.join(' ') + '</div><footer>' +
       confirm + button('Отмена', 'cancelTarget') + '</footer></div>';
   }
@@ -1386,7 +1407,7 @@ function updateCombatTimers() {
   for (const el of document.querySelectorAll('time[data-arrival]')) {
     const at = el.dataset.delay === undefined ? Number(el.dataset.arrival) :
       Math.max(now,Number(el.dataset.depart)) + Number(el.dataset.delay);
-    const label = deadlineLabel(at, now);
+    const label = el.hasAttribute('data-march-clock') && at <= s.season.end ? clockLabel(at) : deadlineLabel(at, now);
     if (el.textContent !== label) el.textContent = label;
   }
   chart.tickMarches(now);
@@ -2347,10 +2368,12 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (kind === 'cancelTarget') {
+    const marching = !!$('target-panel').querySelector('.march-panel');
     preview = null;
     ++previewToken;
     target = null;
     render();
+    if (marching) $('map').focus({ preventScroll: true });
     return;
   }
   if (kind === 'next') return nextOrder();
@@ -2442,7 +2465,21 @@ dlg.onclick = (e) => {
   }
 };
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || dlg.open) return;
+  if (dlg.open || e.repeat) return;
+  if (target && $('target-panel').querySelector('.march-panel')) {
+    if (e.key === 'Enter' && e.target === $('map')) {
+      const confirm = $('target-panel').querySelector('[data-act="confirmTarget"]');
+      if (confirm && !guidedLanding) { e.preventDefault(); confirm.click(); }
+      return;
+    }
+    if (e.key === 'Escape' && !guidedLanding) {
+      if ($('map-controls-toggle').getAttribute('aria-expanded') === 'true') return;
+      e.preventDefault();
+      $('target-panel').querySelector('[data-act="cancelTarget"]').click();
+      return;
+    }
+  }
+  if (e.key !== 'Escape') return;
   if (!wideDesk.matches && !$('army-drawer').hidden) {
     toggleDesk('army', false);
     $('army-toggle').focus();

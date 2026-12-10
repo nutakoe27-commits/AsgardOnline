@@ -227,6 +227,20 @@ export class Chart {
     this.draw();
     this.shifted();
   }
+  keepMarchVisible(route, panel) {
+    if (!route.length) return;
+    const rect = this.el.getBoundingClientRect();
+    const bottom = panel.getBoundingClientRect().top - rect.top;
+    const inside = k => {
+      const [x,y] = this.screenPoint(k);
+      return x >= this.z && x <= rect.width - this.z && y >= Math.min(110,rect.height * .22) + this.z && y <= bottom - this.z;
+    };
+    if (route.every(inside)) return;
+    this.frameExpedition(route[0],route.slice(1),panel);
+    // Very long paths can exceed the map even at minimum zoom. Keep the chosen destination visible.
+    const end = route.at(-1);
+    if (!inside(end)) this.frameExpedition(end,[],panel);
+  }
   frameExpedition(origin, goals, panel) {
     const rect = this.el.getBoundingClientRect();
     const top = Math.min(110, rect.height * 0.22);
