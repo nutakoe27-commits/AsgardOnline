@@ -3,7 +3,7 @@
   --ui-deep: #e8dcc5; --ui-base: #fbf3e5; --ui-panel: #f7eedc;
   --ui-raised: #efe5d0; --ui-active: #cddacc; --ui-line: #b7ad94;
   --ui-edge: #817e68; --ui-text: #162f3a; --ui-soft: #405854;
-  --ui-ice: #255e60; --ui-gold: #9c632e; --ui-success: #2f6353; --ui-danger: #8d3932;
+  --ui-ice: #255e60; --ui-gold: #805023; --ui-success: #2f6353; --ui-danger: #8d3932;
   --ui-shadow: 0 3px 12px #3a392e26; color-scheme: light;
 }
 #hall-home { background: var(--ui-base); }
@@ -158,3 +158,32 @@ body.chronicle :is(.map .plate,.float,.council-row,.realm-row), body.saga :is(.t
 }
 .atlas #actor-card #unit-status > span, #sheet :is(.group,.closed-trade,.deal-screen) p, #sheet .build-compact :is(div,strong,small), #sheet #index-results button small { color: var(--ui-soft); }
 #sheet .build-compact, #sheet .yield-pill { background: var(--ui-raised); color: var(--ui-text); }
+
+/* Ink for small marks on paper. The separate canvas yield plates use their own dark backing. */
+.yield-icon[data-yield=food] { color: #426536; }
+.yield-icon[data-yield=production] { color: #854827; }
+.yield-icon[data-yield=gold] { color: #79550e; }
+.yield-icon[data-yield=science] { color: #27657b; }
+.yield-icon[data-yield=culture] { color: #74496d; }
+.yield-icon[data-yield=faith] { color: #5e513f; }
+.yield-icon[data-yield=happiness] { color: #8d483c; }
+.yield-icon[data-yield] path { fill: currentColor; }
+.worldbar #currency i, #counter, #menu .bars, #open-book > span, #empire > span,
+#sheet .book-search > span, #sheet #book-entries i { color: var(--ui-soft); }
+[data-interface] :is(button,a,input,select,summary,canvas,[tabindex]):focus-visible {
+  outline: 2px solid #194955; outline-offset: 2px;
+}
+.atlas #map-city-projects :is(.city-current,p,time,strong),
+.atlas #ground-card :is(h3,small,label), .atlas #target-panel .march-panel p,
+.atlas #march-queue :is(b,time,button), #sheet .book-empty { color: var(--ui-text); }
+.atlas #ground-card .contact-detail { background: var(--ui-panel); }
+.atlas #ground-card .contact-detail strong { color: var(--ui-text); }
+.atlas #target-panel p { color: var(--ui-soft); }
+.in-lobby #lobby-panel :is(p,b) { color: var(--ui-text); }
+.in-lobby .lobby-hero :is(h1,.lobby-meta) { width: fit-content; max-width: 100%; background: #193e43; color: #fff3d8; padding: 4px 8px; }
+.in-lobby .lobby-meta :is(small,strong,.roundel) { color: #fff3d8; }
+body.saga #markers .town-name { color: var(--ui-text); background: #f5ead1; border-radius: 2px; padding: 0 3px; text-shadow: none; }
+body.saga :is(#tray-type,#connection,#scout small,#plot-detail span,#plot-detail strong) { color: var(--ui-soft); }
+body.saga #details p { color: var(--ui-soft); }
+body.saga #details .record, body.saga #domain #plot-detail { background: var(--ui-panel); color: var(--ui-text); }
+body.saga #details .record :is(time,span) { color: var(--ui-soft); }

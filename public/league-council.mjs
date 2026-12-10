@@ -32,7 +32,7 @@ export const statName = {
   happiness: 'Счастье'
 };
 const icons = Object.fromEntries(yieldMarks.map(([key,color,path]) => [key,
-  '<svg class="yield-icon" aria-hidden="true" viewBox="-1 -1 13 13"><path fill="'+color+'" fill-rule="evenodd" d="'+path+'"/></svg>']));
+  '<svg class="yield-icon" data-yield="'+key+'" aria-hidden="true" viewBox="-1 -1 13 13"><path fill="'+color+'" fill-rule="evenodd" d="'+path+'"/></svg>']));
 export const yieldIcon = key => icons[key] || '';
 export const row = (key, value) =>
   '<div class="line" tabindex="0"><span>' +
