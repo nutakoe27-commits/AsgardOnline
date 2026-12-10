@@ -62,7 +62,7 @@ const style =
     '/fjord.webp',
     'data:image/webp;base64,' +
       (await readFile(new URL('../public/fjord.webp', import.meta.url))).toString('base64')
-  ) + '\n' + (await read('public/actions.css')) + '\n' + (await read('public/settings.css'));
+  ) + '\n' + (await read('public/actions.css')) + '\n' + (await read('public/settings.css')) + '\n' + (await read('public/interface.css'));
 const icon =
   'data:image/svg+xml;base64,' + Buffer.from(await read('public/favicon.svg')).toString('base64');
 const html = (await read('public/campaign.html'))
@@ -72,6 +72,7 @@ const html = (await read('public/campaign.html'))
   .replace(/<link rel="stylesheet" href="\/hover-help.css"\s*\/?>/, '')
   .replace('href="/?view=encyclopedia"', 'href="https://asgardmmo.online/?view=encyclopedia"')
   .replace(/<link rel="stylesheet" href="\/actions.css"\s*\/?>/, '')
+  .replace(/<link rel="stylesheet" href="\/interface.css"\s*\/?>/, '')
   .replace('<link rel="stylesheet" href="/settings.css" />', '')
   .replace('/favicon.svg', icon)
   .replace(

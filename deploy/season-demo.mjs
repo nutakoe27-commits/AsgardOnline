@@ -74,7 +74,7 @@ let css =
   '\n' +
   (await read('public/map-art.css')) + '\n' +
   (await read('public/settings.css')) + '\n' +
-  (await read('public/actions.css'));
+  (await read('public/actions.css')) + '\n' + (await read('public/interface.css'));
 for (const art of ['fjord', 'company', 'workshops', 'menu-atlas-coast', 'menu-seals', ...['land', 'piece-bases', 'unit-pieces', ...sheetNames].map((n) => 'art/' + n)]) {
   const webp = await readFile(new URL('../public/' + art + '.webp', import.meta.url));
   css = css.replaceAll('/' + art + '.webp', 'data:image/webp;base64,' + webp.toString('base64'));
@@ -82,13 +82,14 @@ for (const art of ['fjord', 'company', 'workshops', 'menu-atlas-coast', 'menu-se
 const icon = await read('public/favicon.svg');
 const html = (await read('public/league.html'))
   .replace('<script type="module" src="/visit.mjs"></script>', '')
-  .replace('<html lang="ru">', '<html lang="ru" data-training="true" data-scenario="' + scenario + '">')
+  .replace(/<html\b/, '<html data-training="true" data-scenario="' + scenario + '"')
   .replace(/<link rel="stylesheet"[^>]+>/, () => '<style>' + css + '</style>')
   .replace(/<link rel="stylesheet" href="\/hall.css"\s*\/?>/, '')
   .replace(/<link rel="stylesheet" href="\/hover-help.css"\s*\/?>/, '')
   .replace(/<link rel="stylesheet" href="\/map-art.css"\s*\/?>/, '')
   .replace(/<link rel="stylesheet" href="\/settings.css"\s*\/?>/, '')
   .replace(/<link rel="stylesheet" href="\/actions.css"\s*\/?>/, '')
+  .replace(/<link rel="stylesheet" href="\/interface.css"\s*\/?>/, '')
   .replace('/favicon.svg', 'data:image/svg+xml;base64,' + Buffer.from(icon).toString('base64'))
   .replace('href="/"', 'href="https://asgardmmo.online/"')
   .replace('href="/chronicles"', 'href="https://asgardmmo.online/chronicles"')

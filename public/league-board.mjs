@@ -569,7 +569,7 @@ export class Chart {
           ctx.arc(0, 0, this.z * 0.24, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-          ctx.font = 'bold ' + Math.max(11, this.z * 0.29) + 'px Georgia';
+          ctx.font = 'bold ' + Math.max(11, this.z * 0.29) + 'px system-ui';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillStyle = '#fff0cf';
@@ -944,7 +944,7 @@ export class Chart {
       a.stroke();
       a.textAlign = 'center';
       a.textBaseline = 'middle';
-      a.font = 'bold ' + Math.max(11, z * 0.27) + 'px Georgia';
+      a.font = 'bold ' + Math.max(11, z * 0.27) + 'px system-ui';
       a.lineWidth = 3;
       a.strokeStyle = '#51372c';
       a.fillStyle = '#fff2d0';

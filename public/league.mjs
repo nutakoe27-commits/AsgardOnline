@@ -1373,11 +1373,38 @@ async function send(body, cue = orderCue(body)) {
     pending = false;
   }
 }
+const councilSections = new Map([
+  ['menu', 'Совет дома'], ['empire', 'Держава'], ['governors', 'Города'], ['science', 'Наука'],
+  ['policy', 'Институты'], ['faith', 'Религия'], ['ranking', 'Рейтинг'],
+  ['book', 'Энциклопедия'], ['settings', 'Настройки']
+]);
+const councilNav = $('council-nav');
+const sectionSelect = $('council-section');
+for (const [view,label] of councilSections) {
+  const link = document.createElement('button');
+  link.type = 'button';
+  link.textContent = label;
+  link.dataset.act = view;
+  link.dataset.args = '{}';
+  councilNav.firstElementChild.append(link);
+  sectionSelect.add(new Option(label, view));
+}
+sectionSelect.onchange = () => open(sectionSelect.value);
+
 function sheet(kind, title, kicker, html) {
   const entering = !dlg.open || modal !== kind;
   modal = kind;
   $('city-supply').hidden = !(kind === 'city' && hasCitySupplies());
   dlg.dataset.view = kind;
+  const showSections = councilSections.has(kind) && kind !== 'menu' && s?.me && !review && !guidedLanding;
+  councilNav.hidden = !showSections;
+  if (showSections) {
+    sectionSelect.value = kind;
+    for (const link of councilNav.firstElementChild.children) {
+      if (link.dataset.act === kind) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+  }
   dlg.classList.toggle(
     'game-screen',
     ['city', 'science', 'policy', 'faith', 'empire', 'diplo', 'book', 'ranking'].includes(kind)
@@ -1839,6 +1866,12 @@ async function open(kind, id = null) {
         button(h.canPlanReligion && (!h.religion || h.faith < 100) ? 'В очередь · 100 веры' : 'Основать · 100 веры','religion',{id:h.cities[0].k},'primary'));
     }
     sheet(kind,'Религия','Вера · '+fmt(h.faith),body);
+    const pantheon = $('pantheon-select');
+    if (pantheon) pantheon.onchange = () => {
+      beliefChoice = pantheon.value;
+      open('faith');
+      $('pantheon-select')?.focus({preventScroll: true});
+    };
     if ($('faith-name') && form['faith-name'] !== undefined) $('faith-name').value = form['faith-name'];
     for (const select of dlg.querySelectorAll('#founder,#follower,#enhancer')) {
       if (form[select.id]) select.value = form[select.id];
@@ -2220,7 +2253,9 @@ document.addEventListener('click', async (e) => {
   }
   if (kind === 'empireTab') {
     empireTab = a.tab;
-    return open('empire');
+    open('empire');
+    if (e.detail === 0) dlg.querySelector('.empire-totals [aria-pressed=true]')?.focus({preventScroll:true});
+    return;
   }
   if (kind === 'diplomacyTab') {
     diplomacyTab = a.tab;

@@ -286,6 +286,16 @@ function render() {
     content.replaceChildren();
     return;
   }
+  const section = ['friends','archive'].includes(tab) ? 'worlds' : tab;
+  const sections = $('hall-sections');
+  for (const link of sections.children) {
+    if (link.hash.slice(1) !== section) { link.removeAttribute('aria-current'); continue; }
+    if (!link.hasAttribute('aria-current') && sections.scrollWidth > sections.clientWidth) {
+      sections.scrollLeft += link.getBoundingClientRect().left - sections.getBoundingClientRect().left -
+        (sections.clientWidth - link.offsetWidth) / 2;
+    }
+    link.setAttribute('aria-current', 'page');
+  }
   $('page-title').textContent = pages[tab][0];
   $('world-intro').textContent = pages[tab][1];
   $('identity').textContent = data?.account?.name || '';

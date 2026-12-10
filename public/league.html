@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-interface="atlas">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#182521" />
+    <meta name="theme-color" content="#0b172b" />
     <meta name="asgard-edition" content="season" />
     <title>Асгард Онлайн — Северный атлас</title>
     <link rel="icon" href="/favicon.svg" />
@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="/map-art.css" />
     <link rel="stylesheet" href="/settings.css" />
     <link rel="stylesheet" href="/actions.css" />
+    <link rel="stylesheet" href="/interface.css" />
     <script type="module" src="/visit.mjs"></script>
   </head>
   <body class="in-lobby">
@@ -181,6 +182,10 @@
       </div>
       <div id="guide-in-sheet"></div>
       <div id="review-bar" hidden><span id="review-reason"></span><button type="button" id="review-next">К следующему →</button></div>
+      <nav id="council-nav" aria-label="Разделы державы" hidden>
+        <div class="council-sections"></div>
+        <label for="council-section">Раздел</label><select id="council-section"></select>
+      </nav>
       <div id="sheet-body"></div>
       <div id="sheet-feedback" role="status" hidden></div>
     </dialog>

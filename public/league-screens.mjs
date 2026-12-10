@@ -624,16 +624,22 @@ export function institutions(h, choice) {
   );
 }
 export function empireScreen(h, tab, practice) {
-  const tabs = { cities: 'Города', attention: 'Требуют решения', army: 'Войска', stock: 'Ресурсы', score: 'Очки' };
+  const urgent = h.cities.filter(cityAttention);
+  const tabs = [
+    ['cities', 'Города', h.cities.length],
+    ['attention', 'Решения', urgent.length],
+    ['army', 'Войска', h.units.length],
+    ['stock', 'Ресурсы', Object.values(h.stock).filter(amount => amount > 0).length],
+    ['score', 'Очки', h.score.total]
+  ];
   const table = (cols, items) =>
-    '<table class="table"><thead><tr>' +
-    cols.map((c) => '<th>' + c + '</th>').join('') +
-    '</tr></thead><tbody>' +
-    items.map((r) => '<tr>' + r.map((c) => '<td>' + c + '</td>').join('') + '</tr>').join('') +
+    '<table class="table empire-ledger"><thead><tr>' +
+    cols.map(c => '<th scope="col">' + c + '</th>').join('') + '</tr></thead><tbody>' +
+    items.map(cells => '<tr>' + cells.map((value, i) =>
+      '<td data-label="' + esc(cols[i]) + '">' + value + '</td>').join('') + '</tr>').join('') +
     '</tbody></table>';
   let body;
   if (tab === 'attention') {
-    const urgent = h.cities.filter(cityAttention);
     body = urgent.length ? table(['Город','Причина'],urgent.map(c => [button(c.name,'cityDecision',{id:c.k}),esc(cityAttention(c))])) :
       '<p>Все города заняты делом.</p>';
   } else if (tab === 'cities')
@@ -696,11 +702,11 @@ export function empireScreen(h, tab, practice) {
         )
         .join('');
   return (
-    '<div class="index-tabs">' +
-    Object.entries(tabs)
-      .map(([k, n]) => button(n, 'empireTab', { tab: k }, tab === k ? 'active' : ''))
-      .join('') +
-    '</div><div class="overview-report">' +
+    '<nav class="empire-totals" aria-label="Сведения о державе">' +
+    tabs.map(([key,label,value]) => '<button type="button" data-act="empireTab" data-args="' +
+      esc(JSON.stringify({tab:key})) + '" aria-pressed="' + (key === tab) + '"><span>' + label +
+      '</span><strong>' + fmt(value) + '</strong></button>').join('') +
+    '</nav><div class="overview-report">' +
     body +
     '</div><div class="line-buttons">' +
     button('Дипломатия', 'ranking') +

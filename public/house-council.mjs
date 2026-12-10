@@ -71,16 +71,17 @@ export function governorRoster(h, onlyUrgent = false) {
     (onlyUrgent && !urgent.length ? '<p>Все города заняты делом.</p>' : '') +
     '<div class="steward-roster">' +
     (onlyUrgent ? urgent : h.cities)
-      .map((c) =>
-        tile(
-          c.name,
-          (cityAttention(c) || planNames[c.governor] || 'Ручное управление') +
-            (h.guard?.city === c.k ? ' · есть гарнизон' : ''),
-          onlyUrgent ? 'cityDecision' : 'governor',
-          { id: c.k },
-          75
-        )
-      )
+      .map(c => {
+        const status = cityAttention(c) || planNames[c.governor] || 'Ручное управление';
+        const project = c.queue.length ? titleOf(c.queue[0]) : 'Очередь свободна';
+        return '<article class="city-record"><header><h3>' + esc(c.name) + '</h3><span>' +
+          esc(status) + (h.guard?.city === c.k ? ' · есть гарнизон' : '') + '</span></header>' +
+          '<dl><div><dt>Жители</dt><dd>' + fmt(c.pop) + '</dd></div><div><dt>Производство</dt><dd>' +
+          esc(project) + '</dd></div></dl><footer>' +
+          button('Город', 'city', {id:c.k}) + (onlyUrgent
+            ? button('К решению', 'cityDecision', {id:c.k}, 'primary')
+            : button('Наместник', 'governor', {id:c.k})) + '</footer></article>';
+      })
       .join('') +
     '</div>'
   );

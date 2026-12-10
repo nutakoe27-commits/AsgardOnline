@@ -1,0 +1,327 @@
+/* Shared interface for the hall, seasonal atlas and both chronicles. */
+:root[data-interface] {
+  --ui-deep: #091426;
+  --ui-base: #0e1e35;
+  --ui-panel: #152b47;
+  --ui-raised: #1d3858;
+  --ui-active: #274c74;
+  --ui-line: #39536f;
+  --ui-edge: #5a7996;
+  --ui-text: #f0f3f5;
+  --ui-soft: #bacadd;
+  --ui-ice: #a4d5ff;
+  --ui-gold: #edc886;
+  --ui-success: #a9dec5;
+  --ui-danger: #ffb1a3;
+  --ui-font: system-ui, sans-serif;
+  --ui-shadow: 0 6px 24px #020b1a70;
+  --night: var(--ui-deep); --night-sea: var(--ui-deep); --pine: var(--ui-deep);
+  --panel: var(--ui-panel); --timber: var(--ui-panel); --card: var(--ui-raised);
+  --blue: var(--ui-active); --iron: var(--ui-raised); --edge: var(--ui-line);
+  --line: var(--ui-line); --rim: var(--ui-line); --gold: var(--ui-gold); --brass: var(--ui-gold);
+  --linen: var(--ui-text); --cream: var(--ui-text); --mist: var(--ui-soft); --soft: var(--ui-soft);
+  --muted: var(--ui-soft); --sea: var(--ui-ice); --accent: var(--ui-ice);
+  --ink: var(--ui-text); --text: var(--ui-text); --paper: var(--ui-base);
+  --carved: var(--ui-panel); --frame: var(--ui-shadow); --serif: var(--ui-font);
+  --sans: var(--ui-font); --mono: var(--ui-font);
+  color-scheme: dark; font-family: var(--ui-font); color: var(--ui-text); background: var(--ui-deep);
+}
+/* All four clients use historical font shorthands for controls, headings and numeric labels. */
+[data-interface] body, [data-interface] body * { font-family: var(--ui-font) !important; }
+[data-interface] body { color: var(--ui-text); background-color: var(--ui-deep); }
+[data-interface] :is(button, input:not([type=range],[type=checkbox],[type=radio]), select, textarea) {
+  color: var(--ui-text); background-color: var(--ui-raised); border-color: var(--ui-edge); border-radius: 4px;
+}
+[data-interface] :is(button, a, summary, select, input, canvas):focus-visible {
+  outline: 2px solid var(--ui-ice); outline-offset: -3px;
+}
+[data-interface] :is(button, a, summary):active { filter: brightness(.9); }
+[data-interface] :is(button:disabled, [aria-disabled=true]) { cursor: default; }
+[data-interface] :is(input, progress) { accent-color: var(--ui-ice); }
+[data-interface] dialog::backdrop { background: #020a18b5; }
+[data-interface] :is(button, a).primary, [data-interface] .unit-orders button.primary,
+[data-interface] .house-council .return-chart {
+  color: #172437; background: var(--ui-gold); border: 1px solid var(--ui-gold); box-shadow: none; font-weight: 700;
+}
+[data-interface] :is(.atlas-action, details > summary), [data-interface] details[open] > summary {
+  color: var(--ui-text); background: var(--ui-panel); border-color: var(--ui-line); box-shadow: none;
+}
+[data-interface] details[open] > summary { border-inline-start-color: var(--ui-ice); }
+[data-interface] :is(#game-tooltip, #toast, #feedback, #sheet-feedback) {
+  background: var(--ui-deep); border: 1px solid var(--ui-edge); border-inline-start: 3px solid var(--ui-gold); color: var(--ui-text);
+}
+[data-interface] .game-settings {
+  width: 100%; max-width: 46rem; margin-block: 0 20px; padding: 12px 20px 20px;
+  color: var(--ui-text); border: 1px solid var(--ui-line); background: var(--ui-panel); border-radius: 6px;
+}
+[data-interface] .game-settings legend { color: var(--ui-ice); font-weight: 650; }
+[data-interface] .game-settings :is(.graphics-option, label) { color: var(--ui-text); }
+[data-interface] .game-settings :is(small, #graphics-hint) { color: var(--ui-soft); }
+[data-interface] .game-settings output { color: var(--ui-ice); }
+[data-interface] .game-settings input { accent-color: var(--ui-ice); }
+[data-interface] .audio-settings label + label { padding-top: 6px; border-top: 1px solid var(--ui-line); }
+
+/* Front door. A map plate faces a list of destinations. */
+[data-interface=hall] body { background: var(--ui-deep); --ink: var(--ui-text); --mist: var(--ui-soft); --linen: var(--ui-text); }
+#hall-home { background: linear-gradient(125deg,#203957,#122844 56%,#0d1d32); }
+#hall-home .chart-print { border-color: var(--ui-line); }
+#hall-home .chart-print::before {
+  background: linear-gradient(90deg,#0c1e3440,transparent 11%),linear-gradient(0deg,#0b1c3352,transparent 28%); }
+#hall-home .chart-frame { border-color: #d3e2ec42; box-shadow: none; }
+#hall-home .house-standard { background: #ad9c78; }
+#hall-home .house-standard::before { background: repeating-linear-gradient(90deg,transparent 0 3px,#c6dfed09 3px 4px),#244462; }
+/* The cover retains the lettering of the engraved atlas in release 12. */
+#hall-home .brand-type > span, #hall-home .entry-copy strong { font-family: Georgia,serif !important; color: #f5ebd6; }
+#hall-home .brand-type > span { font-weight: 500; letter-spacing: -.035em; }
+#hall-home .brand-type small { color: var(--ui-gold); font-size: .73rem; }
+#sections { border-top: 1px solid var(--ui-line); }
+#sections .atlas-entry {
+  --seal-metal: var(--ui-ice); --seal-stroke: var(--ui-line); --seal-field: var(--ui-raised);
+  color: var(--ui-text); border-color: var(--ui-line); background: transparent;
+}
+#sections .honour-entry { --seal-metal: var(--ui-gold); --seal-stroke: #9e855b; --seal-field: #394051; color: var(--ui-gold); }
+#hall-home .honour-entry .entry-copy strong { color: var(--ui-gold); }
+#sections .house-seal::before { background: var(--seal-field); }
+#sections .entry-copy small { color: var(--ui-soft); line-height: 1.4; }
+@media (max-width:760px) {
+  #hall-home .chart-print::before { background: linear-gradient(90deg,#0a1a31ce,transparent 78%),linear-gradient(0deg,#0b1c3395,transparent 68%); }
+  #sections .atlas-entry { min-height: 68px; }
+}
+[data-interface=hall] body:not(.at-gate) > main { max-width: 1180px; padding: clamp(12px,3vw,34px); }
+#section-view { min-width: 0; }
+#section-view .mast { border: 0; }
+#hall-sections { display: flex; gap: 4px; max-width: 100%; overflow: auto; margin-bottom: 12px; }
+#hall-sections a { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-block-end: 2px solid transparent; text-decoration: none; color: var(--ui-soft); }
+#hall-sections a[aria-current] { color: var(--ui-ice); border-color: var(--ui-ice); }
+#section-view .landscape {
+  min-height: clamp(120px,19vh,200px); padding: clamp(14px,3vw,36px);
+  border: 1px solid var(--ui-line); border-radius: 6px; background-position: center 45%;
+}
+#section-view .landscape::before { background: linear-gradient(90deg,#09172af7,#102340bf 56%,#10234044); }
+#section-view h1 { font-size: clamp(1.8rem,4vw,3.4rem); font-weight: 690; letter-spacing: -.035em; }
+#section-view :is(.card, .form, .empty, .room, .room-row, .facts div, .week li, .ranking) {
+  background: var(--ui-panel); color: var(--ui-text); border-color: var(--ui-line); box-shadow: none; border-radius: 5px;
+}
+#section-view :is(.card-head h3, .card h3, .room h2, .stats dd, .facts dd) { color: var(--ui-text); }
+#section-view :is(.card, .card.fast) { border-top: 2px solid var(--ui-ice); }
+#section-view .card.fast { border-top-color: var(--ui-gold); }
+#section-view :is(.stats dt, .hint, .ranking small, .facts dt) { color: var(--ui-soft); }
+#section-view :is(.speed,.pill,.rank) { background: var(--ui-base); color: var(--ui-gold); }
+#section-view :is(.ranking th,.switcher,.tools a, .switcher button) { color: var(--ui-soft); background: var(--ui-base); border-color: var(--ui-line); }
+#section-view .switcher [aria-pressed=true] { color: var(--ui-ice); background: var(--ui-active); }
+
+/* Seasonal map. Terrain, unit art and the owners' map colours carry game information. */
+.worldbar, [data-interface=atlas] body > footer { background: var(--ui-deep); border-color: var(--ui-line); }
+.worldbar .brand-words b { font-size: 19px; font-weight: 720; letter-spacing: .035em; }
+.worldbar #house-badge { background: var(--ui-active); box-shadow: inset 0 2px var(--ui-gold); color: var(--ui-gold); }
+.worldbar #currency [data-stat] { border-color: var(--ui-line); }
+.worldbar #currency b { font-variant-numeric: tabular-nums; }
+.worldbar :is(.world-overview, .realm-menu), .atlas :is(.plate,.desk-panel,#events,.training-clock,#map-controls-toggle) {
+  background: var(--ui-base); color: var(--ui-text); border-color: var(--ui-line); box-shadow: var(--ui-shadow); border-radius: 4px;
+}
+.worldbar .realm-menu { box-shadow: none; background: transparent; }
+.worldbar .world-overview { box-shadow: none; }
+.atlas :is(.sub-tools button,.map-tools button,.desk-switches button,.unit-orders button,.training-clock button,.stack-switch button,.troop-row) {
+  background: var(--ui-panel); border-color: var(--ui-edge); color: var(--ui-text); box-shadow: none;
+}
+.atlas .research-chip { border-inline-start: 3px solid var(--ui-ice); }
+.atlas .research-chip small { color: var(--ui-soft); }
+.atlas .research-chip i { background: linear-gradient(to right,var(--ui-ice) var(--fill,0%),var(--ui-line) var(--fill,0%)); }
+.atlas .research-chip .medal { background: var(--ui-raised); color: var(--ui-ice); border: 0; }
+.atlas #next-action { color: #172437; background: var(--ui-gold); border: 1px solid #e6bc7c; box-shadow: var(--ui-shadow); }
+.atlas #next-action.quiet { color: var(--ui-text); background: var(--ui-panel); border-color: var(--ui-line); }
+.atlas #next-action.quiet small { color: var(--ui-soft); }
+.atlas :is(.unit-card,.desk-panel) { border-top: 2px solid var(--ui-ice); }
+.atlas :is(.stack-switch .active,.desk-switches [aria-expanded=true],.troop-row[aria-pressed=true]) {
+  background: var(--ui-active); color: var(--ui-text); border-color: var(--ui-ice);
+}
+.atlas #mini { border: 1px solid var(--ui-edge); }
+.atlas :is(.route-order header,.route-order footer,.target-panel) { background: var(--ui-panel); color: var(--ui-text); }
+#target-panel:has(.march-panel) {
+  --order-ink: var(--ui-base); --order-rule: var(--ui-line); --order-text: var(--ui-text);
+  --order-muted: var(--ui-soft); --order-gold: var(--ui-gold);
+  border-color: var(--ui-edge); border-top-color: var(--ui-gold);
+}
+.march-panel > header { background: var(--ui-panel); }
+.in-lobby .atlas .lobby-card { background: var(--ui-base); }
+#landing-guide, #guide-slot { color: var(--ui-text); background: var(--ui-panel); border-color: var(--ui-line); }
+#landing-guide .story-goals li { background: var(--ui-base); border-color: var(--ui-edge); color: var(--ui-soft); }
+#landing-guide .story-goals .done { color: var(--ui-success); }
+#guide-action { background-color: var(--ui-gold); color: var(--ui-deep); }
+
+/* Council windows keep a shared header and one scrolling workspace. */
+#sheet[open], #sheet[open].game-screen, #sheet[open][data-view=menu] {
+  background: var(--ui-base); color: var(--ui-text); border: 1px solid var(--ui-edge);
+  box-shadow: 0 20px 76px #020917a8; border-radius: 7px;
+}
+#sheet[open] .dialog-top {
+  background: var(--ui-panel); border: 0; border-top: 3px solid var(--ui-ice);
+  border-bottom: 1px solid var(--ui-line); padding: 12px clamp(14px,2vw,28px); box-shadow: none;
+}
+#sheet[open] .dialog-top h2 { font-size: clamp(20px,2.1vw,30px); font-weight: 670; letter-spacing: -.025em; color: var(--ui-text); margin: 1px 0; }
+#sheet[open] .dialog-top small { color: var(--ui-ice); letter-spacing: .06em; font-weight: 600; }
+#sheet[open] .dialog-top #close { flex: none; width: 44px; height: 44px; color: var(--ui-text); background: var(--ui-base); border-color: var(--ui-line); }
+#sheet[open]:has(#council-nav:not([hidden])) {
+  display: grid; grid-template-columns: 152px minmax(0,1fr);
+  grid-template-rows: auto auto auto minmax(0,1fr) auto; width: min(94vw,1400px);
+  height: min(86dvh,920px); max-width: none; max-height: none; overflow: hidden;
+}
+#sheet:has(#council-nav:not([hidden])) > :is(.dialog-top,#guide-in-sheet,#review-bar,#sheet-feedback) { grid-column: 1/-1; }
+#sheet:has(#council-nav:not([hidden])) > .dialog-top { grid-row: 1; }
+#sheet:has(#council-nav:not([hidden])) > #guide-in-sheet { grid-row: 2; }
+#sheet:has(#council-nav:not([hidden])) > #review-bar { grid-row: 3; }
+#council-nav { grid-area: 4/1; min-height: 0; overflow: auto; padding: 12px 8px; background: var(--ui-deep); border-inline-end: 1px solid var(--ui-line); }
+#council-nav .council-sections { display: grid; gap: 2px; }
+#council-nav button { min-height: 42px; margin: 0; text-align: left; padding: 8px 11px; background: transparent; color: var(--ui-soft); border: 0; border-left: 2px solid transparent; box-shadow: none; }
+#council-nav button[aria-current] { background: var(--ui-panel); border-color: var(--ui-ice); color: var(--ui-ice); font-weight: 670; }
+#council-nav :is(label, select) { display: none; }
+#sheet:has(#council-nav:not([hidden])) #sheet-body { grid-area: 4/2; min-width: 0; min-height: 0; overflow: auto; }
+#sheet:is([data-view=science],[data-view=book]):has(#council-nav:not([hidden])) #sheet-body { overflow: hidden; }
+#sheet:has(#council-nav:not([hidden])) #sheet-feedback { grid-row: 5; }
+#sheet[data-view=menu] .council-voyage { background-image: linear-gradient(90deg,#091830ed,#10223c55),url('/menu-atlas-coast.webp'); border-color: var(--ui-line); }
+#sheet[data-view=menu] .council-tile { background: var(--ui-panel); border-color: var(--ui-line); border-radius: 4px; padding-inline: 12px; }
+#sheet[data-view=menu] .council-tile strong { color: var(--ui-text); }
+#sheet[data-view=menu] .council-tile small { color: var(--ui-soft); }
+#sheet .council-seal { background-color: var(--ui-ice); }
+#sheet .council-next { color: var(--ui-gold); background: var(--ui-panel); border-color: var(--ui-gold); }
+#sheet :is(.tabs,.index-tabs,.city-mobile-tabs,.city-council,.build-cities,.build-tabs,.build-compact,.attention-tabs,.research-navigation) {
+  background: var(--ui-base); border-color: var(--ui-line);
+}
+#sheet :is(.tabs,.index-tabs,.city-mobile-tabs,.build-tabs,.attention-tabs) button {
+  background: var(--ui-panel); color: var(--ui-soft); border-color: var(--ui-line); border-radius: 4px;
+}
+#sheet :is(.tabs,.index-tabs,.city-mobile-tabs,.build-tabs,.attention-tabs) :is(.active,[aria-pressed=true]) {
+  background: var(--ui-active); color: var(--ui-text); border-color: var(--ui-ice); box-shadow: inset 0 -2px var(--ui-ice);
+}
+#sheet :is(.overview-report,.city-construction,.city-stats,.build-side,.build-catalog,.build-queue,.book-library,.book-reader,.tech-view,.policy-branches,.talk-view,.deal-screen,.science-queue) { background: var(--ui-base); color: var(--ui-text); border-color: var(--ui-line); }
+#sheet :is(.metric,.plot-detail,.current-build,.policy-branch,.deal-screen > section,.research-detail,.belief-effect,.belief-detail,.promotion-options section,.project-effect,.build-detail,.production-supply,.kit-option,.charter section,.supply-crate,.council-tile,.book-facts .line,.research-benefits > div) {
+  background: var(--ui-panel); color: var(--ui-text); border-color: var(--ui-line);
+}
+#sheet :is(.metric strong,.book-facts strong,.article-copy .group h3,.stats dd) { color: var(--ui-ice); }
+#sheet :is(.table th,.study-progress,.book-filters,.book-search,.era-band,.article-era) { background: var(--ui-panel); color: var(--ui-soft); border-color: var(--ui-line); }
+#sheet :is(.table th,.table td) { border-color: var(--ui-line); }
+#sheet .table tbody tr:nth-child(even) { background: #152b477f; }
+#sheet .era-band.band-1 { background: var(--ui-base); }
+#sheet .era-band strong { color: var(--ui-soft); }
+#sheet :is(.tree-node,.policy-node) { background: var(--ui-raised); color: var(--ui-text); border-color: var(--ui-edge); }
+#sheet :is(.tree-node,.policy-node).ready { background: #214766; color: #d6ebff; }
+#sheet :is(.tree-node,.policy-node).known { background: #1b3847; color: var(--ui-success); }
+#sheet :is(.tree-node,.policy-node).locked { background: #162538; color: #b0bdcc; border-color: #35485c; }
+#sheet :is(.tree-node,.policy-node):is(.selected,.active,.current) { outline: 2px solid var(--ui-gold); outline-offset: -2px; }
+#sheet .city-map-area { background: radial-gradient(ellipse at center,#1f4063,var(--ui-base) 73%); }
+#sheet .article-title { background: linear-gradient(90deg,#0d1d35fa,#102340ab), var(--engraving) center / cover; border-bottom: 1px solid var(--ui-edge); }
+#sheet .article-copy { max-width: 77ch; }
+#sheet .article-copy :is(p,li,.line,small) { color: var(--ui-soft); }
+#sheet .article-copy p { font-size: 1rem; line-height: 1.6; }
+#sheet .book-links button, #sheet .book-sources a { background: var(--ui-raised); color: var(--ui-ice); border-color: var(--ui-line); }
+#sheet #index-results button[aria-current=true] { color: var(--ui-text); background: var(--ui-active); border-inline-start-color: var(--ui-ice); }
+#sheet .overview-report { overflow-x: auto; }
+#sheet .overview-report .table { width: 100%; font-variant-numeric: tabular-nums; }
+#sheet .charter-option { border-color: var(--ui-line); }
+#sheet .build-detail { border-bottom-color: var(--ui-ice); }
+
+/* Quantities double as the section switcher in the empire ledger. */
+.empire-totals { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); margin: 0 0 18px; border-block: 1px solid var(--ui-line); }
+.empire-totals button { display: grid; gap: 5px; align-content: center; padding: 12px; text-align: left; background: var(--ui-panel); color: var(--ui-soft); border: 0; border-inline-end: 1px solid var(--ui-line); border-radius: 0; }
+.empire-totals button:last-child { border-inline-end: 0; }
+.empire-totals button[aria-pressed=true] { color: var(--ui-ice); background: var(--ui-raised); box-shadow: inset 0 -3px var(--ui-ice); }
+.empire-totals span { font-size: .87rem; }
+.empire-totals strong { font-size: clamp(22px,2.1vw,30px); font-weight: 650; color: var(--ui-text); font-variant-numeric: tabular-nums; }
+#sheet .city-record { min-width: 0; margin: 0; padding: 16px; background: var(--ui-panel); border: 1px solid var(--ui-line); border-radius: 5px; }
+.city-record header h3 { margin: 0; color: var(--ui-text); font-size: 1.25rem; }
+.city-record header span, .city-record dt { color: var(--ui-soft); font-size: .88rem; }
+.city-record dl { display: grid; grid-template-columns: minmax(65px,.6fr) 1fr; gap: 12px; padding-block: 10px; border-block: 1px solid var(--ui-line); }
+.city-record dd { margin: 3px 0 0; color: var(--ui-text); font-weight: 650; }
+#sheet .city-record footer { position: static; display: flex; justify-content: start; gap: 6px; height: auto; padding: 0; background: transparent; border: 0; }
+.city-record button { min-height: 40px; }
+#sheet .project-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,210px),1fr)); gap: 6px; }
+#sheet .build-catalog .project-grid button {
+  display: grid; grid-template-columns: 44px minmax(0,1fr); grid-template-rows: auto auto;
+  justify-items: start; align-content: center; align-items: center; gap: 2px 10px; padding: 9px;
+  min-height: 68px; text-align: start; background: var(--ui-panel); color: var(--ui-text); border: 1px solid var(--ui-line);
+}
+#sheet .project-grid button > i { grid-row: 1/3; width: 44px; height: 44px; }
+#sheet .project-grid button > span { font-size: .97rem; font-weight: 630; line-height: 1.25; }
+#sheet .project-grid button > small { grid-column: 2; color: var(--ui-soft); }
+#sheet .project-grid button[aria-pressed=true] { border-color: var(--ui-ice); box-shadow: inset 3px 0 var(--ui-ice); }
+#sheet .build-desk, #sheet .city-council, #sheet .council-plan,
+#sheet .science-plan-action, #sheet .belief-effect, #sheet .policy-detail, #sheet .book-sources { background-color: var(--ui-panel); border-color: var(--ui-line); }
+#sheet .pantheon-choice { display: none; }
+#sheet .pantheon-list { grid-template-columns: repeat(auto-fit,minmax(155px,1fr)); gap: 5px; }
+#sheet .pantheon-list button { min-height: 42px; text-align: left; }
+#sheet .pantheon-list button[aria-pressed=true] { border-color: var(--ui-ice); color: var(--ui-ice); }
+@media (min-width:801px) and (min-height:521px) {
+  #sheet[open]:is([data-view=empire],[data-view=governors],[data-view=faith],[data-view=settings],[data-view=ranking]):has(#council-nav:not([hidden])) {
+    width: min(94vw,1080px); height: min(82dvh,670px);
+  }
+}
+@media (max-width:680px) {
+  .empire-totals { margin-bottom: 12px; }
+  .empire-totals button { padding: 8px 4px; text-align: center; }
+  .empire-totals span { font-size: clamp(11px,3vw,13px); }
+  #sheet .empire-ledger thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  #sheet .empire-ledger tbody { display: grid; gap: 8px; }
+  #sheet .empire-ledger tbody tr { display: grid; grid-template-columns: 1fr 1fr; padding: 10px; gap: 8px; background: var(--ui-panel); border: 1px solid var(--ui-line); }
+  #sheet .empire-ledger tbody td { display: block; padding: 0; text-align: left; border: 0; }
+  #sheet .empire-ledger td::before { content: attr(data-label); display: block; color: var(--ui-soft); font-size: 12px; }
+  #sheet .empire-ledger td button { min-height: 44px; }
+  #sheet .steward-roster { grid-template-columns: minmax(0,1fr); }
+  #sheet .city-record button { min-height: 44px; }
+  #sheet .pantheon-list { display: none; }
+  #sheet .pantheon-choice { display: grid; gap: 5px; margin-block: 15px; }
+  #sheet .pantheon-choice select { width: 100%; min-height: 44px; font-size: 16px; }
+  #sheet .pantheon-choice label { color: var(--ui-soft); }
+  #sheet .belief-detail { margin-inline: 0; }
+  #sheet .build-catalog .project-grid { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width:720px) and (min-height:520px) {
+  .worldbar .realm-menu, .worldbar .realm-nav .world-overview, .atlas #research-open, .atlas #next-action,
+  .atlas #events, .atlas .desk-switches button, .atlas #panel button, .atlas .training-clock button { min-height: 44px; }
+  .atlas .sub-tools button { width: 44px; height: 44px; }
+  .atlas .training-clock { top: 105px; }
+  .atlas .map-tools { grid-template-columns: repeat(2,44px); }
+  .atlas .map-tools button { width: 44px; height: 44px; }
+}
+
+/* Archive campaigns use the same surfaces around their own maps and action lists. */
+body.chronicle, body.saga { --paper: var(--ui-base); --ink: var(--ui-text); --line: var(--ui-line); --muted: var(--ui-soft); --teal: var(--ui-ice); --serif: var(--ui-font); background: var(--ui-base); }
+.chronicle main > aside, body.chronicle dialog, body.saga dialog, body.saga :is(.glass,.mast,.tray-head,.domain-head) {
+  background: var(--ui-base); color: var(--ui-text); border-color: var(--ui-line); box-shadow: var(--ui-shadow);
+}
+body.chronicle :is(header,.dialog-title,#council .dialog-title,.map .plate,.map-tools,.float,#council-tabs),
+body.saga :is(.dock,.domain-summary,#plot-detail,.card,.stat,.report) { background: var(--ui-panel); border-color: var(--ui-line); }
+body.chronicle :is(.tabs button,.group button,#council-tabs button,.project,.queue-row,.mode select,.guide-btn,.callout,.seat) {
+  background: var(--ui-panel); color: var(--ui-text); border-color: var(--ui-line);
+}
+body.chronicle .active { background: var(--ui-active) !important; color: var(--ui-text); border-color: var(--ui-ice); }
+body.chronicle :is(.warn,#notice,#council-feedback):not(:empty) { color: var(--ui-gold); }
+body.chronicle .meter { background: var(--ui-line); }
+body.chronicle .meter i { background: var(--ui-ice); }
+body.saga .dock button.active { background: var(--ui-active); color: var(--ui-text); box-shadow: inset 0 -2px var(--ui-ice); }
+body.saga :is(.stats,.domain-tabs,.slot,.action,.project,.btn), body.chronicle .warn { background-color: var(--ui-panel); border-color: var(--ui-line); }
+@media (hover:hover) {
+  #sections .atlas-entry:hover, #hall-sections a:hover, #council-nav button:hover,
+  #sheet .council-tile:hover, #sheet #index-results button:hover,
+  [data-interface] :is(.atlas-action,details > summary):hover { background: var(--ui-raised); color: var(--ui-text); }
+  [data-interface] :is(button,a).primary:hover { background: #ffdd9e; color: #192437; }
+}
+@media (max-width:800px), (max-height:520px) {
+  #sheet[open].game-screen, #sheet[open]:has(#council-nav:not([hidden])) {
+    inset: 0; margin: 0; width: 100%; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0;
+  }
+  #sheet[open]:has(#council-nav:not([hidden])) { grid-template: auto auto auto auto minmax(0,1fr) auto / minmax(0,1fr); }
+  #sheet[open] .dialog-top { padding: max(5px,env(safe-area-inset-top)) 12px 5px; }
+  #council-nav { grid-area: 4/1; display: flex; align-items: center; gap: 12px; padding: 2px 12px; border: 0; border-bottom: 1px solid var(--ui-line); }
+  #council-nav .council-sections { display: none; }
+  #council-nav :is(label,select) { display: block; margin: 0; }
+  #council-nav label { font-size: .86rem; color: var(--ui-soft); }
+  #council-nav select { flex: 1; width: auto; min-height: 44px; color: var(--ui-ice); background-color: var(--ui-deep); border: 0; font-size: 16px; }
+  #sheet:has(#council-nav:not([hidden])) #sheet-body { grid-area: 5/1; }
+  #sheet:has(#council-nav:not([hidden])) #sheet-feedback { grid-row: 6; }
+  #sheet :is(.city-mobile-tabs,.build-tabs,.attention-tabs,.tabs) { flex-wrap: nowrap; overflow-x: auto; }
+  #sheet :is(.city-mobile-tabs,.build-tabs,.attention-tabs,.tabs) button { flex: none; }
+  #sheet :is(.city-mobile-tabs,.build-tabs,.attention-tabs,.tabs,.build-controls,.house-council,.charter) button,
+  #sheet :is(summary,.build-detail button,.settings-actions button), #guide-exit, #guide-recenter,
+  #section-view :is(button,.action), .chronicle #council-tabs button { min-height: 44px; }
+  #sheet .overview-report .table td, #sheet .overview-report .table th { padding: 8px 6px; }
+}

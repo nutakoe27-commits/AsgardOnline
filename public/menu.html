@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-interface="hall">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#142832" />
+    <meta name="theme-color" content="#0b172b" />
     <meta name="asgard-edition" content="hall" />
     <meta name="referrer" content="same-origin" />
     <title>Асгард Онлайн — Главное меню</title>
@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="/menu.css" />
     <link rel="stylesheet" href="/settings.css" />
     <link rel="stylesheet" href="/actions.css" />
+    <link rel="stylesheet" href="/interface.css" />
     <script type="module" src="/visit.mjs"></script>
   </head>
   <body class="at-gate">
@@ -56,6 +57,9 @@
           <a class="atlas-action action-back" href="/#home">Главное меню</a>
           <span id="identity"></span>
         </header>
+        <nav id="hall-sections" aria-label="Разделы главного меню">
+          <a href="/#worlds">Миры</a><a href="/#honour">Зал славы</a><a href="/#profile">Профиль</a><a href="/#boosters">Усиления</a><a href="/#settings">Настройки</a>
+        </nav>
         <div class="landscape">
           <div><h1 id="page-title" tabindex="-1"></h1><p id="world-intro"></p></div>
         </div>

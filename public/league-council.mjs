@@ -66,9 +66,14 @@ export function beliefEffect(name) {
 export function policyPanel(h, choice) {
   if (h.religion) return group('Пантеон',row('Верование',titleOf(h.religion)) + beliefEffect(h.religion));
   const name = h.plannedPantheon || (h.pantheons.includes(choice) ? choice : null);
-  return group('Пантеон', row('Накоплено веры', fmt(h.faith) + ' / 10') +
-    (h.plannedPantheon ? '' : '<div class="gridlist">' + h.pantheons.map(n =>
-      button(titleOf(n),'beliefPick',{name:n},n === name ? 'active' : '',n === name)).join('') + '</div>') +
+  const picker = h.plannedPantheon ? '' :
+    '<div class="pantheon-choice"><label for="pantheon-select">Верование пантеона</label>' +
+    '<select id="pantheon-select"><option value="" disabled' + (!name ? ' selected' : '') +
+    '>Выберите верование</option>' + h.pantheons.map(n => '<option value="' + esc(n) + '"' +
+      (n === name ? ' selected' : '') + '>' + esc(titleOf(n)) + '</option>').join('') + '</select></div>' +
+    '<div class="gridlist pantheon-list">' + h.pantheons.map(n =>
+      button(titleOf(n),'beliefPick',{name:n},n === name ? 'active' : '',n === name)).join('') + '</div>';
+  return group('Пантеон', row('Накоплено веры', fmt(h.faith) + ' / 10') + picker +
     (name ? '<section class="belief-detail"><h3>' + esc(titleOf(name)) + '</h3>' + beliefEffect(name) +
       (h.plannedPantheon ? '<p>В очереди · принятие при накоплении 10 веры</p>' +
         button('Отменить план пантеона','order',{action:'cancelPantheon'}) :
