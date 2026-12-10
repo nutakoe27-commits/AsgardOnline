@@ -95,6 +95,10 @@
         <a class="hall-return atlas-action action-back" href="/">Главное меню</a>
       </div>
       <section class="selection hud" id="selection" aria-live="polite">
+        <button id="city-notice" type="button" aria-controls="map-production" hidden>
+          <strong></strong><span>Очередь пуста <b aria-hidden="true">›</b></span>
+        </button>
+        <div id="city-confirmation" role="status" hidden></div>
         <div id="ground-card" class="unit-card plate context-actions" hidden></div>
         <div id="actor-card" class="unit-card plate">
           <div class="stack-switch context-actions" id="stack-switch" role="group" aria-label="Местность и объекты"></div>
@@ -110,6 +114,14 @@
         </div>
       </section>
       <section id="target-panel" class="target-panel plate context-actions" hidden aria-live="polite"></section>
+      <section id="map-production" aria-labelledby="map-city-title" hidden>
+        <header><span>Производство</span><h2 id="map-city-title" tabindex="-1"></h2></header>
+        <div id="map-city-projects"></div>
+        <footer>
+          <button type="button" id="map-city-return"></button>
+          <button type="button" id="map-city-details">Все проекты и найм</button>
+        </footer>
+      </section>
       <section class="right-dock hud">
         <button id="map-controls-toggle" type="button" aria-controls="map-drawer" aria-expanded="false">
           ⌖ Карта
@@ -154,7 +166,7 @@
         <div id="army-drawer" class="desk-panel" hidden></div>
         <div class="desk-switches">
           <button id="army-toggle" aria-controls="army-drawer" aria-expanded="false">Дружина <span id="enemy-count" aria-hidden="true" hidden></span></button>
-          <button id="projects-toggle" aria-haspopup="dialog" aria-controls="sheet">
+          <button id="projects-toggle" aria-controls="map-production">
             Строить
           </button>
         </div>

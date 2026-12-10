@@ -4873,9 +4873,13 @@ export function trainingRealm(now, scenario = 'realm') {
   const capital = w.cities[k];
   capital.pop = 5;
   capital.food = 19;
-  capital.buildings.push('Monument', 'Granary', 'Library');
-  capital.queue.push('Worker');
-  capital.prod = 28;
+  capital.buildings.push('Monument');
+  if (scenario !== 'scout-city') {
+    capital.buildings.push('Granary');
+    capital.queue.push('Worker');
+    capital.prod = 28;
+  }
+  capital.buildings.push('Library');
   for (const n of around(k, 2)) claim(w, capital, n);
   Object.assign(h, {
     gold: 142,
@@ -4903,7 +4907,7 @@ export function trainingRealm(now, scenario = 'realm') {
   w.works[at(1, 0)] = { improvement: 'Mine' };
   spawn(w, h, 'Worker', at(0, 1));
   spawn(w, h, 'Archer', at(2, 1));
-  spawn(
+  const scout = spawn(
     w,
     h,
     'Scout',
@@ -4985,6 +4989,7 @@ export function trainingRealm(now, scenario = 'realm') {
     }
   }
   notice(h, 'Разведчики нанесли на атлас земли вокруг Хедебю');
+  if (scenario === 'scout-city') command(w, h, {action:'autoExplore', id:scout.id});
   w.revision++;
   return w;
 }

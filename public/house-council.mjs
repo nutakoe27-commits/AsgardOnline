@@ -56,7 +56,7 @@ export function councilMenu(state, practice, scenario, decisions, missed = []) {
     </nav>
     <details class="council-disclosure"><summary>Учения и сценарии</summary><div class="drill-list">
       ${exercises.map(([key, name]) => button(name, 'training', { scenario: key })).join('')}
-      ${practice && ['trade', 'skirmish', 'withdrawal'].includes(scenario) ? button('Повторить это учение', 'replayField') : ''}
+      ${practice && ['scout-city', 'trade', 'skirmish', 'withdrawal'].includes(scenario) ? button('Повторить это учение', 'replayField') : ''}
       ${button(practice ? 'В сетевой сезон' : 'Свободная тренировка', 'mode')}
     </div></details>
     <div class="council-footer">${button('Главное меню и миры', 'hall', {}, 'atlas-action action-home')}</div></div>`;

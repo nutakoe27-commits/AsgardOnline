@@ -1,6 +1,6 @@
 import { rules as R } from './season-rules.mjs';
 import { button, esc, titleOf, fmt, statName, yieldIcon, bar, row } from './league-council.mjs';
-import { availableProjects, projectGrid, projectOrder } from './field-desk.mjs';
+import { availableProjects, portraitClass, projectGrid, projectOrder } from './field-desk.mjs';
 import { productionTimes } from './planning.mjs';
 import { position, timeTag } from './orders-desk.mjs';
 import { marchTime } from './league-world.mjs';
@@ -22,6 +22,32 @@ export function productionSummary(h, c, now) {
     (c.productionHold ? esc(c.productionHold) : '≈ ' + timeTag(productionTimes(h, c, now, [first])[0])) +
     (governorStarted(c) ? ' · наместник' : '') +
     (second ? '<small>Затем — ' + esc(titleOf(second)) + '</small>' : '');
+}
+
+export function mapProductionList(s, c, receipt) {
+  const icon = (type, name) => '<i aria-hidden="true" class="desk-icon ' +
+    portraitClass(type, name) + '"></i>';
+  if (receipt) {
+    const position = c.queue.indexOf(receipt);
+    const state = position === 0 ? (c.productionHold || 'В производстве') : position > 0
+      ? 'В очереди · ' + (position + 1) : c.buildings.includes(receipt) ? 'Построено' : 'Очередь изменилась';
+    return '<div class="city-receipt" role="status">' + icon('buildings', receipt) +
+      '<div><strong>' + esc(titleOf(receipt)) + '</strong><small>' + esc(state) + '</small></div></div>';
+  }
+  const names = availableProjects(c).filter(name => R.buildings[name])
+    .sort((a,b) => R.buildings[a].cost - R.buildings[b].cost || titleOf(a).localeCompare(titleOf(b), 'ru'));
+  const summary = c.queue.length ? '<p class="city-current">Сейчас · ' +
+    productionSummary(s.me, c, s.season.now) + '</p>' : '';
+  if (c.queue.length >= 6) return summary + '<p>Очередь заполнена · 6 из 6</p>';
+  if (s.season.management?.orders === 0) return summary + '<p>Приём приказов приостановлен.</p>';
+  if (!names.length) return summary + '<p>Доступных зданий пока нет.</p>';
+  return summary + '<ul>' + names.map(name => {
+    const label = esc(titleOf(name));
+    const end = productionTimes(s.me, c, s.season.now, [...c.queue, name]).at(-1);
+    return '<li aria-label="' + label + '">' + icon('buildings', name) +
+      '<div><strong>' + label + '</strong><small>' + (end == null ? 'Срок неизвестен' : '≈ ' + timeTag(end)) +
+      '</small></div>' + projectOrder(c, name) + '</li>';
+  }).join('') + '</ul>';
 }
 
 function queueView(s, c, selected) {

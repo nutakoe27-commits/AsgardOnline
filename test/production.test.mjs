@@ -2,9 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {seasonService} from '../league-store.mjs';
-import {productionPreview, trainingRealm, snapshotLeague} from '../public/league-engine.mjs';
+import {command, productionPreview, trainingRealm, snapshotLeague} from '../public/league-engine.mjs';
 import {productionTimes} from '../public/planning.mjs';
-import {nextEmptyCity} from '../public/production-desk.mjs';
+import {mapProductionList, nextEmptyCity} from '../public/production-desk.mjs';
+
+test('a capital can queue a granary while its scout continues surveying', () => {
+  const world = trainingRealm(0, 'scout-city');
+  const initial = snapshotLeague(world, 'practice');
+  const city = initial.me.cities[0];
+  const scout = initial.me.units.find(u => u.autoExplore);
+  assert.ok(scout && scout.k !== city.k);
+  assert.deepEqual(city.queue, []);
+  assert.match(mapProductionList(initial, city, null), /aria-label="Амбар"/);
+  const survey = structuredClone(world.units[scout.id]);
+  const order = {action:'queue', id:city.k, name:'Granary', append:true, expected:[]};
+  command(world, world.houses[0], order);
+  const state = snapshotLeague(world, 'practice');
+  assert.deepEqual(state.me.cities[0].queue, ['Granary']);
+  assert.deepEqual(world.units[scout.id], survey);
+  assert.match(mapProductionList(state, state.me.cities[0], 'Granary'), /В производстве/);
+  assert.doesNotMatch(mapProductionList(state, state.me.cities[0], null), /aria-label="Амбар"/);
+  assert.throws(() => command(world, world.houses[0], order), /Очередь уже изменилась/);
+});
 
 test('city estimates use the same yields as a completed building and preserve the world', () => {
   const w = trainingRealm(0,'realm'), h = w.houses[0], c = w.cities[h.home];

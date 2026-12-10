@@ -12,7 +12,7 @@ import { councilMenu, governorRoster, governorDesk, expeditionDesk } from './hou
 import { boosters, landingPlans, landingSupplies, seasonDayAt, expeditionWindow, supplyTasks } from './booster-rules.mjs';
 import { logisticsKinds } from './commerce.mjs';
 import { articleList, articleText, codexLayout, findArticles } from './encyclopedia.mjs';
-import { productionSummary, productionDesk, nextEmptyCity, futureProjects, projectDetail } from './production-desk.mjs';
+import { productionSummary, productionDesk, mapProductionList, nextEmptyCity, futureProjects, projectDetail } from './production-desk.mjs';
 import { fieldLabels, landTroops, standards, troopSide, nearbyAttackers } from './troop-signals.mjs';
 import { armyGroups, portraitClass } from './field-desk.mjs';
 import { landFacts, installLeagueHelp } from './league-help.mjs';
@@ -74,7 +74,7 @@ const $ = (id) => document.getElementById(id),
   guidedLanding = practice && ['guide','course'].includes(scenario),
   trainingKey = guidedLanding ? storyKey :
     'asgard.training.league.1.' +
-    (['guide', 'course', 'realm', 'siege', 'defense', 'skirmish', 'withdrawal', 'trade', 'valley'].includes(scenario)
+    (['guide', 'course', 'realm', 'scout-city', 'siege', 'defense', 'skirmish', 'withdrawal', 'trade', 'valley'].includes(scenario)
       ? scenario
       : 'landing');
 let bookType = 'all',
@@ -343,6 +343,7 @@ async function refresh(session = false) {
     trackVisit();
     receivedAt = performance.now();
     if (old && old.season.number !== s.season.number) {
+      closeMapProduction();
       selected = null;
       review = null;
       unit = null;
@@ -352,6 +353,7 @@ async function refresh(session = false) {
       toast('Открыт новый сезон');
     }
     if (s.me && (!old?.me || !!s.me.relanded !== !!old.me.relanded)) {
+      closeMapProduction();
       review = null;
       target = preview = null;
       const k = s.me.cities[0]?.k ?? s.me.units[0]?.k ?? s.me.home;
@@ -359,6 +361,14 @@ async function refresh(session = false) {
       inspecting = false;
       unit = s.me.cities.length ? null : s.me.units[0]?.id;
       chart.go(k);
+      if (practice && scenario === 'scout-city') {
+        const scout = s.me.units.find(v => v.type === 'Scout');
+        if (scout) {
+          selected = scout.k;
+          unit = scout.id;
+          chart.go(selected);
+        }
+      }
       if (s.tradeLesson) {
         const wagon = s.me.units.find((u) => u.type === 'Caravan');
         if (wagon) {
@@ -495,6 +505,7 @@ async function destination(k) {
 }
 function select(k, standard) {
   if (!s?.me) return;
+  closeMapProduction();
   beginSoundAction();
   sound(standard ? 'unit' : 'land');
   if (target) {
@@ -513,6 +524,7 @@ function select(k, standard) {
   revealActions($(unit == null ? 'ground-card' : 'panel'));
 }
 function fly(k, id = null, province = false, observed = null) {
+  closeMapProduction();
   inspecting = province;
   inspectedPiece = observed;
   selected = k;
@@ -525,7 +537,82 @@ function fly(k, id = null, province = false, observed = null) {
   render();
 }
 let buildView = null;
+let mapProduction = null;
 const wideDesk = matchMedia('(min-width: 960px) and (min-height: 520px)');
+const cityNotice = $('city-notice');
+const cityConfirmation = $('city-confirmation');
+let cityFeedbackTimer = 0;
+const mapCityPanel = $('map-production');
+function closeMapProduction() {
+  mapProduction = null;
+  mapCityPanel.hidden = true;
+}
+function openMapProduction(city) {
+  if (!city) return;
+  cityConfirmation.hidden = true;
+  mapProduction = { city: city.k, receipt: null, origin: selected, x: chart.x, y: chart.y, z: chart.z };
+  render();
+  $('map-city-projects').scrollTop = 0;
+  $('map-city-title').focus({preventScroll:true});
+}
+function returnFromCity() {
+  if (!mapProduction) return;
+  const {city, receipt, origin, x, y, z} = mapProduction;
+  const c = s.me.cities.find(v => v.k === city);
+  const troop = s.me.units.find(v => v.id === unit);
+  if (troop) selected = troop.k;
+  chart.x = x;
+  chart.y = y;
+  chart.z = z;
+  chart.clamp();
+  if (troop && troop.k !== origin) {
+    const [tx, ty] = chart.screenPoint(troop.k);
+    if (tx < z || tx > chart.el.clientWidth - z || ty < z || ty > chart.el.clientHeight - z)
+      chart.go(troop.k);
+  }
+  chart.shifted();
+  closeMapProduction();
+  if (receipt && c) {
+    const status = c.queue[0] === receipt && !c.productionHold ? ' строится' :
+      c.queue.includes(receipt) ? ' в очереди' : c.buildings.includes(receipt) ? ' · готово' : ' · очередь изменилась';
+    cityConfirmation.textContent = c.name + ' · ' + titleOf(receipt) + status;
+    cityConfirmation.hidden = false;
+    clearTimeout(cityFeedbackTimer);
+    cityFeedbackTimer = setTimeout(() => {
+      cityConfirmation.hidden = true;
+      renderMapProduction(s?.me);
+    }, 4000);
+  }
+  render();
+  $('map').focus({preventScroll:true});
+}
+function renderMapProduction(h) {
+  const active = h && !h.defeated && !s.season.finished && !mentoring();
+  const city = active && mapProduction && h.cities.find(c => c.k === mapProduction.city);
+  if (!city && mapProduction) closeMapProduction();
+  const empty = active && !city && unit != null && !target && s.season.management?.orders !== 0 &&
+    h.cities.find(c => !c.queue.length && !c.governorHasProject);
+  if (!active || target) cityConfirmation.hidden = true;
+  cityNotice.hidden = !empty || !cityConfirmation.hidden;
+  if (empty) {
+    cityNotice.dataset.city = empty.k;
+    cityNotice.firstElementChild.textContent = empty.name + (empty === h.cities[0] ? ' · Столица' : '');
+  }
+  if (!city) return;
+  mapCityPanel.hidden = false;
+  $('map-city-title').textContent = city.name + (city === h.cities[0] ? ' · Столица' : '');
+  const list = $('map-city-projects');
+  const focus = list.contains(document.activeElement) ? document.activeElement : null;
+  setDeskHtml(list, mapProductionList(s, city, mapProduction.receipt));
+  if (focus && !focus.isConnected) {
+    const next = [...list.querySelectorAll('button')].find(b => b.dataset.args === focus.dataset.args);
+    (next || $('map-city-return')).focus({preventScroll:true});
+  }
+  $('map-city-return').textContent = h.units.some(v => v.id === unit) ? '← К отряду' : '← К карте';
+}
+cityNotice.onclick = () => openMapProduction(s.me.cities.find(c => c.k === Number(cityNotice.dataset.city)));
+$('map-city-return').onclick = returnFromCity;
+$('map-city-details').onclick = () => open('production', mapProduction.city);
 function toggleDesk(section, expanded) {
   $(section + '-toggle').setAttribute('aria-expanded', String(expanded));
   $(section + '-drawer').hidden = !expanded;
@@ -582,9 +669,14 @@ $('army-toggle').onclick = () => {
 };
 $('projects-toggle').onclick = () => {
   const cities = s?.me?.cities;
-  if (cities?.length) open('production', (cities.find(c => c.k === selected) || cities[0]).k);
+  if (!cities?.length) return;
+  const city = cities.find(c => c.k === selected) || cities[0];
+  if (mentoring() || target) open('production', city.k);
+  else openMapProduction(city);
 };
 function resetDesk() {
+  const parent = wideDesk.matches ? document.querySelector('.top-right') : $('selection');
+  parent.prepend(cityNotice, cityConfirmation);
   toggleDesk('army', wideDesk.matches);
   if (s?.me) renderDesk(s.me);
 }
@@ -664,6 +756,7 @@ function render(updateDialog = false) {
       : 'До конца · ' + left((world.end - world.now) / gameSpeed());
   $('counter').textContent = practice ? '×60' : '×' + world.speed + ' · ' + world.count + ' / ' + world.limit;
   document.body.classList.toggle('in-lobby', !h || !!h.defeated || !!world.finished);
+  renderMapProduction(h);
   if (world.finished) {
     target = preview = null;
     $('target-panel').hidden = true;
@@ -694,7 +787,7 @@ function render(updateDialog = false) {
     return;
   }
   $('training-clock').hidden = mentoring() || !practice || !h;
-  const showGoal = practice && !mentoring() && h && !['skirmish','trade','siege','withdrawal','defense'].includes(scenario);
+  const showGoal = practice && !mentoring() && h && !['scout-city','skirmish','trade','siege','withdrawal','defense'].includes(scenario);
   $('practice-goal').hidden = !showGoal;
   if (showGoal) $('practice-goal').textContent = practiceObjective(h).title;
   $('realm-title').textContent = h?.name || 'Северный атлас';
@@ -1289,6 +1382,7 @@ async function send(body, cue = orderCue(body)) {
   beginSoundAction();
   const issuedCue = body.action === 'queue' && Object.hasOwn(R.units, body.name) ? 'muster' : cue;
   const submittedTarget = target;
+  const cityOrder = body.action === 'queue' && mapProduction?.city === body.id ? mapProduction : null;
   ++pollToken;
   refreshing = false;
   const input = { ...body, request: requestId(), season: s.season.number, radius: viewRadius(), center };
@@ -1307,6 +1401,7 @@ async function send(body, cue = orderCue(body)) {
       }
     }
     sound(issuedCue);
+    if (cityOrder && mapProduction === cityOrder) cityOrder.receipt = body.name;
     receivedAt = performance.now();
     trackVisit();
     citySupplyCache = null;
@@ -1355,7 +1450,7 @@ async function send(body, cue = orderCue(body)) {
       if (!mentoring()) beginTask(recruit, true);
     }
     if (['reserve','supply'].includes(body.action) && modal === 'supplies' && modalId === body.id && dlg.open) await cityStores(body.id);
-    toast(
+    if (!cityOrder || mapProduction !== cityOrder) toast(
       body.action === 'pioneers' ? 'Столица получила 12 производства. Отведи поселенца минимум на четыре перехода от других городов.' : body.action === 'queueTask' ? 'Поручение принято' : body.action === 'outfit' ? titleOf(body.name) + ' готов к приказам'
         : body.action === 'supply' ? 'Город получил усиление «' + boosters[body.kind].name + '»'
         : body.action === 'found'
@@ -1392,6 +1487,7 @@ for (const [view,label] of councilSections) {
 sectionSelect.onchange = () => open(sectionSelect.value);
 
 function sheet(kind, title, kicker, html) {
+  closeMapProduction();
   const entering = !dlg.open || modal !== kind;
   modal = kind;
   $('city-supply').hidden = !(kind === 'city' && hasCitySupplies());
@@ -2191,7 +2287,19 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (kind === 'supplies') return cityStores(a.id);
-  if (kind === 'order') return send(a);
+  if (kind === 'order') {
+    if (!mapCityPanel.contains(el)) return send(a);
+    if (pending) return;
+    mapCityPanel.setAttribute('aria-busy', 'true');
+    el.textContent = 'Отправляем…';
+    try {
+      await send(a);
+    } finally {
+      mapCityPanel.removeAttribute('aria-busy');
+      if (el.isConnected) el.textContent = 'В очередь';
+    }
+    return;
+  }
   if (modal === 'city' && cityTab === 'queue') {
     if (kind === 'buildNext') {
       const next = nextEmptyCity(s.me.cities,modalId);
@@ -2329,7 +2437,7 @@ document.addEventListener('click', async (e) => {
     dlg.close();
     return send({ action: 'found', id: a.id, name });
   }
-  if (kind === 'replayField' && practice && ['withdrawal', 'skirmish', 'trade'].includes(scenario)) {
+  if (kind === 'replayField' && practice && ['scout-city', 'withdrawal', 'skirmish', 'trade'].includes(scenario)) {
     const now = Date.now();
     saved = { w: trainingRealm(now, scenario), at: now, wall: now };
     savePractice();
@@ -2501,6 +2609,10 @@ dlg.onclick = (e) => {
 };
 document.addEventListener('keydown', (e) => {
   if (dlg.open || e.repeat) return;
+  if (mapProduction && e.key === 'Escape') {
+    e.preventDefault();
+    return returnFromCity();
+  }
   if (target && $('target-panel').querySelector('.march-panel')) {
     if (e.key === 'Enter' && e.target === $('map')) {
       const confirm = $('target-panel').querySelector('[data-act="confirmTarget"]');
@@ -2689,7 +2801,7 @@ if (practice) {
   if (!saved?.w || (!guidedLanding && simNow() >= saved.w.end)) {
     const now = Date.now();
     saved = {
-      w: ['realm', 'siege', 'defense', 'skirmish', 'withdrawal', 'trade', 'valley'].includes(scenario)
+      w: ['realm', 'scout-city', 'siege', 'defense', 'skirmish', 'withdrawal', 'trade', 'valley'].includes(scenario)
         ? trainingRealm(now, scenario)
         : league(now, 1, 481),
       at: now,
