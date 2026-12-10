@@ -27,7 +27,7 @@
   flex: none;
   width: 1.1em;
   height: 1.1em;
-  background: #e4c185;
+  background: currentColor;
 }
 .action-back::before {
   clip-path: polygon(0 50%, 42% 8%, 54% 20%, 31% 43%, 100% 43%, 100% 58%, 31% 58%, 54% 81%, 42% 93%);
@@ -50,7 +50,7 @@ details > summary::after {
   width: .47em;
   height: .47em;
   margin-inline: .5em .15em;
-  border: solid #dec08a;
+  border: solid currentColor;
   border-width: 0 2px 2px 0;
   transform: translateY(-.1em) rotate(45deg);
 }

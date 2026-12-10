@@ -204,3 +204,37 @@ body.saga #details .record :is(time,span) { color: var(--ui-soft); }
     grid-template-columns: 1fr; max-height: none; overflow: visible;
   }
 }
+
+/* Field notes, including the same resource help opened from the council. */
+#game-tooltip strong { color: var(--ui-gold); }
+.atlas #ground-card .province-switch .active {
+  color: var(--ui-text); background: var(--ui-active);
+  box-shadow: inset 0 -3px var(--ui-ice);
+}
+.atlas .roster-empty, .atlas .build-summary small { color: var(--ui-soft); }
+.atlas #ground-card .hostile { --standard-ink: var(--ui-danger); }
+.atlas #ground-card .peaceful { --standard-ink: var(--ui-gold); }
+#sheet :is(.project-effect > span,.kit-option p,.build-queue > p) { color: var(--ui-soft); }
+#sheet .kit-option h3 { color: var(--ui-text); }
+#sheet :is(.project-effect .increase,.mandate-active) { color: var(--ui-success); }
+#sheet .project-effect .decrease { color: var(--ui-danger); }
+#sheet :is(.orders-list small,.task-choices small,.plan-note,.current-task) { color: var(--ui-soft); }
+#sheet .orders-list li::before, .story-goals li::before { color: var(--ui-gold); }
+.story-goals .secured::before { color: var(--ui-success); }
+
+/* Secondary links and unavailable actions are printed on opaque paper. */
+[data-interface=hall] .action:not(.primary) {
+  color: var(--ui-ice); background: var(--ui-panel); border-color: var(--ui-edge);
+}
+[data-interface=hall] .action:not(.primary):hover { background: var(--ui-raised); }
+[data-interface] button:disabled:not(.active,[aria-pressed=true]) {
+  opacity: 1; color: var(--ui-soft); background: var(--ui-raised);
+  border: 1px dashed var(--ui-edge); box-shadow: none;
+}
+body:is(.chronicle,.saga) button.primary:enabled {
+  color: #fff7e2; background: #315d5a; border-color: #244b4b;
+}
+body.saga .compass {
+  color: var(--ui-text); background: var(--ui-panel); text-shadow: none;
+  border: 1px solid var(--ui-line); border-radius: 3px; padding: 2px 5px;
+}
