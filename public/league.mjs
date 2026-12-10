@@ -353,6 +353,9 @@ async function refresh(session = false) {
       toast('Открыт новый сезон');
     }
     if (s.me && (!old?.me || !!s.me.relanded !== !!old.me.relanded)) {
+      if (!practice) {
+        try { localStorage.setItem('asgard.last-world', worldId); } catch {}
+      }
       closeMapProduction();
       review = null;
       target = preview = null;

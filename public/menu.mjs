@@ -1,4 +1,4 @@
-import { guideUrl, firstArrival } from './landing-guide.mjs';
+import { guideUrl, firstArrival, landingStatus } from './landing-guide.mjs';
 import { beginSoundAction, sound } from './game-audio.mjs';
 import { settingsPanel } from './settings.mjs';
 import { boosterPanel, leaderboard, leagueTabs, profilePanel, realDuration } from './menu-panels.mjs';
@@ -20,7 +20,7 @@ function currentTab() {
   return Object.hasOwn(pages, id) ? id : 'home';
 }
 const params = () => new URLSearchParams(location.search);
-let checkingArrival = firstArrival(location, null);
+let checkingArrival = ['active', 'course'].includes(landingStatus()) && firstArrival(location, null);
 let tab = currentTab(),
   activeUrl = location.href,
   roomId = params().get('room');
@@ -283,6 +283,22 @@ function render() {
     $('hint-worlds').textContent = data ? 'Активных миров: ' + activeWorlds(data).length : hallError ? 'Миры недоступны' : 'Загрузка миров…';
     const learn = $('gate-learn').closest('a');
     learn.href = guideUrl;
+    const progress = landingStatus();
+    const settled = data ? activeWorlds(data).filter(w => w.house) : [];
+    let last = null;
+    try { last = localStorage.getItem('asgard.last-world'); } catch {}
+    const matches = data?.rooms.filter(r => r.state === 'playing') || [];
+    const choices = [...settled, ...matches];
+    const world = choices.find(w => w.id === last) || choices[0];
+    const resume = $('gate-resume');
+    resume.hidden = !world;
+    if (world) {
+      resume.href = data.account ? play(world.id) : '/?world=' + encodeURIComponent(world.id);
+      resume.querySelector('strong').textContent = 'Продолжить · ' + world.title;
+      resume.querySelector('small').textContent = world.house ? world.house + ' · Сезон ' + world.number : 'Матч с друзьями · ' + plural(world.hours);
+    }
+    $('gate-learn').textContent = world ? 'Обучение' : progress === 'complete' ? 'Учебный мир' :
+      progress ? 'Продолжить высадку' : 'Начать высадку';
     content.replaceChildren();
     return;
   }
