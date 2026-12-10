@@ -137,8 +137,7 @@ export function profilePanel(profile, account, directory) {
               ' · ' +
               (h.defeated ? 'Дом разгромлен' : h.relanded ? 'Повторная высадка' : 'Дом в игре') +
               '</p>' +
-              '<a class="action primary" href="/play?world=' + encodeURIComponent(id) + '">На карту</a>' +
-              '<details><summary>Экономика и владения</summary>' + details([
+              details([
                 ['Очки', fmt(h.total)],
                 ['Города / жители', h.cities.length + ' / ' + h.population],
                 ['Отряды', h.units],
@@ -155,7 +154,7 @@ export function profilePanel(profile, account, directory) {
                 ['Торговые сделки', h.partners],
                 ['Дома в состоянии войны', h.wars]
               ]) +
-              '</details><details><summary>Из чего сложились очки</summary>' +
+              '<details><summary>Из чего сложились очки</summary>' +
               details(Object.entries(h.breakdown).map(([k, v]) => [breakdown[k] || k, fmt(v)])) +
               '</details>' +
               (h.cities.length
@@ -181,7 +180,9 @@ export function profilePanel(profile, account, directory) {
                   details(Object.entries(h.army).map(([type, n]) => [titleOf(type), n])) +
                   '</details>'
                 : '') +
-              '</article>'
+              '<a class="action" href="/play?world=' +
+              id +
+              '">На карту</a></article>'
           )
           .join('') +
         '</div>'
@@ -226,12 +227,12 @@ export function boosterPanel(profile, world, directory) {
     (s.received
       ? 'Сегодня получено: ' + boosters[s.issuedToday].name + '.'
       : s.stock >= inventoryLimit
-        ? 'Склад полон. Освободите место, чтобы принять следующую поставку.'
+        ? 'Склад полон. Освободи место, чтобы принять следующую поставку.'
         : 'Ближайшая поставка: ' + boosters[s.next].name + '.') +
     ' Новый день начинается в 00:00 UTC. Пропуски сохраняют место в цикле.</p>' +
-    '<p class="next-supply">Следующая награда · <strong>' +
+    '<p class="next-supply">Следующая награда: <strong>' +
     boosters[s.next].name +
-    '</strong></p><details><summary>Календарь поставок</summary><ol class="week" aria-label="Цикл наград за посещения">' +
+    '</strong></p><ol class="week" aria-label="Цикл наград за посещения">' +
     rewardCycle
       .map(
         (k, i) =>
@@ -246,14 +247,10 @@ export function boosterPanel(profile, world, directory) {
           '</span></li>'
       )
       .join('') +
-    '</ol></details>' +
+    '</ol>' +
     details(Object.entries(boosters).map(([kind, b]) => [b.name, s.inventory[kind] || 0]))
   );
   if (!league) return daily + '<p>Сейчас нет публичных лиг.</p>';
-  const taskPriority = task => {
-    const status = plan?.tasks.find(t => t.id === task.id);
-    return status?.claimed ? 2 : status?.count === task.goal ? 0 : 1;
-  };
   return daily + (
     '<div class="section-head"><h2>Сезонное снабжение</h2>' +
     leagueTabs(world, directory) +
@@ -271,7 +268,7 @@ export function boosterPanel(profile, world, directory) {
         ])
       : '') +
     '<h3>Задания сезона</h3><ul class="supply-quests">' +
-    [...supplyTasks].sort((a,b) => taskPriority(a)-taskPriority(b))
+    supplyTasks
       .map((task) => {
         const state = plan?.tasks.find((t) => t.id === task.id);
         const count = state?.count || 0;

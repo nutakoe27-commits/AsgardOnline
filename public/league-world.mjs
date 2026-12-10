@@ -168,7 +168,7 @@ export function landSummary({ incomeTitle, income, features, notice }) {
 
 export function tilePanel(h, t, wallDate = at => at) {
   if (!t) return '<p>Эта земля скрыта туманом. Отправьте отряд на разведку.</p>';
-  let body = row('Местность', titleOf(t.g));
+  let body = row('Координаты', col(t.k) + ' / ' + latitude(t.k)) + row('Местность', titleOf(t.g));
   if (t.work?.road) body += row('Сообщение', titleOf(t.work.road));
   if (t.ford) body += row('Переправа', 'Караван входит и выходит за половину обычного перехода. Свободную переправу занимает отряд ближнего боя. Владелец определяет условия транзита.');
   if (t.river) body += row('Вода', 'Река');
@@ -179,14 +179,13 @@ export function tilePanel(h, t, wallDate = at => at) {
     body += row('Отметка разведки', t.remembered.name) +
       '<p>Поселение вне обзора. Подведите отряд, чтобы узнать, кто им владеет и какие войска там стоят.</p>';
   if (t.v) {
-    body += '<details class="tile-yields"><summary>Доход и обработка участка</summary>' + yieldDetails(t, h.tech);
+    body += yieldDetails(t, h.tech);
     const city = h.cities?.find((c) => c.land.includes(t.k));
     if (city)
       body += row(
         'Работа участка',
         city.k === t.k ? 'Городской центр' : city.worked.includes(t.k) ? 'Обрабатывается' : 'Свободен'
       );
-    body += '</details>';
   }
   if (t.owner) body += row('Владение', 'Дом №' + t.owner);
   if (t.ruin) body += row('Разведка', 'Древние руины');
@@ -209,14 +208,13 @@ export function tilePanel(h, t, wallDate = at => at) {
   if (t.camp) body += row('Лагерь варваров', t.camp + ' защиты');
   for (const v of t.units || []) body += row(titleOf(v.type), 'Дом №' + v.owner + ' · ' + v.hp + '%');
   const foreign = t.c?.owner || t.units?.find((u) => u.owner !== h.seat)?.owner || t.owner;
-  const actions = [];
-  if (t.c?.owner === h.seat) actions.push(button('Управление городом','city',{id:t.k},'primary'));
-  if (foreign && foreign !== h.seat) actions.push(button('Переговоры с домом','diplo',{id:foreign}));
-  if (t.v && t.c?.owner === 0) actions.push(button('Совет вольного города','minorDiplomacy',{id:t.k}));
-
+  if (foreign && foreign !== h.seat)
+    body += button('Открыть дипломатию', 'diplo', { id: foreign }, 'wide');
+  if (t.c?.owner === 0)
+    body += minorDiplomacy(h,t,wallDate);
   if (t.c?.owner > 0 && h.tech.includes('Printing Press'))
-    actions.push(button('Отправить разведчика', 'order', { action: 'spy', k: t.k }));
-  return (actions.length ? '<div class="tile-contacts">'+actions.join('')+'</div>' : '') + body;
+    body += button('Отправить разведчика', 'order', { action: 'spy', k: t.k }, 'wide');
+  return body;
 }
 export function minorDiplomacy(h,t,wallDate) {
   return group(
@@ -250,7 +248,7 @@ export function minorDiplomacy(h,t,wallDate) {
             (t.market.influence >= 60 && t.market.patron !== h.seat && t.market.claim?.seat !== h.seat
               ? button('Заявить покровительство', 'order', { action: 'claimCouncil', k: t.k }, 'wide')
               : '') +
-            '<details><summary>Как получить покровительство</summary><p>При 30 влияния рынок улучшает условия. Для покровительства удерживайте первое место и 60 влияния в течение 6 часов.</p></details>'
+            '<p>При 30 влияния рынок улучшает условия. Для покровительства удерживайте первое место и 60 влияния в течение 6 часов.</p>'
           : '') +
         button('Посольство · 50 золота', 'order', { action: 'envoy', k: t.k }, 'wide') +
         '<p>Уничтожьте лагерь в этих землях, чтобы получить 50 влияния. Город можно захватить отрядом ближнего боя.</p>'

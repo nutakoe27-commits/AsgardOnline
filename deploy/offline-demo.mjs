@@ -1,4 +1,3 @@
-import {offlineInterface} from './offline-interface.mjs';
 // Bundle the private practice game into a downloadable HTML file using native modules.
 import { readFile, writeFile } from 'node:fs/promises';
 
@@ -63,11 +62,10 @@ const style =
     '/fjord.webp',
     'data:image/webp;base64,' +
       (await readFile(new URL('../public/fjord.webp', import.meta.url))).toString('base64')
-  ) + '\n' + (await read('public/actions.css')) + '\n' + (await read('public/settings.css')) + '\n' + await offlineInterface();
+  ) + '\n' + (await read('public/actions.css')) + '\n' + (await read('public/settings.css'));
 const icon =
   'data:image/svg+xml;base64,' + Buffer.from(await read('public/favicon.svg')).toString('base64');
 const html = (await read('public/campaign.html'))
-  .replace('<link rel="stylesheet" href="/interface.css" />', '')
   .replace('<script type="module" src="/visit.mjs"></script>', '')
   .replace(/<link\b[^>]*href="\/campaign.css"[^>]*>/, () => '<style>' + style + '</style>')
   .replace(/<link rel="stylesheet" href="\/hall.css"\s*\/?>/, '')
@@ -75,8 +73,7 @@ const html = (await read('public/campaign.html'))
   .replace('href="/?view=encyclopedia"', 'href="https://asgardmmo.online/?view=encyclopedia"')
   .replace(/<link rel="stylesheet" href="\/actions.css"\s*\/?>/, '')
   .replace('<link rel="stylesheet" href="/settings.css" />', '')
-  .replace('href="/#home"', 'href="https://asgardmmo.online/#home"')
-  .replaceAll('/favicon.svg', icon)
+  .replace('/favicon.svg', icon)
   .replace(
     /<select\b[\s\S]*?<\/select>/,
     '<select id="mode" aria-label="Игровой мир" disabled><option value="practice">Личная демка · 5 с за переход</option></select>'

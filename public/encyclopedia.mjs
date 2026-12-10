@@ -140,14 +140,14 @@ export function findArticles(query, section = 'all') {
 }
 export function codexLayout() {
   return (
-    '<div class="codex"><aside class="book-library"><div class="book-filters"><label for="index-search">Найти статью</label><div class="book-search"><span aria-hidden="true">⌕</span><input id="index-search" type="search" autocomplete="off" enterkeyhint="search" placeholder="Название или свойство"><button id="clear-search" type="button" aria-label="Очистить поиск" hidden>×</button></div><label for="index-section">Раздел</label><select id="index-section"><option value="all">Все разделы</option><option value="pins">Мои закладки</option>' +
+    '<div class="codex"><aside class="book-library"><div class="book-filters"><label for="index-search">Найти статью</label><div class="book-search"><span aria-hidden="true">⌕</span><input id="index-search" type="search" autocomplete="off" enterkeyhint="search" placeholder="Название или свойство"><button id="clear-search" type="button" aria-label="Очистить поиск" hidden>×</button></div><label for="index-section">Раздел</label><select id="index-section"><option value="all">Все разделы</option>' +
     Object.entries(sections)
       .map(([key, [label]]) => '<option value="' + key + '">' + esc(label) + '</option>')
       .join('') +
     '</select></div><div id="index-count" role="status"></div><div id="index-results"><div id="book-entries"></div>' +
-    '<details class="book-sources"><summary>Архив и источники</summary><a class="atlas-action" href="/chronicles">Летописи (архив)</a>' +
+    '<footer class="book-sources"><a class="atlas-action" href="/chronicles">Летописи (архив)</a>' +
     '<a class="atlas-action" download="rules-notices.txt" href="/rules-notices.txt">Авторы и лицензии</a>' +
-    '<a class="atlas-action" download="season-rules.mjs" href="/season-rules.mjs">Исходные таблицы</a></details>' +
+    '<a class="atlas-action" download="season-rules.mjs" href="/season-rules.mjs">Исходные таблицы</a></footer>' +
     '</div></aside><div class="book-reader"><button id="book-back" class="atlas-action action-back" type="button">К списку</button><article id="article" tabindex="-1"></article></div></div>'
   );
 }

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0d192c" />
+    <meta name="theme-color" content="#142832" />
     <meta name="asgard-edition" content="hall" />
     <meta name="referrer" content="same-origin" />
     <title>Асгард Онлайн — Главное меню</title>
@@ -11,45 +11,49 @@
     <link rel="stylesheet" href="/menu.css" />
     <link rel="stylesheet" href="/settings.css" />
     <link rel="stylesheet" href="/actions.css" />
-    <link rel="stylesheet" href="/interface.css" />
     <script type="module" src="/visit.mjs"></script>
   </head>
   <body class="at-gate">
     <main>
       <div id="hall-home">
-        <h1 class="atlas-brand"><img src="/favicon.svg" alt="" width="50" height="50" /><span>Асгард <small>Онлайн</small></span></h1>
+        <div class="chart-print" aria-hidden="true">
+          <div class="chart-frame"></div>
+          <div class="wind-rose"><span>С</span><i></i></div>
+        </div>
+        <h1 class="atlas-brand" aria-label="Асгард Онлайн">
+          <span class="house-standard" aria-hidden="true"></span>
+          <span class="brand-type"><span>Асгард</span><small>Онлайн</small></span>
+        </h1>
         <nav id="sections" aria-label="Главное меню">
           <a class="atlas-entry" href="/?training=guide" aria-labelledby="gate-learn" aria-describedby="hint-learn">
-            <span class="entry-copy"><strong id="gate-learn">Обучение</strong><small id="hint-learn">Первая высадка и основание города</small></span>
+            <span class="house-seal seal-book" aria-hidden="true"></span>
+            <span class="entry-copy"><strong id="gate-learn">Обучение</strong><small id="hint-learn">Железо для гавани · твоя первая высадка</small></span>
           </a>
           <a class="atlas-entry" href="/#worlds" aria-labelledby="gate-worlds" aria-describedby="hint-worlds">
+            <span class="house-seal seal-ship" aria-hidden="true"></span>
             <span class="entry-copy"><strong id="gate-worlds">Миры</strong><small id="hint-worlds">Загрузка миров…</small></span>
           </a>
           <a class="atlas-entry honour-entry" href="/#honour" aria-labelledby="gate-honour" aria-describedby="hint-honour">
+            <span class="house-seal seal-crown" aria-hidden="true"></span>
             <span class="entry-copy"><strong id="gate-honour">Зал славы</strong><small id="hint-honour">Десять лучших домов каждой лиги</small></span>
           </a>
           <a class="atlas-entry" href="/#profile" aria-labelledby="gate-profile" aria-describedby="hint-profile">
+            <span class="house-seal seal-house" aria-hidden="true"></span>
             <span class="entry-copy"><strong id="gate-profile">Мой профиль</strong><small id="hint-profile">Владения и результаты дома</small></span>
           </a>
           <a class="atlas-entry" href="/#boosters" aria-labelledby="gate-boosters" aria-describedby="hint-boosters">
+            <span class="house-seal seal-chest" aria-hidden="true"></span>
             <span class="entry-copy"><strong id="gate-boosters">Усиления</strong><small id="hint-boosters">Припасы и задания сезона</small></span>
           </a>
           <a class="atlas-entry" href="/#settings" aria-labelledby="gate-settings" aria-describedby="hint-settings">
+            <span class="house-seal seal-settings" aria-hidden="true"></span>
             <span class="entry-copy"><strong id="gate-settings">Настройки</strong><small id="hint-settings">Оформление карты</small></span>
           </a>
         </nav>
-        <a id="resume-house" class="action primary" hidden>Продолжить сезон</a>
-        <figure class="hall-chart">
-          <img src="/hedeby-chart.webp" alt="Карта учебной державы с городами Хедебю и Рибе" width="1080" height="1200" />
-          <figcaption><div><strong>Хедебю</strong><span>Карта учебной державы</span></div><a href="/?training=realm">Открыть карту <span aria-hidden="true">↗</span></a></figcaption>
-        </figure>
       </div>
       <div id="section-view" hidden>
         <header class="mast">
           <a class="atlas-action action-back" href="/#home">Главное меню</a>
-          <nav class="hall-links" aria-label="Разделы главного меню">
-            <a href="/#worlds">Миры</a><a href="/#honour">Зал славы</a><a href="/#profile">Мой профиль</a><a href="/#boosters">Усиления</a><a href="/#settings">Настройки</a>
-          </nav>
           <span id="identity"></span>
         </header>
         <div class="landscape">

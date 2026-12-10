@@ -988,7 +988,6 @@ function action(name, v) {
 }
 function renderCouncil() {
   if (confirmNext) {
-    $('#chapter-topic').parentElement.hidden = true;
     setHtml(
       $('#council-content'),
       '<h3>Перейти к следующей летописи?</h3><p>Итог этой партии останется в истории. Вы начнёте с новым городом на другой карте.</p><button data-strategy="nextChronicle">Начать новую партию</button> <button data-strategy="view" data-key="victory">Вернуться</button>'
@@ -1000,23 +999,6 @@ function renderCouncil() {
   $('#chapter').textContent = 'Летопись ' + world.council.number + ' · ' + ERAS[eraOf(world.council.e)];
   setHtml($('#council-tabs'), box.nav);
   setHtml($('#council-content'), box.content);
-  const topics = [...$('#council-content').querySelectorAll('h3')];
-  const jump = $('#chapter-topic');
-  jump.parentElement.hidden = topics.length < 2;
-  const labels = topics.map(h => h.textContent);
-  const key = JSON.stringify(labels);
-  if (jump.dataset.topics !== key) {
-    jump.replaceChildren(new Option('Выберите тему',''), ...labels.map((label,i)=>new Option(label,i)));
-    jump.dataset.topics = key;
-  }
-  jump.onchange = () => {
-    if (!jump.value) return;
-    const topic = topics[Number(jump.value)];
-    topic.tabIndex = -1;
-    topic.focus({preventScroll:true});
-    topic.scrollIntoView({block:'start'});
-    jump.value = '';
-  };
 }
 function strategy(a, k) {
   if (!world || posting) return;

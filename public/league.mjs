@@ -1,4 +1,3 @@
-import { bindIndexes, deskIndex, indexRow, restoreIndexes } from './desk-index.mjs';
 import { tutorialRecorder } from './tutorial-stats.mjs';
 import { tutorialPointer } from './tutorial-pointer.mjs';
 import { storyKey, setArrival } from './landing-guide.mjs';
@@ -15,7 +14,7 @@ import { logisticsKinds } from './commerce.mjs';
 import { articleList, articleText, codexLayout, findArticles } from './encyclopedia.mjs';
 import { productionSummary, productionDesk, nextEmptyCity, futureProjects, projectDetail } from './production-desk.mjs';
 import { fieldLabels, landTroops, standards, troopSide, nearbyAttackers } from './troop-signals.mjs';
-import { projectGrid, armyGroups, portraitClass } from './field-desk.mjs';
+import { armyGroups, portraitClass } from './field-desk.mjs';
 import { landFacts, installLeagueHelp } from './league-help.mjs';
 import {
   league,
@@ -524,7 +523,6 @@ function setDeskHtml(el, html) {
   }
 }
 let rosterPage = 'own', rosterFilter = 'all';
-const rosterQueries = {own:'',recon:''};
 function keepTroopInView(k) {
   if (wideDesk.matches) return;
   const map = chart.el.getBoundingClientRect();
@@ -550,58 +548,30 @@ function renderDesk(h) {
   const drawer = $('army-drawer');
   if (drawer.hidden) return;
   const focus = drawer.contains(document.activeElement) ? document.activeElement : null;
-  const query = rosterQueries[rosterPage].toLocaleLowerCase('ru').replaceAll('ё','е').trim();
-  const matches = u => [titleOf(u.type), position(u.k), s.contactHouses?.[u.owner] || ''].join(' ')
-    .toLocaleLowerCase('ru').replaceAll('ё','е').includes(query);
-  const search = '<label class="roster-search">Найти отряд<input id="army-search" type="search" value="' +
-    esc(rosterQueries[rosterPage]) + '" autocomplete="off"></label>';
-  setDeskHtml(drawer, search + armyGroups(h, contacts, { matches, query, page: rosterPage, filter: rosterFilter, unit, observed: inspecting ? inspectedPiece : null, land: selected, houses: s.contactHouses }));
+  setDeskHtml(drawer, armyGroups(h, contacts, { page: rosterPage, filter: rosterFilter, unit, observed: inspecting ? inspectedPiece : null, land: selected, houses: s.contactHouses }));
   if (focus && !focus.isConnected) {
-    const next = focus.id === 'army-search' ? $('army-search') : focus.id === 'army-filter' ? $('army-filter') : [...drawer.querySelectorAll('button')].find(
+    const next = focus.id === 'army-filter' ? $('army-filter') : [...drawer.querySelectorAll('button')].find(
       b => b.dataset.act === focus.dataset.act && b.dataset.args === focus.dataset.args);
     (next || drawer.querySelector('button[aria-pressed="true"]'))?.focus({ preventScroll: true });
   }
 }
-$('army-drawer').oninput = e => {
-  if (e.target.id !== 'army-search') return;
-  const {value,selectionStart,selectionEnd} = e.target;
-  rosterQueries[rosterPage] = value;
-  renderDesk(s.me);
-  $('army-search').setSelectionRange(selectionStart,selectionEnd);
-};
 $('army-drawer').onchange = e => {
   if (e.target.id !== 'army-filter') return;
   rosterFilter = e.target.value;
   renderDesk(s.me);
 };
-// Keep the map clear on entry; remember the player's choice for the wide roster.
-let wideRosterOpen = false;
-try { wideRosterOpen = localStorage.getItem('asgard.roster.open') === '1'; } catch {}
 $('army-toggle').onclick = () => {
   if (!s?.me) return;
-  const expanded = $('army-drawer').hidden;
-  toggleDesk('army', expanded);
-  if (wideDesk.matches) {
-    wideRosterOpen = expanded;
-    try { localStorage.setItem('asgard.roster.open', expanded ? '1' : '0'); } catch {}
-  }
+  toggleDesk('army', $('army-drawer').hidden);
   renderDesk(s.me);
   updateGuide();
-};
-$('council-jump').onchange = async e => {
-  const kind = e.target.value;
-  if (!kind) return;
-  const city = s?.me?.cities.find(c => c.k === selected) || s?.me?.cities[0];
-  if (kind === 'city' && !city) return;
-  await open(kind, kind === 'city' ? city.k : null);
-  $('sheet-title').focus({preventScroll:true});
 };
 $('projects-toggle').onclick = () => {
   const cities = s?.me?.cities;
   if (cities?.length) open('production', (cities.find(c => c.k === selected) || cities[0]).k);
 };
 function resetDesk() {
-  toggleDesk('army', wideDesk.matches && wideRosterOpen);
+  toggleDesk('army', wideDesk.matches);
   if (s?.me) renderDesk(s.me);
 }
 wideDesk.addEventListener('change', () => { resetDesk(); if (s) render(); });
@@ -723,6 +693,13 @@ function render(updateDialog = false) {
       const full = world.count >= world.limit;
       const bonuses = hasCitySupplies() && !world.landingPlans ? landingSupplies.filter((b) => b.day <= seasonDayAt(world.start, world.now)) : [];
       $('lobby-panel').innerHTML =
+        '<p>Высадите поселенца, заложите город и приведите свой дом к первому месту по очкам.</p>' +
+        row('Начало сезона', dates(world.realStart ?? world.start)) +
+        row('Общий финиш', dates(world.realEnd ?? world.end)) +
+        row('Место в мире', world.count + ' из ' + world.limit) +
+        (bonuses.length && !full ? row('Резерв при первой высадке',
+          bonuses.map((b) => boosters[b.kind].name).join(' · ')) : '') +
+        (world.landingPlans && seasonDayAt(world.start,world.now)>=4 && !full ? '<p>После основания города откройте «Снабжение» и выберите набор для поздней высадки.</p>' : '') +
         group(
           'Ваш дом',
           world.waiting
@@ -739,19 +716,10 @@ function render(updateDialog = false) {
                 '</select>' +
                 primary('Войти в сезон', 'join')
         ) +
-        '<details class="lobby-conditions"><summary>Условия сезона и высадки</summary>' +
-        '<p>Высадите поселенца, заложите город и приведите свой дом к первому месту по очкам.</p>' +
-        row('Начало сезона', dates(world.realStart ?? world.start)) +
-        row('Общий финиш', dates(world.realEnd ?? world.end)) +
-        row('Место в мире', world.count + ' из ' + world.limit) +
-        (bonuses.length && !full ? row('Резерв при первой высадке',
-          bonuses.map((b) => boosters[b.kind].name).join(' · ')) : '') +
-        (world.landingPlans && seasonDayAt(world.start,world.now)>=4 && !full ? '<p>После основания города откройте «Снабжение» и выберите набор для поздней высадки.</p>' : '') + '</details>' +
-        '<details class="lobby-training"><summary>Учебные сценарии</summary><div>' +
-        button('Города Хедебю и Рибе', 'training', { scenario: 'realm' }) +
-        button('Бой за поселенца', 'training', { scenario: 'skirmish' }) +
-        button('Торговый тракт', 'training', { scenario: 'trade' }) +
-        button('Учебная осада', 'training', { scenario: 'siege' }) + '</div></details>';
+        button('Открыть учебную державу', 'training', { scenario: 'realm' }, 'wide') +
+        button('Бой за поселенца', 'training', { scenario: 'skirmish' }, 'wide') +
+        button('Торговый тракт', 'training', { scenario: 'trade' }, 'wide') +
+        button('Учебная осада', 'training', { scenario: 'siege' }, 'wide');
     }
     return;
   }
@@ -1110,23 +1078,13 @@ function showProduction(c) {
   const same = dlg.open && (modal === 'city' && cityTab === 'queue') && buildView?.city === c.k;
   const scroll = same ? [...dlg.querySelectorAll('.build-catalog,.build-queue,.build-detail')].map(el=>el.scrollTop) : [];
   const focus = same && dlg.contains(document.activeElement) ? document.activeElement : null;
-  const selection = focus?.id === 'project-search' ? [focus.selectionStart,focus.selectionEnd] : null;
-  if (!same) buildView = {city:c.k,mode:'build',query:'',name:null,slot:null,later:false,queueOpen:false};
+  if (!same) buildView = {city:c.k,mode:'build',name:null,slot:null,later:false,queueOpen:false};
   const signature = JSON.stringify(c.queue);
   if (buildView.signature !== signature) buildView.slot = null;
   buildView.signature = signature;
   if (!c.options.includes(buildView.name) || (R.buildings[buildView.name] && c.queue.includes(buildView.name))) buildView.name = null;
   sheet('city',c.name,'Управление городом',cityScreen(s,c,cityPlot,'queue',productionDesk(s,c,buildView)));
   $('build-city').onchange = e => open('production',Number(e.target.value));
-  const search = $('project-search');
-  search.oninput = () => {
-    buildView.query = search.value;
-    $('build-options').innerHTML = projectGrid(c, buildView.name, buildView.mode, search.value);
-  };
-  if (selection) {
-    search.focus({preventScroll:true});
-    search.setSelectionRange(...selection);
-  }
   [...dlg.querySelectorAll('.build-catalog,.build-queue,.build-detail')].forEach((el,i)=>el.scrollTop=scroll[i] || 0);
   if (focus?.id === 'build-city') $('build-city').focus({preventScroll:true});
   else if (focus?.dataset.act) [...dlg.querySelectorAll('button[data-act]')].find(el=>
@@ -1252,7 +1210,7 @@ async function cityStores(id) {
     if (!current()) return;
     if (data.season !== season) throw Error('Сезон сменился. Откройте карту заново.');
     citySupplyCache = {key:season+'/'+id,at:Date.now(),data:Promise.resolve(data)};
-    const cards = [...data.items].sort((a,b) => Number(Boolean(a.blocked)) - Number(Boolean(b.blocked)))
+    const cards = data.items
       .map((item) => {
         const b = boosters[item.kind];
         return (
@@ -1285,13 +1243,12 @@ async function cityStores(id) {
         esc(boosters[task.kind].name) + '</p></div>' + button('Забрать', 'claimSupply', {id:city.k, task:id, season}) + '</div>';
     }).join('');
     $('sheet-body').innerHTML =
-      back + (city.outfits ? button('Снарядить экспедицию', 'outfit', {id}, 'council-next') : '') +
+      back + reservePanel(data.assistance,id) + (city.outfits ? button('Снарядить экспедицию', 'outfit', {id}, 'council-next') : '') +
       (claims ? '<section><h3>Награды за задания</h3>' + claims + '</section>' : '') +
-      reservePanel(data.assistance,id) +
-      '<h3>Запасы города</h3>' +
+      '<p>Резерв этой лиги расходуется первым. Из общего ежедневного запаса можно применить одно усиление в сутки на обе лиги.</p>' +
       '<div class="city-supplies">' +
       cards +
-      '</div><details><summary>Как расходуются припасы</summary><p>Сначала расходуется резерв этой лиги. Из общего ежедневного запаса можно применить одно усиление в сутки на обе лиги.</p></details><div class="supply-links">' +
+      '</div><div class="supply-links">' +
       button('Обновить запасы', 'supplies', { id }) +
       '<a class="atlas-action" href="/?league=' +
       encodeURIComponent(worldId) +
@@ -1395,49 +1352,11 @@ async function send(body, cue = orderCue(body)) {
     pending = false;
   }
 }
-bindIndexes(dlg);
-const studyModes = {science:'list', policy:'list'};
-let studyReading = false;
-function showStudy(scrollToChoice = false) {
-  const desk = dlg.querySelector('.study-desk');
-  if (!desk) return;
-  const mode = studyModes[modal];
-  desk.dataset.mode = mode;
-  desk.classList.toggle('inspect', studyReading);
-  desk.querySelector('.study-options').hidden = mode !== 'list';
-  desk.querySelector('.study-graph').hidden = mode !== 'tree';
-  for (const b of desk.querySelectorAll('[data-study-mode]')) b.setAttribute('aria-pressed', b.dataset.studyMode === mode);
-  if (mode === 'tree') {
-    if (modal === 'policy') drawPolicyLinks();
-    if (scrollToChoice) desk.querySelector('.tree-node.selected,.policy-node.active')?.scrollIntoView({block:'nearest',inline:'center'});
-  }
-}
-dlg.addEventListener('click', e => {
-  const mode = e.target.closest('[data-study-mode]');
-  if (mode || e.target.closest('[data-study-back]')) {
-    if (mode) studyModes[modal] = mode.dataset.studyMode;
-    studyReading = false;
-    showStudy(true);
-    if (!mode) dlg.querySelector(studyModes[modal] === 'list' ? '[data-find]' : '.tree-scroll,.policy-node.active')?.focus();
-  }
-});
 function sheet(kind, title, kicker, html) {
   const entering = !dlg.open || modal !== kind;
-  const currentIndex = !entering && dlg.querySelector('.index-list');
-  const listTop = currentIndex?.scrollTop || 0;
-  const indexFocus = !entering && ['find','scope'].find(key => document.activeElement?.hasAttribute('data-'+key));
-  if (entering) studyReading = false;
   modal = kind;
   $('city-supply').hidden = !(kind === 'city' && hasCitySupplies());
   dlg.dataset.view = kind;
-  const jump = $('council-jump');
-  jump.hidden = !s?.me || s.me.defeated || guidedLanding;
-  if (!jump.hidden) {
-    jump.value = '';
-    for (const option of jump.options) {
-      option.disabled = option.value === kind || (option.value === 'city' && !s.me.cities.length);
-    }
-  }
   dlg.classList.toggle(
     'game-screen',
     ['city', 'science', 'policy', 'faith', 'empire', 'diplo', 'book', 'ranking'].includes(kind)
@@ -1445,11 +1364,6 @@ function sheet(kind, title, kicker, html) {
   $('sheet-title').textContent = title;
   $('sheet-kicker').textContent = kicker;
   $('sheet-body').innerHTML = html;
-  restoreIndexes(dlg);
-  showStudy();
-  const nextIndex = dlg.querySelector('.index-list');
-  if (nextIndex) nextIndex.scrollTop = listTop;
-  if (indexFocus) dlg.querySelector('[data-'+indexFocus+']')?.focus({preventScroll:true});
   $('sheet-feedback').hidden = true;
   if (!dlg.open) dlg.showModal();
   updateGuide();
@@ -1583,12 +1497,16 @@ function drawFronts(id) {
         ? combatTimer('Обстрел гарнизона', ownCity.lastShot - HOUR, ownCity.lastShot, 'Готов к залпу')
         : '') +
       combatTimer('До штурма', g.start, g.ready, 'Штурм открыт') +
-      '<div class="front-actions">' + actions + bombard +
-      (defending ? button('К гарнизону', 'frontCity', { k: c.k }) : '') + '</div>' +
-      (orders ? '<h3>Отданные приказы</h3>' + orders : '') +
-      '<details><summary>' + (defending ? 'Как снять осаду' : 'Как взять город') + '</summary><p>' +
-      (defending ? 'Отбейте все отряды ближнего боя осаждающего дома на соседних землях, чтобы снять осаду.' :
-        'Удерживайте ближний отряд у стен. После подготовки он сможет занять город с проломленными стенами.') + '</p></details>' +
+      '<p>' +
+      (defending
+        ? 'Отбейте все отряды ближнего боя осаждающего дома на соседних землях, чтобы снять осаду.'
+        : 'Удерживайте ближний отряд у стен. После подготовки он сможет занять город с проломленными стенами.') +
+      '</p><div class="front-actions">' +
+      orders +
+      bombard +
+      actions +
+      (defending ? button('К гарнизону', 'frontCity', { k: c.k }) : '') +
+      '</div>' +
       (practice && ['siege', 'defense'].includes(scenario)
         ? button(defending ? 'Учебная осада' : 'Учебная оборона', 'training', {
             scenario: defending ? 'siege' : 'defense'
@@ -1699,14 +1617,13 @@ async function open(kind, id = null) {
     return;
   }
   if (kind === 'events' && h) {
-    const news = (h.dispatches || []).slice().reverse().map(entry =>
-      indexRow('<article class="realm-record"><div><strong>' + esc(entry.text) + '</strong></div>' +
-        (Number.isInteger(entry.k) ? button('Перейти','visitDispatch',{kind:entry.kind,k:entry.k,unit:entry.unit}) : '') +
-        '</article>', entry.text, 'dispatch'));
-    const log = h.log.map(text => indexRow('<p class="journal-line">'+esc(text)+'</p>',text,'log'));
-    sheet(kind,'Уведомления',h.name, news.length || log.length ? deskIndex('journal','Найти событие',
-      [...news,...log].join(''), [['','Все записи'],['dispatch','Донесения'],['log','Журнал дома']]) :
-      '<p>Пока нет событий. Здесь появятся донесения ваших отрядов и городов.</p>');
+    if (visits.missed.length) return open('menu');
+    sheet(
+      'events',
+      'Уведомления',
+      h.name,
+      h.log.map((n) => '<div class="entry">' + esc(n) + '</div>').join('') || '<p>Новых событий нет.</p>'
+    );
     return;
   }
   if (kind === 'minorDiplomacy' && h) {
@@ -1773,13 +1690,22 @@ async function open(kind, id = null) {
                 .join(', ') + (result.winners.length > 4 ? ' и ещё ' + (result.winners.length - 4) : '')
             )
           : '') +
-        (result.rows.length ? deskIndex('rank-'+n,'Найти дом на этой странице', result.rows.map(v => {
-          const own = h && v.seat === h.seat && !rankSeason;
-          return indexRow('<article class="realm-record rank-record' + (own ? ' is-own' : '') + '"><b class="place">' +
-            v.rank + '</b><div><strong>' + esc(v.name) + (own ? ' · Ваш дом' : '') + '</strong><small>' +
-            fmt(v.total) + ' очк.</small></div>' +
-            (h && !own && !result.final && !rankSeason ? button('Переговоры','diplo',{id:v.seat}) : '') + '</article>', v.name);
-        }).join('')) : '') +
+        '<table class="table"><thead><tr><th>Место</th><th>Дом</th><th>Очки</th></tr></thead><tbody>' +
+        result.rows
+          .map(
+            (v) =>
+              '<tr><td>' +
+              v.rank +
+              '</td><td>' +
+              (h && v.seat !== h.seat && !result.final
+                ? button(v.name, 'diplo', { id: v.seat })
+                : esc(v.name)) +
+              '</td><td>' +
+              v.total +
+              '</td></tr>'
+          )
+          .join('') +
+        '</tbody></table>' +
         (!result.rows.length ? '<p>Пока никто не вступил.</p>' : '') +
         '<div class="line-buttons">' +
         (result.page > 1 ? button('←', 'page', { n: result.page - 1 }) : '') +
@@ -1788,7 +1714,6 @@ async function open(kind, id = null) {
         '</div>' +
         (n > 1 ? button('Сезон ' + (n - 1), 'archive', { n: n - 1 }) : '') +
         (rankSeason ? button('Действующий сезон', 'archive', { n: 0 }) : '');
-      restoreIndexes(dlg);
     } catch (e) {
       $('sheet-body').textContent = e.message;
     }
@@ -1840,20 +1765,9 @@ async function open(kind, id = null) {
     }
     if (kind === 'production') cityTab = 'queue';
     if (cityTab === 'queue') return showProduction(c);
-    const previous = previousCity === c.k && dlg.querySelector('.city-scroll');
-    const sameTab = previous && previous.classList.contains('residents') === (cityTab === 'stats');
-    const oldScroll = sameTab ? previous.scrollTop : 0;
-    const detailOpen = sameTab && previous.querySelector('.land-record')?.open;
-    const focused = sameTab && previous.contains(document.activeElement) ? document.activeElement : null;
+    const oldScroll = document.querySelector('.city-construction')?.scrollTop || 0;
     sheet('city', c.name, 'Управление городом', cityScreen(s, c, cityPlot, cityTab));
-    const scroller = dlg.querySelector('.city-scroll');
-    const record = scroller.querySelector('.land-record');
-    if (record) record.open = Boolean(detailOpen);
-    scroller.scrollTop = oldScroll;
-    if (focused?.dataset.act) {
-      [...scroller.querySelectorAll('[data-act]')].find(el => el.dataset.act === focused.dataset.act &&
-        el.dataset.args === focused.dataset.args)?.focus({preventScroll:true});
-    }
+    document.querySelector('.city-construction').scrollTop = oldScroll;
     updateCombatTimers();
     return;
   }
@@ -1861,16 +1775,19 @@ async function open(kind, id = null) {
     const old = dlg.open && modal === kind ? document.querySelector('.tree-scroll') : null,
       pos = old ? [old.scrollLeft, old.scrollTop] : null;
     if (!old) techChoice = R.tech[id] ? id : h.target || h.research[0] || h.tech.at(-1);
-    sheet(kind, 'Исследования', 'Наука · ' + fmt(h.science), scienceScreen(h, techChoice, s.season.now));
+    sheet(kind, 'Древо технологий', 'Наука · ' + fmt(h.science), scienceScreen(h, techChoice, s.season.now));
     navigateResearch(dlg.querySelector('.tree-scroll'));
     drawTechLinks($('tech-links'), h);
     if (pos) document.querySelector('.tree-scroll').scrollTo(...pos);
-    else showStudy(true);
-    updateCombatTimers();
+    else
+      document
+        .querySelector('.tree-node.selected')
+        ?.scrollIntoView({ block: 'nearest', inline: 'center' });
     return;
   }
   if (kind === 'policy') {
     sheet(kind, 'Общественные институты', 'Культура · ' + fmt(h.culture), institutions(h, policyChoice));
+    drawPolicyLinks();
     return;
   }
   if (kind === 'faith') {
@@ -1901,12 +1818,6 @@ async function open(kind, id = null) {
         button(h.canPlanReligion && (!h.religion || h.faith < 100) ? 'В очередь · 100 веры' : 'Основать · 100 веры','religion',{id:h.cities[0].k},'primary'));
     }
     sheet(kind,'Религия','Вера · '+fmt(h.faith),body);
-    const pantheon = $('pantheon-choice');
-    if (pantheon) pantheon.onchange = async () => {
-      beliefChoice = pantheon.value;
-      await open('faith');
-      $('pantheon-choice')?.focus({preventScroll:true});
-    };
     if ($('faith-name') && form['faith-name'] !== undefined) $('faith-name').value = form['faith-name'];
     for (const select of dlg.querySelectorAll('#founder,#follower,#enhancer')) {
       if (form[select.id]) select.value = form[select.id];
@@ -1923,23 +1834,12 @@ async function open(kind, id = null) {
     );
   else if (kind === 'diplo') {
     const name = houseNames.get(id) || 'Дом №' + id;
-    sheet('diplo', name, 'Дипломатия', button('Все дома','ranking',{},'atlas-action action-back') +
-      diplomacyScreen(h, id, name, diplomacyTab, tradeGood, wallDate));
+    sheet('diplo', name, 'Дипломатия', diplomacyScreen(h, id, name, diplomacyTab, tradeGood, wallDate));
   }
 }
-const pinKey = 'asgard.bookmarks.v1';
-function loadPins() {
-  try {
-    const list = JSON.parse(localStorage.getItem(pinKey) || '[]');
-    return new Set(Array.isArray(list) ? list.filter(v => typeof v === 'string') : []);
-  } catch { return new Set(); }
-}
-const bookPins = loadPins();
-function pinId(entry) { return entry.type + '/' + entry.name; }
 function filterBook() {
   bookLimit = 60;
-  bookMatches = findArticles(bookQuery, bookType === 'pins' ? 'all' : bookType);
-  if (bookType === 'pins') bookMatches = bookMatches.filter(v => bookPins.has(pinId({type:v.type,name:v.d.name})));
+  bookMatches = findArticles(bookQuery, bookType);
   dlg.classList.remove('reading-article');
   $('clear-search').hidden = !bookQuery;
   $('index-results').scrollTop = 0;
@@ -1955,7 +1855,7 @@ function filterBook() {
 function showBookList() {
   $('book-entries').innerHTML = bookMatches.length
     ? articleList(bookMatches, bookLimit)
-    : bookType === 'pins' && !bookPins.size ? '<p class="book-empty">Откройте статью и нажмите «В закладки», чтобы сохранить её на этом устройстве.</p>' : '<p class="book-empty">Совпадений нет. Попробуйте другое название или выберите «Все разделы».</p>';
+    : '<p class="book-empty">Совпадений нет. Попробуйте другое название или выберите «Все разделы».</p>';
 }
 function readArticle(type, name, reading = true) {
   bookEntry = { type, name };
@@ -1967,18 +1867,7 @@ function readArticle(type, name, reading = true) {
   selected?.setAttribute('aria-current', 'true');
   const era = s?.eras?.[s.me?.seat] ?? 0;
   $('article').innerHTML = articleText(type, name, era);
-  $('article').querySelector('.article-title')?.insertAdjacentHTML('afterend','<button type="button" class="book-pin"></button>');
   const selector = $('article-era');
-  const pin = dlg.querySelector('.book-pin');
-  pin.textContent = bookPins.has(pinId(bookEntry)) ? 'Убрать закладку' : 'В закладки';
-  pin.setAttribute('aria-pressed', bookPins.has(pinId(bookEntry)));
-  pin.onclick = () => {
-    const id = pinId(bookEntry);
-    if (bookPins.has(id)) bookPins.delete(id); else bookPins.add(id);
-    try { localStorage.setItem(pinKey,JSON.stringify([...bookPins])); } catch {}
-    if (bookType === 'pins') { filterBook(); $('index-section').focus(); }
-    else { pin.textContent = bookPins.has(id) ? 'Убрать закладку' : 'В закладки'; pin.setAttribute('aria-pressed',bookPins.has(id)); }
-  };
   if (selector)
     selector.onchange = () => {
       $('article').querySelector('.article-title').dataset.artEra = selector.value;
@@ -2256,7 +2145,7 @@ document.addEventListener('click', async (e) => {
     }
     if (kind === 'buildTech') return open('science',a.name);
     if (kind === 'projectPick') { buildView.name = a.name; buildView.queueOpen = false; }
-    else if (kind === 'buildMode') { buildView.mode = a.mode; buildView.name = null; buildView.query = ''; }
+    else if (kind === 'buildMode') { buildView.mode = a.mode; buildView.name = null; }
     else if (kind === 'buildDismiss') buildView.name = null;
     else if (kind === 'buildSlot') buildView.slot = buildView.slot === a.i ? null : a.i;
     else if (kind === 'buildPane') { buildView.queueOpen = !buildView.queueOpen; buildView.name = null; }
@@ -2334,44 +2223,29 @@ document.addEventListener('click', async (e) => {
   }
   if (kind === 'nextResearch') {
     techChoice = a.name;
-    studyReading = true;
-    await open('science');
-    showStudy(true);
-    dlg.querySelector('.study-inspector')?.focus({preventScroll:true});
+    open('science');
+    dlg.querySelector('.tree-node.selected')?.scrollIntoView({block:'nearest', inline:'center'});
     return;
   }
   if (kind === 'techPick') {
     techChoice = a.name;
-    studyReading = true;
-    await open('science');
-    dlg.querySelector('.study-inspector')?.focus({preventScroll:true});
-    return;
+    return open('science');
   }
-  if (kind === 'beliefPick') {
-    beliefChoice = a.name;
-    await open('faith');
-    if (!e.detail) dlg.querySelector('[data-act="beliefPick"][aria-pressed="true"]')?.focus({preventScroll:true});
-    return;
-  }
+  if (kind === 'beliefPick') { beliefChoice = a.name; return open('faith'); }
   if (kind === 'policyPick') {
     policyChoice = a.name;
-    studyReading = true;
-    await open('policy');
-    dlg.querySelector('.study-inspector')?.focus({preventScroll:true});
-    return;
+    return open('policy');
   }
   if (kind === 'cityPlot') {
     cityPlot = a.k;
     open('city', a.id);
     revealActions(dlg.querySelector('.land-choice'));
-    if (dlg.querySelector('.land-record')?.open) revealActions(dlg.querySelector('.plot-detail'));
+    revealActions(dlg.querySelector('.plot-detail'));
     return;
   }
   if (kind === 'cityTab') {
     cityTab = a.tab;
-    await open('city', modalId);
-    if (!e.detail) dlg.querySelector('.city-mobile-tabs button.active')?.focus({preventScroll:true});
-    return;
+    return open('city', modalId);
   }
   if (kind === 'cycleCity') {
     const cities = s.me.cities,
@@ -2636,7 +2510,7 @@ $('out').onclick = () => chart.zoom(1 / 1.2);
 let guideLand = null, guideActor = null, storyStats;
 const mentor = guidedLanding && tutorialPointer(
   () => mentoring() && !!s?.me,
-  el => !!el.closest?.('#map, #in, #out, #map-controls-toggle, #mini, #mini-toggle, #mini-scale, #guide-recenter, #guide-checklist, #guide-exit, #city-name'),
+  el => !!el.closest?.('#map, #in, #out, #map-controls-toggle, #mini, #mini-toggle, #mini-scale, #guide-recenter, #guide-exit, #city-name'),
   () => storyStats?.warning()
 );
 function inspectTrainingLand(k) {
@@ -2645,11 +2519,6 @@ function inspectTrainingLand(k) {
   const name = t?.g ? titleOf(t.g) : 'Неразведанная земля';
   mentor.warn(valid(k) ? name + ' · ' + col(k) + ' / ' + latitude(k) : '');
 }
-$('guide-checklist').onclick = () => {
-  const hidden = !$('story-goals').hidden;
-  $('story-goals').hidden = hidden;
-  $('guide-checklist').setAttribute('aria-expanded',!hidden);
-};
 $('guide-recenter').onclick = () => {
   const k = guideLand ?? preview?.k ?? selected ?? s?.me?.home;
   if (valid(k)) chart.frameExpedition(k,[k],$('target-panel').hidden ? $('selection') : $('target-panel'));
@@ -2673,7 +2542,7 @@ function updateGuide() {
   const visible = selector => [...root.querySelectorAll(selector)].find(el => !el.disabled && el.getClientRects().length);
   const card = storyInstruction(state, {
     view:dlg.open ? (modal === 'city' && cityTab === 'queue' ? 'production' : modal) : '', unit, selected, inspect:inspecting, target, preview,
-    technology:visible('.study-inspector') ? techChoice : null, project:buildView?.name, visible
+    technology:techChoice, project:buildView?.name, visible
   });
   const panel = $('landing-guide'), host = $(dlg.open ? 'guide-in-sheet' : 'guide-slot');
   if (panel.parentElement !== host) host.append(panel);

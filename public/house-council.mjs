@@ -1,4 +1,3 @@
-import { deskIndex, indexRow } from './desk-index.mjs';
 import { fieldLabels } from './troop-signals.mjs';
 import { cityAttention } from './planning.mjs';
 import { returnReport, position } from './orders-desk.mjs';
@@ -48,17 +47,12 @@ export function councilMenu(state, practice, scenario, decisions, missed = []) {
     ${active && h.valley ? '<details class="council-disclosure"><summary>Земли стартовой долины</summary><div class="drill-list">' +
       (h.valley.length ? h.valley.map(v=>button(v.name+' · '+v.detail,'frontCity',{k:v.k})).join('') :
         '<p>Разведайте окрестности места высадки. Здесь появятся найденные переправа, рудник и вольный рынок.</p>') + '</div></details>' : ''}
-    <h3 class="council-section">Управление</h3><nav class="council-grid" aria-label="Дела дома">
+    <nav class="council-grid" aria-label="Дела дома">
     ${active && city ? tile('Города и наместники', 'Назначения и гарнизон', 'governors', {}, 75) : ''}
-    ${active ? tile('Держава', 'Владения и войска', 'empire', {}, 25) : ''}
-    ${active ? tile('Исследования', 'Технологии и очередь', 'science', {}, 0) : ''}
-    ${active ? tile('Институты', 'Культура и законы', 'policy', {}, 0) : ''}
-    ${active ? tile('Вера', 'Пантеон и религия', 'faith', {}, 0) : ''}
-    ${tile('Дома и рейтинг', 'Переговоры и торговля', 'ranking', {}, 50)}</nav>
-    <h3 class="council-section">Сведения</h3><nav class="council-grid" aria-label="Сведения о мире">
-    ${active ? tile('Уведомления', 'Журнал дома', 'events', {}, 50) : ''}
-    ${tile('Энциклопедия', 'Правила и закладки', 'book', {}, 0)}
-    ${tile('Настройки', 'Карта и звук', 'settings', {}, 'gear')}
+    ${active ? tile('Держава', 'Владения и экономика', 'empire', {}, 25) : ''}
+    ${tile('Рейтинг сезона', 'Очки домов', 'ranking', {}, 50)}
+    ${tile('Настройки', 'Оформление карты', 'settings', {}, 'gear')}
+    ${tile('Энциклопедия', 'Поиск по правилам', 'book', {}, 0)}
     </nav>
     <details class="council-disclosure"><summary>Учения и сценарии</summary><div class="drill-list">
       ${exercises.map(([key, name]) => button(name, 'training', { scenario: key })).join('')}
@@ -75,13 +69,20 @@ export function governorRoster(h, onlyUrgent = false) {
     '<nav class="attention-tabs">' + button('Все города · '+h.cities.length,'attention',{only:false},onlyUrgent?'':'active') +
     button('Требуют решения · '+urgent.length,'attention',{only:true},onlyUrgent?'active':'') + '</nav>' +
     (onlyUrgent && !urgent.length ? '<p>Все города заняты делом.</p>' : '') +
-    (onlyUrgent && !urgent.length ? '' : deskIndex('governors','Найти город',
-      (onlyUrgent ? urgent : [...h.cities].sort((a,b) => Number(Boolean(cityAttention(b))) - Number(Boolean(cityAttention(a))))).map(c => {
-        const status = cityAttention(c) || planNames[c.governor] || 'Ручное управление';
-        return indexRow('<article class="realm-record"><div><strong>' + esc(c.name) + '</strong><small>' +
-          esc(status) + (h.guard?.city === c.k ? ' · есть гарнизон' : '') + '</small></div>' +
-          button(onlyUrgent ? 'К решению' : 'Назначения', onlyUrgent ? 'cityDecision' : 'governor', {id:c.k}) + '</article>', c.name+' '+status);
-      }).join('')))
+    '<div class="steward-roster">' +
+    (onlyUrgent ? urgent : h.cities)
+      .map((c) =>
+        tile(
+          c.name,
+          (cityAttention(c) || planNames[c.governor] || 'Ручное управление') +
+            (h.guard?.city === c.k ? ' · есть гарнизон' : ''),
+          onlyUrgent ? 'cityDecision' : 'governor',
+          { id: c.k },
+          75
+        )
+      )
+      .join('') +
+    '</div>'
   );
 }
 
@@ -136,18 +137,18 @@ export function governorDesk(h, c) {
     }
   }
   return `<div class="charter"><nav>${back}${scope}</nav>
-    <section><h3>Хозяйство</h3><details><summary>Обязанности наместника</summary><p>Наместник задаёт приоритет жителям и выбирает здание для пустой очереди. Приоритет можно изменить вручную. Ваши заказы добавляются следом. В окне производства можно изменить очередь.</p></details>
+    <section><h3>Хозяйство</h3><p>Наместник задаёт приоритет жителям и выбирает здание для пустой очереди. Приоритет можно изменить вручную. Ваши заказы добавляются следом. В окне производства можно изменить очередь.</p>
     ${plan('food', 'Жители собирают еду. В первую очередь строятся амбар и водяная мельница.')}
     ${plan('production', 'Жители работают на землях с высоким производством. При открытии нужных технологий строятся мастерская и фабрика.')}
     ${c.governor ? button('Отозвать наместника', 'order', { action: 'governor', id: c.k, name: 'off' }) : ''}
-    </section><section><h3>Гарнизон</h3>${control}<details><summary>Как действует гарнизон</summary><p>Один отряд на всю державу. Выберите землю для поста или своего поселенца для охраны. В городе стрелки встречают налёт варваров огнём. Ваш приказ отряду возвращает ручное управление.</p></details></section></div>`;
+    </section><section><h3>Гарнизон</h3><p>Один отряд на всю державу. Выберите землю для поста или своего поселенца для охраны. В городе стрелки встречают налёт варваров огнём. Ваш приказ отряду возвращает ручное управление.</p>${control}</section></div>`;
 }
 
 export function expeditionDesk(c, remaining) {
   return (
     button('К управлению городом', 'city', { id: c.k }, 'atlas-action action-back') +
     (c.outfits
-      ? `<p>Срок снаряжения · <strong>${esc(remaining)}</strong></p><p>Выберите одну команду. Она появится в столице или на соседней городской земле.</p>
+      ? `<p>Выберите одну команду для высадки. Она появится сразу в столице или на соседней городской земле. Осталось ${esc(remaining)} реального времени.</p>
     <div class="kit-list">${Object.entries(expeditionOutfits)
       .map(
         ([name, pack]) =>

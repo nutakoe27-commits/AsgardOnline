@@ -296,7 +296,7 @@ export class WorldPaint {
       ctx.strokeStyle = '#243039';
       ctx.lineWidth = 5;
       ctx.lineJoin = 'round';
-      ctx.font = 'bold 50px "Golos Text", sans-serif';
+      ctx.font = 'bold 50px Georgia';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.strokeText(fallback, 50, 50);

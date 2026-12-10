@@ -42,30 +42,28 @@ export function armyGroups(house, contacts = [], view = {}) {
     const groups = [
       ['hostile', 'Противники'], ['peaceful', 'Мирные дома']
     ].map(([side, title]) => {
-      const entries = contacts.filter(u => (!view.matches || view.matches(u)) && troopSide(house, u.owner) === side);
+      const entries = contacts.filter(u => troopSide(house, u.owner) === side);
       return entries.length ? '<section><h3>' + standards[side].mark + ' ' + title + ' · ' + entries.length + '</h3>' +
         entries.map(u => troopRow(u, side, u.owner ? view.houses?.[u.owner] || 'Дом №' + u.owner : 'Варварская дружина',
           view.observed === u.id && view.land === u.k)).join('') + '</section>' : '';
     }).join('');
-    return tabs + (groups || '<p class="roster-empty">' + (view.query ? 'Отрядов по этому запросу нет.' : 'На разведанных землях чужих отрядов нет.') + '</p>');
+    return tabs + (groups || '<p class="roster-empty">На разведанных землях чужих отрядов нет.</p>');
   }
   const filters = [['all','Все отряды'], ['orders','Нужен приказ'], ['battle','В бою']];
   const filter = '<select id="army-filter" aria-label="Состояние своих отрядов">' + filters.map(([key, label]) =>
     '<option value="' + key + '"' + (view.filter === key ? ' selected' : '') + '>' + label + '</option>').join('') + '</select>';
-  const entries = house.units.filter(u => !view.matches || view.matches(u)).map(u => ({u, duty:troopDuty(u, house)}))
+  const entries = house.units.map(u => ({u, duty:troopDuty(u, house)}))
     .filter(({duty}) => !view.filter || view.filter === 'all' || duty.group === view.filter);
   const groups = ['Дружина', 'Гражданские'].map((title, i) => {
     const group = entries.filter(({u}) => Boolean(i) === rules.units[u.type]?.unitType.includes('Civilian'));
     return group.length ? '<section><h3>' + title + ' · ' + group.length + '</h3>' +
       group.map(({u, duty}) => troopRow(u, 'own', duty.label, u.id === view.unit)).join('') + '</section>' : '';
   }).join('');
-  return tabs + filter + (groups || '<p class="roster-empty">' + (view.query ? 'Отрядов по этому запросу нет.' : view.filter === 'battle' ? 'Ваши отряды сейчас не сражаются.' :
+  return tabs + filter + (groups || '<p class="roster-empty">' + (view.filter === 'battle' ? 'Ваши отряды сейчас не сражаются.' :
     view.filter === 'orders' ? 'Все отряды заняты.' : 'У дома пока нет отрядов.') + '</p>');
 }
-export function projectGrid(city, chosen, mode, query = '') {
-  const match = query.trim().toLocaleLowerCase('ru').replaceAll('ё', 'е');
-  const names = availableProjects(city).filter(name =>
-    !match || titleOf(name).toLocaleLowerCase('ru').replaceAll('ё', 'е').includes(match));
+export function projectGrid(city, chosen, mode) {
+  const names = availableProjects(city);
   const categories = [
     [
       'Здания',
@@ -112,8 +110,7 @@ export function projectGrid(city, chosen, mode, query = '') {
         : '';
     })
     .join('');
-  return groups || (match ? '<p role="status">Проект не найден. Попробуйте другое название.</p>' :
-    '<p>Доступных проектов в этом разделе пока нет.</p>');
+  return groups || '<p>Доступных проектов в этом разделе пока нет.</p>';
 }
 export function projectOrder(city, name) {
   if (!availableProjects(city).includes(name)) return '';

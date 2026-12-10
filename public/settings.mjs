@@ -4,13 +4,13 @@ const checkboxSelector = 'input[data-detailed-graphics]';
 
 function readDetailedGraphics(fallback) {
   try {
-    return localStorage.getItem(mapStyleKey) === 'painted';
+    return localStorage.getItem(mapStyleKey) !== 'schematic';
   } catch {
     return fallback;
   }
 }
 
-export let detailedGraphics = readDetailedGraphics(false);
+export let detailedGraphics = readDetailedGraphics(true);
 export const graphicsChanges = new EventTarget();
 
 function applyGraphics(enabled) {
@@ -30,10 +30,10 @@ export function graphicsPanel() {
   return `<fieldset class="game-settings">
     <legend>Карта мира</legend>
     <label class="graphics-option">
-      <span>Иллюстрированная карта</span>
+      <span>Детализированная графика</span>
       <input type="checkbox" data-detailed-graphics aria-describedby="graphics-hint" ${detailedGraphics ? 'checked' : ''}>
     </label>
-    <p id="graphics-hint">Включите рисунки местности и фигур. В картографическом режиме ресурсы и отряды обозначены знаками.</p>
+    <p id="graphics-hint">Снимите флажок, чтобы видеть схематичную карту с условными знаками.</p>
   </fieldset>`;
 }
 

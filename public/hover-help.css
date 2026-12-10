@@ -17,12 +17,13 @@
   padding: 9px 12px;
   border: 1px solid #928466;
   border-radius: 6px;
-  background: #14233b;
-  color: #edf2fa;
-  box-shadow: 0 4px 16px #0b142570;
+  background: #142633;
+  color: #e2e9e8;
+  box-shadow: 0 4px 16px #08121970;
   text-align: left;
   font:
-    400 13px/1.45 var(--ui-font);
+    400 13px/1.45 system-ui,
+    sans-serif;
   overflow-wrap: anywhere;
 }
 #game-tooltip > span { white-space: pre-line; }

@@ -111,7 +111,7 @@ export function drawStandard(ctx, badge, occlusion) {
   ctx.strokeStyle = '#fff6dc'; ctx.lineWidth = Math.max(1.5, h * .12); ctx.stroke();
   if (count > 1) {
     ctx.fillStyle = '#fff6dc'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = 'bold ' + Math.max(10, Math.round(h * .66)) + 'px "Golos Text", sans-serif';
+    ctx.font = 'bold ' + Math.max(10, Math.round(h * .66)) + 'px system-ui';
     ctx.fillText(String(count), (cx + arm + r) / 2, cy, w * .46);
   }
   ctx.restore();

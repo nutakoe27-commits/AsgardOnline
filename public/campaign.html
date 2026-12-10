@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="asgard-edition" content="chronicles" />
-    <meta name="theme-color" content="#0d192c" />
+    <meta name="theme-color" content="#202e32" />
     <title>Асгард Онлайн — Северные земли</title>
     <link rel="icon" href="/favicon.svg" />
     <link rel="stylesheet" href="/campaign.css" />
@@ -12,12 +12,11 @@
     <link rel="stylesheet" href="/hall.css" />
     <link rel="stylesheet" href="/settings.css" />
   <link rel="stylesheet" href="/actions.css" />
-    <link rel="stylesheet" href="/interface.css" />
     <script type="module" src="/visit.mjs"></script>
   </head>
   <body class="chronicle">
     <header>
-      <a class="wordmark" href="/#home" aria-label="Асгард — главное меню"><img src="/favicon.svg" width="32" height="32" alt="" /><span>Асгард</span></a>
+      <div class="wordmark"><span class="brandmark" aria-hidden="true">ᚼ</span><span>АСГАРД</span></div>
       <span class="divider"></span>
       <h1>Северные земли</h1>
       <label class="mode"
@@ -73,7 +72,6 @@
         <button id="leave-council" aria-label="Закрыть совет">×</button>
       </div>
       <nav id="council-tabs" aria-label="Разделы совета"></nav>
-      <label class="chapter-jump" hidden>Перейти к теме<select id="chapter-topic"></select></label>
       <div id="council-feedback" role="status"></div>
       <section id="council-content"></section>
     </dialog>
@@ -82,26 +80,37 @@
         <h2>Первые приказы</h2>
         <button id="close" aria-label="Закрыть правила">×</button>
       </div>
-
+      <div data-archive-audio></div>
       <p><a class="archive-book atlas-action" href="/?view=encyclopedia">Энциклопедия сезона</a></p>
-      <details class="guide-topic" open><summary>Выведите следопытов</summary><p>Выберите отряд в городе, укажите цель на карте и подтвердите
+      <ol>
+        <li>
+          <b>Выведите следопытов.</b> Выберите отряд в городе, укажите цель на карте и подтвердите
           маршрут. Первый шаг занимает полный интервал. Следопыты могут занять вольное селение и наладить
-          поставку пищи.</p></details>
-      <details class="guide-topic"><summary>Заложите район</summary><p>В городе откройте строительство. Поля получают пищу от соседних лугов,
+          поставку пищи.
+        </li>
+        <li>
+          <b>Заложите район.</b> В городе откройте строительство. Поля получают пищу от соседних лугов,
           слобода получает производство от холмов. Торжище даёт жильё и получает труд от берега. Районы,
-          построенные рядом, усиливают друг друга.</p></details>
-      <details class="guide-topic"><summary>Соберите хирд</summary><p>Готовый отряд выходит в центр города. Для захвата отправьте хирд на
-          вольный борг через список «Места». Контакт с защитником приводит к бою.</p></details>
-      <details class="guide-topic"><summary>Расширьте державу</summary><p>Отправьте поселенцев в семи переходах от ближайшего города и отдайте
-          приказ основать новый город.</p></details>
-      <details class="guide-topic"><summary>Созовите совет</summary><p>Наука и общественные институты развиваются одновременно. Выберите
+          построенные рядом, усиливают друг друга.
+        </li>
+        <li>
+          <b>Соберите хирд.</b> Готовый отряд выходит в центр города. Для захвата отправьте хирд на
+          вольный борг через список «Места». Контакт с защитником приводит к бою.
+        </li>
+        <li>
+          <b>Расширьте державу.</b> Отправьте поселенцев в семи переходах от ближайшего города и отдайте
+          приказ основать новый город.
+        </li>
+        <li>
+          <b>Созовите совет.</b> Наука и общественные институты развиваются одновременно. Выберите
           следующий предмет изучения, курс державы и путь к победе. В личной летописи Союз Лося
-          исследует, торгует и захватывает города на тех же условиях.</p></details>
+          исследует, торгует и захватывает города на тех же условиях.
+        </li>
+      </ol>
       <p>
         В общем мире один шаг длится 5 минут. В личном учебном мире те же правила работают в 60 раз
         быстрее. Приказы обоих миров продолжаются в ваше отсутствие.
       </p>
-      <details class="archive-sound"><summary>Настроить звук</summary><div data-archive-audio></div></details>
     </dialog>
     <script type="module" src="/campaign.mjs"></script>
   </body>

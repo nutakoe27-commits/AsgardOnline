@@ -1,12 +1,12 @@
 :root {
   color-scheme: light;
-  --ink: #192b46;
-  --muted: #375271;
+  --ink: #253234;
+  --muted: #53625f;
   --paper: #f3efe4;
   --line: #c9c6b7;
-  --teal: #20354f;
+  --teal: #1b5a55;
   --gold: #e8ba71;
-  font-family: var(--ui-font);
+  font-family: Inter, 'Segoe UI', Arial, sans-serif;
   color: var(--ink);
   background: var(--paper);
 }
@@ -48,7 +48,7 @@ button:hover:enabled {
 }
 header {
   height: 65px;
-  background: #14233b;
+  background: #202e32;
   color: #f2ead7;
   display: flex;
   align-items: center;
@@ -61,21 +61,23 @@ header {
   align-items: center;
   gap: 12px;
   font:
-    bold 24px var(--ui-font);
+    bold 24px Georgia,
+    serif;
   letter-spacing: 0.14em;
 }
 .brandmark {
-  font: 31px var(--ui-font);
+  font: 31px Georgia;
   color: var(--gold);
 }
 .divider {
   height: 24px;
   width: 1px;
-  background: #375271;
+  background: #536061;
 }
 h1 {
   font:
-    20px var(--ui-font);
+    20px Georgia,
+    serif;
   margin: 0;
 }
 h2,
@@ -85,9 +87,9 @@ p {
 }
 button.guide-btn,
 .mode select {
-  background: #20354f;
+  background: #2d3d40;
   color: #f4edda;
-  border: 1px solid #375271;
+  border: 1px solid #566466;
 }
 .guide-btn {
   font-weight: bold;
@@ -104,7 +106,7 @@ button.guide-btn,
   font-size: 13px;
 }
 .mode > span {
-  color: #c1cfe0;
+  color: #b9c7c2;
 }
 .mode select {
   padding: 7px;
@@ -116,7 +118,7 @@ main {
   height: calc(100dvh - 65px);
 }
 .map {
-  background: #192b46;
+  background: #293e42;
   position: relative;
   overflow: hidden;
 }
@@ -150,10 +152,10 @@ canvas:active {
 .map-tools,
 .plate,
 .float {
-  background: #192b46f5;
+  background: #263639f5;
   color: #efe9d7;
-  border: 1px solid #486381;
-  box-shadow: 0 2px 6px #101c3138;
+  border: 1px solid #637573;
+  box-shadow: 0 2px 6px #17262838;
   border-radius: 3px;
 }
 .plate,
@@ -179,10 +181,10 @@ canvas:active {
   padding: 3px 10px;
 }
 .map-tools button + button {
-  border-left: 1px solid #375271;
+  border-left: 1px solid #566768;
 }
 .map button:hover:enabled {
-  background: #29425e;
+  background: #42595a;
 }
 .float {
   position: absolute;
@@ -213,7 +215,7 @@ canvas:active {
 }
 aside {
   overflow-y: auto;
-  border-left: 1px solid #375271;
+  border-left: 1px solid #576866;
   padding: 0 22px 22px;
   scrollbar-gutter: stable;
 }
@@ -234,7 +236,8 @@ aside {
 }
 h2 {
   font:
-    600 29px/1.14 var(--ui-font);
+    600 29px/1.14 Georgia,
+    serif;
 }
 .sub,
 .hint,
@@ -264,9 +267,9 @@ small {
   padding: 6px 10px;
 }
 .active {
-  background: #dbe4ef !important;
-  color: #192b46;
-  border-color: #5b7695;
+  background: #d4e1d7 !important;
+  color: #194c45;
+  border-color: #64877b;
 }
 .stats {
   display: grid;
@@ -283,7 +286,8 @@ small {
 }
 .stat strong {
   font:
-    600 21px var(--ui-font);
+    600 21px Georgia,
+    serif;
 }
 .stat span {
   font-size: 11px;
@@ -292,7 +296,8 @@ small {
 }
 h3 {
   font:
-    600 17px var(--ui-font);
+    600 17px Georgia,
+    serif;
   margin: 17px 0 9px;
 }
 .menu {
@@ -323,7 +328,7 @@ h3 {
   font-weight: 600;
 }
 .primary:hover:enabled {
-  background: #29425e;
+  background: #286c65;
 }
 .stack {
   display: grid;
@@ -344,7 +349,7 @@ h3 {
 }
 .meter i {
   display: block;
-  background: #375271;
+  background: #3c7d6f;
   height: 100%;
 }
 .mini {
@@ -352,8 +357,8 @@ h3 {
   color: var(--muted);
 }
 .callout {
-  background: #edf2fa;
-  border-left: 3px solid #5b7695;
+  background: #e5e9dc;
+  border-left: 3px solid #629181;
   padding: 9px 11px;
   font-size: 13px;
   line-height: 1.45;
@@ -388,13 +393,13 @@ details li {
 dialog {
   width: min(465px, 92vw);
   background: var(--paper);
-  border: 1px solid #708aa7;
+  border: 1px solid #84908a;
   border-radius: 5px;
   padding: 22px;
   color: var(--ink);
 }
 dialog::backdrop {
-  background: #101c31a8;
+  background: #152728a8;
 }
 .dialog-title {
   display: flex;
@@ -479,7 +484,7 @@ button[hidden],
   aside {
     flex: 1;
     border: 0;
-    border-top: 2px solid #375271;
+    border-top: 2px solid #566b65;
     padding: 0 14px 18px;
   }
   #realm {
@@ -523,7 +528,7 @@ button[hidden],
   padding: 7px 9px;
 }
 .realm-actions button:last-child {
-  background: #20354f;
+  background: #254f4a;
   color: #f5f0dd;
 }
 .project small {
@@ -543,7 +548,7 @@ button[hidden],
 }
 #council .dialog-title {
   padding: 15px 20px;
-  background: #192b46;
+  background: #203537;
   color: #f3ecd6;
   border-bottom: 2px solid #baa06d;
 }
@@ -552,7 +557,7 @@ button[hidden],
   color: #e7d8af;
 }
 #chapter {
-  font: 12px var(--ui-font);
+  font: 12px system-ui;
 }
 #council-tabs {
   padding: 8px 14px;
@@ -616,7 +621,7 @@ button[hidden],
   display: block;
 }
 .ledger strong {
-  font: 24px var(--ui-font);
+  font: 24px Georgia;
 }
 .ledger span,
 .seat {

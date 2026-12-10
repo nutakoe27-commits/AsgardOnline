@@ -319,18 +319,12 @@ function rally(c){
  (nearby.length?'<div class="list">'+nearby.map(o=>'<div class="record"><b>'+esc(o.name)+'</b><span>'+n(Math.floor(o.troops/2))+' воинов · '+travel(o,c,Math.floor(o.troops/2))+' с</span></div>').join('')+'</div>':'<p>Для сбора нужно второе владение с двумя воинами в пределах радиуса.</p>')+
  btn('gather','primary','Подтвердить сбор · '+n(nearby.reduce((t,o)=>t+Math.floor(o.troops/2),0)),'flag',!nearby.length);
 }
-let reportTab = 'battle', marchTab = 'all';
-function trayTabs(key, choices, current) {
- return '<div class="tray-toolbar">' + choices.map(([id,label]) => '<button data-' + key + '="' + id + '" aria-pressed="' +
-   (id === current) + '">' + label + '</button>').join('') + '</div>';
-}
 function reports(){
  const cards=state.reports.map(r=>{
    const victory=r.won===(r.attacker===state.me),youAttack=r.attacker===state.me;
    return '<article class="battle"><div class="split"><b>'+esc(r.city)+'</b><time>'+fmt(r.time)+'</time></div><strong>'+ (victory?'Победа':'Поражение')+' · '+(youAttack?'Нападение':'Оборона')+'</strong><p>В походе '+n(r.attack)+' · Гарнизон '+n(r.defense)+' · Сила обороны '+n(r.power??r.defense)+' · Потери атакующих '+n(r.attackLoss??r.loss)+' · Потери защитников '+n(r.defenseLoss??r.loss)+' · Гарнизон после боя '+n(r.survivors)+'</p></article>';
  }).join('');
- return trayTabs('reports',[['battle','Отчёты о боях'],['world','Хроника мира']],reportTab) +
- (reportTab === 'battle' ? (cards||'<p>Здесь появятся ваши отчёты о боях.</p>') : '<div class="list">'+state.log.map(e=>'<div class="record"><time>'+fmt(e.time)+'</time><span>'+esc(e.text)+'</span></div>').join('')+'</div>');
+ return (cards||'<p>Здесь появятся ваши отчёты о боях.</p>')+'<h3>Хроника мира</h3><div class="list">'+state.log.map(e=>'<div class="record"><time>'+fmt(e.time)+'</time><span>'+esc(e.text)+'</span></div>').join('')+'</div>';
 }
 function renderPanel(){
  const c=city(),house=origin();
@@ -357,10 +351,9 @@ function renderPanel(){
  }
  if(panel==='marches'){
    type='Дружины в пути';heading='Походы';
-   const visible=state.marches.filter(m=>m.owner===state.me ? marchTab!=='incoming' : marchTab!=='own' && state.owned.some(t=>t.id===m.to));
-   html=visible.length?'<div class="list">'+visible.map(m=>'<div class="record"><i>'+ic('ship')+'</i><span><b>'+esc(m.target)+'</b><small>'+(m.owner===state.me?'Ваша дружина':'Входящая дружина')+' · '+n(m.count)+' воинов</small></span><strong data-eta="'+m.id+'">'+clockLeft(m)+'</strong></div>').join('')+'</div>':marchTab==='incoming'?'<p>К вашим владениям никто не движется.</p>':'<p>Дружины в гарнизонах. Выберите владение на карте, чтобы подготовить поход.</p>';
+   const visible=state.marches.filter(m=>m.owner===state.me||state.owned.some(t=>t.id===m.to));
+   html=visible.length?'<div class="list">'+visible.map(m=>'<div class="record"><i>'+ic('ship')+'</i><span><b>'+esc(m.target)+'</b><small>'+(m.owner===state.me?'Ваша дружина':'Входящая дружина')+' · '+n(m.count)+' воинов</small></span><strong data-eta="'+m.id+'">'+clockLeft(m)+'</strong></div>').join('')+'</div>':'<p>Дружины в гарнизонах. Выберите владение на карте, чтобы подготовить поход.</p>';
  }
- if(panel==='marches')html=trayTabs('marches',[['all','Все походы'],['own','Свои'],['incoming','Входящие']],marchTab)+html;
  if(panel==='reports'){type=state.name;heading='Сага походов';html=reports();}
  if(panel==='house'){
    type='Совет ярла';heading=state.name;
@@ -407,13 +400,6 @@ $('#details').oninput=e=>{if(e.target.id==='fraction'){pct=Number(e.target.value
 $('#details').onchange=e=>{if(e.target.id==='origin'){source=e.target.value;holding=false;render();}};
 $('#details').onclick=async e=>{
  const b=e.target.closest('button');if(!b || posting)return;
- if(b.dataset.reports || b.dataset.marches){
-   if(b.dataset.reports) reportTab=b.dataset.reports;
-   else marchTab=b.dataset.marches;
-   renderPanel();
-   $('#details [aria-pressed="true"]')?.focus({preventScroll:true});
-   return;
- }
  const c=city();
  if(b.dataset.site){
    const t=getTown(b.dataset.site);selected=t.id;source=t.id;atlas.locate(t.x,t.y);
