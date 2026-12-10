@@ -324,9 +324,10 @@ function councilState(view) {
       view.season.finished,
       houseDecisions(h)
     ]);
-  if (modal === 'city' && cityTab === 'queue') {
+  if (cityHasProduction()) {
     const city = h.cities.find(c => c.k === modalId);
-    return JSON.stringify([city?.queue,city?.queueRates,city?.productionHold,city?.prod,city?.options,city?.governorProject, city?.yields,
+    return JSON.stringify([city?.queue,city?.queueRates,city?.productionHold,city?.prod,city?.options,city?.governorProject,city?.yields,
+      ...(wideCity.matches ? [city?.food,city?.pop,city?.focus,city?.land,city?.worked,city?.locks,city?.buildings,city?.specialists,city?.outfits,city?.governor] : []),
       h.tech,h.units.map(u=>u.k),h.gold,h.cities.map(c=>[c.k,c.queue.length,c.governorHasProject])]);
   }
   if (modal === 'faith') return JSON.stringify([h.faith,h.religion,h.creed,h.plannedPantheon,h.plannedReligion,h.plannedEnhancer]);
@@ -614,6 +615,13 @@ function fly(k, id = null, province = false, observed = null) {
 }
 let buildView = null;
 let mapProduction = null;
+const wideCity = matchMedia('(min-width: 900px)');
+wideCity.addEventListener('change', () => {
+  if (dlg.open && modal === 'city') open('city', modalId);
+});
+function cityHasProduction() {
+  return modal === 'city' && (wideCity.matches || cityTab === 'queue');
+}
 const wideDesk = matchMedia('(min-width: 960px) and (min-height: 520px)');
 const cityNotice = $('city-notice');
 const cityConfirmation = $('city-confirmation');
@@ -1312,17 +1320,21 @@ async function loadBuildInfo(c, element, name) {
   }
 }
 function showProduction(c) {
-  const same = dlg.open && (modal === 'city' && cityTab === 'queue') && buildView?.city === c.k;
-  const scroll = same ? [...dlg.querySelectorAll('.build-catalog,.build-queue,.build-detail')].map(el=>el.scrollTop) : [];
+  const same = dlg.open && cityHasProduction() && buildView?.city === c.k;
+  const scrollAreas = ['.city-construction','.city-stats','.build-catalog','.build-queue','.build-detail','.build-side'];
+  const scroll = scrollAreas.map(selector => same ? dlg.querySelector(selector)?.scrollTop || 0 : 0);
   const focus = same && dlg.contains(document.activeElement) ? document.activeElement : null;
   if (!same) buildView = {city:c.k,mode:'build',name:null,slot:null,later:false,queueOpen:false};
   const signature = JSON.stringify(c.queue);
   if (buildView.signature !== signature) buildView.slot = null;
   buildView.signature = signature;
   if (!c.options.includes(buildView.name) || (R.buildings[buildView.name] && c.queue.includes(buildView.name))) buildView.name = null;
-  sheet('city',c.name,'Управление городом',cityScreen(s,c,cityPlot,'queue',productionDesk(s,c,buildView)));
+  sheet('city',c.name,'Управление городом',cityScreen(s,c,cityPlot,wideCity.matches ? 'combined' : 'queue',productionDesk(s,c,buildView,wideCity.matches)));
   $('build-city').onchange = e => open('production',Number(e.target.value));
-  [...dlg.querySelectorAll('.build-catalog,.build-queue,.build-detail')].forEach((el,i)=>el.scrollTop=scroll[i] || 0);
+  scrollAreas.forEach((selector,i) => {
+    const area = dlg.querySelector(selector);
+    if (area) area.scrollTop = scroll[i];
+  });
   if (focus?.id === 'build-city') $('build-city').focus({preventScroll:true});
   else if (focus?.dataset.act) [...dlg.querySelectorAll('button[data-act]')].find(el=>
     el.dataset.act===focus.dataset.act && el.dataset.args===focus.dataset.args)?.focus({preventScroll:true});
@@ -1339,7 +1351,7 @@ async function showCityTools(c) {
     if (!citySupplyCache || citySupplyCache.key !== key || Date.now() - citySupplyCache.at > 20000)
       citySupplyCache = { key, at: Date.now(), data: api('supplies?city=' + c.k) };
     const data = await citySupplyCache.data;
-    if (!out.isConnected || (modal !== 'city' || cityTab !== 'queue') || data.season !== s.season.number) return;
+    if (!out.isConnected || !cityHasProduction() || data.season !== s.season.number) return;
     const tools = data.items.find((v) => v.kind === 'tools');
     if (!tools || !(tools.local || tools.shared)) return;
     out.hidden = false;
@@ -1528,7 +1540,7 @@ async function send(body, cue = orderCue(body)) {
     receivedAt = performance.now();
     trackVisit();
     citySupplyCache = null;
-    if (body.action === 'queue' && (modal === 'city' && cityTab === 'queue') && buildView?.city === body.id && buildView.name === body.name)
+    if (body.action === 'queue' && cityHasProduction() && buildView?.city === body.id && buildView.name === body.name)
       buildView.name = null;
     if (body.action === 'queueTask' && target === submittedTarget) {
       target = preview = null;
@@ -1598,14 +1610,24 @@ const councilSections = new Map([
 ]);
 const councilNav = $('council-nav');
 const sectionSelect = $('council-section');
-for (const [view,label] of councilSections) {
-  const link = document.createElement('button');
-  link.type = 'button';
-  link.textContent = label;
-  link.dataset.act = view;
-  link.dataset.args = '{}';
-  councilNav.firstElementChild.append(link);
-  sectionSelect.add(new Option(label, view));
+const publicSections = new Set(['menu', 'ranking', 'book', 'settings']);
+let councilHasHouse;
+function setCouncilMembership(hasHouse) {
+  if (councilHasHouse === hasHouse) return;
+  councilHasHouse = hasHouse;
+  const list = councilNav.firstElementChild;
+  list.replaceChildren();
+  sectionSelect.replaceChildren();
+  for (const [view,label] of councilSections) {
+    if (!hasHouse && !publicSections.has(view)) continue;
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.textContent = label;
+    link.dataset.act = view;
+    link.dataset.args = '{}';
+    list.append(link);
+    sectionSelect.add(new Option(label, view));
+  }
 }
 sectionSelect.onchange = () => open(sectionSelect.value);
 
@@ -1620,9 +1642,10 @@ function sheet(kind, title, kicker, html) {
   modal = kind;
   $('city-supply').hidden = !(kind === 'city' && hasCitySupplies());
   dlg.dataset.view = kind;
-  const showSections = councilSections.has(kind) && kind !== 'menu' && s?.me && !review && !guidedLanding;
+  const showSections = councilSections.has(kind) && !review;
   councilNav.hidden = !showSections;
   if (showSections) {
+    setCouncilMembership(Boolean(s?.me));
     sectionSelect.value = kind;
     for (const link of councilNav.firstElementChild.children) {
       if (link.dataset.act === kind) link.setAttribute('aria-current', 'page');
@@ -2041,10 +2064,8 @@ async function open(kind, id = null) {
       cityTab = 'land';
     }
     if (kind === 'production') cityTab = 'queue';
-    if (cityTab === 'queue') return showProduction(c);
-    const oldScroll = document.querySelector('.city-construction')?.scrollTop || 0;
+    if (wideCity.matches || cityTab === 'queue') return showProduction(c);
     sheet('city', c.name, 'Управление городом', cityScreen(s, c, cityPlot, cityTab));
-    document.querySelector('.city-construction').scrollTop = oldScroll;
     updateCombatTimers();
     return;
   }
@@ -2456,7 +2477,7 @@ document.addEventListener('click', async (e) => {
     }
     return;
   }
-  if (modal === 'city' && cityTab === 'queue') {
+  if (cityHasProduction()) {
     if (kind === 'buildNext') {
       const next = nextEmptyCity(s.me.cities,modalId);
       if (next) return open('production',next.k);
@@ -2470,7 +2491,8 @@ document.addEventListener('click', async (e) => {
     else if (kind === 'buildLater') buildView.later = !buildView.later;
     if (['projectPick','buildMode','buildDismiss','buildSlot','buildPane','buildLater','buildRetry','buildNext'].includes(kind)) {
       open('production',modalId);
-      if (kind === 'projectPick' && e.detail === 0) dlg.querySelector('.build-detail header button')?.focus();
+      if (kind === 'projectPick' && wideCity.matches) dlg.querySelector('.city-construction').scrollTop = 0;
+      if (kind === 'projectPick' && (e.detail === 0 || wideCity.matches)) dlg.querySelector('.build-detail header button')?.focus();
       return;
     }
   }
@@ -2883,8 +2905,10 @@ function updateGuide() {
   document.body.dataset.storyStep = state.step;
   const root = dlg.open ? dlg : document;
   const visible = selector => [...root.querySelectorAll(selector)].find(el => !el.disabled && el.getClientRects().length);
+  const productionStep = wideCity.matches ? state.step === 'build' : cityTab === 'queue';
+  const view = modal === 'city' && productionStep ? 'production' : modal;
   const card = storyInstruction(state, {
-    view:dlg.open ? (modal === 'city' && cityTab === 'queue' ? 'production' : modal) : '', unit, selected, inspect:inspecting, target, preview,
+    view:dlg.open ? view : '', unit, selected, inspect:inspecting, target, preview,
     technology:techChoice, project:buildView?.name, visible
   });
   const panel = $('landing-guide'), host = $(dlg.open ? 'guide-in-sheet' : 'guide-slot');

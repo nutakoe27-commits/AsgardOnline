@@ -3118,22 +3118,6 @@ progress {
 .supply-links { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
 
 /* Council chambers */
-#sheet[data-view='menu'] {
-  width: min(94vw, 550px);
-  background: #15292e;
-  border: 1px solid #81978b;
-  border-radius: 7px;
-  box-shadow: 0 16px 70px #081519c9;
-}
-#sheet[data-view='menu'] .dialog-top {
-  background: #162a2e;
-  border: 0;
-  box-shadow: none;
-  padding: 14px 20px 10px;
-}
-#sheet[data-view='menu'] .dialog-top small { color: #b7c9bc; letter-spacing: .14em; }
-#sheet[data-view='menu'] .dialog-top h2 { font: 1.65rem Georgia, serif; color: #f3ead4; }
-#sheet[data-view='menu'] #sheet-body { padding: 0 18px 12px; }
 .house-council { color: #e7ece0; }
 .council-voyage {
   display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
@@ -3189,8 +3173,6 @@ button.council-tile:hover, button.council-tile:focus-visible { background: #3150
 .kit-option { align-items: flex-start; }
 .kit-option .desk-icon { flex: 0 0 48px; height: 48px; }
 @media (max-width: 520px) {
-  #sheet[data-view='menu'] #sheet-body { padding: 0 11px 9px; }
-  #sheet[data-view='menu'] .dialog-top { padding: 10px 13px 8px; }
   .council-voyage { min-height: 92px; }
   .council-grid { gap: 5px; padding: 8px 0; }
   button.council-tile { gap: 6px; padding: 7px; }
@@ -3644,15 +3626,13 @@ body.guided-landing { grid-template-rows: auto auto minmax(0,1fr) auto; }
 
 /* The city keeps one navigator when moving between plots and projects. */
 #sheet[data-view="city"] .city-mobile-tabs {
-  display:flex; flex:none; gap:5px; padding:6px 10px; background:#172d37;
-  border-bottom:1px solid #56706f;
+  display:flex; flex:none; gap:5px; padding:6px 10px; background:var(--ui-panel);
+  border-bottom:1px solid var(--ui-line);
 }
 .city-mobile-tabs button { min-width:0; }
 #sheet[data-view="city"] .build-desk { flex:1; height:auto; }
 @media (min-width:721px) {
   .city-mobile-tabs button { padding-inline:18px; }
-  .city-view[data-tab="stats"] { grid-template-columns:minmax(0,1fr) minmax(260px,1fr); }
-  .city-view[data-tab="stats"] .city-construction { display:none; }
 }
 .tech-view .research-detail {
   display:grid; grid-template-columns:minmax(0,1fr) minmax(145px,25%);

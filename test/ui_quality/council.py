@@ -8,7 +8,7 @@ from playwright.sync_api import expect, sync_playwright
 
 SIZES = [(1440, 900), (1280, 720), (390, 844), (360, 740), (844, 390),
          (800, 700), (801, 700), (900, 520), (900, 521)]
-SECTIONS = ["science", "governors", "science", "empire", "policy", "faith",
+SECTIONS = ["science", "governors", "science", "empire", "menu", "policy", "faith",
             "ranking", "settings", "book", "governors"]
 
 

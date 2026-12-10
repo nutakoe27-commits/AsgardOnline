@@ -77,14 +77,17 @@ function queueView(s, c, selected) {
     c.queue.length + ' / 6</small></h3>' + (items.length ? '<ol>'+items.join('')+'</ol>' :
     '<p>Очередь свободна. Выберите здание или отряд в каталоге.</p>') + '</section>';
 }
-export function productionDesk(s, c, view) {
+export function productionNavigation(s, c) {
   const next = nextEmptyCity(s.me.cities, c.k);
   const cities = s.me.cities.map(city => '<option value="' + city.k + '"' +
     (city.k === c.k ? ' selected' : '') + '>' + esc(city.name) + '</option>').join('');
-  return '<div class="build-desk" data-pane="' + (view.queueOpen ? 'queue' : 'catalog') +
-    '"><nav class="build-cities"><label>Город <select id="build-city">'+cities+'</select></label>' +
-    (next ? button('Следующий город без проекта', 'buildNext', {id:next.k}) : '') +
-    '</nav><div class="build-compact"><div>' + productionSummary(s.me,c,s.season.now) + '</div>' +
+  return '<label>Город <select id="build-city">'+cities+'</select></label>' +
+    (next ? button('Следующий город без проекта', 'buildNext', {id:next.k}) : '');
+}
+export function productionDesk(s, c, view, embedded = false) {
+  const navigation = embedded ? '' : '<nav class="build-cities">'+productionNavigation(s,c)+'</nav>';
+  return '<div class="build-desk" data-pane="' + (view.queueOpen ? 'queue' : 'catalog') + '">' + navigation +
+    '<div class="build-compact"><div>' + productionSummary(s.me,c,s.season.now) + '</div>' +
     button(view.queueOpen ? 'Каталог' : 'Очередь · '+c.queue.length,'buildPane',{},'',view.queueOpen) +
     '</div><div class="build-columns"><section class="build-catalog"><nav class="build-tabs" aria-label="Тип проекта">' +
     button('Построить','buildMode',{mode:'build'},'',view.mode==='build') +

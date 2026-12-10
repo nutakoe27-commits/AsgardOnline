@@ -18,48 +18,37 @@ const exercises = [
   ['withdrawal', 'Отход охраны']
 ];
 
-function tile(label, detail, action, args, stamp) {
-  const icon = stamp === 'gear' ? 'class="council-seal seal-settings"' : `class="council-seal" style="--stamp:${stamp}%"`;
-  return `<button type="button" class="council-tile" data-act="${action}" data-args="${esc(JSON.stringify(args))}">
-    <i ${icon} aria-hidden="true"></i>
-    <span><strong>${esc(label)}</strong><small>${esc(detail)}</small></span></button>`;
-}
-
 export function councilMenu(state, practice, scenario, decisions, missed = []) {
   const h = state?.me;
   const active = h && !h.defeated && !state.season.finished;
   const cities = h?.cities || [];
-  const city = cities[0];
-  const agenda =
-    active && decisions.length
-      ? button('Требуют решения · ' + decisions.length, 'councilNext', {}, 'council-next') +
-        '<small>' + esc(decisions[0].text) + '</small>'
-      : '';
+  const agenda = active ? `<section class="council-business">
+    <header><h3>Требуют решения · ${decisions.length}</h3>
+      ${decisions.length ? button('Начать обход', 'councilNext', {}, 'council-next') : ''}</header>
+    ${decisions.length ? '<ul>' + decisions.map(d => {
+      const [subject, ...detail] = d.text.split(' · ');
+      return `<li><button type="button" data-act="agendaItem" data-args="${esc(JSON.stringify({key:d.key}))}">
+        <span><strong>${esc(subject)}</strong>${detail.length ? '<small>'+esc(detail.join(' · '))+'</small>' : ''}</span>
+        <span aria-hidden="true">›</span></button></li>`;
+    }).join('') + '</ul>' : '<p>Все дела дома разобраны.</p>'}</section>` : '';
   return `<div class="house-council">
     <div class="council-voyage"><div><small>${esc(practice ? 'Учебный атлас' : state?.season.title || 'Северный атлас')}</small>
       <strong>${esc(h?.name || 'Северные земли')}</strong>
-      ${h ? `<span>Городов&nbsp;·&nbsp;${cities.length} &nbsp;/&nbsp; Очков&nbsp;·&nbsp;${fmt(h.score.total)}</span>` : ''}</div>
+      ${h ? `<span>Городов · ${cities.length} &nbsp;/&nbsp; Очков · ${fmt(h.score.total)}</span>` : ''}</div>
       ${button('К карте', 'resumeMap', {}, 'return-chart')}</div>
-    ${agenda ? '<div class="council-agenda">' + agenda + '</div>' : active ? '<p>Все дела дома разобраны.</p>' : ''}
+    <div class="council-columns">${agenda}<div class="council-records">
     ${returnReport(missed)}
     ${active && h.dispatches?.some(e=>e.kind==='sighting' && !missed.some(m=>m.id===e.id)) ? '<details class="council-disclosure"><summary>Донесения дозора</summary><div class="drill-list">' +
       h.dispatches.filter(e=>e.kind==='sighting' && !missed.some(m=>m.id===e.id)).slice(-4).reverse().map(e => button(e.text,'visitDispatch',{kind:e.kind,k:e.k})).join('') + '</div></details>' : ''}
     ${active && h.valley ? '<details class="council-disclosure"><summary>Земли стартовой долины</summary><div class="drill-list">' +
       (h.valley.length ? h.valley.map(v=>button(v.name+' · '+v.detail,'frontCity',{k:v.k})).join('') :
         '<p>Разведайте окрестности места высадки. Здесь появятся найденные переправа, рудник и вольный рынок.</p>') + '</div></details>' : ''}
-    <nav class="council-grid" aria-label="Дела дома">
-    ${active && city ? tile('Города и наместники', 'Назначения и гарнизон', 'governors', {}, 75) : ''}
-    ${active ? tile('Держава', 'Владения и экономика', 'empire', {}, 25) : ''}
-    ${tile('Рейтинг сезона', 'Очки домов', 'ranking', {}, 50)}
-    ${tile('Настройки', 'Оформление карты', 'settings', {}, 'gear')}
-    ${tile('Энциклопедия', 'Поиск по правилам', 'book', {}, 0)}
-    </nav>
     <details class="council-disclosure"><summary>Учения и сценарии</summary><div class="drill-list">
       ${exercises.map(([key, name]) => button(name, 'training', { scenario: key })).join('')}
       ${practice && ['scout-city', 'trade', 'skirmish', 'withdrawal'].includes(scenario) ? button('Повторить это учение', 'replayField') : ''}
       ${button(practice ? 'В сетевой сезон' : 'Свободная тренировка', 'mode')}
     </div></details>
-    <div class="council-footer">${button('Главное меню и миры', 'hall', {}, 'atlas-action action-home')}</div></div>`;
+    <div class="council-footer">${button('Главное меню и миры', 'hall', {}, 'atlas-action action-home')}</div></div></div></div>`;
 }
 
 export function governorRoster(h, onlyUrgent = false) {

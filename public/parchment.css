@@ -238,3 +238,103 @@ body.saga .compass {
   color: var(--ui-text); background: var(--ui-panel); text-shadow: none;
   border: 1px solid var(--ui-line); border-radius: 3px; padding: 2px 5px;
 }
+
+/* The council home shares the section navigator. Its agenda opens individual decisions. */
+#sheet[data-view=menu] #sheet-body { padding: clamp(12px, 1.6vw, 24px); }
+#sheet[data-view=menu] .council-voyage {
+  padding: 16px clamp(12px, 2vw, 28px); min-height: clamp(100px, 14vh, 150px);
+  border: 1px solid var(--ui-line); background-position: center, right 44%;
+}
+#sheet .council-voyage strong { font-size: clamp(22px, 2.2vw, 32px); font-weight: 660; }
+.council-columns {
+  display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: clamp(14px, 2.5vw, 36px); margin-top: 18px; align-items: start; color: var(--ui-text);
+}
+.council-records:only-child { grid-column: 1 / -1; }
+.council-records { display: grid; align-content: start; gap: 8px; }
+.council-records > :is(details,.council-footer) { padding: 0; margin: 0; }
+.council-business header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.council-business h3 { margin: 0; color: var(--ui-text); font-size: 1.1rem; }
+.council-business ul { list-style: none; padding: 0; margin: 8px 0 0; }
+#sheet .council-business li button {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 46px;
+  text-align: start; padding: 7px 3px; margin: 0; color: var(--ui-text); background: transparent;
+  border: 0; border-top: 1px solid var(--ui-line); border-radius: 0; box-shadow: none;
+}
+#sheet .council-business li button:is(:hover,:focus-visible) { background: var(--ui-raised); }
+.council-business li small { display: block; color: var(--ui-soft); }
+.council-business li [aria-hidden] { font-size: 1.2rem; color: var(--ui-ice); }
+@media (max-width: 800px) {
+  .council-columns { grid-template-columns: minmax(0,1fr); }
+}
+
+/* On wide screens the catalog and queue occupy one column of the city ledger. */
+#sheet .city-view[data-tab=combined] {
+  grid-template: minmax(0,1fr) / minmax(240px, 29%) minmax(0,1fr) minmax(205px, 23%);
+}
+#sheet button.city-hex {
+  background: #bcb69e; border: 0; padding: 0; box-shadow: none;
+}
+#sheet .city-hex.owned { background: #7c8063; }
+#sheet .city-hex.worked { background: #537771; }
+#sheet .city-hex.chosen, #sheet .city-hex:focus-visible { background: #184954; }
+#sheet .city-hex:focus-visible::before { inset: 4px; }
+#sheet .city-hex .plot-status { text-shadow: none; }
+#sheet .city-council label { display: flex; align-items: center; gap: 8px; }
+#sheet .city-council select { width: auto; max-width: 16em; margin: 0; }
+#sheet .city-view[data-tab=combined] > :is(.city-construction,.city-stats) {
+  min-width: 0; padding: clamp(10px, 1vw, 16px); overflow: auto; overscroll-behavior: contain;
+}
+#sheet .city-view h3 { margin-block: 0 8px; }
+#sheet .city-map-title h3 { color: var(--ui-text); font-size: 1.1rem; }
+#sheet .city-view[data-tab=combined] .city-map-area {
+  grid-template-rows: auto minmax(0,1fr) auto auto; align-content: stretch;
+}
+#sheet .city-view[data-tab=combined] .city-cycle { display: none; }
+#sheet .city-view[data-tab=combined] .city-hexes { min-height: 0; container-type: size; }
+#sheet .city-view[data-tab=combined] .city-hex {
+  --hex: min(13.6cqw, 15cqh, 86px);
+}
+#sheet .city-construction .build-desk { height: auto; display: block; background: transparent; }
+#sheet .city-construction .build-columns { display: flex; flex-direction: column; }
+#sheet .city-construction .build-side { display: flex; flex-direction: column; order: -1; overflow: visible; }
+#sheet .city-construction :is(.build-catalog,.build-queue,.build-detail) {
+  display: block; height: auto; max-height: none; overflow: visible; padding: 10px 0; border: 0;
+  background: var(--ui-base);
+}
+#sheet .city-construction .build-queue { border-block-end: 1px solid var(--ui-line); }
+#sheet .city-construction .build-queue h3 { font-size: 1em; }
+#sheet .city-construction .build-compact { display: none; }
+#sheet .city-construction .build-desk:has(.build-detail) .build-catalog { display: none; }
+#sheet .city-construction .project-grid {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(min(132px,100%),1fr)); gap: 5px;
+}
+#sheet .city-construction .project-grid button {
+  grid-template-columns: 32px minmax(0, 1fr); gap: 1px 7px; padding: 6px; min-height: 54px;
+}
+#sheet .city-construction .project-grid button > i { width: 32px; height: 32px; }
+#sheet .city-construction .project-grid button > span { font-size: .85rem; overflow-wrap: anywhere; }
+#sheet .city-construction #build-preview { display: flex; flex-direction: column-reverse; }
+@media (min-width:721px) and (max-width:899px) {
+  #sheet .city-view { display: block; overflow: auto; }
+  #sheet .city-view[data-tab=land] .city-stats, #sheet .city-view[data-tab=stats] .city-map-area { display: none; }
+  #sheet .city-view[data-tab=land] .city-map-area { height: 100%; }
+}
+
+@media (min-width: 520px) and (max-width: 899px) and (max-height: 519px) {
+  #sheet .city-view[data-tab=land] .city-map-area {
+    grid-template: auto auto auto auto / minmax(0,3fr) minmax(180px,2fr);
+    min-height: 190px; align-content: stretch; gap: 4px 0;
+  }
+  #sheet .city-map-area .city-hexes {
+    grid-area: 1/1/5/2; min-height: 0; height: 100%; container-type: size;
+  }
+  #sheet .city-map-area .city-hex { --hex: min(13.6cqw,15cqh,56px); }
+  #sheet .city-map-area > :not(.city-hexes) { grid-column: 2; margin-block: 0; }
+  #sheet .city-map-area .city-hexes { align-self: center; }
+}
+@media (min-width: 801px) and (max-width: 1200px) {
+  [data-interface=atlas] body { grid-template-columns: minmax(0,1fr); }
+  .worldbar #currency { overflow-x: auto; justify-content: safe center; }
+  .worldbar #currency [data-stat] { padding-inline: 5px; }
+}

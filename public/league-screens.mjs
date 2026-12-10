@@ -18,7 +18,7 @@ import {
   bar,
   yieldDetails
 } from './league-council.mjs';
-import { productionSummary } from './production-desk.mjs';
+import { productionNavigation } from './production-desk.mjs';
 
 const ruleAttrs = (type, key) => ' tabindex="0" data-rule="' + type + '" data-key="' + esc(key) + '"';
 const pill = (mark, name, val) =>
@@ -85,10 +85,6 @@ export function cityScreen(s, c, k, tab = 'land', projects = '') {
           : null
     };
   };
-  const left = '<aside class="city-construction"><h3>Производство</h3><div class="build-summary">' +
-    productionSummary(h,c,s.season.now) + '</div>' +
-    button('Производство и найм', 'cityTab', {tab:'queue'}, 'primary wide') +
-    '</aside>';
   const hexes = plots
     .map((n) => {
       const t = data(n),
@@ -120,6 +116,7 @@ export function cityScreen(s, c, k, tab = 'land', projects = '') {
         (t.v || n === c.k ? ' in-view' : '') +
         (worked ? ' worked' : '') +
         (n === sel ? ' chosen' : '') +
+        '" aria-pressed="' + (n === sel) +
         '" style="--x:' +
         x +
         ';--y:' +
@@ -146,9 +143,9 @@ export function cityScreen(s, c, k, tab = 'land', projects = '') {
   const t = data(sel);
   const landAction = cityLandAction(h, c, t, sel);
   const map =
-    '<section class="city-map-area"><div class="city-map-title"><small>Владения города</small><strong>' +
-    esc(c.name) +
-    '</strong></div><div class="city-hexes" aria-label="Земли города">' +
+    '<section class="city-map-area"><div class="city-map-title">' +
+    (tab === 'combined' ? '<h3>Земли</h3>' : '<small>Владения города</small><strong>'+esc(c.name)+'</strong>') +
+    '</div><div class="city-hexes" aria-label="Земли города">' +
     hexes +
     '</div><div class="land-choice context-actions"><span>' +
     esc(titleOf(data(sel).g)) +
@@ -258,13 +255,14 @@ export function cityScreen(s, c, k, tab = 'land', projects = '') {
     '</aside>';
   return (
     '<nav class="city-council" aria-label="Совет города">' +
+    (tab === 'combined' ? productionNavigation(s,c) : '') +
     button(c.governor ? 'Наместник · назначен' : 'Назначить наместника', 'governor', {id:c.k}) +
     (c.pioneers ? button('Получить поселенца', 'order', {action:'pioneers',id:c.k}) : '') +
     (c.outfits ? button('Снарядить экспедицию', 'outfit', {id:c.k}, 'council-next') : '') +
-    '</nav>' + tabs + '<div class="city-view" data-tab="' +
+    '</nav>' + (tab === 'combined' ? '' : tabs) + '<div class="city-view" data-tab="' +
     tab +
     '">' +
-    left +
+    (tab === 'combined' ? '<section class="city-construction"><h3>Производство и найм</h3>'+projects+'</section>' : '') +
     map +
     right +
     '</div>'
