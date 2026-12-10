@@ -1,0 +1,1078 @@
+Исходник в public/	Строка в 5aee7f1	Вид	Идентификатор / действие	Подпись / атрибут
+action-sounds.mjs	62	обработка	queueTask	
+app.mjs	56	обработка	village	
+app.mjs	86	обработка	resettle	
+app.mjs	87	обработка	march	
+app.mjs	87	обработка	regroup	
+app.mjs	114	обработка	village	
+app.mjs	135	обработка	city	
+app.mjs	176	обработка	map	
+app.mjs	195	обработка	attack	
+app.mjs	286	обработка	city	
+app.mjs	288	обработка	city	
+app.mjs	298	DOM	origin	
+app.mjs	299	DOM	fraction	
+app.mjs	299	DOM	percent	
+app.mjs	300	DOM	remain	
+app.mjs	300	DOM	sendcount	
+app.mjs	300	DOM	trip-time	
+app.mjs	301	DOM	balance	
+app.mjs	332	обработка	rally	
+app.mjs	333	обработка	map	
+app.mjs	338	обработка	info	
+app.mjs	339	обработка	attack	
+app.mjs	340	обработка	intel	
+app.mjs	346	обработка	rally	
+app.mjs	347	обработка	lands	
+app.mjs	352	обработка	marches	
+app.mjs	357	обработка	reports	
+app.mjs	358	обработка	house	
+app.mjs	409	приказ	train	
+app.mjs	410	приказ	resettle	
+app.mjs	412	приказ	improve	
+app.mjs	413	приказ	upgrade	
+app.mjs	417	приказ	scout	
+app.mjs	418	приказ	march	
+app.mjs	419	приказ	regroup	
+app.mjs	427	приказ	upgrade	
+app.mjs	428	приказ	found	
+app.mjs	429	приказ	improve	
+app.mjs	430	приказ	upgrade	
+archive-help.mjs	142	обработка	project	
+board.mjs	40	обработка	plain	
+board.mjs	50	обработка	woods	
+board.mjs	71	обработка	hill	
+board.mjs	71	обработка	peak	
+board.mjs	84	обработка	peak	
+board.mjs	95	обработка	water	
+booster-rules.mjs	41	приказ	research	
+booster-rules.mjs	42	приказ	found	
+booster-rules.mjs	45	приказ	buyLand	
+booster-rules.mjs	50	приказ	policy	
+campaign.html	25	select	mode	Игровой мир
+campaign.html	30	button	help	Правила игры
+campaign.html	34	canvas	board	Карта мира. Стрелки выбирают соседнюю клетку, Enter подтверждает выбор.
+campaign.html	40	span	position	
+campaign.html	41	button	roster	
+campaign.html	43	div	roster-list	
+campaign.html	46	button	home	К своему городу
+campaign.html	47	button	out	Отдалить карту
+campaign.html	48	button	in	Приблизить карту
+campaign.html	50	button	command-drawer	
+campaign.html	53	button	legend	
+campaign.html	55	div	legend-list	
+campaign.html	57	aside	campaign-orders	Приказы
+campaign.html	58	div	realm	
+campaign.html	59	div	panel	
+campaign.html	60	div	notice	
+campaign.html	61	details	reports	
+campaign.html	67	dialog	council	
+campaign.html	70	small	chapter	
+campaign.html	71	h2	council-title	
+campaign.html	73	button	leave-council	Закрыть совет
+campaign.html	75	nav	council-tabs	Разделы совета
+campaign.html	76	div	council-feedback	
+campaign.html	77	section	council-content	
+campaign.html	79	dialog	guide	
+campaign.html	82	button	close	Закрыть правила
+campaign.html	85	a	/?view=encyclopedia	
+campaign.mjs	111	обработка	unit	
+campaign.mjs	276	атрибут	cancel	action
+campaign.mjs	471	обработка	city	
+campaign.mjs	472	обработка	village	
+campaign.mjs	473	обработка	unit	
+campaign.mjs	564	обработка	move	
+campaign.mjs	569	обработка	staff	
+campaign.mjs	570	обработка	district	
+campaign.mjs	582	обработка	annex	
+campaign.mjs	620	обработка	liberate	
+campaign.mjs	629	обработка	staff	
+campaign.mjs	670	обработка	cancel	
+campaign.mjs	682	обработка	move	
+campaign.mjs	753	обработка	district	
+campaign.mjs	804	обработка	move	
+campaign.mjs	809	обработка	project	
+campaign.mjs	835	обработка	city	
+campaign.mjs	836	обработка	staff	
+campaign.mjs	842	обработка	unit	
+campaign.mjs	844	обработка	city	
+campaign.mjs	846	обработка	village	
+campaign.mjs	916	обработка	move	
+campaign.mjs	935	приказ	assign	
+campaign.mjs	961	приказ	cancel	
+campaign.mjs	966	обработка	move	
+campaign.mjs	967	приказ	move	
+campaign.mjs	968	приказ	queue	
+campaign.mjs	1053	приказ	spy	
+campaign.mjs	1058	приказ	relation	
+commerce.mjs	58	обработка	tract	
+commerce.mjs	85	обработка	holdFord	
+commerce.mjs	117	обработка	tract	
+commerce.mjs	175	обработка	tract	
+commerce.mjs	194	обработка	freeCaravan	
+commerce.mjs	223	обработка	deal	
+commerce.mjs	235	обработка	tract	
+commerce.mjs	237	обработка	tract	
+commerce.mjs	276	обработка	tract	
+commerce.mjs	311	обработка	tract	
+commerce.mjs	316	обработка	food	
+commerce.mjs	317	обработка	market	
+commerce.mjs	323	обработка	deal	
+commerce.mjs	357	обработка	market	
+commerce.mjs	358	обработка	deal	
+commerce.mjs	359	обработка	tract	
+commerce.mjs	371	обработка	tract	
+commerce.mjs	453	обработка	market	
+commerce.mjs	455	обработка	deal	
+commerce.mjs	458	обработка	market	
+commerce.mjs	462	обработка	deal	
+council.mjs	40	кнопка	science	view
+council.mjs	414	кнопка	all	scoring
+council.mjs	415	кнопка	points	scoring
+council.mjs	479	обработка	state	
+council.mjs	481	обработка	world	
+encyclopedia.mjs	143	DOM	clear-search	
+encyclopedia.mjs	143	DOM	index-search	
+encyclopedia.mjs	143	DOM	index-section	
+encyclopedia.mjs	147	DOM	book-entries	
+encyclopedia.mjs	147	DOM	index-count	
+encyclopedia.mjs	147	DOM	index-results	
+encyclopedia.mjs	151	DOM	article	
+encyclopedia.mjs	151	DOM	book-back	
+encyclopedia.mjs	164	атрибут	article	act
+encyclopedia.mjs	177	кнопка	bookMore	Показать ещё
+encyclopedia.mjs	230	DOM	article-era	
+field-desk.mjs	29	атрибут	rosterPick	act
+field-desk.mjs	53	DOM	army-filter	
+field-desk.mjs	78	обработка	train	
+field-desk.mjs	93	атрибут	projectPick	act
+field-desk.mjs	118	кнопка	order	В очередь
+field-desk.mjs	119	приказ	queue	
+fjord-story.mjs	41	вариант команды	found	
+fjord-story.mjs	41	обработка	found	
+fjord-story.mjs	42	вариант команды	outfit	
+fjord-story.mjs	42	обработка	outfit	
+fjord-story.mjs	43	вариант команды	scout	
+fjord-story.mjs	43	обработка	move	
+fjord-story.mjs	44	вариант команды	study	
+fjord-story.mjs	45	вариант команды	labor	
+fjord-story.mjs	45	обработка	focus	
+fjord-story.mjs	46	вариант команды	build	
+fjord-story.mjs	46	обработка	queue	
+fjord-story.mjs	47	вариант команды	occupy	
+fjord-story.mjs	47	обработка	move	
+fjord-story.mjs	48	вариант команды	returnHome	
+fjord-story.mjs	48	обработка	move	
+fjord-story.mjs	49	вариант команды	fort	
+fjord-story.mjs	49	обработка	fort	
+fjord-story.mjs	50	вариант команды	free	
+fjord-story.mjs	89	вариант команды	shore	
+fjord-story.mjs	91	вариант команды	found	
+fjord-story.mjs	95	вариант команды	outfit	
+fjord-story.mjs	96	кнопка	Scout	order
+fjord-story.mjs	98	вариант команды	scout	
+fjord-story.mjs	99	вариант команды	occupy	
+fjord-story.mjs	100	вариант команды	returnHome	
+fjord-story.mjs	106	атрибут	rosterPick	act
+fjord-story.mjs	112	атрибут	target	act
+fjord-story.mjs	121	вариант команды	study	
+fjord-story.mjs	123	кнопка	Pottery	order
+fjord-story.mjs	124	кнопка	Pottery	techPick
+fjord-story.mjs	125	вариант команды	labor	
+fjord-story.mjs	128	кнопка	production	order
+fjord-story.mjs	129	кнопка	stats	cityTab
+fjord-story.mjs	130	вариант команды	waitStudy	
+fjord-story.mjs	131	вариант команды	build	
+fjord-story.mjs	133	кнопка	Granary	order
+fjord-story.mjs	134	кнопка	Granary	projectPick
+fjord-story.mjs	135	вариант команды	waitScout	
+fjord-story.mjs	136	вариант команды	report	
+fjord-story.mjs	137	вариант команды	waitGuard	
+fjord-story.mjs	138	вариант команды	waitHome	
+fjord-story.mjs	139	вариант команды	fort	
+fjord-story.mjs	141	кнопка	fort	order
+fjord-story.mjs	143	вариант команды	harvest	
+fjord-story.mjs	145	вариант команды	waitRaid	
+fjord-story.mjs	146	вариант команды	alarm	
+fjord-story.mjs	147	вариант команды	approach	
+fjord-story.mjs	148	вариант команды	battle	
+fjord-story.mjs	149	вариант команды	ranking	
+fjord-story.mjs	150	вариант команды	home	
+game-audio.mjs	166	атрибут	article	act
+game-audio.mjs	166	атрибут	bookLink	act
+game-audio.mjs	167	атрибут	pickUnit	act
+game-audio.mjs	167	атрибут	rosterPick	act
+game-audio.mjs	167	атрибут	unit	act
+game-audio.mjs	168	атрибут	cancelTarget	act
+game-audio.mjs	168	атрибут	resumeMap	act
+house-council.mjs	42	кнопка	resumeMap	К карте
+house-council.mjs	45	обработка	sighting	
+house-council.mjs	46	обработка	sighting	
+house-council.mjs	59	кнопка	replayField	Повторить это учение
+house-council.mjs	62	кнопка	hall	Главное меню и миры
+house-council.mjs	68	кнопка	menu	В Совет дома
+house-council.mjs	81	кнопка	city	Город
+house-council.mjs	82	кнопка	cityDecision	К решению
+house-council.mjs	83	кнопка	governor	Наместник
+house-council.mjs	91	кнопка	city	К городу
+house-council.mjs	92	кнопка	governors	Все назначения
+house-council.mjs	100	кнопка	order	Поручить
+house-council.mjs	100	приказ	governor	
+house-council.mjs	115	кнопка	order	Вернуть отряд
+house-council.mjs	115	приказ	garrison	
+house-council.mjs	120	кнопка	governor	К назначенному гарнизону
+house-council.mjs	126	приказ	garrison	
+house-council.mjs	135	кнопка	frontCity	Показать пост
+house-council.mjs	144	кнопка	order	Отозвать наместника
+house-council.mjs	144	приказ	governor	
+house-council.mjs	150	кнопка	city	К управлению городом
+house-council.mjs	163	приказ	outfit	
+index.html	10	div	board	Карта мира. Перетаскивайте карту, используйте стрелки и кнопки масштаба.
+index.html	11	canvas	terrain	
+index.html	11	div	fleet	
+index.html	11	div	markers	
+index.html	12	div	actions	Действия владения
+index.html	17	button	help	Как играть
+index.html	17	span	connection	
+index.html	19	button	house	Открыть совет ярла
+index.html	19	div	metrics	
+index.html	19	span	house-name	
+index.html	20	button	scout	
+index.html	21	button	alarm	
+index.html	22	div	maphint	
+index.html	23	button	home	К своим владениям
+index.html	23	button	zoom-in	Приблизить
+index.html	23	button	zoom-out	Отдалить
+index.html	24	i	ruler	
+index.html	24	small	map-scale	
+index.html	24	span	scale-text	
+index.html	25	small	regioncode	
+index.html	26	nav	dock glass	Управление державой
+index.html	27	button	map	
+index.html	28	button	lands	
+index.html	29	button	marches	
+index.html	29	em	march-count	
+index.html	30	button	reports	
+index.html	32	section	tray	
+index.html	33	button	close-tray	Закрыть панель
+index.html	33	h2	tray-title	
+index.html	33	span	tray-type	
+index.html	34	div	details	
+index.html	37	dialog	domain	
+index.html	38	h2	domain-name	
+index.html	39	button	close-domain	Закрыть окрестности
+index.html	40	div	plots	Зал ярла и шесть соседних участков
+index.html	41	div	domain-summary	
+index.html	41	section	plot-detail	
+index.html	43	a	/?view=encyclopedia	
+index.html	43	button	close	Закрыть
+index.html	43	dialog	guide	
+index.html	45	button	guideok	
+index.html	46	div	notice	
+league-board.mjs	394	обработка	move	
+league-board.mjs	794	обработка	breeze	
+league-board.mjs	911	обработка	village	
+league-council.mjs	71	DOM	pantheon-select	
+league-council.mjs	79	кнопка	order	Отменить план пантеона
+league-council.mjs	79	приказ	cancelPantheon	
+league-engine.mjs	951	обработка	sighting	
+league-engine.mjs	1008	обработка	observe	
+league-engine.mjs	1013	обработка	holdFord	
+league-engine.mjs	1015	обработка	coverSettler	
+league-engine.mjs	1016	обработка	coverSettler	
+league-engine.mjs	1051	обработка	coverSettler	
+league-engine.mjs	1053	обработка	fallBack	
+league-engine.mjs	1054	обработка	coverSettler	
+league-engine.mjs	1081	обработка	holdFord	
+league-engine.mjs	1082	обработка	observe	
+league-engine.mjs	1086	обработка	holdFord	
+league-engine.mjs	1236	обработка	settlers	
+league-engine.mjs	1240	обработка	settlers	
+league-engine.mjs	1243	обработка	project	
+league-engine.mjs	1262	обработка	militia	
+league-engine.mjs	1276	обработка	heal	
+league-engine.mjs	1279	обработка	reinforce	
+league-engine.mjs	1303	обработка	settler	
+league-engine.mjs	1304	обработка	settler	
+league-engine.mjs	1305	обработка	citizens	
+league-engine.mjs	1306	обработка	tools	
+league-engine.mjs	1316	вариант команды	food	
+league-engine.mjs	1317	вариант команды	tools	
+league-engine.mjs	1322	вариант команды	citizens	
+league-engine.mjs	1323	вариант команды	settler	
+league-engine.mjs	2454	обработка	coverSettler	
+league-engine.mjs	2605	обработка	work	
+league-engine.mjs	2706	обработка	work	
+league-engine.mjs	2724	обработка	work	
+league-engine.mjs	2728	обработка	attack	
+league-engine.mjs	2750	обработка	recover	
+league-engine.mjs	2754	обработка	recover	
+league-engine.mjs	2759	обработка	assault	
+league-engine.mjs	2759	обработка	attack	
+league-engine.mjs	2761	обработка	move	
+league-engine.mjs	2767	обработка	recover	
+league-engine.mjs	2771	обработка	fort	
+league-engine.mjs	2774	обработка	attack	
+league-engine.mjs	2781	обработка	assault	
+league-engine.mjs	2818	обработка	move	
+league-engine.mjs	2818	обработка	work	
+league-engine.mjs	3292	обработка	market	
+league-engine.mjs	3325	приказ	attack	
+league-engine.mjs	3328	приказ	move	
+league-engine.mjs	3382	обработка	loss	
+league-engine.mjs	3395	обработка	reserve	
+league-engine.mjs	3396	обработка	reland	
+league-engine.mjs	3398	обработка	attack	
+league-engine.mjs	3398	обработка	move	
+league-engine.mjs	3416	вариант команды	observe	
+league-engine.mjs	3417	вариант команды	holdFord	
+league-engine.mjs	3418	вариант команды	fallBack	
+league-engine.mjs	3419	вариант команды	coverSettler	
+league-engine.mjs	3424	обработка	observe	
+league-engine.mjs	3431	вариант команды	endDuty	
+league-engine.mjs	3437	вариант команды	pioneers	
+league-engine.mjs	3447	вариант команды	outfit	
+league-engine.mjs	3460	вариант команды	governor	
+league-engine.mjs	3474	вариант команды	garrison	
+league-engine.mjs	3491	вариант команды	hireCaravan	
+league-engine.mjs	3494	вариант команды	tract	
+league-engine.mjs	3495	вариант команды	caravan	
+league-engine.mjs	3496	вариант команды	freeCaravan	
+league-engine.mjs	3500	вариант команды	resumeLogistics	
+league-engine.mjs	3503	вариант команды	transit	
+league-engine.mjs	3504	вариант команды	acceptTransit	
+league-engine.mjs	3505	вариант команды	closeTransit	
+league-engine.mjs	3506	вариант команды	cancelShipment	
+league-engine.mjs	3518	обработка	transit	
+league-engine.mjs	3527	обработка	acceptTransit	
+league-engine.mjs	3531	обработка	closeTransit	
+league-engine.mjs	3542	вариант команды	claimCouncil	
+league-engine.mjs	3557	вариант команды	found	
+league-engine.mjs	3574	вариант команды	researchPlan	
+league-engine.mjs	3581	вариант команды	trimResearch	
+league-engine.mjs	3589	вариант команды	research	
+league-engine.mjs	3594	вариант команды	moveBuild	
+league-engine.mjs	3604	вариант команды	queue	
+league-engine.mjs	3617	вариант команды	cancelBuild	
+league-engine.mjs	3631	вариант команды	focus	
+league-engine.mjs	3636	вариант команды	citizen	
+league-engine.mjs	3651	вариант команды	specialist	
+league-engine.mjs	3668	вариант команды	buyLand	
+league-engine.mjs	3678	вариант команды	hurry	
+league-engine.mjs	3696	вариант команды	autoExplore	
+league-engine.mjs	3702	вариант команды	stopExplore	
+league-engine.mjs	3707	вариант команды	queueTask	
+league-engine.mjs	3730	вариант команды	resumeTasks	
+league-engine.mjs	3739	вариант команды	trimTasks	
+league-engine.mjs	3746	вариант команды	move	
+league-engine.mjs	3771	вариант команды	marchRoute	
+league-engine.mjs	3778	вариант команды	queueMove	
+league-engine.mjs	3786	вариант команды	dropWaypoint	
+league-engine.mjs	3795	вариант команды	retreat	
+league-engine.mjs	3799	вариант команды	stop	
+league-engine.mjs	3810	вариант команды	fort	
+league-engine.mjs	3814	вариант команды	pursue	
+league-engine.mjs	3823	вариант команды	attack	
+league-engine.mjs	3851	вариант команды	bombard	
+league-engine.mjs	3867	вариант команды	work	
+league-engine.mjs	3873	вариант команды	promote	
+league-engine.mjs	3881	вариант команды	upgrade	
+league-engine.mjs	3900	вариант команды	great	
+league-engine.mjs	3920	вариант команды	planPolicy	
+league-engine.mjs	3927	вариант команды	trimPolicy	
+league-engine.mjs	3933	вариант команды	policy	
+league-engine.mjs	3941	вариант команды	cancelPantheon	
+league-engine.mjs	3947	вариант команды	planPantheon	
+league-engine.mjs	3952	вариант команды	pantheon	
+league-engine.mjs	3956	вариант команды	greatWork	
+league-engine.mjs	3974	вариант команды	assemble	
+league-engine.mjs	3992	вариант команды	cancelReligion	
+league-engine.mjs	3996	вариант команды	planReligion	
+league-engine.mjs	3997	вариант команды	religion	
+league-engine.mjs	3999	обработка	planReligion	
+league-engine.mjs	4006	обработка	planReligion	
+league-engine.mjs	4011	вариант команды	cancelEnhancer	
+league-engine.mjs	4014	вариант команды	planEnhancer	
+league-engine.mjs	4022	вариант команды	enhance	
+league-engine.mjs	4031	вариант команды	faithBuy	
+league-engine.mjs	4050	вариант команды	spread	
+league-engine.mjs	4075	вариант команды	envoy	
+league-engine.mjs	4086	вариант команды	patron	
+league-engine.mjs	4097	вариант команды	spy	
+league-engine.mjs	4105	вариант команды	pillage	
+league-engine.mjs	4118	вариант команды	trade	
+league-engine.mjs	4119	вариант команды	acceptTrade	
+league-engine.mjs	4131	обработка	trade	
+league-engine.mjs	4165	вариант команды	agreement	
+league-engine.mjs	4193	вариант команды	war	
+league-engine.mjs	4194	вариант команды	peace	
+league-engine.mjs	4195	вариант команды	borders	
+league-engine.mjs	4196	вариант команды	gift	
+league-engine.mjs	4204	обработка	war	
+league-engine.mjs	4225	обработка	gift	
+league-engine.mjs	4231	обработка	peace	
+league-engine.mjs	4233	обработка	peace	
+league-engine.mjs	4343	приказ	land	
+league-engine.mjs	4531	обработка	market	
+league-engine.mjs	4619	обработка	pursue	
+league-engine.mjs	4631	обработка	suggest	
+league-engine.mjs	4631	обработка	task	
+league-engine.mjs	4634	обработка	suggest	
+league-engine.mjs	4646	обработка	move	
+league-engine.mjs	4665	обработка	retreat	
+league-engine.mjs	4678	обработка	bombard	
+league-engine.mjs	4713	обработка	queueMove	
+league-engine.mjs	4719	обработка	queueMove	
+league-engine.mjs	4738	обработка	shot	
+league-engine.mjs	4777	обработка	move	
+league-engine.mjs	4792	обработка	move	
+league-engine.mjs	4819	обработка	shot	
+league-engine.mjs	4838	обработка	move	
+league-engine.mjs	4850	обработка	shot	
+league-engine.mjs	4872	приказ	found	
+league-engine.mjs	4992	приказ	autoExplore	
+league-screens.mjs	36	обработка	queue	
+league-screens.mjs	58	кнопка	cityTab	Производство и найм
+league-screens.mjs	97	атрибут	cityPlot	act
+league-screens.mjs	125	приказ	citizen	
+league-screens.mjs	128	кнопка	order	Купить землю · 35 зол.
+league-screens.mjs	128	приказ	buyLand	
+league-screens.mjs	140	кнопка	cycleCity	‹
+league-screens.mjs	144	кнопка	cycleCity	›
+league-screens.mjs	189	приказ	focus	
+league-screens.mjs	201	приказ	specialist	
+league-screens.mjs	229	приказ	faithBuy	
+league-screens.mjs	237	кнопка	order	Назначить контрразведку
+league-screens.mjs	237	приказ	spy	
+league-screens.mjs	244	кнопка	order	Получить поселенца
+league-screens.mjs	244	приказ	pioneers	
+league-screens.mjs	245	кнопка	outfit	Снарядить экспедицию
+league-screens.mjs	454	атрибут	techPick	act
+league-screens.mjs	492	приказ	researchPlan	
+league-screens.mjs	501	DOM	tech-links	
+league-screens.mjs	506	приказ	trimResearch	
+league-screens.mjs	610	кнопка	order	Снять с плана вместе с последующими
+league-screens.mjs	610	приказ	trimPolicy	
+league-screens.mjs	614	приказ	planPolicy	
+league-screens.mjs	619	приказ	policy	
+league-screens.mjs	642	обработка	attention	
+league-screens.mjs	645	обработка	cities	
+league-screens.mjs	655	обработка	army	
+league-screens.mjs	675	обработка	stock	
+league-screens.mjs	706	атрибут	empireTab	act
+league-screens.mjs	712	кнопка	ranking	Дипломатия
+league-screens.mjs	713	кнопка	hall	Главное меню и миры
+league-screens.mjs	722	кнопка	diplomacyTab	Отношения
+league-screens.mjs	723	кнопка	diplomacyTab	Торговля
+league-screens.mjs	736	кнопка	order	Принять проход
+league-screens.mjs	736	приказ	acceptTransit	
+league-screens.mjs	740	DOM	transit-fee	
+league-screens.mjs	741	DOM	transit-escort	
+league-screens.mjs	742	кнопка	transitOffer	Предложить проход
+league-screens.mjs	744	кнопка	order	Отозвать свой проход
+league-screens.mjs	744	приказ	closeTransit	
+league-screens.mjs	763	кнопка	order	Отменить заказ
+league-screens.mjs	763	приказ	cancelShipment	
+league-screens.mjs	790	DOM	trade-price	
+league-screens.mjs	791	кнопка	offerSend	Предложить поставку
+league-screens.mjs	799	кнопка	order	Принять сделку
+league-screens.mjs	799	приказ	acceptTrade	
+league-screens.mjs	821	кнопка	order	Предложить или принять открытые границы
+league-screens.mjs	824	приказ	borders	
+league-screens.mjs	828	кнопка	order	Преподнести 25 золота
+league-screens.mjs	828	приказ	gift	
+league-screens.mjs	830	кнопка	order	Научное соглашение · 50 золота
+league-screens.mjs	830	приказ	agreement	
+league-world.mjs	58	кнопка	order	Прекратить атаку
+league-world.mjs	58	приказ	stop	
+league-world.mjs	61	кнопка	order	Остановить авторазведку
+league-world.mjs	61	приказ	stopExplore	
+league-world.mjs	65	приказ	endDuty	
+league-world.mjs	69	кнопка	order	Прекратить атаку
+league-world.mjs	69	приказ	stop	
+league-world.mjs	73	кнопка	order	Продолжить путь
+league-world.mjs	73	приказ	resumeLogistics	
+league-world.mjs	74	обработка	tract	
+league-world.mjs	75	приказ	stop	
+league-world.mjs	81	кнопка	order	Отозвать охрану
+league-world.mjs	81	приказ	stop	
+league-world.mjs	85	кнопка	taskDesk	Разобрать остановку
+league-world.mjs	90	кнопка	order	Остановить авторазведку
+league-world.mjs	90	приказ	stopExplore	
+league-world.mjs	96	кнопка	taskDesk	План поручений
+league-world.mjs	99	кнопка	target	Добавить точку
+league-world.mjs	101	кнопка	order	Убрать последнюю точку
+league-world.mjs	102	приказ	dropWaypoint	
+league-world.mjs	106	кнопка	order	Остановить марш
+league-world.mjs	106	приказ	stop	
+league-world.mjs	107	кнопка	order	Отменить приказ
+league-world.mjs	107	приказ	stop	
+league-world.mjs	112	кнопка	order	Авторазведка
+league-world.mjs	112	приказ	autoExplore	
+league-world.mjs	117	кнопка	freight	Отправить груз
+league-world.mjs	119	кнопка	target	Проложить тракт
+league-world.mjs	120	кнопка	found	Основать город
+league-world.mjs	123	кнопка	target	Атаковать
+league-world.mjs	125	кнопка	target	Выбрать цель обстрела
+league-world.mjs	127	кнопка	target	Атаковать
+league-world.mjs	130	кнопка	promotions	Улучшить
+league-world.mjs	131	кнопка	target	Проложить маршрут
+league-world.mjs	132	кнопка	taskDesk	План поручений
+league-world.mjs	135	приказ	work	
+league-world.mjs	139	приказ	fort	
+league-world.mjs	140	кнопка	target	Распространить веру
+league-world.mjs	142	кнопка	order	Собрать часть корабля
+league-world.mjs	142	приказ	assemble	
+league-world.mjs	144	кнопка	order	Великое улучшение
+league-world.mjs	144	приказ	greatWork	
+league-world.mjs	145	кнопка	target	Покровительство
+league-world.mjs	147	кнопка	order	Использовать способность
+league-world.mjs	147	приказ	great	
+league-world.mjs	150	кнопка	order	Разграбить улучшение
+league-world.mjs	150	приказ	pillage	
+league-world.mjs	212	кнопка	diplo	Открыть дипломатию
+league-world.mjs	216	кнопка	order	Отправить разведчика
+league-world.mjs	216	приказ	spy	
+league-world.mjs	249	кнопка	order	Заявить покровительство
+league-world.mjs	249	приказ	claimCouncil	
+league-world.mjs	253	кнопка	order	Посольство · 50 золота
+league-world.mjs	253	приказ	envoy	
+league.html	21	button	menu	Меню игры
+league.html	22	span	house-badge	
+league.html	23	small	realm-title	
+league.html	26	div	currency	Запасы державы
+league.html	27	nav	realm-nav	Совет дома
+league.html	28	button	open-book	Энциклопедия
+league.html	31	button	empire	Держава
+league.html	36	div	guide-slot	
+league.html	37	section	landing-guide	
+league.html	39	p	guide-text	
+league.html	39	small	guide-label	
+league.html	39	strong	guide-title	
+league.html	41	li	story-barn	
+league.html	41	li	story-mine	
+league.html	41	li	story-port	
+league.html	43	button	guide-action	
+league.html	44	button	guide-recenter	
+league.html	45	a	guide-exit	
+league.html	50	canvas	map	Карта мира. Стрелки выбирают землю, плюс и минус меняют масштаб.
+league.html	55	button	guide-land	Осмотреть отмеченную землю
+league.html	56	canvas	unit-glow	
+league.html	57	canvas	world-atmosphere	
+league.html	58	canvas	march-routes	
+league.html	59	canvas	combat-effects	
+league.html	61	button	research-open	
+league.html	64	strong	research-name	
+league.html	65	i	research-line	
+league.html	69	button	policies	Общественные институты
+league.html	71	button	faith	Религия
+league.html	72	button	ranking	Рейтинг
+league.html	76	button	next-action	
+league.html	78	button	start-skirmish	
+league.html	79	button	fronts	
+league.html	80	button	events	Уведомления
+league.html	81	span	last-event	
+league.html	84	div	lobby	
+league.html	89	small	chart	
+league.html	89	strong	eyebrow	
+league.html	94	div	lobby-panel	
+league.html	95	a	/	
+league.html	97	section	selection	
+league.html	98	button	city-notice	
+league.html	101	div	city-confirmation	
+league.html	102	div	ground-card	
+league.html	103	div	actor-card	
+league.html	104	div	stack-switch	Местность и объекты
+league.html	106	button	prev-unit	Предыдущий отряд
+league.html	107	span	unit-icon	
+league.html	107	strong	title	
+league.html	108	button	next-unit	Следующий отряд
+league.html	110	div	unit-status	
+league.html	111	ol	march-queue	Очередь приказов отряда
+league.html	112	div	weapon-status	
+league.html	113	div	panel	
+league.html	116	section	target-panel	
+league.html	117	section	map-production	
+league.html	118	h2	map-city-title	
+league.html	119	div	map-city-projects	
+league.html	121	button	map-city-return	
+league.html	122	button	map-city-details	
+league.html	126	button	map-controls-toggle	
+league.html	129	div	map-drawer	
+league.html	130	button	tile-info	Подробности земли
+league.html	131	span	tile-symbol	
+league.html	132	small	position	
+league.html	132	strong	tile-name	
+league.html	136	button	in	Приблизить
+league.html	137	button	out	Отдалить
+league.html	138	button	home	К столице
+league.html	139	button	layers	Урожай
+league.html	139	button	map-settings	Настройки
+league.html	140	button	mini-scale	Показать весь мир на мини-карте
+league.html	146	button	mini-toggle	Обзор мира
+league.html	155	canvas	mini	Мини-карта. Нажмите или перетащите рамку для обзора мира.
+league.html	166	div	army-drawer	
+league.html	168	button	army-toggle	
+league.html	168	span	enemy-count	
+league.html	169	button	projects-toggle	
+league.html	174	div	training-clock	
+league.html	175	button	practice-goal	
+league.html	176	button	skip	Пропустить 1 час
+league.html	177	button	skip	Пропустить 8 часов
+league.html	179	div	tile-tag	
+league.html	182	span	connection	
+league.html	183	span	clock	
+league.html	183	span	counter	
+league.html	185	div	toast	
+league.html	186	dialog	sheet	
+league.html	189	small	sheet-kicker	
+league.html	190	h2	sheet-title	
+league.html	192	button	city-supply	
+league.html	193	button	close	Закрыть
+league.html	195	div	guide-in-sheet	
+league.html	196	button	review-next	
+league.html	196	div	review-bar	
+league.html	196	span	review-reason	
+league.html	197	nav	council-nav	Разделы державы
+league.html	199	select	council-section	
+league.html	201	div	sheet-body	
+league.html	202	div	sheet-feedback	
+league.mjs	420	переход	ranking	
+league.mjs	426	кнопка	retry	Подключиться снова
+league.mjs	441	атрибут	cancelTarget	act
+league.mjs	441	атрибут	firstChoices	act
+league.mjs	477	обработка	pursue	
+league.mjs	614	привязка	map-city-return	
+league.mjs	615	переход	production	
+league.mjs	615	привязка	map-city-details	
+league.mjs	659	привязка	army-drawer	
+league.mjs	664	привязка	army-toggle	
+league.mjs	670	привязка	projects-toggle	
+league.mjs	674	переход	production	
+league.mjs	714	обработка	queueMove	
+league.mjs	721	обработка	retreat	
+league.mjs	725	обработка	task	
+league.mjs	727	обработка	retreat	
+league.mjs	766	кнопка	ranking	Итоговый рейтинг
+league.mjs	785	кнопка	reland	Вторая высадка
+league.mjs	786	кнопка	ranking	Рейтинг сезона
+league.mjs	818	кнопка	ranking	Смотреть рейтинг
+league.mjs	819	DOM	house-name	
+league.mjs	819	DOM	nation	
+league.mjs	824	кнопка	join	Войти в сезон
+league.mjs	826	кнопка	training	Открыть учебную державу
+league.mjs	827	кнопка	training	Бой за поселенца
+league.mjs	828	кнопка	training	Торговый тракт
+league.mjs	829	кнопка	training	Учебная осада
+league.mjs	891	DOM	response-unit	
+league.mjs	893	кнопка	inspectBattle	Прогноз боя
+league.mjs	921	кнопка	city	Управлять городом
+league.mjs	922	кнопка	order	Получить поселенца
+league.mjs	922	приказ	pioneers	
+league.mjs	924	кнопка	target	Выбрать цель обстрела
+league.mjs	978	обработка	tract	
+league.mjs	1047	обработка	village	
+league.mjs	1051	обработка	task	
+league.mjs	1062	кнопка	order	Авторазведка
+league.mjs	1062	приказ	autoExplore	
+league.mjs	1088	обработка	queueMove	
+league.mjs	1093	обработка	queueMove	
+league.mjs	1094	обработка	move	
+league.mjs	1112	обработка	caravan	
+league.mjs	1114	обработка	move	
+league.mjs	1115	кнопка	stageWaypoint	Ещё точка
+league.mjs	1116	обработка	retreat	
+league.mjs	1123	обработка	shot	
+league.mjs	1131	кнопка	cancelTarget	Отмена
+league.mjs	1141	переход	tile	
+league.mjs	1166	обработка	move	
+league.mjs	1188	кнопка	buildRetry	Повторить
+league.mjs	1200	окно	city	
+league.mjs	1201	переход	production	
+league.mjs	1201	привязка	build-city	
+league.mjs	1220	обработка	tools	
+league.mjs	1227	кнопка	order	Применить набор
+league.mjs	1228	приказ	supply	
+league.mjs	1242	приказ	reserve	
+league.mjs	1254	обработка	defenders	
+league.mjs	1314	кнопка	city	К управлению городом
+league.mjs	1315	окно	supplies	
+league.mjs	1334	обработка	tools	
+league.mjs	1335	обработка	food	
+league.mjs	1336	обработка	citizens	
+league.mjs	1347	обработка	tools	
+league.mjs	1347	приказ	supply	
+league.mjs	1357	кнопка	claimSupply	Забрать
+league.mjs	1360	кнопка	outfit	Снарядить экспедицию
+league.mjs	1366	кнопка	supplies	Обновить запасы
+league.mjs	1373	кнопка	supplies	Повторить
+league.mjs	1376	привязка	city-supply	
+league.mjs	1383	обработка	queue	
+league.mjs	1385	обработка	queue	
+league.mjs	1408	обработка	queue	
+league.mjs	1410	обработка	queueTask	
+league.mjs	1414	обработка	join	
+league.mjs	1414	обработка	reland	
+league.mjs	1415	обработка	reland	
+league.mjs	1425	обработка	retreat	
+league.mjs	1429	обработка	found	
+league.mjs	1437	обработка	found	
+league.mjs	1437	переход	outfit	
+league.mjs	1438	обработка	found	
+league.mjs	1440	обработка	pioneers	
+league.mjs	1445	обработка	outfit	
+league.mjs	1454	обработка	outfit	
+league.mjs	1454	обработка	pioneers	
+league.mjs	1454	обработка	queueTask	
+league.mjs	1455	обработка	supply	
+league.mjs	1456	обработка	found	
+league.mjs	1458	обработка	join	
+league.mjs	1493	обработка	city	
+league.mjs	1557	окно	fronts	
+league.mjs	1613	кнопка	unit	К отряду
+league.mjs	1631	окно	fronts	
+league.mjs	1652	кнопка	frontCity	К гарнизону
+league.mjs	1667	обработка	freight	
+league.mjs	1704	окно	freight	
+league.mjs	1709	DOM	freight-goal	
+league.mjs	1712	DOM	freight-guard	
+league.mjs	1720	кнопка	freightPlan	Быстрый путь
+league.mjs	1721	кнопка	freightPlan	Обойти транзитные пошлины
+league.mjs	1725	обработка	menu	
+league.mjs	1731	окно	menu	
+league.mjs	1735	обработка	settings	
+league.mjs	1737	кнопка	menu	В Совет дома
+league.mjs	1738	кнопка	resumeMap	К карте
+league.mjs	1742	обработка	governors	
+league.mjs	1748	переход	menu	
+league.mjs	1749	обработка	governor	
+league.mjs	1754	обработка	taskDesk	
+league.mjs	1759	кнопка	firstHelp	Показать, с чего начать
+league.mjs	1763	обработка	events	
+league.mjs	1764	переход	menu	
+league.mjs	1765	окно	events	
+league.mjs	1773	обработка	minorDiplomacy	
+league.mjs	1778	обработка	promotions	
+league.mjs	1790	кнопка	order	Перевооружить
+league.mjs	1790	приказ	upgrade	
+league.mjs	1797	кнопка	order	Выбрать · 10 опыта
+league.mjs	1797	приказ	promote	
+league.mjs	1799	обработка	tile	
+league.mjs	1801	окно	tile	
+league.mjs	1809	обработка	ranking	
+league.mjs	1855	кнопка	page	←
+league.mjs	1857	кнопка	page	→
+league.mjs	1860	кнопка	archive	Действующий сезон
+league.mjs	1866	обработка	book	
+league.mjs	1867	окно	book	
+league.mjs	1877	атрибут	article	act
+league.mjs	1883	привязка	clear-search	
+league.mjs	1888	привязка	book-back	
+league.mjs	1900	обработка	city	
+league.mjs	1900	обработка	production	
+league.mjs	1910	обработка	production	
+league.mjs	1913	окно	city	
+league.mjs	1918	обработка	science	
+league.mjs	1932	обработка	policy	
+league.mjs	1937	обработка	faith	
+league.mjs	1951	кнопка	order	Отменить основание
+league.mjs	1951	приказ	cancelReligion	
+league.mjs	1955	кнопка	order	Отменить усиление
+league.mjs	1955	приказ	cancelEnhancer	
+league.mjs	1960	DOM	faith-name	
+league.mjs	1968	переход	faith	
+league.mjs	1978	обработка	empire	
+league.mjs	1979	окно	empire	
+league.mjs	1985	обработка	diplo	
+league.mjs	1987	окно	diplo	
+league.mjs	2014	атрибут	article	act
+league.mjs	2046	переход	menu	
+league.mjs	2056	обработка	front	
+league.mjs	2057	обработка	city	
+league.mjs	2057	обработка	outfit	
+league.mjs	2062	обработка	threat	
+league.mjs	2069	обработка	taskDesk	
+league.mjs	2069	переход	taskDesk	
+league.mjs	2070	обработка	settler	
+league.mjs	2080	обработка	firstHelp	
+league.mjs	2089	обработка	readDispatches	
+league.mjs	2093	переход	menu	
+league.mjs	2095	обработка	visitDispatch	
+league.mjs	2099	обработка	research	
+league.mjs	2099	переход	science	
+league.mjs	2100	обработка	build	
+league.mjs	2100	переход	city	
+league.mjs	2101	обработка	siege	
+league.mjs	2104	обработка	cityDecision	
+league.mjs	2106	переход	governors	
+league.mjs	2111	переход	outfit	
+league.mjs	2112	переход	city	
+league.mjs	2114	обработка	attention	
+league.mjs	2116	переход	governors	
+league.mjs	2118	обработка	chooseTask	
+league.mjs	2118	обработка	task	
+league.mjs	2125	обработка	observePiece	
+league.mjs	2134	обработка	firstChoices	
+league.mjs	2140	обработка	pickTaskHex	
+league.mjs	2140	обработка	task	
+league.mjs	2141	обработка	issueTask	
+league.mjs	2143	приказ	queueTask	
+league.mjs	2145	обработка	exitHex	
+league.mjs	2145	обработка	retreat	
+league.mjs	2146	обработка	fieldPoint	
+league.mjs	2147	обработка	showWaypoint	
+league.mjs	2148	обработка	front	
+league.mjs	2149	обработка	frontCity	
+league.mjs	2154	обработка	frontBombard	
+league.mjs	2160	обработка	frontOrder	
+league.mjs	2168	обработка	reland	
+league.mjs	2169	окно	reland	
+league.mjs	2174	кнопка	order	Высадиться с нулём очков
+league.mjs	2174	приказ	reland	
+league.mjs	2178	обработка	resumeMap	
+league.mjs	2179	обработка	councilNext	
+league.mjs	2180	обработка	hall	
+league.mjs	2180	обработка	mode	
+league.mjs	2184	обработка	hall	
+league.mjs	2188	обработка	mode	
+league.mjs	2198	обработка	more	
+league.mjs	2204	обработка	move	
+league.mjs	2204	обработка	stageWaypoint	
+league.mjs	2212	обработка	confirmTarget	
+league.mjs	2231	приказ	marchRoute	
+league.mjs	2241	обработка	coverSettler	
+league.mjs	2242	обработка	pursue	
+league.mjs	2246	обработка	queueMove	
+league.mjs	2248	обработка	move	
+league.mjs	2256	обработка	routePolicy	
+league.mjs	2258	обработка	caravan	
+league.mjs	2261	обработка	freightPlan	
+league.mjs	2273	обработка	transitOffer	
+league.mjs	2275	приказ	transit	
+league.mjs	2280	обработка	claimSupply	
+league.mjs	2289	обработка	supplies	
+league.mjs	2290	обработка	order	
+league.mjs	2304	обработка	buildNext	
+league.mjs	2306	переход	production	
+league.mjs	2308	обработка	buildTech	
+league.mjs	2308	переход	science	
+league.mjs	2309	обработка	projectPick	
+league.mjs	2310	обработка	buildMode	
+league.mjs	2311	обработка	buildDismiss	
+league.mjs	2312	обработка	buildSlot	
+league.mjs	2313	обработка	buildPane	
+league.mjs	2314	обработка	buildLater	
+league.mjs	2316	переход	production	
+league.mjs	2317	обработка	projectPick	
+league.mjs	2321	обработка	inspectBattle	
+league.mjs	2332	обработка	rosterTab	
+league.mjs	2338	обработка	rosterPick	
+league.mjs	2350	обработка	article	
+league.mjs	2350	обработка	bookLink	
+league.mjs	2351	обработка	article	
+league.mjs	2354	обработка	bookMore	
+league.mjs	2362	обработка	empireTab	
+league.mjs	2364	переход	empire	
+league.mjs	2368	обработка	diplomacyTab	
+league.mjs	2370	переход	diplo	
+league.mjs	2372	обработка	offerGood	
+league.mjs	2374	переход	diplo	
+league.mjs	2376	обработка	offerSend	
+league.mjs	2378	приказ	trade	
+league.mjs	2384	обработка	diplo	
+league.mjs	2388	обработка	nextResearch	
+league.mjs	2390	переход	science	
+league.mjs	2394	обработка	techPick	
+league.mjs	2396	переход	science	
+league.mjs	2398	обработка	beliefPick	
+league.mjs	2398	переход	faith	
+league.mjs	2399	обработка	policyPick	
+league.mjs	2401	переход	policy	
+league.mjs	2403	обработка	cityPlot	
+league.mjs	2405	переход	city	
+league.mjs	2410	обработка	cityTab	
+league.mjs	2412	переход	city	
+league.mjs	2414	обработка	cycleCity	
+league.mjs	2420	переход	city	
+league.mjs	2422	обработка	retry	
+league.mjs	2423	обработка	enhance	
+league.mjs	2424	обработка	religion	
+league.mjs	2432	обработка	join	
+league.mjs	2433	приказ	join	
+league.mjs	2434	обработка	found	
+league.mjs	2435	обработка	confirmFound	
+league.mjs	2438	приказ	found	
+league.mjs	2440	обработка	replayField	
+league.mjs	2450	обработка	training	
+league.mjs	2458	обработка	practiceGoal	
+league.mjs	2460	окно	practiceGoal	
+league.mjs	2461	кнопка	practiceFocus	Показать на карте
+league.mjs	2464	обработка	practiceFocus	
+league.mjs	2465	обработка	skip	
+league.mjs	2482	обработка	target	
+league.mjs	2484	обработка	task	
+league.mjs	2494	обработка	coverSettler	
+league.mjs	2495	обработка	holdFord	
+league.mjs	2499	обработка	queueMove	
+league.mjs	2513	обработка	cancelTarget	
+league.mjs	2522	обработка	next	
+league.mjs	2523	обработка	pickUnit	
+league.mjs	2523	обработка	unit	
+league.mjs	2527	обработка	pickUnit	
+league.mjs	2536	обработка	pickGround	
+league.mjs	2537	обработка	pickCity	
+league.mjs	2545	обработка	page	
+league.mjs	2547	переход	ranking	
+league.mjs	2549	обработка	archive	
+league.mjs	2552	переход	ranking	
+league.mjs	2557	окно	found	
+league.mjs	2561	DOM	city-name	
+league.mjs	2564	кнопка	confirmFound	Заложить город
+league.mjs	2580	привязка	next-action	
+league.mjs	2581	привязка	review-next	
+league.mjs	2593	привязка	close	
+league.mjs	2618	атрибут	confirmTarget	act
+league.mjs	2625	атрибут	cancelTarget	act
+league.mjs	2650	привязка	mini-scale	
+league.mjs	2657	привязка	mini-toggle	
+league.mjs	2663	переход	settings	
+league.mjs	2663	привязка	map-settings	
+league.mjs	2664	привязка	layers	
+league.mjs	2669	привязка	start-skirmish	
+league.mjs	2678	приказ	move	
+league.mjs	2689	привязка	fronts	
+league.mjs	2690	привязка	home	
+league.mjs	2692	привязка	in	
+league.mjs	2693	привязка	out	
+league.mjs	2706	привязка	guide-recenter	
+league.mjs	2768	переход	outfit	
+league.mjs	2825	привязка	guide-action	
+league.mjs	2826	привязка	guide-land	
+league.mjs	2830	привязка	guide-exit	
+league.mjs	2855	переход	book	
+map-wildlife.mjs	27	обработка	fish	
+map-wildlife.mjs	27	обработка	leaves	
+map-wildlife.mjs	32	обработка	flock	
+map-wildlife.mjs	33	обработка	flock	
+map-wildlife.mjs	165	обработка	flock	
+map-wildlife.mjs	170	обработка	leaves	
+menu-panels.mjs	62	атрибут	worlds	tab
+menu-panels.mjs	189	атрибут	worlds	tab
+menu.html	19	div	hall-home	
+menu.html	28	nav	sections	Главное меню
+menu.html	29	a	/?training=guide	
+menu.html	31	small	hint-learn	
+menu.html	31	strong	gate-learn	
+menu.html	33	a	/#worlds	
+menu.html	35	small	hint-worlds	
+menu.html	35	strong	gate-worlds	
+menu.html	37	a	/#honour	
+menu.html	39	small	hint-honour	
+menu.html	39	strong	gate-honour	
+menu.html	41	a	/#profile	
+menu.html	43	small	hint-profile	
+menu.html	43	strong	gate-profile	
+menu.html	45	a	/#boosters	
+menu.html	47	small	hint-boosters	
+menu.html	47	strong	gate-boosters	
+menu.html	49	a	/#settings	
+menu.html	51	small	hint-settings	
+menu.html	51	strong	gate-settings	
+menu.html	55	div	section-view	
+menu.html	57	a	/#home	
+menu.html	58	span	identity	
+menu.html	60	nav	hall-sections	Разделы главного меню
+menu.html	61	a	/#boosters	
+menu.html	61	a	/#honour	
+menu.html	61	a	/#profile	
+menu.html	61	a	/#settings	
+menu.html	61	a	/#worlds	
+menu.html	64	h1	page-title	
+menu.html	64	p	world-intro	
+menu.html	66	section	content	
+menu.html	68	p	feedback	
+menu.mjs	74	DOM	auth-form	
+menu.mjs	159	атрибут	friends	tab
+menu.mjs	187	DOM	invite-link	
+menu.mjs	245	DOM	new-room	
+menu.mjs	271	обработка	home	
+menu.mjs	302	обработка	settings	
+menu.mjs	312	обработка	archive	
+menu.mjs	314	атрибут	honour	tab
+menu.mjs	376	обработка	honour	
+menu.mjs	378	атрибут	archive	tab
+menu.mjs	384	обработка	boosters	
+menu.mjs	390	обработка	worlds	
+menu.mjs	391	обработка	friends	
+menu.mjs	396	обработка	profile	
+menu.mjs	401	обработка	archive	
+menu.mjs	407	обработка	honour	
+menu.mjs	411	обработка	boosters	
+menu.mjs	411	обработка	profile	
+menu.mjs	412	обработка	boosters	
+menu.mjs	421	обработка	archive	
+menu.mjs	439	обработка	home	
+menu.mjs	506	обработка	archive	
+menu.mjs	516	обработка	honour	
+menu.mjs	522	обработка	boosters	
+menu.mjs	528	обработка	boosters	
+menu.mjs	534	обработка	boosters	
+orders-desk.mjs	11	обработка	work	
+orders-desk.mjs	37	обработка	work	
+orders-desk.mjs	47	обработка	assault	
+orders-desk.mjs	49	обработка	move	
+orders-desk.mjs	52	обработка	move	
+orders-desk.mjs	57	кнопка	firstChoices	Другой участок
+orders-desk.mjs	57	кнопка	issueTask	В очередь
+orders-desk.mjs	65	обработка	queueMove	
+orders-desk.mjs	66	обработка	queueMove	
+orders-desk.mjs	73	атрибут	cancelTarget	act
+orders-desk.mjs	95	кнопка	order	Повторить поручение
+orders-desk.mjs	95	приказ	resumeTasks	
+orders-desk.mjs	96	кнопка	order	Пропустить поручение
+orders-desk.mjs	96	приказ	resumeTasks	
+orders-desk.mjs	97	кнопка	order	Снять весь план
+orders-desk.mjs	97	приказ	stop	
+orders-desk.mjs	131	приказ	trimTasks	
+orders-desk.mjs	140	кнопка	target	Добавить поручение на карте
+orders-desk.mjs	141	кнопка	order	Отменить приказ и план
+orders-desk.mjs	141	приказ	stop	
+orders-desk.mjs	191	обработка	march	
+orders-desk.mjs	212	кнопка	readDispatches	Прочитано
+planning.mjs	90	обработка	work	
+planning.mjs	92	обработка	work	
+planning.mjs	96	обработка	move	
+production-desk.mjs	61	кнопка	order	Раньше
+production-desk.mjs	61	приказ	moveBuild	
+production-desk.mjs	63	кнопка	order	Позже
+production-desk.mjs	63	приказ	moveBuild	
+production-desk.mjs	64	кнопка	order	Убрать
+production-desk.mjs	64	приказ	cancelBuild	
+production-desk.mjs	68	приказ	hurry	
+production-desk.mjs	74	DOM	production-supply	
+production-desk.mjs	85	DOM	build-city	
+production-desk.mjs	86	кнопка	buildNext	Следующий город без проекта
+production-desk.mjs	90	кнопка	buildMode	Построить
+production-desk.mjs	90	обработка	build	
+production-desk.mjs	91	кнопка	buildMode	Обучить
+production-desk.mjs	91	обработка	train	
+production-desk.mjs	93	обработка	train	
+production-desk.mjs	94	кнопка	order	Нанять караван · 40 зол.
+production-desk.mjs	94	приказ	hireCaravan	
+production-desk.mjs	96	DOM	build-locked	
+production-desk.mjs	99	кнопка	buildDismiss	К каталогу
+production-desk.mjs	100	DOM	build-preview	
+production-desk.mjs	105	обработка	train	
+production-desk.mjs	109	кнопка	buildTech	К исследованию
+rules.mjs	194	обработка	hill	
+settings.mjs	36	DOM	graphics-hint	
+terrain.mjs	81	обработка	city	
+terrain.mjs	90	обработка	city	
+transport.mjs	4	обработка	state	
+transport.mjs	5	обработка	state	
+transport.mjs	6	обработка	state	
+troop-signals.mjs	55	обработка	tract	
+world-paint.mjs	579	обработка	pennant	
+world-paint.mjs	584	обработка	breeze	
+world-paint.mjs	600	обработка	hearth	
+world-paint.mjs	613	обработка	water	

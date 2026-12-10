@@ -1,0 +1,817 @@
+Категория	Ключ	Название	Тип или роль	Условие открытия	Знак	Ячейка эмблемы	Ячейка фигуры	Схематический знак	Действие / место
+tech	Agriculture	Земледелие							Наука → исследовать или поставить в план
+tech	Pottery	Гончарное дело							Наука → исследовать или поставить в план
+tech	Animal Husbandry	Животноводство							Наука → исследовать или поставить в план
+tech	Archery	Стрельба из лука							Наука → исследовать или поставить в план
+tech	Mining	Добыча руды							Наука → исследовать или поставить в план
+tech	Sailing	Мореходство							Наука → исследовать или поставить в план
+tech	Calendar	Календарь							Наука → исследовать или поставить в план
+tech	Writing	Письменность							Наука → исследовать или поставить в план
+tech	Trapping	Охота							Наука → исследовать или поставить в план
+tech	The Wheel	Колесо							Наука → исследовать или поставить в план
+tech	Masonry	Каменная кладка							Наука → исследовать или поставить в план
+tech	Bronze Working	Обработка бронзы							Наука → исследовать или поставить в план
+tech	Optics	Оптика							Наука → исследовать или поставить в план
+tech	Horseback Riding	Верховая езда							Наука → исследовать или поставить в план
+tech	Mathematics	Математика							Наука → исследовать или поставить в план
+tech	Construction	Металлоконструкции							Наука → исследовать или поставить в план
+tech	Philosophy	Философия							Наука → исследовать или поставить в план
+tech	Drama and Poetry	Драма и поэзия							Наука → исследовать или поставить в план
+tech	Currency	Деньги							Наука → исследовать или поставить в план
+tech	Engineering	Инженерное дело							Наука → исследовать или поставить в план
+tech	Iron Working	Обработка железа							Наука → исследовать или поставить в план
+tech	Theology	Богословие							Наука → исследовать или поставить в план
+tech	Civil Service	Госслужба							Наука → исследовать или поставить в план
+tech	Guilds	Гильдии							Наука → исследовать или поставить в план
+tech	Metal Casting	Литье							Наука → исследовать или поставить в план
+tech	Compass	Компас							Наука → исследовать или поставить в план
+tech	Education	Образование							Наука → исследовать или поставить в план
+tech	Chivalry	Рыцарство							Наука → исследовать или поставить в план
+tech	Machinery	Машиностроение							Наука → исследовать или поставить в план
+tech	Physics	Физика							Наука → исследовать или поставить в план
+tech	Steel	Сталеварение							Наука → исследовать или поставить в план
+tech	Astronomy	Астрономия							Наука → исследовать или поставить в план
+tech	Acoustics	Акустика							Наука → исследовать или поставить в план
+tech	Banking	Банковское дело							Наука → исследовать или поставить в план
+tech	Printing Press	Печатный пресс							Наука → исследовать или поставить в план
+tech	Gunpowder	Порох							Наука → исследовать или поставить в план
+tech	Navigation	Навигация							Наука → исследовать или поставить в план
+tech	Architecture	Архитектура							Наука → исследовать или поставить в план
+tech	Economics	Экономика							Наука → исследовать или поставить в план
+tech	Metallurgy	Металлургия							Наука → исследовать или поставить в план
+tech	Chemistry	Химия							Наука → исследовать или поставить в план
+tech	Archaeology	Археология							Наука → исследовать или поставить в план
+tech	Scientific Theory	Научная теория							Наука → исследовать или поставить в план
+tech	Industrialization	Индустриализация							Наука → исследовать или поставить в план
+tech	Rifling	Нарезные стволы							Наука → исследовать или поставить в план
+tech	Military Science	Военная наука							Наука → исследовать или поставить в план
+tech	Fertilizer	Удобрения							Наука → исследовать или поставить в план
+tech	Biology	Биология							Наука → исследовать или поставить в план
+tech	Electricity	Электричество							Наука → исследовать или поставить в план
+tech	Steam Power	Паровой двигатель							Наука → исследовать или поставить в план
+tech	Dynamite	Динамит							Наука → исследовать или поставить в план
+tech	Refrigeration	Криогеника							Наука → исследовать или поставить в план
+tech	Radio	Радио							Наука → исследовать или поставить в план
+tech	Replaceable Parts	Стандартизация							Наука → исследовать или поставить в план
+tech	Flight	Авиация							Наука → исследовать или поставить в план
+tech	Railroads	Железная дорога							Наука → исследовать или поставить в план
+tech	Plastics	Пластмассы							Наука → исследовать или поставить в план
+tech	Electronics	Электроника							Наука → исследовать или поставить в план
+tech	Ballistics	Баллистика							Наука → исследовать или поставить в план
+tech	Combustion	Двигатель ВС							Наука → исследовать или поставить в план
+tech	Pharmaceuticals	Пенициллин							Наука → исследовать или поставить в план
+tech	Atomic Theory	Атомная теория							Наука → исследовать или поставить в план
+tech	Radar	Радар							Наука → исследовать или поставить в план
+tech	Combined Arms	Общевойсковая бригада							Наука → исследовать или поставить в план
+tech	Ecology	Экология							Наука → исследовать или поставить в план
+tech	Nuclear Fission	Расщепление ядра							Наука → исследовать или поставить в план
+tech	Rocketry	Ракетостроение							Наука → исследовать или поставить в план
+tech	Computers	Компьютеры							Наука → исследовать или поставить в план
+tech	Telecommunications	Телекоммуникации							Наука → исследовать или поставить в план
+tech	Mobile Tactics	Тактика мобильной войны							Наука → исследовать или поставить в план
+tech	Advanced Ballistics	Продвинутая баллистика							Наука → исследовать или поставить в план
+tech	Satellites	Спутники							Наука → исследовать или поставить в план
+tech	Robotics	Робототехника							Наука → исследовать или поставить в план
+tech	Lasers	Лазеры							Наука → исследовать или поставить в план
+tech	Globalization	Глобализация							Наука → исследовать или поставить в план
+tech	Particle Physics	Физика элементарных частиц							Наука → исследовать или поставить в план
+tech	Nuclear Fusion	Ядерный синтез							Наука → исследовать или поставить в план
+tech	Nanotechnology	Нанотехнологии							Наука → исследовать или поставить в план
+tech	Stealth	Маскировка							Наука → исследовать или поставить в план
+tech	Future Tech	Технологии будущего							Наука → исследовать или поставить в план
+buildings	Palace	Дворец			asgard-hall	127			Город → цена, результат и очередь
+buildings	Monument	Монумент			obelisk	128			Город → цена, результат и очередь
+buildings	Stele	Стела			rune-stone	129			Город → цена, результат и очередь
+buildings	Granary	Амбар		Pottery	granary	130			Город → цена, результат и очередь
+buildings	Shrine	Святилище		Pottery	prayer-beads	131			Город → цена, результат и очередь
+buildings	Pyramid	Пирамида		Pottery	great-pyramid	132			Город → цена, результат и очередь
+buildings	Temple of Artemis	Храм Артемиды		Archery	bow-arrow	133			Город → цена, результат и очередь
+buildings	Stone Works	Каменная мастерская		Calendar	stone-crafting	134			Город → цена, результат и очередь
+buildings	Stonehenge	Стоунхендж		Calendar	dolmen	135			Город → цена, результат и очередь
+buildings	Library	Библиотека		Writing	bookshelf	136			Город → цена, результат и очередь
+buildings	Paper Maker	Бумажная мастерская		Writing	scroll-quill	137			Город → цена, результат и очередь
+buildings	The Great Library	Великая библиотека		Writing	open-book	138			Город → цена, результат и очередь
+buildings	Circus	Цирк		Trapping	camping-tent	139			Город → цена, результат и очередь
+buildings	Water Mill	Водяная мельница		The Wheel	water-mill	140			Город → цена, результат и очередь
+buildings	Floating Gardens	Плавучие сады		The Wheel	lily-pads	141			Город → цена, результат и очередь
+buildings	Walls	Стены		Masonry	stone-wall	142			Город → цена, результат и очередь
+buildings	Walls of Babylon	Ворота Иштар		Masonry	crenulated-shield	143			Город → цена, результат и очередь
+buildings	The Pyramids	Пирамиды		Masonry	egyptian-pyramids	144			Город → цена, результат и очередь
+buildings	Mausoleum of Halicarnassus	Галикарнасский мавзолей		Masonry	tombstone	145			Город → цена, результат и очередь
+buildings	Barracks	Казармы		Bronze Working	barracks	146			Город → цена, результат и очередь
+buildings	Krepost	Острог		Bronze Working	medieval-barracks	147			Город → цена, результат и очередь
+buildings	Statue of Zeus	Статуя Зевса		Bronze Working	zeus-sword	148			Город → цена, результат и очередь
+buildings	Lighthouse	Маяк		Optics	lighthouse	149			Город → цена, результат и очередь
+buildings	The Great Lighthouse	Фаросский маяк		Optics	lantern-flame	150			Город → цена, результат и очередь
+buildings	Stable	Конюшня		Horseback Riding	horseshoe	151			Город → цена, результат и очередь
+buildings	Circus Maximus	Большой цирк		Horseback Riding	chariot	152			Город → цена, результат и очередь
+buildings	Courthouse	Суд		Mathematics	scales	153			Город → цена, результат и очередь
+buildings	Hanging Gardens	Висячие сады		Mathematics	lotus-flower	154			Город → цена, результат и очередь
+buildings	Colosseum	Арена		Construction	coliseum	155			Город → цена, результат и очередь
+buildings	Terracotta Army	Терракотовая армия		Construction	pikeman	156			Город → цена, результат и очередь
+buildings	Temple	Храм		Philosophy	greek-temple	157			Город → цена, результат и очередь
+buildings	Burial Tomb	Гробница		Philosophy	sarcophagus	158			Город → цена, результат и очередь
+buildings	Mud Pyramid Mosque	Глиняная мечеть		Philosophy	byzantin-temple	159			Город → цена, результат и очередь
+buildings	National College	Национальный колледж		Philosophy	graduate-cap	160			Город → цена, результат и очередь
+buildings	The Oracle	Оракул		Philosophy	crystal-ball	161			Город → цена, результат и очередь
+buildings	Amphitheater	Амфитеатр		Drama and Poetry	theater	162			Город → цена, результат и очередь
+buildings	National Epic	Национальный эпос		Drama and Poetry	book-cover	163			Город → цена, результат и очередь
+buildings	Market	Рынок		Currency	shop	164			Город → цена, результат и очередь
+buildings	Bazaar	Базар		Currency	scales	165			Город → цена, результат и очередь
+buildings	Mint	Монетный двор		Currency	gold-stack	166			Город → цена, результат и очередь
+buildings	Petra	Петра		Currency	desert	167			Город → цена, результат и очередь
+buildings	Aqueduct	Акведук		Engineering	aqueduct	168			Город → цена, результат и очередь
+buildings	Great Wall	Великая стена		Engineering	spiked-wall	169			Город → цена, результат и очередь
+buildings	Heroic Epic	Героический эпос		Iron Working	laurel-crown	170			Город → цена, результат и очередь
+buildings	Colossus	Колосс		Iron Working	colombian-statue	171			Город → цена, результат и очередь
+buildings	Garden	Сад		Theology	fruit-tree	172			Город → цена, результат и очередь
+buildings	Hagia Sophia	Собор Святой Софии		Theology	church	173			Город → цена, результат и очередь
+buildings	Great Mosque of Djenne	Великая мечеть Дженне		Theology	temple-gate	174			Город → цена, результат и очередь
+buildings	Grand Temple	Великий храм		Theology	pope-crown	175			Город → цена, результат и очередь
+buildings	Chichen Itza	Чичен-Ица		Civil Service	mayan-pyramid	176			Город → цена, результат и очередь
+buildings	National Treasury	Национальная казна		Guilds	locked-chest	177			Город → цена, результат и очередь
+buildings	Machu Picchu	Мачу-Пикчу		Guilds	mountains	178			Город → цена, результат и очередь
+buildings	Workshop	Мастерская		Metal Casting	anvil	179			Город → цена, результат и очередь
+buildings	Longhouse	Длинный дом		Metal Casting	viking-longhouse	180			Город → цена, результат и очередь
+buildings	Forge	Кузница		Metal Casting	furnace	181			Город → цена, результат и очередь
+buildings	Harbor	Гавань		Compass	anchor	182			Город → цена, результат и очередь
+buildings	University	Университет		Education	open-book	183			Город → цена, результат и очередь
+buildings	Wat	Ват		Education	byzantin-temple	184			Город → цена, результат и очередь
+buildings	Oxford University	Оксфордский университет		Education	archive-research	185			Город → цена, результат и очередь
+buildings	Angkor Wat	Ангкор-Ват		Education	temple-door	186			Город → цена, результат и очередь
+buildings	Castle	Замок		Chivalry	castle	187			Город → цена, результат и очередь
+buildings	Mughal Fort	Красный форт		Chivalry	indian-palace	188			Город → цена, результат и очередь
+buildings	Alhambra	Альгамбра		Chivalry	sand-castle	189			Город → цена, результат и очередь
+buildings	Ironworks	Металлургический завод		Machinery	gear-hammer	190			Город → цена, результат и очередь
+buildings	Notre Dame	Нотр-Дам		Physics	gothic-cross	191			Город → цена, результат и очередь
+buildings	Armory	Оружейная		Steel	swords-emblem	192			Город → цена, результат и очередь
+buildings	Observatory	Обсерватория		Astronomy	observatory	193			Город → цена, результат и очередь
+buildings	Opera House	Оперный театр		Acoustics	theater-curtains	194			Город → цена, результат и очередь
+buildings	Ceilidh Hall	Зал для танцев кейли		Acoustics	lyre	195			Город → цена, результат и очередь
+buildings	Sistine Chapel	Сикстинская капелла		Acoustics	paint-brush	196			Город → цена, результат и очередь
+buildings	Bank	Банк		Banking	bank	197			Город → цена, результат и очередь
+buildings	Satrap's Court	Двор сатрапа		Banking	gold-bar	198			Город → цена, результат и очередь
+buildings	Constabulary	Жандармерия		Banking	handcuffs	199			Город → цена, результат и очередь
+buildings	Forbidden Palace	Запретный город		Banking	pagoda	200			Город → цена, результат и очередь
+buildings	Theatre	Театр		Printing Press	drama-masks	201			Город → цена, результат и очередь
+buildings	Leaning Tower of Pisa	Пизанская башня		Printing Press	pisa-tower	202			Город → цена, результат и очередь
+buildings	Himeji Castle	Замок Химэдзи		Gunpowder	elven-castle	203			Город → цена, результат и очередь
+buildings	Seaport	Морской порт		Navigation	ship-wheel	204			Город → цена, результат и очередь
+buildings	Hermitage	Эрмитаж		Architecture	portrait	205			Город → цена, результат и очередь
+buildings	Taj Mahal	Тадж-Махал		Architecture	indian-palace	206			Город → цена, результат и очередь
+buildings	Porcelain Tower	Фарфоровая пагода		Architecture	porcelain-vase	207			Город → цена, результат и очередь
+buildings	Windmill	Ветряная мельница		Economics	windmill	208			Город → цена, результат и очередь
+buildings	Coffee House	Кофейня		Economics	coffee-cup	209			Город → цена, результат и очередь
+buildings	Arsenal	Арсенал		Metallurgy	cannon	210			Город → цена, результат и очередь
+buildings	Kremlin	Кремль		Metallurgy	guarded-tower	211			Город → цена, результат и очередь
+buildings	Museum	Музей		Archaeology	stone-bust	212			Город → цена, результат и очередь
+buildings	The Louvre	Лувр		Archaeology	louvre-pyramid	213			Город → цена, результат и очередь
+buildings	Public School	Школа		Scientific Theory	notebook	214			Город → цена, результат и очередь
+buildings	Factory	Фабрика		Industrialization	factory	215			Город → цена, результат и очередь
+buildings	Big Ben	Биг-Бен		Industrialization	clock-tower	216			Город → цена, результат и очередь
+buildings	Military Academy	Военная академия		Military Science	rank-3	217			Город → цена, результат и очередь
+buildings	Brandenburg Gate	Бранденбургские ворота		Military Science	india-gate	218			Город → цена, результат и очередь
+buildings	Hospital	Больница		Biology	hospital	219			Город → цена, результат и очередь
+buildings	Stock Exchange	Биржа		Electricity	chart	220			Город → цена, результат и очередь
+buildings	Hydro Plant	ГЭС		Electricity	radio-tower	221			Город → цена, результат и очередь
+buildings	Police Station	Полицейский участок		Electricity	police-badge	222			Город → цена, результат и очередь
+buildings	Stadium	Стадион		Refrigeration	arena	223			Город → цена, результат и очередь
+buildings	Broadcast Tower	Радиовышка		Radio	radio-tower	224			Город → цена, результат и очередь
+buildings	Eiffel Tower	Эйфелева башня		Radio	radio-tower	225			Город → цена, результат и очередь
+buildings	National Intelligence Agency	Национальное разведывательное управление		Radio	spy	226			Город → цена, результат и очередь
+buildings	Military Base	Военная база		Replaceable Parts	barracks-tent	227			Город → цена, результат и очередь
+buildings	Statue of Liberty	Статуя Свободы		Replaceable Parts	torch	228			Город → цена, результат и очередь
+buildings	Neuschwanstein	Замок Нойшванштайн		Railroads	stone-tower	229			Город → цена, результат и очередь
+buildings	Research Lab	Лаборатория		Plastics	microscope	230			Город → цена, результат и очередь
+buildings	Cristo Redentor	Христос-Искупитель		Plastics	colombian-statue	231			Город → цена, результат и очередь
+buildings	Medical Lab	Мед. лаборатория		Pharmaceuticals	caduceus	232			Город → цена, результат и очередь
+buildings	Manhattan Project	Манхэттенский проект		Atomic Theory	atom	233			Город → цена, результат и очередь
+buildings	Pentagon	Пентагон		Combined Arms	capitol	234			Город → цена, результат и очередь
+buildings	Solar Plant	Солнечная ЭС		Ecology	solar-power	235			Город → цена, результат и очередь
+buildings	Recycling Center	Центр переработки отходов		Ecology	recycle	236			Город → цена, результат и очередь
+buildings	Sydney Opera House	Сиднейский оперный театр		Ecology	sydney-opera-house	237			Город → цена, результат и очередь
+buildings	Nuclear Plant	АЭС		Nuclear Fission	nuclear-plant	238			Город → цена, результат и очередь
+buildings	Apollo Program	Программа "Аполлон"		Rocketry	astronaut-helmet	239			Город → цена, результат и очередь
+buildings	Great Firewall	Великий Файрвол		Computers	firewall	240			Город → цена, результат и очередь
+buildings	CN Tower	Си-Эн Тауэр		Telecommunications	tv-tower	241			Город → цена, результат и очередь
+buildings	Bomb Shelter	Бомбоубежище		Telecommunications	underground-cave	242			Город → цена, результат и очередь
+buildings	Hubble Space Telescope	Телескоп Хаббл		Satellites	satellite	243			Город → цена, результат и очередь
+buildings	Spaceship Factory	Завод косм. кораблей		Robotics	spaceship	244			Город → цена, результат и очередь
+buildings	United Nations	ООН		Globalization	globe	245			Город → цена, результат и очередь
+buildings	Utopia Project	Проект "Утопия"			laurels	246			Город → цена, результат и очередь
+buildings	Cathedral	Собор			church	247			Город → цена, результат и очередь
+buildings	Monastery	Монастырь			prayer	248			Город → цена, результат и очередь
+buildings	Mosque	Мечеть			byzantin-temple	249			Город → цена, результат и очередь
+buildings	Pagoda	Пагода			pagoda	250			Город → цена, результат и очередь
+units	Worker	Рабочий	Civilian	Agriculture	asgard-tools	0	0	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Settler	Поселенец	Civilian	Agriculture	asgard-camp	1	1	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Scout	Разведчик	Scout	Agriculture	asgard-track	2	2	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Warrior	Воин	Sword	Agriculture	asgard-axe	3	3	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Maori Warrior	Воин-маори	Sword	Agriculture	shark-fin	4	4	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Jaguar	Воин-ягуар	Sword	Agriculture	claw-slashes	5	5	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Brute	Громила	Sword		spiked-bat	6	6	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Archer	Лучник	Archery	Archery	asgard-bow	7	7	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Bowman	Меткий лучник	Archery	Archery	bow-string	8	8	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Slinger	Пращник	Archery	Archery	sling	9	9	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Atlatlist	Копьеметатель	Archery	Agriculture	thrown-spear	10	10	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Skirmisher	Застрельщик	Archery	Archery	pocket-bow	11	11	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Work Boats	Рабочие лодки	Civilian Water	Sailing	fishing-boat	12	12	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Trireme	Трирема	Melee Water	Sailing	trireme	13	13	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Quinquereme	Квинкверема	Melee Water	Sailing	galley	14	14	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Dromon	Дромон	Ranged Water	Sailing	drakkar	15	15	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Galley	Галера	Melee Water		wood-canoe	16	16	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Chariot Archer	Лучник на колеснице	Archery	The Wheel	asgard-chariot	17	17	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	War Chariot	Боевая колесница	Archery	The Wheel	cartwheel	18	18	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Horse Archer	Конный лучник	Archery	The Wheel	winged-arrow	19	19	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	War Elephant	Боевой слон	Archery	The Wheel	elephant	20	20	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Spearman	Копейщик	Sword	Bronze Working	asgard-spear	21	21	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Hoplite	Гоплит	Sword	Bronze Working	round-shield	22	22	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Persian Immortal	Бессмертные	Sword	Bronze Working	dervish-swords	23	23	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Battering Ram	Таран	Sword	Bronze Working	siege-ram	24	24	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Pictish Warrior	Пиктский воин	Sword	Bronze Working	tribal-shield	25	25	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Marauder	Мародер	Sword	Bronze Working	hatchets	26	26	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Horseman	Всадник	Mounted	Horseback Riding	horse-head	27	27	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Companion Cavalry	Гетайр	Mounted	Horseback Riding	saddle	28	28	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	African Forest Elephant	Африканский лесной слон	Mounted	Horseback Riding	elephant-head	29	29	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Cataphract	Катафракт	Mounted	Horseback Riding	winged-shield	30	30	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Catapult	Катапульта	Siege	Mathematics	catapult	31	31	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Ballista	Баллиста	Siege	Mathematics	ballista	32	32	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Composite Bowman	Лучник (композитный лук)	Archery	Construction	bow-arrow	33	33	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Swordsman	Мечник	Sword	Iron Working	broadsword	34	34	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Legion	Легионер	Sword	Iron Working	roman-shield	35	35	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Mohawk Warrior	Воин-мохавк	Sword	Iron Working	feathered-wing	36	36	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Pikeman	Пикинер	Sword	Civil Service	spears	37	37	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Landsknecht	Ландскнехт	Sword	Civil Service	halberd	38	38	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Galleass	Галеас	Ranged Water	Compass	sailboat	39	39	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Knight	Рыцарь	Mounted	Chivalry	templar-shield	40	40	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Camel Archer	Лучник на верблюде	Archery	Chivalry	camel-head	41	41	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Conquistador	Конкистадор	Mounted	Chivalry	globe	42	42	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Naresuan's Elephant	Слон Наресуана	Mounted	Chivalry	ivory-tusks	43	43	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Mandekalu Cavalry	Всадник мандекалу	Mounted	Chivalry	chess-knight	44	44	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Keshik	Кешиктен	Archery	Chivalry	target-arrows	45	45	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Crossbowman	Арбалетчик	Archery	Machinery	crossbow	46	46	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Chu-Ko-Nu	Чу-ко-ну	Archery	Machinery	arrow-cluster	47	47	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Longbowman	Лучник (длинный лук)	Archery	Machinery	striking-arrows	48	48	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Trebuchet	Требушет	Siege	Physics	trebuchet	49	49	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Hwach'a	Хвачха	Siege	Physics	missile-swarm	50	50	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Longswordsman	Мечник (длинный меч)	Sword	Steel	two-handed-sword	51	51	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Samurai	Самурай	Sword	Steel	katana	52	52	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Berserker	Берсерк	Sword	Metal Casting	crossed-axes	53	53	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Caravel	Каравелла	Melee Water	Astronomy	caravel	54	54	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Turtle Ship	Кобуксон	Melee Water	Astronomy	turtle-shell	55	55	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Musketman	Аркебузир	Gunpowder	Gunpowder	musket	56	56	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Musketeer	Мушкетёр	Gunpowder	Gunpowder	crossed-pistols	57	57	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Janissary	Янычар	Gunpowder	Gunpowder	sparkling-sabre	58	58	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Minuteman	Минитмен	Gunpowder	Gunpowder	winchester-rifle	59	59	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Tercio	Терция	Gunpowder	Gunpowder	sharp-halberd	60	60	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Privateer	Капер	Melee Water	Navigation	black-flag	61	61	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Sea Beggar	Морские гёзы	Melee Water	Navigation	shooner-sailboat	62	62	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Frigate	Фрегат	Ranged Water	Navigation	galleon	63	63	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Ship of the Line	Линейный корабль	Ranged Water	Navigation	battleship	64	64	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Lancer	Улан	Mounted	Metallurgy	sun-spear	65	65	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Sipahi	Сипахи	Mounted	Metallurgy	quiver	66	66	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Hakkapeliitta	Хаккапелит	Mounted	Metallurgy	horseshoe	67	67	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Cannon	Пушка	Siege	Chemistry	cannon	68	68	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Gatling Gun	Пулемет Гатлинга	Ranged Gunpowder	Industrialization	chaingun	69	69	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Rifleman	Стрелок	Gunpowder	Rifling	rifle	70	70	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Norwegian Ski Infantry	Норвежский лыжник	Gunpowder	Rifling	skis	71	71	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Carolean	Каролинская пехота	Gunpowder	Rifling	bayonet	72	72	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Mehal Sefari	Мехал Сефари	Gunpowder	Rifling	edged-shield	73	73	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Cavalry	Кавалерия	Mounted	Military Science	saber-and-pistol	74	74	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Cossack	Казак	Mounted	Military Science	crossed-sabres	75	75	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Hussar	Гусар	Mounted	Military Science	winged-sword	76	76	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Ironclad	Броненосец	Melee Water	Steam Power	iron-hulled-warship	77	77	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Artillery	Артиллерия	Siege	Dynamite	mortar	78	78	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Submarine	Подлодка	Submarine	Refrigeration	submarine	79	79	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Great War Infantry	Пехота ПМВ	Gunpowder	Replaceable Parts	barbed-wire	80	80	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Foreign Legion	Иностранный легион	Gunpowder	Replaceable Parts	ribbon-medal	81	81	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Triplane	Триплан	Fighter	Flight	biplane	82	82	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Great War Bomber	Трехмоторный бомбардировщик	Bomber	Flight	zeppelin	83	83	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Infantry	Пехота	Gunpowder	Plastics	bullets	84	84	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Carrier	Авианосец	Aircraft Carrier	Electronics	carrier	85	85	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Battleship	Линкор	Ranged Water	Electronics	dreadnought	86	86	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Machine Gun	Пулемёт	Ranged Gunpowder	Ballistics	machine-gun	87	87	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Anti-Aircraft Gun	Зенитное орудие	Gunpowder	Ballistics	artillery-shell	88	88	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Landship	Танкетка	Armored	Combustion	great-war-tank	89	89	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Destroyer	Эсминец	Melee Water	Combustion	cruiser	90	90	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Marine	Морской пехотинец	Gunpowder	Pharmaceuticals	anchor	91	91	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Fighter	Истребитель	Fighter	Radar	light-fighter	92	92	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Zero	Истребитель "Зеро"	Fighter	Radar	asgard-propeller	93	93	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Bomber	Бомбардировщик	Bomber	Radar	airplane	94	94	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	B17	Бомбардировщик B-17	Bomber	Radar	asgard-bomber	95	95	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Paratrooper	Парашютист	Gunpowder	Radar	parachute	96	96	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Tank	Танк	Armored	Combined Arms	tank	97	97	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Panzer	Танк "Тигр"	Armored	Combined Arms	battle-tank	98	98	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Anti-Tank Gun	Противотанковое орудие	Gunpowder	Combined Arms	cannon-shot	99	99	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Atomic Bomb	Атомная бомба	Atomic Bomber	Nuclear Fission	mushroom-cloud	100	100	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Rocket Artillery	Ракетная артиллерия	Siege	Rocketry	missile-launcher	101	101	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Mobile SAM	Мобильный ЗРК	Gunpowder	Rocketry	radar-dish	102	102	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Guided Missile	Управляемая ракета	Missile	Advanced Ballistics	rocket	103	103	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Nuclear Missile	Ядерная ракета	Missile	Advanced Ballistics	submarine-missile	104	104	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Helicopter Gunship	Боевой вертолет	Helicopter	Computers	helicopter	105	105	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Nuclear Submarine	Атомная подлодка	Submarine	Telecommunications	mini-submarine	106	106	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Mechanized Infantry	Мотопехота	Gunpowder	Mobile Tactics	tracked-robot	107	107	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Missile Cruiser	Ракетный крейсер	Ranged Water	Robotics	missile-pod	108	108	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Modern Armor	Современный танк	Armored	Lasers	tank-tread	109	109	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Jet Fighter	Реактивный истребитель	Fighter	Lasers	jet-fighter	110	110	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Giant Death Robot	Гигантский робот смерти	Armored	Nuclear Fusion	robot-grab	111	111	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Stealth Bomber	Бомбардировщик "Стелс"	Bomber	Stealth	stealth-bomber	112	112	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Great Artist	Великий художник	Civilian		palette	113	113	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Great Scientist	Великий учёный	Civilian		microscope	114	114	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Great Merchant	Великий торговец	Civilian		two-coins	115	115	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Great Engineer	Великий инженер	Civilian		gear-hammer	116	116	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Great Prophet	Великий пророк	Civilian		candle-flame	117	117	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Great General	Великий полководец	Civilian		vertical-banner	118	118	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Khan	Хан	Civilian		crown	119	119	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Great Admiral	Великий адмирал	Civilian Water		ship-wheel	120	120	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Missionary	Миссионер	Civilian		scroll-unfurled	121	121	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Inquisitor	Инквизитор	Civilian		scales	122	122	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	SS Booster	Ракета-носитель КК	Civilian	Advanced Ballistics	rocket-thruster	123	123	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	SS Cockpit	Мостик КК	Civilian	Satellites	space-shuttle	124	124	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	SS Engine	Двигатель КК	Civilian	Particle Physics	rocket-flight	125	125	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	SS Stasis Chamber	Система анабиоза КК	Civilian	Nanotechnology	energy-tank	126	126	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+units	Caravan	Караван	Civilian	The Wheel	old-wagon	336	128	да	Карта → выбрать отряд, проверить доступные приказы; производство → обучить
+types	Civilian	Мирный							Класс отряда в правилах / энциклопедии
+types	Sword	Меч							Класс отряда в правилах / энциклопедии
+types	Gunpowder	Порох							Класс отряда в правилах / энциклопедии
+types	Archery	Стрельба из лука							Класс отряда в правилах / энциклопедии
+types	Ranged Gunpowder	Порох (дальний бой)							Класс отряда в правилах / энциклопедии
+types	Scout	Разведчик							Класс отряда в правилах / энциклопедии
+types	Mounted	Конница							Класс отряда в правилах / энциклопедии
+types	Armored	Бронированный							Класс отряда в правилах / энциклопедии
+types	Siege	Осадный							Класс отряда в правилах / энциклопедии
+types	Civilian Water	Гражданские воды							Класс отряда в правилах / энциклопедии
+types	Melee Water	Судно ближнего боя							Класс отряда в правилах / энциклопедии
+types	Ranged Water	Судно дальнего боя							Класс отряда в правилах / энциклопедии
+types	Submarine	Подлодка							Класс отряда в правилах / энциклопедии
+types	Aircraft Carrier	Авианосец							Класс отряда в правилах / энциклопедии
+types	Fighter	Истребитель							Класс отряда в правилах / энциклопедии
+types	Bomber	Бомбардировщик							Класс отряда в правилах / энциклопедии
+types	Atomic Bomber	Атомный бомбардировщик							Класс отряда в правилах / энциклопедии
+types	Missile	Ракета							Класс отряда в правилах / энциклопедии
+types	Helicopter	Вертолет							Класс отряда в правилах / энциклопедии
+types	Melee	Ближнебойный							Класс отряда в правилах / энциклопедии
+types	Ranged	Дальнобойный							Класс отряда в правилах / энциклопедии
+types	WaterCivilian	Гражданское судно							Класс отряда в правилах / энциклопедии
+types	WaterMelee	Судно ближнего боя							Класс отряда в правилах / энциклопедии
+types	WaterRanged	Судно дальнего боя							Класс отряда в правилах / энциклопедии
+types	WaterSubmarine	Подлодка							Класс отряда в правилах / энциклопедии
+types	WaterAircraftCarrier	Авианосец							Класс отряда в правилах / энциклопедии
+types	AtomicBomber	Атомный бомбардировщик							Класс отряда в правилах / энциклопедии
+improvements	Farm	Ферма			asgard-farm	286		да	Рабочий → участок → улучшение
+improvements	Lumber mill	Лесопилка			wood-pile	287		да	Рабочий → участок → улучшение
+improvements	Mine	Рудник			asgard-pick	288		да	Рабочий → участок → улучшение
+improvements	Trading post	Торговый пост			shop	289		да	Рабочий → участок → улучшение
+improvements	Camp	Лагерь			campfire	290		да	Рабочий → участок → улучшение
+improvements	Oil well	Нефтяная скважина			oil-pump	291		да	Рабочий → участок → улучшение
+improvements	Offshore Platform	Нефтяная платформа			oil-rig	292		да	Рабочий → участок → улучшение
+improvements	Pasture	Выгон			ranch-gate	293		да	Рабочий → участок → улучшение
+improvements	Plantation	Плантация			fruit-tree	294		да	Рабочий → участок → улучшение
+improvements	Quarry	Каменоломня			stone-pile	295		да	Рабочий → участок → улучшение
+improvements	Fishing Boats	Рыбацкие лодки			fishing-boat	296		да	Рабочий → участок → улучшение
+improvements	Fort	Форт			guarded-tower	297		да	Рабочий → участок → улучшение
+improvements	Road	Дорога			stone-path	298		да	Рабочий → участок → улучшение
+improvements	Railroad	Железная дорога			railway	299		да	Рабочий → участок → улучшение
+improvements	Remove Forest	Вырубить лес			wood-axe	300		да	Рабочий → участок → улучшение
+improvements	Remove Jungle	Вырубить джунгли			machete	301		да	Рабочий → участок → улучшение
+improvements	Remove Fallout	Убрать пустошь			radioactive	302		да	Рабочий → участок → улучшение
+improvements	Remove Marsh	Осушить болото			swamp	303		да	Рабочий → участок → улучшение
+improvements	Remove Road	Убрать дорогу			stone-wheel	304		да	Рабочий → участок → улучшение
+improvements	Remove Railroad	Убрать железную дорогу			rail-road	305		да	Рабочий → участок → улучшение
+improvements	Cancel improvement order	Отменить улучшение			cancel	306		да	Рабочий → участок → улучшение
+improvements	Repair	Починить			claw-hammer	307		да	Рабочий → участок → улучшение
+improvements	Academy	Академия			graduate-cap	308		да	Рабочий → участок → улучшение
+improvements	Landmark	Памятник			obelisk	309		да	Рабочий → участок → улучшение
+improvements	Manufactory	Мануфактура			factory	310		да	Рабочий → участок → улучшение
+improvements	Customs house	Таможня			gold-bar	311		да	Рабочий → участок → улучшение
+improvements	Holy site	Святыня			prayer-beads	312		да	Рабочий → участок → улучшение
+improvements	Citadel	Цитадель			castle	313		да	Рабочий → участок → улучшение
+improvements	Moai	Статуя Моаи			moai	314		да	Рабочий → участок → улучшение
+improvements	Terrace farm	Террасная ферма			mountains	315		да	Рабочий → участок → улучшение
+improvements	Polder	Польдер			water-mill	316		да	Рабочий → участок → улучшение
+improvements	Ancient ruins	Древние руины			castle-ruins	317		да	Рабочий → участок → улучшение
+improvements	City ruins	Руины города			damaged-house	318		да	Рабочий → участок → улучшение
+improvements	City center	Центр города			asgard-roof	319		да	Рабочий → участок → улучшение
+improvements	Barbarian encampment	Лагерь варваров			barracks-tent	320		да	Рабочий → участок → улучшение
+resources	Cattle	Скот			asgard-ox	251		да	Клетка → осмотр, добыча и торговля
+resources	Sheep	Овцы			sheep	252		да	Клетка → осмотр, добыча и торговля
+resources	Deer	Олени			stag-head	253		да	Клетка → осмотр, добыча и торговля
+resources	Bananas	Бананы			banana-bunch	254		да	Клетка → осмотр, добыча и торговля
+resources	Wheat	Пшеница			asgard-ear	255		да	Клетка → осмотр, добыча и торговля
+resources	Stone	Камень			stone-pile	256		да	Клетка → осмотр, добыча и торговля
+resources	Fish	Рыба			asgard-fish	257		да	Клетка → осмотр, добыча и торговля
+resources	Horses	Лошади			horse-head	258		да	Клетка → осмотр, добыча и торговля
+resources	Iron	Железо			asgard-ingot	259		да	Клетка → осмотр, добыча и торговля
+resources	Coal	Уголь			coal-pile	260		да	Клетка → осмотр, добыча и торговля
+resources	Oil	Нефть			oil-can	261		да	Клетка → осмотр, добыча и торговля
+resources	Aluminum	Алюминий			metal-plate	262		да	Клетка → осмотр, добыча и торговля
+resources	Uranium	Уран			radioactive	263		да	Клетка → осмотр, добыча и торговля
+resources	Furs	Меха			fox-tail	264		да	Клетка → осмотр, добыча и торговля
+resources	Cotton	Хлопок			cotton-flower	265		да	Клетка → осмотр, добыча и торговля
+resources	Dyes	Красители			paint-bucket	266		да	Клетка → осмотр, добыча и торговля
+resources	Gems	Алмазы			asgard-crystal	267		да	Клетка → осмотр, добыча и торговля
+resources	Gold Ore	Золотая руда			asgard-amber	268		да	Клетка → осмотр, добыча и торговля
+resources	Silver	Серебро			crystal-bars	269		да	Клетка → осмотр, добыча и торговля
+resources	Incense	Благовония			incense	270		да	Клетка → осмотр, добыча и торговля
+resources	Ivory	Слоновая кость			ivory-tusks	271		да	Клетка → осмотр, добыча и торговля
+resources	Silk	Шелк			rolled-cloth	272		да	Клетка → осмотр, добыча и торговля
+resources	Spices	Специи			chili-pepper	273		да	Клетка → осмотр, добыча и торговля
+resources	Wine	Вино			grapes	274		да	Клетка → осмотр, добыча и торговля
+resources	Sugar	Сахар			sugar-cane	275		да	Клетка → осмотр, добыча и торговля
+resources	Marble	Мрамор			stone-block	276		да	Клетка → осмотр, добыча и торговля
+resources	Whales	Киты			sperm-whale	277		да	Клетка → осмотр, добыча и торговля
+resources	Pearls	Жемчуг			oyster-pearl	278		да	Клетка → осмотр, добыча и торговля
+resources	Jewelry	Драгоценности			gem-pendant	279		да	Клетка → осмотр, добыча и торговля
+resources	Porcelain	Фарфор			porcelain-vase	280		да	Клетка → осмотр, добыча и торговля
+resources	Citrus	Цитрусы			cut-lemon	281		да	Клетка → осмотр, добыча и торговля
+resources	Copper	Медь			ore	282		да	Клетка → осмотр, добыча и торговля
+resources	Crab	Крабы			crab	283		да	Клетка → осмотр, добыча и торговля
+resources	Salt	Соль			salt-shaker	284		да	Клетка → осмотр, добыча и торговля
+resources	Truffles	Трюфели			mushrooms-cluster	285		да	Клетка → осмотр, добыча и торговля
+promotions	Heal Instantly	Немедленное исцеление							Боевой отряд → повышения
+promotions	Accuracy I	Точность I							Боевой отряд → повышения
+promotions	Accuracy II	Точность II							Боевой отряд → повышения
+promotions	Accuracy III	Точность III							Боевой отряд → повышения
+promotions	Barrage I	Заградительный огонь I							Боевой отряд → повышения
+promotions	Barrage II	Заградительный огонь II							Боевой отряд → повышения
+promotions	Barrage III	Заградительный огонь III							Боевой отряд → повышения
+promotions	Volley	Залп							Боевой отряд → повышения
+promotions	Extended Range	Увеличенная дальность атаки							Боевой отряд → повышения
+promotions	Indirect Fire	Непрямой огонь							Боевой отряд → повышения
+promotions	Shock I	Натиск I							Боевой отряд → повышения
+promotions	Shock II	Натиск II							Боевой отряд → повышения
+promotions	Shock III	Натиск III							Боевой отряд → повышения
+promotions	Drill I	Муштра I							Боевой отряд → повышения
+promotions	Drill II	Муштра II							Боевой отряд → повышения
+promotions	Drill III	Муштра III							Боевой отряд → повышения
+promotions	Charge	Мощная атака							Боевой отряд → повышения
+promotions	Besiege	Осада							Боевой отряд → повышения
+promotions	Formation I	Построение I							Боевой отряд → повышения
+promotions	Formation II	Построение II							Боевой отряд → повышения
+promotions	Blitz	Блиц-атака							Боевой отряд → повышения
+promotions	Woodsman	Следопыт							Боевой отряд → повышения
+promotions	Amphibious	Морской десант							Боевой отряд → повышения
+promotions	Medic	Медик							Боевой отряд → повышения
+promotions	Medic II	Медик II							Боевой отряд → повышения
+promotions	Scouting I	Разведка I							Боевой отряд → повышения
+promotions	Scouting II	Разведка II							Боевой отряд → повышения
+promotions	Scouting III	Разведка III							Боевой отряд → повышения
+promotions	Survivalism I	Выживание I							Боевой отряд → повышения
+promotions	Survivalism II	Выживание II							Боевой отряд → повышения
+promotions	Survivalism III	Выживание III							Боевой отряд → повышения
+promotions	Boarding Party I	Абордажная команда I							Боевой отряд → повышения
+promotions	Boarding Party II	Абордажная команда II							Боевой отряд → повышения
+promotions	Boarding Party III	Абордажная команда III							Боевой отряд → повышения
+promotions	Coastal Raider I	Грабитель побережий I							Боевой отряд → повышения
+promotions	Coastal Raider II	Грабитель побережий II							Боевой отряд → повышения
+promotions	Coastal Raider III	Грабитель побережий III							Боевой отряд → повышения
+promotions	Landing Party	Морской десант							Боевой отряд → повышения
+promotions	Targeting I	Наведение I							Боевой отряд → повышения
+promotions	Targeting II	Наведение II							Боевой отряд → повышения
+promotions	Targeting III	Наведение III							Боевой отряд → повышения
+promotions	Wolfpack I	Волчья стая I							Боевой отряд → повышения
+promotions	Wolfpack II	Волчья стая II							Боевой отряд → повышения
+promotions	Wolfpack III	Волчья стая III							Боевой отряд → повышения
+promotions	Armor Plating I	Бронирование I							Боевой отряд → повышения
+promotions	Armor Plating II	Бронирование II							Боевой отряд → повышения
+promotions	Armor Plating III	Бронирование III							Боевой отряд → повышения
+promotions	Flight Deck I	Лётная палуба I							Боевой отряд → повышения
+promotions	Flight Deck II	Лётная палуба II							Боевой отряд → повышения
+promotions	Flight Deck III	Лётная палуба III							Боевой отряд → повышения
+promotions	Supply	Снабжение							Боевой отряд → повышения
+promotions	Siege I	Осада I							Боевой отряд → повышения
+promotions	Siege II	Осада II							Боевой отряд → повышения
+promotions	Siege III	Осада III							Боевой отряд → повышения
+promotions	Evasion	Уклонение							Боевой отряд → повышения
+promotions	Interception I	Перехват I							Боевой отряд → повышения
+promotions	Interception II	Перехват II							Боевой отряд → повышения
+promotions	Interception III	Перехват III							Боевой отряд → повышения
+promotions	Dogfighting I	Воздушный бой I							Боевой отряд → повышения
+promotions	Dogfighting II	Воздушный бой II							Боевой отряд → повышения
+promotions	Dogfighting III	Воздушный бой III							Боевой отряд → повышения
+promotions	Air Targeting I	Воздушное прицеливание I							Боевой отряд → повышения
+promotions	Air Targeting II	Воздушное прицеливание II							Боевой отряд → повышения
+promotions	Sortie	Вылазка							Боевой отряд → повышения
+promotions	Operational Range	Дальность							Боевой отряд → повышения
+promotions	Air Repair	Починка авиации							Боевой отряд → повышения
+promotions	Mobility I	Маневренность I							Боевой отряд → повышения
+promotions	Mobility II	Маневренность II							Боевой отряд → повышения
+promotions	Anti-Armor I	Бронепробитие I							Боевой отряд → повышения
+promotions	Anti-Armor II	Бронепробитие II							Боевой отряд → повышения
+promotions	Cover I	Прикрытие I							Боевой отряд → повышения
+promotions	Cover II	Прикрытие II							Боевой отряд → повышения
+promotions	March	Марш							Боевой отряд → повышения
+promotions	Mobility	Маневренность							Боевой отряд → повышения
+promotions	Sentry	Часовой							Боевой отряд → повышения
+promotions	Logistics	Логистика							Боевой отряд → повышения
+promotions	Ambush I	Засада I							Боевой отряд → повышения
+promotions	Ambush II	Засада II							Боевой отряд → повышения
+promotions	Bombardment I	Бомбардировка I							Боевой отряд → повышения
+promotions	Bombardment II	Бомбардировка II							Боевой отряд → повышения
+promotions	Bombardment III	Бомбардировка III							Боевой отряд → повышения
+promotions	Morale	Мораль							Боевой отряд → повышения
+promotions	Great Generals I	Великие полководцы I							Боевой отряд → повышения
+promotions	Great Generals II	Великие полководцы II							Боевой отряд → повышения
+promotions	Quick Study	Быстрое обучение							Боевой отряд → повышения
+promotions	Haka War Dance	Военный танец хака							Боевой отряд → повышения
+promotions	Rejuvenation	Восстановление							Боевой отряд → повышения
+promotions	Slinger Withdraw	Отступление перед атакой							Боевой отряд → повышения
+promotions	Ignore terrain cost	Без штрафов местности							Боевой отряд → повышения
+promotions	Pictish Courage	Мужество пиктов							Боевой отряд → повышения
+promotions	Home Sweet Home	Дом, милый дом							Боевой отряд → повышения
+promotions	Devout	Набожный							Боевой отряд → повышения
+promotions	[Mohawk Warrior] ability	[Mohawk Warrior] ability							Боевой отряд → повышения
+promotions	[Jaguar] ability	[Jaguar] ability							Боевой отряд → повышения
+promotions	[Persian Immortal] ability	[Persian Immortal] ability							Боевой отряд → повышения
+promotions	[Conquistador] ability	[Conquistador] ability							Боевой отряд → повышения
+promotions	[Janissary] ability	[Janissary] ability							Боевой отряд → повышения
+promotions	[Sipahi] ability	[Sipahi] ability							Боевой отряд → повышения
+promotions	[Cossack] ability	[Cossack] ability							Боевой отряд → повышения
+promotions	[Hussar] ability	[Hussar] ability							Боевой отряд → повышения
+promotions	[Norwegian Ski Infantry] ability	[Norwegian Ski Infantry] ability							Боевой отряд → повышения
+promotions	[Hakkapeliitta] ability	[Hakkapeliitta] ability							Боевой отряд → повышения
+promotions	[Zero] ability	[Zero] ability							Боевой отряд → повышения
+promotions	[Chu-Ko-Nu] ability	[Chu-Ko-Nu] ability							Боевой отряд → повышения
+promotions	[Privateer] ability	[Privateer] ability							Боевой отряд → повышения
+promotions	Unable to pillage tiles	Не может разграблять клетки							Боевой отряд → повышения
+beliefs	Ancestor Worship	Культ предков	Pantheon						Вера → условие и выбор верования
+beliefs	Dance of the Aurora	Танец Авроры	Pantheon						Вера → условие и выбор верования
+beliefs	Desert Folklore	Легенда пустыни	Pantheon						Вера → условие и выбор верования
+beliefs	Faith Healers	Целители	Pantheon						Вера → условие и выбор верования
+beliefs	Fertility Rites	Обряды плодородия	Pantheon						Вера → условие и выбор верования
+beliefs	God of Craftsmen	Бог ремесленников	Pantheon						Вера → условие и выбор верования
+beliefs	God of the Open Sky	Бог открытого неба	Pantheon						Вера → условие и выбор верования
+beliefs	God of the Sea	Бог моря	Pantheon						Вера → условие и выбор верования
+beliefs	God of War	Бог войны	Pantheon						Вера → условие и выбор верования
+beliefs	Goddess of Festivals	Богиня празднеств	Pantheon						Вера → условие и выбор верования
+beliefs	Goddess of Love	Богиня любви	Pantheon						Вера → условие и выбор верования
+beliefs	Goddess of Protection	Богиня защиты	Pantheon						Вера → условие и выбор верования
+beliefs	Goddess of the Hunt	Богиня охоты	Pantheon						Вера → условие и выбор верования
+beliefs	Messenger of the Gods	Посланник богов	Pantheon						Вера → условие и выбор верования
+beliefs	Monument to the Gods	Памятник богам	Pantheon						Вера → условие и выбор верования
+beliefs	One with Nature	Единение с природой	Pantheon						Вера → условие и выбор верования
+beliefs	Oral Tradition	Устное предание	Pantheon						Вера → условие и выбор верования
+beliefs	Religious Idols	Религиозные идолы	Pantheon						Вера → условие и выбор верования
+beliefs	Religious Settlements	Религиозные поселения	Pantheon						Вера → условие и выбор верования
+beliefs	Sacred Path	Священный путь	Pantheon						Вера → условие и выбор верования
+beliefs	Sacred Waters	Священные воды	Pantheon						Вера → условие и выбор верования
+beliefs	Stone Circles	Каменные круги	Pantheon						Вера → условие и выбор верования
+beliefs	Asceticism	Аскетизм	Follower						Вера → условие и выбор верования
+beliefs	Cathedrals	Соборы	Follower						Вера → условие и выбор верования
+beliefs	Choral Music	Хоралы	Follower						Вера → условие и выбор верования
+beliefs	Divine inspiration	Божественное вдохновение	Follower						Вера → условие и выбор верования
+beliefs	Feed the World	Накорми мир	Follower						Вера → условие и выбор верования
+beliefs	Guruship	Наставничество	Follower						Вера → условие и выбор верования
+beliefs	Holy Warriors	Священные воины	Follower						Вера → условие и выбор верования
+beliefs	Liturgical Drama	Литургическая драма	Follower						Вера → условие и выбор верования
+beliefs	Monasteries	Монастыри	Follower						Вера → условие и выбор верования
+beliefs	Mosques	Мечети	Follower						Вера → условие и выбор верования
+beliefs	Pagodas	Пагоды	Follower						Вера → условие и выбор верования
+beliefs	Peace Gardens	Сады мира	Follower						Вера → условие и выбор верования
+beliefs	Religious Art	Религиозное искусство	Follower						Вера → условие и выбор верования
+beliefs	Religious Center	Религиозный центр	Follower						Вера → условие и выбор верования
+beliefs	Religious Community	Религиозное сообщество	Follower						Вера → условие и выбор верования
+beliefs	Swords into Ploughshares	Мечи на орала	Follower						Вера → условие и выбор верования
+beliefs	Ceremonial Burial	Ритуальное погребение	Founder						Вера → условие и выбор верования
+beliefs	Church Property	Церковная собственность	Founder						Вера → условие и выбор верования
+beliefs	Initiation Rites	Обряды посвящения	Founder						Вера → условие и выбор верования
+beliefs	Interfaith Dialogue	Межконфессиональный диалог	Founder						Вера → условие и выбор верования
+beliefs	Papal Primacy	Папское верховенство	Founder						Вера → условие и выбор верования
+beliefs	Peace Loving	Миролюбие	Founder						Вера → условие и выбор верования
+beliefs	Pilgrimage	Паломничество	Founder						Вера → условие и выбор верования
+beliefs	Tithe	Десятина	Founder						Вера → условие и выбор верования
+beliefs	World Church	Всемирная церковь	Founder						Вера → условие и выбор верования
+beliefs	Defender of the Faith	Защитник веры	Enhancer						Вера → условие и выбор верования
+beliefs	Holy Order	Святой орден	Enhancer						Вера → условие и выбор верования
+beliefs	Itinerant Preachers	Странствующие проповедники	Enhancer						Вера → условие и выбор верования
+beliefs	Just War	Справедливая война	Enhancer						Вера → условие и выбор верования
+beliefs	Messiah	Мессия	Enhancer						Вера → условие и выбор верования
+beliefs	Missionary Zeal	Миссионерское усердие	Enhancer						Вера → условие и выбор верования
+beliefs	Religious Texts	Религиозные тексты	Enhancer						Вера → условие и выбор верования
+beliefs	Religious Unity	Религиозное единство	Enhancer						Вера → условие и выбор верования
+beliefs	Reliquary	Реликварий	Enhancer						Вера → условие и выбор верования
+specialists	Scientist	Учёный							Город → горожане и рабочие места
+specialists	Merchant	Торговец							Город → горожане и рабочие места
+specialists	Artist	Художник							Город → горожане и рабочие места
+specialists	Engineer	Инженер							Город → горожане и рабочие места
+quests	Route	Проложите дорогу							Вольный город → поручение и прогресс
+quests	Clear Barbarian Camp	Уничтожьте лагерь варваров	Global						Вольный город → поручение и прогресс
+quests	Connect Resource	Включите ресурс в торговую сеть							Вольный город → поручение и прогресс
+quests	Construct Wonder	Постройте чудо							Вольный город → поручение и прогресс
+quests	Acquire Great Person	Создайте Великого человека							Вольный город → поручение и прогресс
+quests	Conquer City State	Захватите город-государство							Вольный город → поручение и прогресс
+quests	Find Player	Найдите игрока							Вольный город → поручение и прогресс
+quests	Find Natural Wonder	Найдите чудо природы							Вольный город → поручение и прогресс
+quests	Give Gold	Подарите золото							Вольный город → поручение и прогресс
+quests	Pledge to Protect	Пообещайте защиту							Вольный город → поручение и прогресс
+quests	Contest Culture	Состязание культуры	Global						Вольный город → поручение и прогресс
+quests	Contest Faith	Состязание веры	Global						Вольный город → поручение и прогресс
+quests	Contest Technologies	Состязание технологий	Global						Вольный город → поручение и прогресс
+quests	Invest	Инвестируйте	Global						Вольный город → поручение и прогресс
+quests	Bully City State	Запугайте город-государство							Вольный город → поручение и прогресс
+quests	Denounce Civilization	Осудите державу							Вольный город → поручение и прогресс
+quests	Spread Religion	Распространить религию							Вольный город → поручение и прогресс
+terrain	Ocean	Океан	Water						Клетка → местность, урожай и движение
+terrain	Coast	Побережье	Water						Клетка → местность, урожай и движение
+terrain	Grassland	Луга	Land						Клетка → местность, урожай и движение
+terrain	Plains	Равнины	Land						Клетка → местность, урожай и движение
+terrain	Tundra	Тундра	Land						Клетка → местность, урожай и движение
+terrain	Desert	Пустыня	Land						Клетка → местность, урожай и движение
+terrain	Lakes	Озёра	Water						Клетка → местность, урожай и движение
+terrain	Mountain	Гора	Land						Клетка → местность, урожай и движение
+terrain	Snow	Снег	Land						Клетка → местность, урожай и движение
+terrain	Hill	Холм	TerrainFeature						Клетка → местность, урожай и движение
+terrain	Forest	Лес	TerrainFeature						Клетка → местность, урожай и движение
+terrain	Jungle	Джунгли	TerrainFeature						Клетка → местность, урожай и движение
+terrain	Marsh	Болото	TerrainFeature						Клетка → местность, урожай и движение
+terrain	Fallout	Пустошь	TerrainFeature						Клетка → местность, урожай и движение
+terrain	Oasis	Оазис	TerrainFeature						Клетка → местность, урожай и движение
+terrain	Flood plains	Пойма	TerrainFeature						Клетка → местность, урожай и движение
+terrain	Ice	Лед	TerrainFeature						Клетка → местность, урожай и движение
+terrain	Atoll	Атолл	TerrainFeature						Клетка → местность, урожай и движение
+terrain	River	Река	TerrainFeature						Клетка → местность, урожай и движение
+terrain	Great Barrier Reef	Большой Барьерный риф	NaturalWonder		coral	334		да	Клетка → местность, урожай и движение
+terrain	Old Faithful	Старый служака	NaturalWonder		water-fountain	330		да	Клетка → местность, урожай и движение
+terrain	El Dorado	Эльдорадо	NaturalWonder		gold-stack	335		да	Клетка → местность, урожай и движение
+terrain	Fountain of Youth	Фонтан вечной молодости	NaturalWonder						Клетка → местность, урожай и движение
+terrain	Grand Mesa	Гранд-Меса	NaturalWonder						Клетка → местность, урожай и движение
+terrain	Mount Fuji	Гора Фудзияма	NaturalWonder		mountaintop	331		да	Клетка → местность, урожай и движение
+terrain	Krakatoa	Кракатау	NaturalWonder		volcano	333		да	Клетка → местность, урожай и движение
+terrain	Rock of Gibraltar	Гибралтарская скала	NaturalWonder						Клетка → местность, урожай и движение
+terrain	Cerro de Potosi	Серро-де-Потоси	NaturalWonder		mountain-cave	332		да	Клетка → местность, урожай и движение
+terrain	Barringer Crater	Аризонский кратер	NaturalWonder						Клетка → местность, урожай и движение
+terrain	Mount Kailash	Гора Кайлас	NaturalWonder						Клетка → местность, урожай и движение
+terrain	Mount Sinai	Гора Синай	NaturalWonder						Клетка → местность, урожай и движение
+terrain	Sri Pada	Шри Пада	NaturalWonder						Клетка → местность, урожай и движение
+terrain	Uluru	Улуру	NaturalWonder						Клетка → местность, урожай и движение
+policies	Tradition	Традиция							Институты → выбор или план
+policies	Aristocracy	Аристократия							Институты → выбор или план
+policies	Legalism	Легализм							Институты → выбор или план
+policies	Oligarchy	Олигархия							Институты → выбор или план
+policies	Landed Elite	Землевладельческая Элита							Институты → выбор или план
+policies	Monarchy	Монархия							Институты → выбор или план
+policies	Tradition Complete	Традиция Завершена							Институты → выбор или план
+policies	Liberty	Воля							Институты → выбор или план
+policies	Republic	Республика							Институты → выбор или план
+policies	Citizenship	Гражданство							Институты → выбор или план
+policies	Collective Rule	Совместное Управление							Институты → выбор или план
+policies	Representation	Представительство							Институты → выбор или план
+policies	Meritocracy	Меритократия							Институты → выбор или план
+policies	Liberty Complete	Воля Завершена							Институты → выбор или план
+policies	Honor	Честь							Институты → выбор или план
+policies	Warrior Code	Военная Присяга							Институты → выбор или план
+policies	Discipline	Дисциплина							Институты → выбор или план
+policies	Military Tradition	Военные Традиции							Институты → выбор или план
+policies	Military Caste	Военная Каста							Институты → выбор или план
+policies	Professional Army	Профессиональная Армия							Институты → выбор или план
+policies	Honor Complete	Честь Завершена							Институты → выбор или план
+policies	Piety	Набожность							Институты → выбор или план
+policies	Organized Religion	Организованная Религия							Институты → выбор или план
+policies	Mandate Of Heaven	Небесный Мандат							Институты → выбор или план
+policies	Theocracy	Теократия							Институты → выбор или план
+policies	Reformation	Реформация							Институты → выбор или план
+policies	Free Religion	Веротерпимость							Институты → выбор или план
+policies	Piety Complete	Набожность Завершена							Институты → выбор или план
+policies	Patronage	Меценатство							Институты → выбор или план
+policies	Philantropy	Филантропия							Институты → выбор или план
+policies	Aesthetics	Эстетика							Институты → выбор или план
+policies	Scholasticism	Схоластика							Институты → выбор или план
+policies	Cultural Diplomacy	Культурная Дипломатия							Институты → выбор или план
+policies	Educated Elite	Образованная Элита							Институты → выбор или план
+policies	Patronage Complete	Меценатство Завершено							Институты → выбор или план
+policies	Commerce	Коммерция							Институты → выбор или план
+policies	Naval Tradition	Морские Традиции							Институты → выбор или план
+policies	Trade Unions	Торговые Союзы							Институты → выбор или план
+policies	Merchant Navy	Торговый Флот							Институты → выбор или план
+policies	Mercantilism	Меркантилизм							Институты → выбор или план
+policies	Protectionism	Протекционизм							Институты → выбор или план
+policies	Commerce Complete	Коммерция Завершена							Институты → выбор или план
+policies	Rationalism	Рационализм							Институты → выбор или план
+policies	Secularism	Секуляризм							Институты → выбор или план
+policies	Humanism	Гуманизм							Институты → выбор или план
+policies	Free Thought	Свободомыслие							Институты → выбор или план
+policies	Sovereignty	Суверенитет							Институты → выбор или план
+policies	Scientific Revolution	Научная Революция							Институты → выбор или план
+policies	Rationalism Complete	Рационализм Завершен							Институты → выбор или план
+policies	Freedom	Свобода							Институты → выбор или план
+policies	Constitution	Конституция							Институты → выбор или план
+policies	Universal Suffrage	Всеобщее Избирательное Право							Институты → выбор или план
+policies	Civil Society	Гражданское Общество							Институты → выбор или план
+policies	Free Speech	Свобода Слова							Институты → выбор или план
+policies	Democracy	Демократия							Институты → выбор или план
+policies	Freedom Complete	Свобода Завершена							Институты → выбор или план
+policies	Autocracy	Автократия							Институты → выбор или план
+policies	Populism	Популизм							Институты → выбор или план
+policies	Militarism	Милитаризм							Институты → выбор или план
+policies	Fascism	Фашизм							Институты → выбор или план
+policies	Police State	Полицейское Государство							Институты → выбор или план
+policies	Total War	Тотальная Война							Институты → выбор или план
+policies	Autocracy Complete	Автократия Завершена							Институты → выбор или план
+policies	Order	Порядок							Институты → выбор или план
+policies	United Front	Объединённый Фронт							Институты → выбор или план
+policies	Planned Economy	Плановая Экономика							Институты → выбор или план
+policies	Nationalism	Национализм							Институты → выбор или план
+policies	Socialism	Социализм							Институты → выбор или план
+policies	Communism	Коммунизм							Институты → выбор или план
+policies	Order Complete	Порядок Завершен							Институты → выбор или план
+eras	Ancient era	Ancient era							Оформление знаков и уровень развития
+eras	Classical era	Classical era							Оформление знаков и уровень развития
+eras	Medieval era	Medieval era							Оформление знаков и уровень развития
+eras	Renaissance era	Renaissance era							Оформление знаков и уровень развития
+eras	Industrial era	Industrial era							Оформление знаков и уровень развития
+eras	Modern era	Modern era							Оформление знаков и уровень развития
+eras	Atomic era	Atomic era							Оформление знаков и уровень развития
+eras	Information era	Information era							Оформление знаков и уровень развития
+eras	Future era	Future era							Оформление знаков и уровень развития
+nations	Spectator	Зритель							Выбор народа → описание отличий
+nations	Babylon	Вавилон							Выбор народа → описание отличий
+nations	Greece	Греция							Выбор народа → описание отличий
+nations	China	Китай							Выбор народа → описание отличий
+nations	Egypt	Египет							Выбор народа → описание отличий
+nations	England	Англия							Выбор народа → описание отличий
+nations	France	Франция							Выбор народа → описание отличий
+nations	Russia	Россия							Выбор народа → описание отличий
+nations	Rome	Рим							Выбор народа → описание отличий
+nations	Arabia	Аравия							Выбор народа → описание отличий
+nations	America	Америка							Выбор народа → описание отличий
+nations	Japan	Япония							Выбор народа → описание отличий
+nations	India	Индия							Выбор народа → описание отличий
+nations	Germany	Германия							Выбор народа → описание отличий
+nations	The Ottomans	Турция							Выбор народа → описание отличий
+nations	Korea	Корея							Выбор народа → описание отличий
+nations	Iroquois	Ирокезы							Выбор народа → описание отличий
+nations	Persia	Персия							Выбор народа → описание отличий
+nations	Polynesia	Полинезия							Выбор народа → описание отличий
+nations	Siam	Сиам							Выбор народа → описание отличий
+nations	Spain	Испания							Выбор народа → описание отличий
+nations	Songhai	Сонгай							Выбор народа → описание отличий
+nations	Mongolia	Монголия							Выбор народа → описание отличий
+nations	Aztecs	Ацтеки							Выбор народа → описание отличий
+nations	Inca	Инки							Выбор народа → описание отличий
+nations	Denmark	Дания							Выбор народа → описание отличий
+nations	The Huns	Гунны							Выбор народа → описание отличий
+nations	The Netherlands	Нидерланды							Выбор народа → описание отличий
+nations	Sweden	Швеция							Выбор народа → описание отличий
+nations	Austria	Австрия							Выбор народа → описание отличий
+nations	Carthage	Карфаген							Выбор народа → описание отличий
+nations	Byzantium	Византия							Выбор народа → описание отличий
+nations	Celts	Кельты							Выбор народа → описание отличий
+nations	Ethiopia	Эфиопия							Выбор народа → описание отличий
+nations	The Maya	Майя							Выбор народа → описание отличий
+nations	Brussels	Брюссель							Выбор народа → описание отличий
+nations	Bucharest	Бухарест							Выбор народа → описание отличий
+nations	Florence	Флоренция							Выбор народа → описание отличий
+nations	Kabul	Кабул							Выбор народа → описание отличий
+nations	Kathmandu	Катманду							Выбор народа → описание отличий
+nations	Kuala Lumpur	Куала-Лумпур							Выбор народа → описание отличий
+nations	Milan	Милан							Выбор народа → описание отличий
+nations	Monaco	Монако							Выбор народа → описание отличий
+nations	Prague	Прага							Выбор народа → описание отличий
+nations	Yerevan	Ереван							Выбор народа → описание отличий
+nations	Cape Town	Кейптаун							Выбор народа → описание отличий
+nations	Helsinki	Хельсинки							Выбор народа → описание отличий
+nations	Manila	Манила							Выбор народа → описание отличий
+nations	Mogadishu	Могадишо							Выбор народа → описание отличий
+nations	Mombasa	Момбаса							Выбор народа → описание отличий
+nations	Quebec City	Квебек							Выбор народа → описание отличий
+nations	Ragusa	Рагуза							Выбор народа → описание отличий
+nations	Rio de Janeiro	Рио-де-Жанейро							Выбор народа → описание отличий
+nations	Sydney	Сидней							Выбор народа → описание отличий
+nations	Ur	Ур							Выбор народа → описание отличий
+nations	Vancouver	Ванкувер							Выбор народа → описание отличий
+nations	Venice	Венеция							Выбор народа → описание отличий
+nations	Antwerp	Антверпен							Выбор народа → описание отличий
+nations	Cahokia	Кахокия							Выбор народа → описание отличий
+nations	Colombo	Коломбо							Выбор народа → описание отличий
+nations	Genoa	Генуя							Выбор народа → описание отличий
+nations	Hong Kong	Гонг Конг							Выбор народа → описание отличий
+nations	Singapore	Сингапур							Выбор народа → описание отличий
+nations	Tyre	Тир							Выбор народа → описание отличий
+nations	Zanzibar	Занзибар							Выбор народа → описание отличий
+nations	Zurich	Зурих							Выбор народа → описание отличий
+nations	Almaty	Алматы							Выбор народа → описание отличий
+nations	Belgrade	Белград							Выбор народа → описание отличий
+nations	Budapest	Будапешт							Выбор народа → описание отличий
+nations	Dublin	Дублин							Выбор народа → описание отличий
+nations	Edinburgh	Эдинбург							Выбор народа → описание отличий
+nations	Hanoi	Ханой							Выбор народа → описание отличий
+nations	M'Banza-Kongo	Мбанза-Конго							Выбор народа → описание отличий
+nations	Sidon	Сидон							Выбор народа → описание отличий
+nations	Valletta	Валлетта							Выбор народа → описание отличий
+nations	Bratislava	Братислава							Выбор народа → описание отличий
+nations	Geneva	Женева							Выбор народа → описание отличий
+nations	Jerusalem	Иерусалим							Выбор народа → описание отличий
+nations	La Venta	Ла-Вента							Выбор народа → описание отличий
+nations	Lhasa	Лхаса							Выбор народа → описание отличий
+nations	Vatican City	Ватикан							Выбор народа → описание отличий
+nations	Wittenberg	Виттенбург							Выбор народа → описание отличий
+nations	Barbarians	Варвары							Выбор народа → описание отличий
+sites	Viking royal capital	Viking royal capital			asgard-hall	321		да	Карта → осмотр места или города
+sites	Fortified independent market town	Fortified independent market town			asgard-gate	322		да	Карта → осмотр места или города
+sites	Hamlet at a silver mine	Hamlet at a silver mine			asgard-hut	323		да	Карта → осмотр места или города
+sites	Raiders camp with a bonfire	Raiders camp with a bonfire			asgard-beacon	324		да	Карта → осмотр места или города
+sites	Ancient sacred standing stones	Ancient sacred standing stones			dolmen	325		да	Карта → осмотр места или города
+sites	Uncharted fjord mist	Uncharted fjord mist			fog	326		да	Карта → осмотр места или города
+sites	Golden crown on a cushion	Golden crown on a cushion			crown	327		да	Карта → осмотр места или города
+sites	Besieged walls	Besieged walls			asgard-watch	328		да	Карта → осмотр места или города
+sites	Raider warband	Raider warband			hatchets	329	127	да	Карта → осмотр места или города
