@@ -10,9 +10,9 @@
   max-width: 38rem;
   margin: 0 0 1rem;
   padding: .6rem 1rem .85rem;
-  border: 1px solid #536e70;
+  border: 1px solid #375271;
   border-radius: 3px;
-  background: linear-gradient(110deg, #253d44, #1d3039);
+  background: linear-gradient(110deg, #192b46, #14233b);
   color: #f2ecda;
 }
 .game-settings legend {
@@ -39,13 +39,13 @@
   height: 1.35rem;
   margin: 0 .2rem;
   padding: 0;
-  accent-color: #9cdecd;
+  accent-color: #aebfd5;
   cursor: pointer;
 }
 .graphics-option input:focus-visible { outline: 2px solid #f1ce8e; outline-offset: 3px; }
 .game-settings #graphics-hint {
   margin: .25rem 0 0;
-  color: #c3d1cf;
+  color: #c1cfe0;
   font-size: .88rem;
   line-height: 1.45;
 }
@@ -66,14 +66,14 @@
   margin: .45rem 0;
   color: #f2ecda;
 }
-.audio-settings output { color: #c5e5dd; font-variant-numeric: tabular-nums; }
+.audio-settings output { color: #dbe4ef; font-variant-numeric: tabular-nums; }
 .audio-settings input[type=range] {
   grid-column: 1 / -1;
   width: 100%;
   min-height: 32px;
   margin: 0;
   padding: 0;
-  accent-color: #9cdecd;
+  accent-color: #aebfd5;
   cursor: pointer;
 }
-.audio-settings small { color: #c3d1cf; }
+.audio-settings small { color: #c1cfe0; }

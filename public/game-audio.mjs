@@ -149,7 +149,8 @@ export function audioPanel() {
       '<label><span>' + title + '</span><output>' + levels[key] + ' %</output>' +
       '<input type="range" min="0" max="100" step="1" data-volume="' + key + '" value="' + levels[key] +
       '" aria-label="' + title + '"></label>').join('') +
-    '<small>На нуле звук выключен.</small></fieldset>';
+    '<div class="audio-presets"><button type="button" data-audio-preset="mute">Выключить звук</button>' +
+    '<button type="button" data-audio-preset="default">Стандартная громкость</button></div></fieldset>';
 }
 function applyLevels(interactive = false) {
   syncControls();
@@ -205,6 +206,12 @@ if (typeof window !== 'undefined') {
   document.addEventListener('click', event => {
     const button = event.target.closest?.('button, a[href], summary, [role="button"], input[type="checkbox"], input[type="radio"]');
     if (!button || button.matches(':disabled, [aria-disabled="true"]')) return;
+    if (button.dataset.audioPreset) {
+      levels = button.dataset.audioPreset === 'mute' ? {music:0,effects:0} : {...defaults};
+      try { localStorage.setItem(prefKey,JSON.stringify(levels)); } catch {}
+      applyLevels(true);
+      return;
+    }
     const turn = actionCount;
     // Command handlers claim their click synchronously; only the server result is sounded.
     setTimeout(() => { if (turn === actionCount && !event.defaultPrevented) sound(controlCue(button)); }, 0);

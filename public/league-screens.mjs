@@ -1,3 +1,4 @@
+import { deskIndex, indexRow } from './desk-index.mjs';
 import { improvementResearch } from './plot-yields.mjs';
 import { productionTimes, researchTimes, researchPath, policyPath, cityAttention } from './planning.mjs';
 import { timeTag } from './orders-desk.mjs';
@@ -427,6 +428,33 @@ export function navigateResearch(tree) {
   });
 
 }
+const studyScopes = [['actionable','Доступные и в плане'], ['','Все'], ['planned','В плане'], ['known','Освоенные']];
+
+function studyCatalogue(kind, items, selected, known, ready, plan) {
+  const action = kind === 'science' ? 'techPick' : 'policyPick';
+  const ordinal = name => plan.includes(name) ? 0 : ready.includes(name) ? 1 : known.includes(name) ? 3 : 2;
+  const rows = [...items].sort((a,b) => ordinal(a.name) - ordinal(b.name)).map(item => {
+    const n = item.name, stage = ordinal(n), name = titleOf(n);
+    const status = ['В плане · ' + (plan.indexOf(n) + 1), 'Доступно', 'Нужны условия', 'Освоено'][stage];
+    const meta = kind === 'science' ? item.cost + ' науки' : titleOf(item.branch);
+    const args = esc(JSON.stringify({name:n}));
+    const entry = `<button type="button" class="study-entry" data-act="${action}" data-args="${args}"
+      aria-pressed="${n === selected}"><span><strong>${esc(name)}</strong><small>${esc(meta)}</small></span><small>${esc(status)}</small></button>`;
+    return indexRow(entry, [name, meta, R.eras[item.era]].join(' '), ['planned actionable','actionable','locked','known'][stage]);
+  });
+  return deskIndex(kind, kind === 'science' ? 'Найти технологию' : 'Найти институт', rows.join(''), studyScopes,
+    plan.length || ready.length ? 'actionable' : '');
+}
+
+function studyDesk(kind, progress, catalogue, chart, detail) {
+  const graph = kind === 'science' ? 'Древо технологий' : 'Ветви институтов';
+  return `<div class="study-desk" data-mode="list">${progress}
+    <nav class="study-modes" aria-label="Вид каталога"><button type="button" data-study-mode="list" aria-pressed="true">Список</button>
+    <button type="button" data-study-mode="tree" aria-pressed="false">${graph}</button></nav>
+    <div class="study-layout"><div class="study-options">${catalogue}</div><div class="study-graph" hidden>${chart}</div>
+    <section class="study-inspector" tabindex="-1" aria-label="Выбранное решение">
+    <button type="button" class="study-back" data-study-back>← К выбору</button>${detail}</section></div></div>`;
+}
 export function scienceScreen(h, choice, now = h.joined) {
   const selected = R.tech[choice] || R.tech[h.target] || R.tech[h.research[0]] || R.tech.Agriculture;
   const line = [h.target, ...(h.researchQueue || [])].filter(Boolean);
@@ -506,20 +534,15 @@ export function scienceScreen(h, choice, now = h.joined) {
           'order', {action:'researchPlan',name:selected.name},'primary') + '</div>'
       : '<span class="research-state">Изучено</span>') +
     '</div>';
-  return (
-    '<div class="tech-view">' +
-    '<div class="study-progress"><strong>' + esc(h.target ? titleOf(h.target) : 'Исследование не выбрано') +
-    '</strong>' + (h.target ? '<span>Открытие · ' + timeTag(times[0]) + '</span>' : '') + '</div>' +
-    '<div class="tree-scroll" tabindex="0" aria-label="Древо технологий. Перемещение клавишами со стрелками"><div class="tree-field">' +
-    bg +
-    '<canvas id="tech-links" width="3580" height="490"></canvas>' +
-    nodes +
-    '</div></div>' +
-    bottom + (line.includes(selected.name) ? '<div class="research-follow">' +
-      button('Снять с плана' + (line.at(-1) === selected.name ? '' : ' вместе с последующими'),'order',
-        {action:'trimResearch',name:selected.name}) + '</div>' : '') + nextStudy +
-    '</div>'
-  );
+  const progress = '<div class="study-progress"><strong>' + esc(h.target ? titleOf(h.target) : 'Исследование не выбрано') +
+    '</strong>' + (h.target ? '<span>Открытие · ' + timeTag(times[0]) + '</span>' : '') + '</div>';
+  const chart = '<div class="tree-scroll" tabindex="0" aria-label="Древо технологий"><div class="tree-field">' + bg +
+    '<canvas id="tech-links" width="3580" height="490"></canvas>' + nodes + '</div></div>';
+  const cancel = line.includes(selected.name) ? '<div class="research-follow">' +
+    button('Снять с плана' + (line.at(-1) === selected.name ? '' : ' вместе с последующими'),
+      'order',{action:'trimResearch',name:selected.name}) + '</div>' : '';
+  return studyDesk('science', progress, studyCatalogue('science', researchList, selected.name, h.tech, h.research, line),
+    chart, bottom + cancel + nextStudy);
 }
 export function drawTechLinks(canvas, h) {
   const a = canvas.getContext('2d');
@@ -532,7 +555,7 @@ export function drawTechLinks(canvas, h) {
         x = from.x + 158,
         y = from.y + 18,
         mid = to.x - 15;
-      a.strokeStyle = h.tech.includes(n) ? '#92ac8f' : '#506877';
+      a.strokeStyle = h.tech.includes(n) ? '#adcdf5' : '#506877';
       a.beginPath();
       a.moveTo(x, y);
       a.lineTo(mid - 4, y);
@@ -567,11 +590,10 @@ export function institutions(h, choice) {
   const path = h.councilPlans ? policyPath(h,chosen.name) : [];
   const queue = h.policyQueue || [];
   const branches = Object.values(R.policies).filter((p) => p.name === p.branch);
-  return (
-    studyProgress('Следующий институт', h.culture, h.policyCost) +
+  const progress = studyProgress('Следующий институт', h.culture, h.policyCost) +
     (queue.length ? '<div class="council-plan"><strong>План принятия</strong>' +
-      queue.map((name,i) => button((i+1) + ' · ' + titleOf(name),'policyPick',{name})).join('') + '</div>' : '') +
-    '<div class="policy-branches">' +
+      queue.map((name,i) => button((i+1) + ' · ' + titleOf(name),'policyPick',{name})).join('') + '</div>' : '');
+  const chart = '<div class="policy-branches">' +
     branches
       .map((p) => {
         const members = Object.values(R.policies).filter((n) => n.branch === p.name && n.row);
@@ -610,7 +632,8 @@ export function institutions(h, choice) {
         );
       })
       .join('') +
-    '</div><div class="research-detail policy-detail"><div><small>' +
+    '</div>';
+  const detail = '<div class="research-detail policy-detail"><div><small>' +
     esc(titleOf(chosen.branch)) +
     '</small><h3>' +
     esc(chosen.ru) +
@@ -634,8 +657,9 @@ export function institutions(h, choice) {
             'primary'
           )
         : '<span>Пока недоступно</span>') +
-    '</div>'
-  );
+    '</div>';
+  return studyDesk('policy', progress, studyCatalogue('policy', Object.values(R.policies), chosen.name,
+    h.policies, h.policiesAvailable, queue), chart, detail);
 }
 export function empireScreen(h, tab, practice) {
   const tabs = { cities: 'Города', attention: 'Требуют решения', army: 'Войска', stock: 'Ресурсы', score: 'Очки' };
@@ -660,26 +684,19 @@ export function empireScreen(h, tab, practice) {
         fmt(c.yields.science)
       ])
     );
-  else if (tab === 'army')
-    body = table(
-      ['Отряд', 'Земля', 'Здоровье', 'Состояние'],
-      h.units.map((u) => [
-        button(titleOf(u.type), 'unit', { id: u.id }),
-        col(u.k) + ' / ' + latitude(u.k),
-        u.hp + '%',
-        esc(
-          u.combat
-            ? (u.combat.attacking ? 'Атакует' : 'Обороняется') + ' · раунд ' + u.combat.round
-            : u.due
-              ? u.job
-                ? titleOf(u.job)
-                : 'Марш'
-              : u.fort
-                ? 'Укреплён'
-                : 'Ожидает приказ'
-        )
-      ])
-    );
+  else if (tab === 'army') {
+    const rows = h.units.map(u => {
+      const status = u.combat ? (u.combat.attacking ? 'Атакует' : 'Обороняется') :
+        u.due ? (u.job ? titleOf(u.job) : 'Марш') : u.fort ? 'Укреплён' : 'Ожидает приказ';
+      const place = col(u.k) + ' / ' + latitude(u.k);
+      return indexRow('<article class="realm-record"><div><strong>' + esc(titleOf(u.type)) +
+        '</strong><small>' + esc(status) + ' · ' + place + ' · ' + u.hp + '% здоровья</small></div>' +
+        button('На карте','unit',{id:u.id}) + '</article>', [titleOf(u.type),status,place].join(' '),
+        u.combat ? 'combat' : u.due || u.fort ? 'busy' : 'idle');
+    }).join('');
+    body = h.units.length ? deskIndex('empire-army','Найти отряд',rows,
+      [['','Все отряды'],['idle','Ожидают приказ'],['busy','Заняты'],['combat','В бою']]) : '<p>У дома пока нет войск.</p>';
+  }
   else if (tab === 'stock')
     body = Object.keys(h.stock).length
       ? table(
@@ -710,14 +727,17 @@ export function empireScreen(h, tab, practice) {
         )
         .join('');
   return (
-    '<div class="index-tabs">' +
+    '<div class="realm-overview">' +
+    [[h.cities.length,'Города','cities'],[h.units.length,'Отряды','army'],[h.cities.filter(cityAttention).length,'Требуют решения','attention']].map(([value,label,key]) =>
+      '<button data-act="empireTab" data-args="' + esc(JSON.stringify({tab:key})) + '"><strong>' + value + '</strong><span>' + label + '</span></button>').join('') +
+    '</div><div class="index-tabs">' +
     Object.entries(tabs)
       .map(([k, n]) => button(n, 'empireTab', { tab: k }, tab === k ? 'active' : ''))
       .join('') +
     '</div><div class="overview-report">' +
     body +
     '</div><div class="line-buttons">' +
-    button('Дипломатия', 'ranking') +
+    button('Найти дом для переговоров', 'ranking') +
     (practice ? '' : button('Главное меню и миры', 'hall')) +
     '</div>'
   );
@@ -730,7 +750,10 @@ export function diplomacyScreen(h, id, name, view, good, wallDate = at => at) {
     button('Отношения', 'diplomacyTab', { tab: 'talk' }, view === 'talk' ? 'active' : '') +
     button('Торговля', 'diplomacyTab', { tab: 'trade' }, view === 'trade' ? 'active' : '') +
     '</div>';
-  if (view === 'trade' && !rel?.war) {
+  if (view === 'trade' && rel?.war) return tabs + group('Торговля приостановлена',
+    '<p>Чтобы обмениваться ресурсами, домам нужно заключить мир.</p>' +
+    button('К переговорам','diplomacyTab',{tab:'talk'},'primary'));
+  if (view === 'trade') {
     const offer = rel?.trade,
       price = offer?.price ?? 30,
       shipment = rel?.shipment;
@@ -773,10 +796,13 @@ export function diplomacyScreen(h, id, name, view, good, wallDate = at => at) {
         )
       : '';
 
+    const proposal = offer ? group('Предложение на столе', row(titleOf(offer.resource), price + ' зол.') +
+              (offer.seller !== h.seat
+                ? button('Принять сделку', 'order', { action: 'acceptTrade', seat: id }, 'primary')
+                : '<p>Ожидается ответ другого дома.</p>')) : '';
     return (
-      tabs +
-      '<div class="deal-screen"><section><small>Ваши товары</small><h3>' +
-      esc(h.name) +
+      tabs + delivery + proposal +
+      '<div class="deal-screen"><section><small>' + esc(h.name) + '</small><h3>Товар для поставки' +
       '</h3>' +
       (goods.length
         ? goods
@@ -789,7 +815,7 @@ export function diplomacyScreen(h, id, name, view, good, wallDate = at => at) {
               )
             )
             .join('')
-        : '<p>Свободных ресурсов пока нет.</p>') +
+        : '<p>Обустройте участок с ресурсом в своих владениях, чтобы выставить товар.</p>') +
       '</section><section><small>Другая сторона</small><h3>' +
       esc(name) +
       '</h3>' +
@@ -799,32 +825,22 @@ export function diplomacyScreen(h, id, name, view, good, wallDate = at => at) {
           button('Предложить поставку', 'offerSend', { seat: id }, 'primary wide')
         : '') +
       '</section></div>' +
-      group(
-        'Предложение на столе',
-        offer
-          ? row(titleOf(offer.resource), price + ' зол.') +
-              (offer.seller !== h.seat
-                ? button('Принять сделку', 'order', { action: 'acceptTrade', seat: id }, 'primary')
-                : 'Ожидается ответ')
-          : '<p>Предложений нет.</p>'
-      ) +
-      delivery +
-      transit
+      (!shipment ? '<details class="trade-permit"><summary>Условия прохода через границу</summary>' + transit + '</details>' : transit)
     );
   }
-  return (
-    tabs +
-    '<div class="talk-view"><div class="diplomatic-seal">ᛟ</div><h3>' +
-    esc(name) +
-    '</h3>' +
-    row('Отношения', rel?.war ? 'Война' : rel?.open ? 'Открытые границы' : 'Мир') +
-    (rel?.offer ? row('Договор предложил', 'Дом №' + rel.offer.seat) : '') +
-    button(
+  const warAction = button(
       rel?.war ? 'Предложить или принять мир' : 'Объявить войну',
       'order',
       { action: rel?.war ? 'peace' : 'war', seat: id },
       'wide'
-    ) +
+    );
+  return (
+    tabs +
+    '<div class="talk-view"><h3>' +
+    esc(name) +
+    '</h3>' +
+    row('Отношения', rel?.war ? 'Война' : rel?.open ? 'Открытые границы' : 'Мир') +
+    (rel?.offer ? row('Договор предложил', 'Дом №' + rel.offer.seat) : '') +
     (!rel?.war
       ? button(
           'Предложить или принять открытые границы',
@@ -837,6 +853,7 @@ export function diplomacyScreen(h, id, name, view, good, wallDate = at => at) {
     (!rel?.war && h.tech.includes('Education')
       ? button('Научное соглашение · 50 золота', 'order', { action: 'agreement', seat: id }, 'wide')
       : '') +
+    (rel?.war ? warAction : '<details class="war-declaration"><summary>Военные действия</summary>' + warAction + '</details>') +
     '</div>'
   );
 }
@@ -850,7 +867,7 @@ export function drawPolicyLinks() {
     canvas.height = rect.height * scale;
     const a = canvas.getContext('2d');
     a.scale(scale, scale);
-    a.strokeStyle = '#94a994';
+    a.strokeStyle = '#91b3da';
     a.lineWidth = 1.4;
     const nodes = new Map(
       [...box.querySelectorAll('button')].map((b) => [

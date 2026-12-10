@@ -111,8 +111,8 @@ function serverRules(rules) {
 }
 function worldCards(list) {
   return (
-    '<div class="grid">' +
-    list
+    '<div class="world-directory">' +
+    [...list].sort((a,b) => Number(Boolean(b.house)) - Number(Boolean(a.house)))
       .map(
         (w) =>
           '<article class="card ' +
@@ -122,7 +122,9 @@ function worldCards(list) {
           '</h3><span class="speed">×' +
           w.speed +
           '</span></div>' +
-          '<dl class="stats"><dt>Длительность сезона</dt><dd>' +
+          (w.house ? '<p>Ваш дом · <strong>' + escape(w.house) + '</strong></p>' : '') +
+          '<p>Игроков · ' + w.count + ' / ' + w.limit + ' · Переход за ' + realDuration(300000 / w.speed) + '</p>' +
+          '<details><summary>Календарь и правила</summary><dl class="stats"><dt>Длительность сезона</dt><dd>' +
           realDuration(w.end - w.start) +
           '</dd><dt>Время одного перехода</dt><dd>' +
           realDuration(300000 / w.speed) +
@@ -135,8 +137,7 @@ function worldCards(list) {
           '</dt><dd>' +
           date(w.end) +
           '</dd>' +
-          (w.house ? '<dt>Ваш дом</dt><dd>' + escape(w.house) + '</dd>' : '') +
-          '</dl>' + serverRules(w.rules) + '<a class="action primary" href="' +
+          '</dl>' + serverRules(w.rules) + '</details><a class="action primary" href="' +
           (data.account ? play(w.id) : '/?world=' + w.id) +
           '">' +
           (w.house ? 'Продолжить игру' : 'Войти в мир') +
@@ -242,7 +243,6 @@ function friends() {
     return room ? lobby(room) : '<h2>Лобби недоступно</h2><button data-list>Мои матчи</button>';
   }
   return (
-    '<h2>Короткий матч</h2><form class="form" id="new-room"><label>Название матча<input name="title" maxlength="48" placeholder="Например, Битва за пролив" required></label><label>Время игры<select name="hours"><option value="1">1 час</option><option value="2">2 часа</option><option value="3">3 часа</option></select></label><p class="hint">От 2 до 6 друзей. Все высаживаются одновременно. Побеждает дом с наибольшим числом очков.</p><button class="primary">Создать лобби</button></form>' +
     (data.rooms.length
       ? '<h2>Мои матчи</h2><div class="rooms">' +
         data.rooms
@@ -264,7 +264,8 @@ function friends() {
           )
           .join('') +
         '</div>'
-      : '')
+      : '') +
+    '<details class="friends-create"' + (data.rooms.some(r=>r.state!=='finished') ? '' : ' open') + '><summary>Создать матч с друзьями</summary><form class="form" id="new-room"><label>Название матча<input name="title" maxlength="48" placeholder="Например, Битва за пролив" required></label><label>Время игры<select name="hours"><option value="1">1 час</option><option value="2">2 часа</option><option value="3">3 часа</option></select></label><p class="hint">От 2 до 6 друзей. Все высаживаются одновременно. Побеждает дом с наибольшим числом очков.</p><button class="primary">Создать лобби</button></form></details>'
   );
 }
 function render() {
@@ -281,6 +282,10 @@ function render() {
   const content = $('content');
   if (home) {
     $('hint-worlds').textContent = data ? 'Активных миров: ' + activeWorlds(data).length : hallError ? 'Миры недоступны' : 'Загрузка миров…';
+    const homeWorld = data && activeWorlds(data).find(w => w.house);
+    const resume = $('resume-house');
+    resume.hidden = !homeWorld;
+    if (homeWorld) { resume.href = play(homeWorld.id); resume.textContent = 'Продолжить · ' + homeWorld.house; }
     const learn = $('gate-learn').closest('a');
     learn.href = guideUrl;
     content.replaceChildren();

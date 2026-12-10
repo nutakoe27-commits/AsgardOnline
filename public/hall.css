@@ -1,23 +1,23 @@
 /* Shared materials for the atlas, council and chronicles. */
 :root {
-  --pine: #182734;
-  --timber: #233343;
-  --iron: #344557;
+  --pine: #14233b;
+  --timber: #192b46;
+  --iron: #29425e;
   --brass: #d5b778;
-  --rim: #78818a;
+  --rim: #5b7695;
   --linen: #f3e8d4;
-  --mist: #bac9ca;
+  --mist: #c1cfe0;
   --engraving: url('/fjord.webp');
   --grain: repeating-linear-gradient(177deg, transparent 0 5px, #dab98108 6px, transparent 7px 12px);
-  --carved: var(--grain), linear-gradient(108deg, #334553, #1e2d3b 74%);
-  --frame: inset 0 0 0 2px #18232e, inset 0 0 0 3px #b4c6d142, 0 4px 13px #07110d5c;
+  --carved: var(--grain), linear-gradient(108deg, #29425e, #192b46 74%);
+  --frame: inset 0 0 0 2px #14233b, inset 0 0 0 3px #c1cfe042, 0 4px 13px #0b14255c;
 }
 :focus-visible {
   outline: 2px solid #ffe0a1;
   outline-offset: 2px;
 }
 #game-tooltip {
-  background: #243344;
+  background: #192b46;
   color: var(--linen);
   border: 1px solid var(--rim);
   border-left: 3px solid var(--brass);
@@ -32,7 +32,7 @@ select {
   accent-color: #c3a467;
 }
 dialog::backdrop {
-  background: #0b14217d;
+  background: #101c317d;
 }
 .chronicle,
 .saga {
@@ -57,9 +57,9 @@ dialog::backdrop {
 .chronicle {
   --paper: #e6dcc0;
   --line: #b8a988;
-  --ink: #26382c;
-  --muted: #475848;
-  --teal: #355540;
+  --ink: #192b46;
+  --muted: #29425e;
+  --teal: #29425e;
   background: var(--paper);
 }
 .chronicle main > aside,
@@ -76,7 +76,7 @@ dialog::backdrop {
 .chronicle .mode select,
 .chronicle .guide-btn {
   color: var(--linen);
-  background: #24352b;
+  background: #192b46;
   border-color: var(--rim);
 }
 .chronicle :is(.dialog-title, #council .dialog-title) :is(h2, small, button) {
@@ -91,9 +91,9 @@ dialog::backdrop {
 }
 .chronicle .primary,
 .chronicle button.primary:hover:enabled {
-  background: #385842;
+  background: #29425e;
   color: #fff0ca;
-  border-color: #263d2e;
+  border-color: #192b46;
 }
 .chronicle .stat,
 .chronicle .ledger div {
@@ -114,7 +114,7 @@ dialog::backdrop {
   gap: 3px;
 }
 .saga .dock button.active {
-  background: #4a5b46;
+  background: #29425e;
   color: #ffdf9d;
   box-shadow: inset 0 -2px var(--brass);
 }
@@ -129,16 +129,16 @@ dialog::backdrop {
   color: var(--linen);
 }
 .saga :is(.domain-summary, #plot-detail, .card, .stat, .report) {
-  border-color: #72684d;
+  border-color: #375271;
 }
 .saga .primary {
   background: #d2b079;
-  color: #202a20;
+  color: #14233b;
   border-radius: 2px;
 }
 .chronicle .dialog-title,
 .saga .domain-head {
-  background-image: linear-gradient(90deg, #19291ff5, #19291f75), var(--engraving);
+  background-image: linear-gradient(90deg, #14233bf5, #14233b75), var(--engraving);
   background-size: cover;
   background-position: center 56%;
 }
@@ -190,6 +190,6 @@ dialog::backdrop {
     flex: 1;
   }
   .chronicle #campaign-orders {
-    border-top: 3px double #8b7953;
+    border-top: 3px double #486381;
   }
 }

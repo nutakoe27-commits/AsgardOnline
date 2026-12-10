@@ -50,6 +50,7 @@ for (const name of [
   'league-world',
   'league-screens',
   'league-council',
+  'desk-index',
   'league'
 ]) {
   let code = (await read('public/' + name + '.mjs'))

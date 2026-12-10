@@ -65,7 +65,7 @@ export function beliefEffect(name) {
 }
 export function policyPanel(h, choice) {
   if (h.religion) return group('Пантеон',row('Верование',titleOf(h.religion)) + beliefEffect(h.religion));
-  const name = h.plannedPantheon || (h.pantheons.includes(choice) ? choice : null);
+  const name = h.plannedPantheon || (h.pantheons.includes(choice) ? choice : h.pantheons[0]);
   return group('Пантеон', row('Накоплено веры', fmt(h.faith) + ' / 10') +
     '<div class="pantheon-choice">' + (h.plannedPantheon ? '' :
       '<label class="belief-picker">Верование<select id="pantheon-choice"><option value="">Выберите верование</option>' +

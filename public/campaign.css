@@ -1,10 +1,10 @@
 :root {
   color-scheme: light;
-  --ink: #253234;
-  --muted: #53625f;
+  --ink: #192b46;
+  --muted: #375271;
   --paper: #f3efe4;
   --line: #c9c6b7;
-  --teal: #1b5a55;
+  --teal: #20354f;
   --gold: #e8ba71;
   font-family: var(--ui-font);
   color: var(--ink);
@@ -48,7 +48,7 @@ button:hover:enabled {
 }
 header {
   height: 65px;
-  background: #202e32;
+  background: #14233b;
   color: #f2ead7;
   display: flex;
   align-items: center;
@@ -71,7 +71,7 @@ header {
 .divider {
   height: 24px;
   width: 1px;
-  background: #536061;
+  background: #375271;
 }
 h1 {
   font:
@@ -85,9 +85,9 @@ p {
 }
 button.guide-btn,
 .mode select {
-  background: #2d3d40;
+  background: #20354f;
   color: #f4edda;
-  border: 1px solid #566466;
+  border: 1px solid #375271;
 }
 .guide-btn {
   font-weight: bold;
@@ -104,7 +104,7 @@ button.guide-btn,
   font-size: 13px;
 }
 .mode > span {
-  color: #b9c7c2;
+  color: #c1cfe0;
 }
 .mode select {
   padding: 7px;
@@ -116,7 +116,7 @@ main {
   height: calc(100dvh - 65px);
 }
 .map {
-  background: #293e42;
+  background: #192b46;
   position: relative;
   overflow: hidden;
 }
@@ -150,10 +150,10 @@ canvas:active {
 .map-tools,
 .plate,
 .float {
-  background: #263639f5;
+  background: #192b46f5;
   color: #efe9d7;
-  border: 1px solid #637573;
-  box-shadow: 0 2px 6px #17262838;
+  border: 1px solid #486381;
+  box-shadow: 0 2px 6px #101c3138;
   border-radius: 3px;
 }
 .plate,
@@ -179,10 +179,10 @@ canvas:active {
   padding: 3px 10px;
 }
 .map-tools button + button {
-  border-left: 1px solid #566768;
+  border-left: 1px solid #375271;
 }
 .map button:hover:enabled {
-  background: #42595a;
+  background: #29425e;
 }
 .float {
   position: absolute;
@@ -213,7 +213,7 @@ canvas:active {
 }
 aside {
   overflow-y: auto;
-  border-left: 1px solid #576866;
+  border-left: 1px solid #375271;
   padding: 0 22px 22px;
   scrollbar-gutter: stable;
 }
@@ -264,9 +264,9 @@ small {
   padding: 6px 10px;
 }
 .active {
-  background: #d4e1d7 !important;
-  color: #194c45;
-  border-color: #64877b;
+  background: #dbe4ef !important;
+  color: #192b46;
+  border-color: #5b7695;
 }
 .stats {
   display: grid;
@@ -323,7 +323,7 @@ h3 {
   font-weight: 600;
 }
 .primary:hover:enabled {
-  background: #286c65;
+  background: #29425e;
 }
 .stack {
   display: grid;
@@ -344,7 +344,7 @@ h3 {
 }
 .meter i {
   display: block;
-  background: #3c7d6f;
+  background: #375271;
   height: 100%;
 }
 .mini {
@@ -352,8 +352,8 @@ h3 {
   color: var(--muted);
 }
 .callout {
-  background: #e5e9dc;
-  border-left: 3px solid #629181;
+  background: #edf2fa;
+  border-left: 3px solid #5b7695;
   padding: 9px 11px;
   font-size: 13px;
   line-height: 1.45;
@@ -388,13 +388,13 @@ details li {
 dialog {
   width: min(465px, 92vw);
   background: var(--paper);
-  border: 1px solid #84908a;
+  border: 1px solid #708aa7;
   border-radius: 5px;
   padding: 22px;
   color: var(--ink);
 }
 dialog::backdrop {
-  background: #152728a8;
+  background: #101c31a8;
 }
 .dialog-title {
   display: flex;
@@ -479,7 +479,7 @@ button[hidden],
   aside {
     flex: 1;
     border: 0;
-    border-top: 2px solid #566b65;
+    border-top: 2px solid #375271;
     padding: 0 14px 18px;
   }
   #realm {
@@ -523,7 +523,7 @@ button[hidden],
   padding: 7px 9px;
 }
 .realm-actions button:last-child {
-  background: #254f4a;
+  background: #20354f;
   color: #f5f0dd;
 }
 .project small {
@@ -543,7 +543,7 @@ button[hidden],
 }
 #council .dialog-title {
   padding: 15px 20px;
-  background: #203537;
+  background: #192b46;
   color: #f3ecd6;
   border-bottom: 2px solid #baa06d;
 }

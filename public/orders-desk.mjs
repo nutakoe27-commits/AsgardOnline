@@ -90,6 +90,8 @@ export function taskDesk(u, now) {
     '</b> ' +
     (u.due ? timeTag(u.itinerary?.at(-1)?.arrival || u.ready || u.due) : '') +
     '</p>' +
+    (followingOrder(u) ? button('Добавить поручение на карте', 'target', { kind: 'task', id: u.id }, 'primary wide') : '') +
+    '<h3>Очередь поручений · ' + line.length + '</h3>' +
     (line.length
       ? '<ol class="orders-list">' +
         line
@@ -112,9 +114,8 @@ export function taskDesk(u, now) {
           .join('') +
         '</ol>'
       : '') +
-    (followingOrder(u) ? button('Добавить поручение на карте', 'target', { kind: 'task', id: u.id }, 'primary wide') : '') +
     (u.due ? button('Отменить приказ и план', 'order', { action: 'stop', id: u.id }, 'wide') : '') +
-    '<p class="plan-note">Выберите землю, затем действие. Рабочий сам дойдёт до места. Бой, основание города и оборона завершают план.</p>'
+    '<details><summary>Как составить маршрут</summary><p>Выберите землю, затем действие. Рабочий сам дойдёт до места. Бой, основание города и оборона завершают план.</p></details>'
   );
 }
 
