@@ -1990,7 +1990,9 @@ async function open(kind, id = null) {
         (n > 1 ? button('Сезон ' + (n - 1), 'archive', { n: n - 1 }) : '') +
         (rankSeason ? button('Действующий сезон', 'archive', { n: 0 }) : '');
     } catch (e) {
-      $('sheet-body').textContent = e.message;
+      if (token !== rankToken || modal !== kind || !dlg.open) return;
+      $('sheet-body').innerHTML = '<p role="status">' + esc(e.message) + '</p>' +
+        button('Повторить загрузку', 'ranking');
     }
     return;
   }

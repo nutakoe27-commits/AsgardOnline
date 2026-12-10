@@ -175,6 +175,7 @@ body.chronicle :is(.map .plate,.float,.council-row,.realm-row), body.saga :is(.t
 }
 .atlas #map-city-projects :is(.city-current,p,time,strong),
 .atlas #ground-card :is(h3,small,label), .atlas #target-panel .march-panel p,
+#sheet .promotion-options p, #sheet[data-view=supplies] :is(p,small,h3),
 .atlas #march-queue :is(b,time,button), #sheet .book-empty { color: var(--ui-text); }
 .atlas #ground-card .contact-detail { background: var(--ui-panel); }
 .atlas #ground-card .contact-detail strong { color: var(--ui-text); }
