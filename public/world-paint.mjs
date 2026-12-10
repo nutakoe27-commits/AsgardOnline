@@ -20,10 +20,10 @@ const corners = Array.from({ length: 6 }, (_, i) => {
 });
 export function houseInk(owner, self) {
   if (!owner) return '#c9ba99';
-  if (owner === self) return '#55f4d0';
+  if (owner === self) return '#438676';
   // Keep the sea-green home colour distinct from surrounding standards.
   const hue = (Math.imul(owner, 137) >>> 0) % 235;
-  return 'hsl(' + ((hue + 222) % 360) + ' 86% 68%)';
+  return 'hsl(' + ((hue + 222) % 360) + ' 49% 49%)';
 }
 function appendHex(ctx, x, y, r) {
   corners.forEach(([dx, dy], i) =>
@@ -140,7 +140,7 @@ export class WorldPaint {
       if (!this.fields.has(g)) this.fields.set(g, this.fieldPattern(ctx, g));
       const pattern = this.fields.get(g);
       // Keep grass tufts and stones in scale with the tabletop miniatures.
-      const span = g === 'Grassland' || g === 'Plains' ? 4.2 : 6.5;
+      const span = g === 'Grassland' || g === 'Plains' ? 1.65 : 2.3;
       const scale = (z * span) / 192;
       pattern.setTransform(new DOMMatrix().translate(ox, oy).scale(scale));
       ctx.fillStyle = pattern;
@@ -229,7 +229,7 @@ export class WorldPaint {
     halo.width = halo.height = unitPixels + 2 * glowPadding;
     const brush = halo.getContext('2d');
     brush.shadowColor = ink;
-    brush.shadowBlur = 8;
+    brush.shadowBlur = 2;
     for (const [dx, dy] of [[-4, 0], [4, 0], [0, -4], [0, 4]]) {
       brush.shadowOffsetX = dx;
       brush.shadowOffsetY = dy;
@@ -367,8 +367,8 @@ export function paintSelection(ctx, x, y, z) {
   ctx.lineWidth = Math.max(3.2, z * 0.085);
   ctx.stroke();
   ctx.shadowColor = '#ffbf6d';
-  ctx.shadowBlur = Math.min(9, z * 0.12);
-  ctx.strokeStyle = '#ffdc94';
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = '#f8ead0';
   ctx.lineWidth = Math.max(1.6, z * 0.044);
   ctx.stroke();
   ctx.shadowBlur = 0;
@@ -516,7 +516,7 @@ function mistTexture() {
         v += sample(fields[i], n, (x * n) / 256, (y * n) / 256) / 2 ** (i + 1);
       }
       const j = (y * 256 + x) * 4;
-      pixels.data.set([10 + v * 34, 23 + v * 41, 31 + v * 42, 255], j);
+      pixels.data.set([213 + v * 22, 202 + v * 23, 176 + v * 26, 255], j);
     }
   a.putImageData(pixels, 0, 0);
   return c;

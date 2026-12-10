@@ -169,7 +169,7 @@ let saved = null,
 const requestId = () =>
   globalThis.crypto?.randomUUID?.() || String(Date.now()) + '-' + Math.random().toString(36).slice(2);
 const mentoring = () => guidedLanding && !saved?.story?.free;
-const chart = new Chart($('map'), (k, piece) => mentoring() ? inspectTrainingLand(k) : select(k,piece), (k) => {
+const chart = new Chart($('map'), (k, piece, city) => mentoring() ? inspectTrainingLand(k) : select(k, piece, city), (k) => {
   if (center === k) return;
   center = k;
   clearTimeout(panTimer);
@@ -506,7 +506,7 @@ async function destination(k) {
     revealActions(panel);
   }
 }
-function select(k, standard) {
+function select(k, standard, cityBanner) {
   if (!s?.me) return;
   closeMapProduction();
   beginSoundAction();
@@ -514,6 +514,10 @@ function select(k, standard) {
   if (target) {
     destination(k);
     return;
+  }
+  if (cityBanner && !s.me.defeated && !s.season.finished) {
+    const city = s.me.cities.find(c => c.k === k);
+    if (city) { openMapProduction(city); return; }
   }
   const piece = standard && landTroops(chart.data.get(k)).find(u => u.id === standard.lead.id);
   selected = k;

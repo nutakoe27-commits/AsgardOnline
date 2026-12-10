@@ -22,14 +22,14 @@ import {
 import { unitMark, marchTime } from './league-world.mjs';
 import { SIZE, tile, col, row, ground, freeTown, hash, startHex, distance } from './league-map.mjs';
 export const colors = {
-  Grassland: '#859d52',
-  Plains: '#cba156',
-  Forest: '#39674d',
-  Hill: '#978179',
-  Mountain: '#95aebe',
-  Coast: '#459e9f',
-  Ocean: '#2a607d',
-  Desert: '#cf955b'
+  Grassland: '#d3d5a5',
+  Plains: '#e3d3a7',
+  Forest: '#b9c9a5',
+  Hill: '#d2bd9f',
+  Mountain: '#d4cfc0',
+  Coast: '#b8d5ca',
+  Ocean: '#83afac',
+  Desert: '#e8d1a6'
 };
 const SQ = Math.sqrt(3),
   center = (k) => [SQ * (col(k) + (row(k) % 2) * 0.5), 1.5 * row(k)];
@@ -138,7 +138,7 @@ export class Chart {
         const pick = this.pickAt(...p);
         if (pick.k >= 0) {
           if (guide || e.pointerType === 'touch') tappedTile = pick;
-          else onPick(pick.k, pick.standard);
+          else onPick(pick.k, pick.standard, pick.city);
         }
       } else if (!this.pointers.size) this.shifted();
     };
@@ -146,7 +146,7 @@ export class Chart {
     canvas.onclick = e => {
       const pick = tappedTile || (guide && !e.detail && !this.dragged ? this.pickAt(...point(e)) : null);
       tappedTile = null;
-      if (pick) onPick(pick.k, pick.standard);
+      if (pick) onPick(pick.k, pick.standard, pick.city);
     };
     canvas.onpointercancel = (e) => {
       tappedTile = null;
@@ -196,7 +196,7 @@ export class Chart {
       Math.abs(x - b.x) <= b.w / 2 + 2 && Math.abs(y - b.y) <= b.h / 2 + 2);
     if (standard) return { k: standard.k, standard };
     const label = this.banners?.findLast(b => Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= b.h / 2);
-    if (label) return { k: label.k };
+    if (label) return { k: label.k, city: label.city };
     const figure = this.figures?.findLast(f => Math.hypot(x - f.x, y - f.y) <= f.r);
     if (figure) return { k: figure.k, standard: figure };
     return { k: this.hit(x, y) };
@@ -637,9 +637,9 @@ export class Chart {
       cy = Number.isFinite(this.y) ? this.y / 1.5 : row(focus);
     const left = this.miniDrag?.left ?? Math.max(0, Math.min(SIZE - span, cx - span / 2)),
       top = this.miniDrag?.top ?? Math.max(0, Math.min(SIZE - span, cy - span / 2));
-    a.fillStyle = '#1b2d23';
+    a.fillStyle = '#ded3b9';
     a.fillRect(0, 0, w, h);
-    a.strokeStyle = '#485343';
+    a.strokeStyle = '#a8a28e';
     a.lineWidth = 0.5;
     for (let i = 0; i < 8; i++) {
       a.beginPath();
@@ -787,7 +787,7 @@ export class Chart {
     const addFigure = (k, id, drawing) => {
       if (!drawing) return;
       unitGlows.push(drawing);
-      if (flat) this.figures.push({ k, lead: { id }, x: drawing.x, y: drawing.y, r: drawing.r * .85 });
+      this.figures.push({ k, lead: { id }, x: drawing.x, y: drawing.y, r: drawing.r * .85 });
     };
     const particles = (kind, x, y, seed, ink) => {
       if (x < 0 || y < 0 || x > w || y > h || z < 22) return;
@@ -914,7 +914,7 @@ export class Chart {
           labels.push([t.remembered.name, sx, sy + z * .46, t.k, null, true]);
         }
         outline(a, sx, sy, z);
-        a.fillStyle = '#13283591';
+        a.fillStyle = '#77776f72';
         a.fill();
       }
       if (this.exits?.includes(t.k)) {
@@ -1146,16 +1146,16 @@ export class Chart {
       a.textBaseline = 'middle';
       const label = (pop ? pop + '  ' : '') + name,
         size = a.measureText(label).width + 15, height = Math.ceil(fontSize * 1.4) + 3;
-      this.banners.push({ k, x, y, w: size, h: height });
+      this.banners.push({ k, x, y, w: size, h: height, city: !!this.data.get(k)?.c && towns.has(k) });
       badges.rect(x - size / 2 - 1, y - height / 2 - 1, size + 2, height + 2);
-      a.fillStyle = remembered ? '#263840eb' : '#172d32ed';
+      a.fillStyle = remembered ? '#d7cdb5f5' : '#f5edd8f5';
       a.fillRect(x - size / 2, y - height / 2, size, height);
-      a.strokeStyle = remembered ? '#a4b9c3' : '#d4b67e';
+      a.strokeStyle = remembered ? '#7d8578' : '#5f7768';
       a.lineWidth = 1;
       if (remembered) a.setLineDash([3, 3]);
       a.strokeRect(x - size / 2, y - height / 2, size, height);
       if (remembered) a.setLineDash([]);
-      a.fillStyle = remembered ? '#dce6e9' : '#fff1d1';
+      a.fillStyle = remembered ? '#374b4c' : '#213e44';
       a.fillText(label, x, y);
     }
     a.textBaseline = 'alphabetic';

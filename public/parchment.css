@@ -1,5 +1,5 @@
 /* Two inks, uncoated stock and a separate strong colour for urgent orders. */
-:root[data-interface=hall] {
+:root[data-interface] {
   --ui-deep: #e8dcc5; --ui-base: #fbf3e5; --ui-panel: #f7eedc;
   --ui-raised: #efe5d0; --ui-active: #cddacc; --ui-line: #b7ad94;
   --ui-edge: #817e68; --ui-text: #162f3a; --ui-soft: #405854;
@@ -41,3 +41,18 @@
 }
 
 #hall-home .chart-print, #section-view .landscape { background-image: url('/menu-atlas-coast.webp'); background-position: 54% 48%; }
+
+[data-interface=atlas] :is(button,a).primary, .atlas #next-action:not(.quiet), .atlas #panel button.primary {
+  color: #fff7e2; background: #315d5a; border-color: #244b4b;
+}
+.atlas #next-action:not(.quiet) small { color: #dfebd7; }
+[data-interface] .desk-icon.emblem { background-color: #eee8d4; border-color: #abac91; }
+.worldbar :is(.brand-words small,#currency small,#currency em), [data-interface=atlas] body > footer { color: var(--ui-soft); }
+.atlas :is(.troop-row .troop-text strong,.troop-row .troop-text small,.troop-location,.troop-location small,.roster-nav button,#army-filter,#tile-symbol,#unit-meta,.readout) { color: var(--ui-text); }
+.atlas :is(#army-filter,.roster-nav button,.province-switch button,.stack-switch button) { background: var(--ui-panel); border-color: var(--ui-line); color: var(--ui-text); }
+.atlas .roster-nav button[aria-pressed=true], .atlas .province-switch button[aria-pressed=true], .atlas .stack-switch button.active { background: var(--ui-active); color: #193d42; border-color: var(--ui-ice); }
+.atlas .troop-row { --standard-ink: #315e58; }
+.atlas .troop-row.hostile { --standard-ink: #923e33; }
+.atlas .troop-row.peaceful { --standard-ink: #846132; }
+.atlas :is(.roster-group h4,.roster-group h3,.troop-location) { color: var(--ui-soft); }
+.atlas :is(#events,.research-chip,#army-drawer,#projects-drawer) { border-radius: 2px; }
