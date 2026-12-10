@@ -37,7 +37,7 @@ export function houseDecisions(h) {
     else if (u.orderIssue && h.guard?.unit !== u.id) add(3, 'unit', u.id, name + ' · ' + u.orderIssue);
     else if (u.trip?.paused) add(3, 'unit', u.id, name + ' · рейс приостановлен');
     else if (u.combat && !u.combat.attacking) add(1, 'unit', u.id, name + ' под атакой');
-    else if (!u.duty && !u.due && !u.fort && !u.combat && !u.trip && !u.assault && !u.escortFor && h.guard?.unit !== u.id) {
+    else if (!u.autoExplore && !u.duty && !u.due && !u.fort && !u.combat && !u.trip && !u.assault && !u.escortFor && h.guard?.unit !== u.id) {
       if (u.type === 'Settler') add(4, 'settler', u.id, name + ' · выбрать место для города');
       else add(8, 'unit', u.id, name + ' · ожидает приказа');
     }

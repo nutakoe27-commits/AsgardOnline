@@ -56,3 +56,16 @@
 .atlas .troop-row.peaceful { --standard-ink: #846132; }
 .atlas :is(.roster-group h4,.roster-group h3,.troop-location) { color: var(--ui-soft); }
 .atlas :is(#events,.research-chip,#army-drawer,#projects-drawer) { border-radius: 2px; }
+
+.field-agenda { display: grid; gap: 0; margin-bottom: 12px; }
+#sheet .field-agenda button, #sheet .return-report button[data-act=visitDispatch] { min-height: 44px; padding: 9px 5px; background: transparent; color: var(--ui-text); text-align: left; border: 0; border-top: 1px solid var(--ui-line); box-shadow: none; }
+#sheet .field-agenda button::after { content: '›'; float: right; color: var(--ui-ice); }
+.field-log summary { padding: 10px 0; }
+#sheet .field-return, .atlas #field-return { color: var(--ui-ice); background: var(--ui-base); border: 1px solid var(--ui-edge); min-height: 44px; padding-inline: 9px; }
+#sheet .field-return[hidden], .atlas #field-return[hidden] { display: none; }
+#review-bar:not([hidden]) { color: var(--ui-text); background: var(--ui-raised); border-color: var(--ui-line); }
+#sheet .return-report h3, .atlas .roster-title { color: var(--ui-text); }
+.atlas .roster-nav { background: var(--ui-base); }
+#sheet[open] .dialog-top #sheet-return { flex: 0 0 auto; width: auto; height: auto; min-height: 36px; margin-inline-start: auto; font: 600 .85rem/1.2 var(--ui-font); white-space: nowrap; }
+#sheet[data-view=fronts] #sheet-body :is(p,strong,b), #review-reason { color: var(--ui-text); }
+@media (pointer:coarse) { #sheet[open] .dialog-top #sheet-return { min-height: 44px; } }

@@ -6,7 +6,7 @@ import { orderCue, reportCue } from './action-sounds.mjs';
 import { beginSoundAction, sound } from './game-audio.mjs';
 import { settingsPanel } from './settings.mjs';
 import { citySymbol } from './plot-materials.mjs';
-import { taskDesk, marchPanel, choicePanel, fieldBattleHint, taskName, position, timeTag, toolsForecast, visitRecord } from './orders-desk.mjs';
+import { taskDesk, marchPanel, choicePanel, fieldBattleHint, taskName, position, timeTag, toolsForecast, visitRecord, returnReport } from './orders-desk.mjs';
 import { cityAttention, unitSchedule } from './planning.mjs';
 import { councilMenu, governorRoster, governorDesk, expeditionDesk } from './house-council.mjs';
 import { boosters, landingPlans, landingSupplies, seasonDayAt, expeditionWindow, supplyTasks } from './booster-rules.mjs';
@@ -141,7 +141,7 @@ document.addEventListener('visibilitychange', () => {
       guidePaused = false;
     }
   }
-  if (document.hidden) returning = true;
+  if (document.hidden) { returning = true; saveFieldView(); }
   else if (s && !pending) refresh();
 });
 const hasCitySupplies = () => !practice && (s?.season?.publicLeague ?? ['classic','swift'].includes(worldId));
@@ -154,6 +154,7 @@ let saved = null,
   inspecting = false,
   inspectedPiece = null,
   review = null,
+  dispatchOrigin = null,
   unit = null,
   target = null,
   center = null,
@@ -187,6 +188,57 @@ const refreshHelp = installLeagueHelp(() => ({
   selected,
   preview
 }));
+function fieldView() {
+  return { selected, unit, inspecting, x: chart.x, y: chart.y, z: chart.z };
+}
+function saveFieldView() {
+  if (!visitKey || !s?.me || mentoring()) return;
+  try { localStorage.setItem(visitKey + '.field', JSON.stringify(dispatchOrigin || fieldView())); } catch {}
+}
+window.addEventListener('pagehide', saveFieldView);
+function restoreFieldView(view) {
+  if (!view || !valid(view.selected) || ![view.x,view.y,view.z].every(Number.isFinite)) return false;
+  const troop = s.me.units.find(u => u.id === view.unit);
+  selected = troop?.k ?? view.selected;
+  unit = troop?.id ?? null;
+  inspecting = !troop && (view.inspecting === true || view.unit != null);
+  inspectedPiece = null;
+  chart.x = view.x;
+  chart.y = view.y;
+  chart.z = Math.max(16, Math.min(80, view.z));
+  chart.clamp();
+  if (troop && troop.k !== view.selected) {
+    const [x,y] = chart.screenPoint(troop.k);
+    if (x < chart.z || x > chart.el.clientWidth - chart.z || y < chart.z || y > chart.el.clientHeight - chart.z)
+      chart.go(troop.k);
+  }
+  chart.focus = selected;
+  chart.shifted();
+  return true;
+}
+function rememberField() {
+  if (!mentoring() && valid(selected)) dispatchOrigin ??= fieldView();
+  updateFieldReturn();
+}
+function updateFieldReturn() {
+  const hasTroop = dispatchOrigin && s?.me?.units.some(u => u.id === dispatchOrigin.unit);
+  for (const id of ['field-return', 'sheet-return']) {
+    const control = $(id);
+    control.hidden = !dispatchOrigin;
+    control.textContent = hasTroop ? 'К отряду' : 'К карте';
+  }
+}
+function returnToField() {
+  if (!dispatchOrigin) return;
+  const view = dispatchOrigin;
+  dispatchOrigin = review = target = preview = null;
+  ++previewToken;
+  if (dlg.open) dlg.close();
+  closeMapProduction();
+  restoreFieldView(view);
+  render();
+  $('map').focus({preventScroll:true});
+}
 function toast(msg) {
   const out = dlg.open ? $('sheet-feedback') : $('toast');
   out.textContent = msg;
@@ -352,7 +404,8 @@ async function refresh(session = false) {
       dlg.close();
       toast('Открыт новый сезон');
     }
-    if (s.me && (!old?.me || !!s.me.relanded !== !!old.me.relanded)) {
+    if (s.me && (!old?.me || old.season.number !== s.season.number || !!s.me.relanded !== !!old.me.relanded)) {
+      dispatchOrigin = null;
       if (!practice) {
         try { localStorage.setItem('asgard.last-world', worldId); } catch {}
       }
@@ -394,6 +447,9 @@ async function refresh(session = false) {
         selected = s.me.fronts[0].k;
         unit = null;
         chart.go(selected);
+      }
+      if (!mentoring() && visitKey && (!old || old.season.number !== s.season.number)) {
+        try { restoreFieldView(JSON.parse(localStorage.getItem(visitKey + '.field'))); } catch {}
       }
     }
     if (modal === 'supplies' && !s.me?.cities.some((c) => c.k === modalId)) dlg.close();
@@ -701,6 +757,7 @@ function render(updateDialog = false) {
   const h = s.me,
     world = s.season;
   document.documentElement.dataset.artEra = s.eras?.[h?.seat] ?? 0;
+  updateFieldReturn();
   chart.unit = unit;
   chart.observed = inspecting && !target ? inspectedPiece : null;
   chart.focus = preview?.k ?? target?.legs?.at(-1)?.k ?? selected ?? chart.focus;
@@ -1768,12 +1825,15 @@ async function open(kind, id = null) {
     return;
   }
   if (kind === 'events' && h) {
-    if (visits.missed.length) return open('menu');
+    const decisions = s.season.finished || h.defeated ? [] : houseDecisions(h);
+    const agenda = decisions.length ? '<section class="field-agenda"><h3>Требуют решения · ' + decisions.length + '</h3>' +
+      decisions.map(d => button(d.text, 'agendaItem', {key:d.key})).join('') + '</section>' : '';
+    const logs = h.log.map(n => '<div class="entry">' + esc(n) + '</div>').join('');
     sheet(
       'events',
       'Уведомления',
       h.name,
-      h.log.map((n) => '<div class="entry">' + esc(n) + '</div>').join('') || '<p>Новых событий нет.</p>'
+      returnReport(visits.missed) + agenda + (logs ? '<details class="field-log"><summary>Хроника дома</summary>' + logs + '</details>' : '') || '<p>Новых событий нет.</p>'
     );
     return;
   }
@@ -2042,16 +2102,18 @@ function updateReviewButton(next) {
   }
   $('review-bar').hidden = !review;
 }
-function nextOrder() {
+function nextOrder(key) {
   if (!s?.me || s.me.defeated || s.season.finished) return;
   const list = houseDecisions(s.me);
-  const d = list.find(item => !review?.visited.has(item.key));
+  const d = key ? list.find(item => item.key === key) : list.find(item => !review?.visited.has(item.key));
+  if (key && !d) { open('events'); toast('Дело уже решено'); return; }
   if (!d) {
     review = null;
     if (dlg.open) dlg.close();
     render();
     return open('menu');
   }
+  rememberField();
   review ??= { visited:new Set() };
   review.visited.add(d.key);
   review.current = d.key;
@@ -2094,12 +2156,16 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (kind === 'readDispatches') {
+    const view = modal === 'events' ? 'events' : 'menu';
     visits.missed = [];
     storeVisit();
     render();
-    return open('menu');
+    return open(view);
   }
+  if (kind === 'agendaItem') return nextOrder(a.key);
   if (kind === 'visitDispatch') {
+    if (!valid(a.k)) return;
+    rememberField();
     const u = s.me.units.find((v) => v.id === a.unit && v.k === a.k);
     dlg.close();
     fly(a.k, u?.id ?? null, !u);
@@ -2584,8 +2650,9 @@ for (const [id, kind] of [
   ['tile-info', 'tile']
 ])
   $(id).onclick = () => open(kind);
-$('next-action').onclick = nextOrder;
-$('review-next').onclick = nextOrder;
+$('next-action').onclick = () => nextOrder();
+$('review-next').onclick = () => nextOrder();
+$('field-return').onclick = $('sheet-return').onclick = returnToField;
 for (const [id, delta] of [
   ['prev-unit', -1],
   ['next-unit', 1]
@@ -2693,7 +2760,7 @@ $('start-skirmish').onclick = () => {
     }
   }
 };
-$('fronts').onclick = () => drawFronts(selected);
+$('fronts').onclick = () => { rememberField(); drawFronts(selected); };
 $('home').onclick = home;
 setInterval(updateCombatTimers, 500);
 $('in').onclick = () => chart.zoom(1.2);
