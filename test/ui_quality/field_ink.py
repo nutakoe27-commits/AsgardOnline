@@ -31,9 +31,10 @@ def check(browser, width, height, args):
     press(page.get_by_role("button", name="К столице", exact=True))
     if drawer.is_visible() and drawer.get_attribute("aria-expanded") == "true":
         press(drawer)
-    press(page.locator('#actor-card [data-act="pickGround"]'))
-    ground = page.locator("#ground-card")
-    expect(ground.locator("h3")).to_have_text("Хедебю")
+    ground = page.locator("#field-land")
+    if ground.get_attribute("open") is None:
+        press(ground.locator("summary"))
+    expect(page.locator("#map-city-title")).to_contain_text("Хедебю")
     expect(ground.locator(".land-features")).to_contain_text("Прочность")
     expect(ground.locator(".land-income dd").first).to_have_text("+2")
     page.mouse.move(0, 0)
@@ -43,7 +44,7 @@ def check(browser, width, height, args):
     scan = (Path(__file__).parent / "contrast.js").read_text()
     recorded = {
         "земля": page.evaluate(
-            scan, ".land-heading *, .land-columns :is(h4,dd,b,li span,svg path)"
+            scan, "#field-land summary *, .land-columns :is(h4,dd,b,li span,svg path)"
         )
     }
     assert len(recorded["земля"]["samples"]) >= 8

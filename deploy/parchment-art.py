@@ -32,15 +32,14 @@ def disk(x, y, r, color):
     return f'<circle cx="{x}" cy="{y}" r="{r}" fill="{color}"/>'
 
 
-# Original figures drawn for the starting company. The raven's folded wing and
-# the broken band on the axe cross over their own tails like the border braid.
+# Original figures drawn for the starting company.
 raven = (path('M9 85Q25 65 29 44Q31 31 49 33Q59 33 65 24Q72 10 84 17L85 22L97 27L85 30Q83 40 77 43Q71 60 51 66L26 86L35 67Z', SEA)
-         + ribbon('M21 76Q44 41 59 40Q75 39 61 49Q47 64 42 57Q41 52 48 44', REED, 5)
-         + ribbon('M46 59L67 41', SEA, 4) + path('M53 67L51 78L43 82M62 64L61 75L68 77', 'none', NAVY, 3.5)
+         + path('M32 57Q44 39 65 37Q60 52 44 59Z', REED)
+         + path('M53 67L51 78L43 82M62 64L61 75L68 77', 'none', NAVY, 3.5)
          + disk(78, 22, 2.2, PAGE))
 axe = (ribbon('M22 87L66 13', GOLD, 8)
        + path('M48 20Q64 29 80 21Q78 33 90 38Q82 59 64 62Q67 49 57 43L46 37Z', SEA)
-       + ribbon('M54 26Q71 50 82 36', REED, 5) + ribbon('M58 25L71 43', SEA, 4))
+       )
 tent = (path('M10 80L45 28L50 20L88 78L86 83L12 83Z', REED)
         + path('M46 41L32 78L64 78Z', NAVY)
         + ribbon('M12 82L50 24L87 81', SEA, 6)
@@ -54,7 +53,7 @@ bow = (ribbon('M22 12Q76 18 82 77L75 86', REED, 7)
        + path('M72 25L90 16L84 34L79 29Z', SEA))
 hammer = (ribbon('M19 85L66 31', GOLD, 9)
           + path('M40 23L52 10Q69 13 83 28L88 43L78 51L63 37L56 42Z', SEA)
-          + ribbon('M48 20L70 40M56 16L76 34', REED, 3.2))
+          )
 originals = {'Scout': raven, 'Warrior': axe, 'Settler': tent, 'Archer': bow, 'Worker': hammer, 'Trireme': ship}
 
 
@@ -99,17 +98,9 @@ def figure(group, name, mark):
         return raster(originals[name])
     d, transform = mark
     color = {'units': SEA, 'sites': SEA, 'resources': GOLD, 'buildings': SEA}.get(group, REED)
-    silhouette = f'<g transform="{transform}"><path fill-rule="evenodd" d="{d}"/></g>'
-    solid = f'<g fill="{color}">{silhouette}</g>'
-    # Two narrow woven ribbons are printed through a stencil. The silhouette stays
-    # unique to the subject and still reads when the stamp is reduced to 18px.
-    body = (f'<defs><clipPath id="cut">{silhouette}</clipPath></defs>'
-            f'<g stroke="{NAVY}" stroke-width="2.8" stroke-linejoin="round" transform="{transform}">'
-            f'<path d="{d}" fill="{color}" fill-rule="evenodd" vector-effect="non-scaling-stroke"/></g>'
-            + solid + '<g clip-path="url(#cut)">'
-            + ribbon('M1 83Q33 30 55 56T99 19', REED, 5)
-            + ribbon('M0 49Q27 81 53 53T103 32', SEA, 5)
-            + ribbon('M27 58Q36 49 43 50', REED, 5) + '</g>')
+    body = (f'<g transform="{transform}"><path d="{d}" fill="{color}" fill-rule="evenodd" '
+            f'stroke="{NAVY}" stroke-width="2.3" stroke-linejoin="round" '
+            'vector-effect="non-scaling-stroke"/></g>')
     return raster(body)
 
 

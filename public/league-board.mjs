@@ -244,12 +244,17 @@ export class Chart {
   frameExpedition(origin, goals, panel) {
     const rect = this.el.getBoundingClientRect();
     const top = Math.min(110, rect.height * 0.22);
-    const bottom = Math.max(top + 60, Math.min(rect.height, panel.getBoundingClientRect().top - rect.top));
+    const obstruction = panel.getBoundingClientRect();
+    const side = obstruction.width && obstruction.left >= rect.left + rect.width * .48;
+    const width = side ? obstruction.left - rect.left : rect.width;
+    const bottom = !side && obstruction.height
+      ? Math.max(top + 60, Math.min(rect.height, obstruction.top - rect.top))
+      : rect.height;
     const points = [origin, ...goals].map(center);
     const xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
     const left = Math.min(...xs), right = Math.max(...xs), high = Math.min(...ys), low = Math.max(...ys);
-    this.z = Math.max(16, Math.min(this.z, rect.width / (right - left + 3), (bottom - top) / (low - high + 3)));
-    this.x = (left + right) / 2;
+    this.z = Math.max(16, Math.min(this.z, width / (right - left + 3), (bottom - top) / (low - high + 3)));
+    this.x = (left + right) / 2 + (rect.width - width) / (2 * this.z);
     this.y = (high + low) / 2 + (rect.height - top - bottom) / (2 * this.z);
     this.clamp();
     this.draw();
@@ -1150,13 +1155,12 @@ export class Chart {
         size = a.measureText(label).width + 15, height = Math.ceil(fontSize * 1.4) + 3;
       this.banners.push({ k, x, y, w: size, h: height, city: !!this.data.get(k)?.c && towns.has(k) });
       badges.rect(x - size / 2 - 1, y - height / 2 - 1, size + 2, height + 2);
-      a.fillStyle = remembered ? '#d7cdb5f5' : '#f5edd8f5';
-      a.fillRect(x - size / 2, y - height / 2, size, height);
-      a.strokeStyle = remembered ? '#7d8578' : '#5f7768';
-      a.lineWidth = 1;
-      if (remembered) a.setLineDash([3, 3]);
-      a.strokeRect(x - size / 2, y - height / 2, size, height);
-      if (remembered) a.setLineDash([]);
+      a.save();
+      a.strokeStyle = remembered ? '#e5ddc8' : '#fff4db';
+      a.lineWidth = 3;
+      a.lineJoin = 'round';
+      a.strokeText(label, x, y);
+      a.restore();
       a.fillStyle = remembered ? '#374b4c' : '#213e44';
       a.fillText(label, x, y);
     }

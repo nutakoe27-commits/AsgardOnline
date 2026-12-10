@@ -112,8 +112,7 @@ export function storyInstruction(s, ui) {
         const path = '[data-act="target"][data-args*=\'"move"\']:not([data-args*="combatOnly"])';
         const instruction = returning ? 'Рудник под твоим стягом. Теперь столице нужна защита от налёта. Нажми «Проложить маршрут», чтобы отозвать дружину к воротам.' :
           'Нажми «Проложить маршрут». Затем укажешь, куда пойдёт '+(scouting?'разведчик.':'воин.');
-        return visible(path) ? card(path,instruction) :
-          card(button('more'),'Раскрой приказы отряда, чтобы проложить маршрут.');
+        return card(path,instruction);
       }
       if (!preview) return land(goal,scouting?'Укажи отмеченный склон к востоку от столицы. Оттуда разведчик увидит рудник.':returning ? 'Укажи свою столицу. Рудник останется за домом после ухода воина. У ворот дружина встретит налёт из ближайшего лагеря.' : 'Укажи рудничный посёлок, который открыл разведчик. Воин займёт его по прибытии.');
       return card(button('confirmTarget'),'Проверь путь и время внизу карты. Подтверди отправку. Пока отряд идёт, город продолжает работать.');
@@ -124,7 +123,7 @@ export function storyInstruction(s, ui) {
         card(button('techPick','Pottery'),'Выбери «Гончарное дело». В карточке открытия показан доступ к амбару.');
     case 'labor':
       if (!view && (selected !== city.k || unit != null || inspect)) return land(city.k,'Исследование заказано. Вернись в '+city.name+', чтобы подготовить жителей к стройке.','city');
-      if (!view) return card(button('city'),'Открой «Управлять городом», чтобы распределить работу его жителей.');
+      if (!view) return card('#map-city-details','Открой «Управление городом», чтобы распределить работу его жителей.');
       return visible('.city-stats '+button('order','production')) ? card('.city-stats '+button('order','production'),'Выбери молотки. Горожане начнут обрабатывать земли с высокой выработкой для стройки.') :
         card('.city-mobile-tabs '+button('cityTab','stats'),'Открой «Горожане», чтобы указать, что сейчас важнее для города.');
     case 'waitStudy': return action('Дождаться открытия','Для открытия нужно '+rules.tech.Pottery.cost+' науки. Сейчас у дома '+Math.floor(house.science)+'. Можно осмотреть карту или промотать время до открытия.');
@@ -138,8 +137,7 @@ export function storyInstruction(s, ui) {
     case 'waitHome': return action('Дождаться возвращения','Воин возвращается в гавань. Рудник продолжает приносить очки, пока им владеет дом.');
     case 'fort':
       if (unit !== guard.id || inspect) return land(guard.k,'Дружина вернулась. Выбери воина в столице — ему предстоит держать оборону.',guard.id);
-      return visible(button('order','fort')) ? card(button('order','fort'),'Нажми «Укрепиться и лечиться». Воин будет защищать городские ворота и получит преимущество в обороне.') :
-        card(button('more'),'Воин у ворот. Раскрой остальные приказы, чтобы укрепить оборону.');
+      return card(button('order','fort'),'Нажми «Укрепиться и лечиться». Воин будет защищать городские ворота и получит преимущество в обороне.');
     case 'harvest': return action('Дождаться сбора',s.granary ? 'Амбар готов. Удержи рудник до первого начисления очка. Можно промотать ожидание.' :
       'Воин охраняет гавань. На амбар собрано '+Math.floor(city.prod)+' из '+rules.buildings.Granary.cost+' производства. Дождись конца стройки и первого очка за посёлок.');
     case 'waitRaid': return action('Дождаться дозорных','К гавани идут налётчики. Дружина у ворот. Перемотай до донесения дозора.');

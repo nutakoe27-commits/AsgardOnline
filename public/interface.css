@@ -371,14 +371,14 @@ body.saga :is(.stats,.domain-tabs,.slot,.action,.project,.btn), body.chronicle .
 #map-production > footer button { min-height: 44px; flex: 1; padding-inline: 5px; font-size: .85rem; }
 #map-city-return { color: var(--ui-text); }
 #map-production:has(.city-receipt) #map-city-return { background: var(--ui-gold); color: var(--ui-deep); border-color: var(--ui-gold); }
-.atlas:has(#map-production:not([hidden])) :is(#selection, .command-dock, .top-right) { display: none; }
+
 @media (max-width: 959px), (max-height: 519px) {
   #city-notice:not([hidden]) { width: 100%; }
   #map-production:not([hidden]) {
     inset: auto 0 0; width: auto; max-height: 46%; border-radius: 6px 6px 0 0;
   }
   #map-production > footer { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
-  .atlas:has(#map-production:not([hidden])) .right-dock { display: none; }
+
 }
 @media (max-height: 519px) and (orientation: landscape) {
   #map-production:not([hidden]) { inset: 3px 3px 3px auto; width: min(45%, 340px); max-height: none; }

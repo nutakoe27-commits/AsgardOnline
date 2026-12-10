@@ -96,37 +96,42 @@
         <div id="lobby-panel"></div>
         <a class="hall-return atlas-action action-back" href="/">Главное меню</a>
       </div>
-      <section class="selection hud" id="selection" aria-live="polite">
+      <section id="selection" class="selection hud" aria-label="Управление на карте">
         <button id="city-notice" type="button" aria-controls="map-production" hidden>
           <strong></strong><span>Очередь пуста <b aria-hidden="true">›</b></span>
         </button>
         <div id="city-confirmation" role="status" hidden></div>
-        <div id="ground-card" class="unit-card plate context-actions" hidden></div>
-        <div id="actor-card" class="unit-card plate">
-          <div class="stack-switch context-actions" id="stack-switch" role="group" aria-label="Местность и объекты"></div>
-          <div class="unit-title">
-            <button id="prev-unit" title="Предыдущий отряд" aria-label="Предыдущий отряд">‹</button
-            ><span id="unit-icon" class="token">⚑</span><span class="unit-caption"><strong id="title" tabindex="0"></strong><small id="unit-duty" hidden></small></span><button id="next-unit" title="Следующий отряд" aria-label="Следующий отряд">›</button>
-          </div>
-          <div id="unit-status"></div>
-          <ol id="march-queue" aria-label="Очередь приказов отряда" hidden></ol>
-          <div id="weapon-status"></div>
-          <div id="panel" class="unit-orders context-actions"></div>
-        </div>
-      </section>
-      <section id="target-panel" class="target-panel plate context-actions" hidden aria-live="polite"></section>
+        <details id="field-land">
+          <summary><span><strong id="field-terrain"></strong><small id="field-yields"></small></span><span id="field-coordinates"></span></summary>
+          <div id="land-facts"></div>
+        </details>
+        <nav id="stack-switch" aria-label="Объекты на выбранном гексе" hidden></nav>
+        <div id="ground-card" class="context-actions" hidden></div>
+        <section id="unit-desk" aria-labelledby="title" hidden>
+          <header class="troop-heading"><i id="unit-icon" aria-hidden="true"></i><span><h2 id="title" tabindex="-1"></h2><small id="unit-duty"></small></span></header>
+          <div id="panel" class="context-actions" aria-label="Приказы отряду"></div>
+          <details id="unit-log"><summary>Состояние и маршрут</summary>
+            <div id="unit-status"></div>
+            <ol id="march-queue" aria-label="Очередь приказов отряда" hidden></ol>
+            <div id="weapon-status"></div>
+            <nav class="army-cycle" aria-label="Смена отряда в дружине"><button id="prev-unit" aria-label="Предыдущий отряд">‹ Предыдущий отряд</button><button id="next-unit" aria-label="Следующий отряд">Следующий ›</button></nav>
+          </details>
+        </section>
       <section id="map-production" aria-labelledby="map-city-title" hidden>
-        <header><h2 id="map-city-title" tabindex="-1"></h2></header>
+        <header><h2 id="map-city-title" tabindex="-1"></h2><small id="map-city-status"></small></header>
         <nav class="city-field-tabs" aria-label="Действия города">
           <button type="button" id="city-tab-projects" aria-pressed="true">Производство</button>
           <button type="button" id="city-tab-land" aria-pressed="false">Земли и жители</button>
         </nav>
         <div id="map-city-projects"></div>
+        <div class="city-field-orders" id="city-field-orders"></div>
         <footer>
           <button type="button" id="map-city-return"></button>
           <button type="button" id="map-city-details">Все проекты и найм</button>
         </footer>
       </section>
+      </section>
+      <section id="target-panel" class="target-panel plate context-actions" hidden aria-live="polite"></section>
       <section class="right-dock hud">
         <button id="map-controls-toggle" type="button" aria-controls="map-drawer" aria-expanded="false">
           ⌖ Карта

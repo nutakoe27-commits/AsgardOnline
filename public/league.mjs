@@ -5,14 +5,13 @@ import { fjordState, acceptsStoryOrder, advanceFjord, waitLimit, waitSteps, stor
 import { orderCue, reportCue } from './action-sounds.mjs';
 import { beginSoundAction, sound } from './game-audio.mjs';
 import { settingsPanel } from './settings.mjs';
-import { citySymbol } from './plot-materials.mjs';
 import { taskDesk, marchPanel, choicePanel, fieldBattleHint, taskName, position, timeTag, toolsForecast, visitRecord, returnReport } from './orders-desk.mjs';
 import { cityAttention, unitSchedule } from './planning.mjs';
 import { councilMenu, governorRoster, governorDesk, expeditionDesk } from './house-council.mjs';
 import { boosters, landingPlans, landingSupplies, seasonDayAt, expeditionWindow, supplyTasks } from './booster-rules.mjs';
 import { logisticsKinds } from './commerce.mjs';
 import { articleList, articleText, codexLayout, findArticles } from './encyclopedia.mjs';
-import { productionSummary, productionDesk, mapProductionList, nextEmptyCity, futureProjects, projectDetail } from './production-desk.mjs';
+import { productionDesk, mapProductionList, nextEmptyCity, futureProjects, projectDetail } from './production-desk.mjs';
 import { fieldLabels, landTroops, standards, troopDuty, troopSide, nearbyAttackers } from './troop-signals.mjs';
 import { armyGroups, portraitClass } from './field-desk.mjs';
 import { landFacts, installLeagueHelp } from './league-help.mjs';
@@ -87,8 +86,7 @@ let bookType = 'all',
   diplomacyTab = 'talk',
   tradeGood = null;
 const houseNames = new Map();
-let moreOrders = false,
-  preview = null,
+let preview = null,
   previewToken = 0,
   cityPlot = null,
   techChoice = null,
@@ -570,13 +568,14 @@ async function destination(k) {
 }
 function select(k, standard, cityBanner) {
   if (!s?.me) return;
-  if (mapProduction?.tab === 'land' && !target) {
+  if (mapProduction?.tab === 'land' && !target && !standard && !cityBanner) {
     const city = s.me.cities.find(c => c.k === mapProduction.city);
-    if (city && (city.land.includes(k) || city.buy.includes(k) || city.k === k)) {
+    const occupied = k !== city?.k && (s.me.units.some(v => v.k === k) || landTroops(chart.data.get(k)).length || chart.data.get(k)?.c);
+    if (city && !occupied && (city.land.includes(k) || city.buy.includes(k) || city.k === k)) {
       mapProduction.plot = k;
       render();
-    } else toast('Выберите выделенный участок города');
-    return;
+      return;
+    }
   }
   closeMapProduction();
   beginSoundAction();
@@ -585,20 +584,21 @@ function select(k, standard, cityBanner) {
     destination(k);
     return;
   }
-  if (cityBanner && !s.me.defeated && !s.season.finished) {
-    const city = s.me.cities.find(c => c.k === k);
-    if (city) { openMapProduction(city); return; }
-  }
-  const piece = standard && landTroops(chart.data.get(k)).find(u => u.id === standard.lead.id);
+  const tile = chart.data.get(k);
+  const city = s.me.cities.find(c => c.k === k);
+  const stack = s.me.units.filter(u => u.k === k);
+  const pieces = landTroops(tile);
+  const hit = !cityBanner && standard && pieces.find(v => v.id === standard.lead.id);
+  const own = !hit && !city && (stack.find(v => v.id === unit) || stack[0]);
+  const contact = hit && hit.owner !== s.me.seat ? hit : null;
   selected = k;
   chart.focus = k;
-  unit = piece?.owner === s.me.seat ? piece.id : null;
-  inspecting = unit == null;
-  inspectedPiece = inspecting && piece ? piece.id : null;
-  moreOrders = false;
+  unit = hit?.owner === s.me.seat ? hit.id : own?.id ?? null;
+  inspecting = unit == null && (Boolean(contact) || !city);
+  inspectedPiece = contact?.id ?? (inspecting && tile?.v ? tile.c ? 'city' : pieces[0]?.id : null);
+  toggleDesk('army', false);
   render();
-  if (piece) keepTroopInView(k);
-  revealActions($(unit == null ? 'ground-card' : 'panel'));
+  keepTroopInView(k);
 }
 function fly(k, id = null, province = false, observed = null) {
   closeMapProduction();
@@ -609,12 +609,12 @@ function fly(k, id = null, province = false, observed = null) {
   target = null;
   preview = null;
   ++previewToken;
-  moreOrders = false;
   chart.go(k);
   render();
 }
 let buildView = null;
 let mapProduction = null;
+let lastFieldObject = '';
 const wideCity = matchMedia('(min-width: 900px)');
 wideCity.addEventListener('change', () => {
   if (dlg.open && modal === 'city') open('city', modalId);
@@ -632,19 +632,31 @@ function closeMapProduction() {
   chart.cityLand = null;
   mapCityPanel.hidden = true;
 }
+function cityVisit(city, from = null) {
+  return {city:city.k, receipt:null, tab:'projects', plot:city.k, view:fieldView(), from};
+}
 function openMapProduction(city, from = null) {
   if (!city) return;
   cityConfirmation.hidden = true;
-  mapProduction = { city: city.k, receipt: null, tab: 'projects', plot: city.k, view: fieldView(), from };
+  const travel = selected !== city.k;
+  const switching = $('stack-switch').contains(document.activeElement);
+  mapProduction = cityVisit(city, from);
+  selected = city.k;
+  unit = inspectedPiece = null;
+  inspecting = false;
+  toggleDesk('army', false);
+  if (travel) chart.go(selected);
   render();
   $('map-city-projects').scrollTop = 0;
-  $('map-city-title').focus({preventScroll:true});
+  if (travel) keepTroopInView(selected);
+  if (!switching) $('map-city-title').focus({preventScroll:true});
 }
 async function returnFromCity() {
   if (!mapProduction) return;
   const {city, receipt, view, from} = mapProduction;
   const c = s.me.cities.find(v => v.k === city);
   restoreFieldView(view);
+  if (unit == null && selected === city) inspecting = true;
   closeMapProduction();
   if (receipt && c) {
     const status = c.queue[0] === receipt && !c.productionHold ? ' строится' :
@@ -671,10 +683,15 @@ async function returnFromCity() {
   $('map').focus({preventScroll:true});
 }
 function renderMapProduction(h) {
-  const active = h && !h.defeated && !s.season.finished && !mentoring();
-  const city = active && mapProduction && h.cities.find(c => c.k === mapProduction.city);
+  const active = h && !h.defeated && !s.season.finished;
+  if (mapProduction && (selected !== mapProduction.city || unit != null || inspecting || target)) closeMapProduction();
+  if (active && !dlg.open && !target && !mapProduction && unit == null && !inspecting) {
+    const home = h.cities.find(c => c.k === selected);
+    if (home) mapProduction = cityVisit(home);
+  }
+  const city = active && !target && mapProduction && h.cities.find(c => c.k === mapProduction.city);
   if (!city && mapProduction) closeMapProduction();
-  const empty = active && !city && unit != null && !target && s.season.management?.orders !== 0 &&
+  const empty = active && !mentoring() && !city && unit != null && !target && s.season.management?.orders !== 0 &&
     h.cities.find(c => !c.queue.length && !c.governorHasProject);
   if (!active || target) cityConfirmation.hidden = true;
   cityNotice.hidden = !empty || !cityConfirmation.hidden;
@@ -685,6 +702,11 @@ function renderMapProduction(h) {
   if (!city) return;
   mapCityPanel.hidden = false;
   $('map-city-title').textContent = city.name + (city === h.cities[0] ? ' · Столица' : '');
+  $('map-city-status').textContent = 'Жителей · ' + city.pop + ' · Стены ' + city.hp + ' / 180';
+  setDeskHtml($('city-field-orders'), [
+    city.pioneers && !mentoring() ? button('Получить поселенца', 'order', {action:'pioneers', id:city.k}) : '',
+    city.lastShot <= s.season.now ? button('Обстрел', 'target', {kind:'bombard', id:city.k}) : '<small>Обстрел доступен ' + timeTag(city.lastShot) + '</small>'
+  ].join(''));
   const list = $('map-city-projects');
   const focus = list.contains(document.activeElement) ? document.activeElement : null;
   const land = mapProduction.tab === 'land';
@@ -694,14 +716,14 @@ function renderMapProduction(h) {
   chart.draw();
   $('city-tab-land').setAttribute('aria-pressed', String(land));
   $('city-tab-projects').setAttribute('aria-pressed', String(!land));
-  $('map-city-details').textContent = land ? 'Управление городом' : 'Все проекты и найм';
+  $('map-city-details').textContent = 'Управление городом';
   setDeskHtml(list, land ? mapLandDetails(s, city, plot, city.remotePlots?.find(t => t.k === plot) || chart.data.get(plot)) :
     mapProductionList(s, city, mapProduction.receipt));
   if (focus && !focus.isConnected) {
     const next = focus.id ? $(focus.id) : [...list.querySelectorAll('button')].find(b => b.dataset.args === focus.dataset.args);
     (next || $('map-city-return')).focus({preventScroll:true});
   }
-  $('map-city-return').textContent = mapProduction.from ? '← К городам' : h.units.some(v => v.id === unit) ? '← К отряду' : '← К карте';
+  $('map-city-return').textContent = mapProduction.from ? '← К городам' : h.units.some(v => v.id === mapProduction.view.unit) ? '← К отряду' : '← К карте';
 }
 cityNotice.onclick = () => openMapProduction(s.me.cities.find(c => c.k === Number(cityNotice.dataset.city)));
 $('map-city-return').onclick = returnFromCity;
@@ -709,7 +731,7 @@ $('map-city-details').onclick = () => {
   const panel = mapProduction;
   dispatchOrigin ??= panel.view;
   updateFieldReturn();
-  open(panel.tab === 'land' ? 'city' : 'production', panel.city);
+  open(mentoring() || panel.tab === 'land' ? 'city' : 'production', panel.city);
 };
 function showCityTab(tab) {
   if (!mapProduction) return;
@@ -743,16 +765,56 @@ function setDeskHtml(el, html) {
   }
 }
 let rosterPage = 'own', rosterFilter = 'all';
+function renderFieldPicker(occupants, current) {
+  const picker = $('stack-switch');
+  picker.hidden = !occupants.length || (occupants.length === 1 && Boolean(current));
+  if (picker.hidden) return;
+  if (occupants.length <= 3) {
+    setDeskHtml(picker, occupants.map(({value,label}) =>
+      button(label,'fieldObject',{value})).join(''));
+    for (const [i,control] of [...picker.children].entries()) {
+      control.setAttribute('aria-pressed', String(occupants[i].value === current));
+    }
+  } else {
+    setDeskHtml(picker, '<label for="field-object">На гексе · ' + occupants.length + '</label><select id="field-object">' +
+      (!current ? '<option value="">Выбрать объект</option>' : '') +
+      occupants.map(({value,label}) => '<option value="'+esc(value)+'">'+esc(label)+'</option>').join('') + '</select>');
+    $('field-object').value = current;
+  }
+}
+$('stack-switch').onchange = e => {
+  if (e.target.id === 'field-object' && e.target.value) chooseFieldObject(e.target.value);
+};
+function chooseFieldObject(value) {
+  if (value === 'city') {
+    if (!mapProduction) openMapProduction(s.me.cities.find(c => c.k === selected));
+    return;
+  }
+  const k = selected;
+  const troop = s.me.units.find(v => v.k === k && 'unit-' + v.id === value);
+  const contact = landTroops(chart.data.get(k)).find(v => 'contact-' + v.id === value);
+  if (!troop && !contact && value !== 'foreign-city') return;
+  closeMapProduction();
+  unit = troop?.id ?? null;
+  inspecting = !troop;
+  inspectedPiece = contact?.id ?? (value === 'foreign-city' ? 'city' : null);
+  render();
+}
 function keepTroopInView(k) {
-  if (wideDesk.matches) return;
   const map = chart.el.getBoundingClientRect();
   const panel = $('selection').getBoundingClientRect();
-  const y = chart.el.clientHeight / 2 + (1.5 * latitude(k) - chart.y) * chart.z;
-  const bottom = panel.top - map.top - chart.z * .85;
-  if (y <= bottom) return;
-  const top = document.querySelector('.top-right').getBoundingClientRect().bottom - map.top + chart.z;
-  const middle = Math.max(chart.z, (Math.min(top, bottom) + bottom) / 2);
-  chart.y += (y - middle) / chart.z;
+  if (!panel.height) return;
+  const [x,y] = chart.screenPoint(k);
+  const side = panel.left > map.left + map.width * .48;
+  if (side) {
+    const edge = panel.left - map.left - chart.z;
+    if (x <= edge) return;
+    chart.x += (x - edge + chart.z) / chart.z;
+  } else {
+    const bottom = panel.top - map.top - chart.z;
+    if (y <= bottom) return;
+    chart.y += (y - bottom + chart.z) / chart.z;
+  }
   chart.clamp();
   chart.draw();
   chart.shifted();
@@ -796,7 +858,7 @@ $('projects-toggle').onclick = () => {
 function resetDesk() {
   const parent = wideDesk.matches ? document.querySelector('.top-right') : $('selection');
   parent.prepend(cityNotice, cityConfirmation);
-  toggleDesk('army', wideDesk.matches);
+  toggleDesk('army', false);
   if (s?.me) renderDesk(s.me);
 }
 wideDesk.addEventListener('change', () => { resetDesk(); if (s) render(); });
@@ -806,6 +868,7 @@ function primary(text, act, args = {}) {
 }
 function home() {
   if (!s?.me) return;
+  closeMapDrawer();
   const h = s.me;
   fly(h.cities[0]?.k ?? h.units[0]?.k ?? h.home, h.cities.length ? null : h.units[0]?.id);
 }
@@ -973,36 +1036,48 @@ function render(updateDialog = false) {
   $('title').textContent = u ? titleOf(u.type) : city?.name || 'Выберите отряд';
   const duty = $('unit-duty');
   duty.hidden = !u;
-  duty.textContent = u ? troopDuty(u, h).label : '';
+  duty.textContent = u ? troopDuty(u, h).label + ' · ' + fmt(u.hp) + ' ОЗ' : '';
   $('unit-icon').textContent = u ? unitMark(u.type) : city ? '♜' : '⌖';
   const inspectGround = !u && (inspecting || !city) && valid(selected) && !target;
-  $('selection').hidden = !u && !city && !inspectGround;
-  $('actor-card').hidden = inspectGround || (!u && !city);
-  $('ground-card').hidden = !inspectGround;
+  $('selection').hidden = !valid(selected) || Boolean(target);
+  $('unit-desk').hidden = !u || Boolean(target);
   const otherUnits = landTroops(t).filter(v => v.owner !== h.seat);
   const observed = inspectGround && (otherUnits.find(v => v.id === inspectedPiece) ||
     (!t && s.contacts?.find(v => v.k === selected && v.id === inspectedPiece)));
   const otherCity = inspectGround && inspectedPiece === 'city' && t?.v && t.c && !city;
-  const tab = (label, act, args, active) => button(label, act, args, active ? 'active' : '', Boolean(active));
-  const tabs = [
-    tab(groundName, 'pickGround', {}, inspectGround && !observed && !otherCity),
-    ...(city ? [tab(city.name, 'pickCity', {k:city.k}, !inspectGround && !u)] :
-       t?.v && t.c ? [tab(t.c.name, 'observePiece', {key:'city'}, otherCity)] : []),
-    ...stack.map(v => {
-      const twins = stack.filter(other => other.type === v.type);
-      const label = titleOf(v.type) + (twins.length > 1 ? ' №' + (twins.indexOf(v) + 1) + ' · ' + v.hp + ' ОЗ' : '');
-      return tab(label, 'pickUnit', {id:v.id}, v.id === unit);
-    }),
-    ...otherUnits.map(v => {
-      const side = troopSide(h, v.owner);
-      return button(standards[side].mark + ' ' + (v.owner ? titleOf(v.type) : 'Варвары'),
-        'observePiece', {key:v.id}, 'troop-tab ' + side, observed?.id === v.id);
-    })
-  ].join('');
-  if (inspectGround) {
-    const info = landFacts(t, h.tech, s.eras);
-    const name = observed ? (observed.owner ? titleOf(observed.type) : 'Варвары') : otherCity ? t.c.name : info.name;
-    const hasObjects = city || t?.v && t.c || stack.length || otherUnits.length;
+  const occupants = [];
+  if (city) occupants.push({value:'city', label:city.name + ' · город'});
+  else if (t?.v && t.c) occupants.push({value:'foreign-city', label:t.c.name + ' · город'});
+  for (const v of stack) {
+    const twins = stack.filter(other => other.type === v.type);
+    const label = titleOf(v.type) + (twins.length > 1 ? ' №' + (twins.indexOf(v) + 1) : '');
+    occupants.push({value:'unit-' + v.id, label});
+  }
+  for (const v of otherUnits) {
+    const side = standards[troopSide(h,v.owner)];
+    const peers = otherUnits.filter(other => other.owner === v.owner && other.type === v.type);
+    const label = (v.owner ? titleOf(v.type) : 'Варвары') + (peers.length > 1 ? ' №' + (peers.indexOf(v) + 1) : '');
+    occupants.push({value:'contact-' + v.id, label:label + ' · ' + side.label});
+  }
+  const currentObject = u ? 'unit-' + u.id : mapProduction ? 'city' : observed ? 'contact-' + observed.id : otherCity ? 'foreign-city' : '';
+  renderFieldPicker(occupants, currentObject);
+  const landKey = mapProduction?.tab === 'land' ? mapProduction.plot : selected;
+  const land = landKey === selected ? t : city?.remotePlots?.find(plot => plot.k === landKey) || chart.data.get(landKey);
+  const facts = landFacts(land, h.tech, s.eras);
+  $('field-terrain').textContent = land ? titleOf(land.g) + (land.v && land.n ? ' · ' + titleOf(land.n) : '') : facts.name;
+  $('field-coordinates').textContent = position(landKey);
+  $('field-yields').textContent = facts.income?.length ? facts.income.map(([label,n]) => label + ' +' + fmt(n)).join(' · ') + ' / ч' : facts.notice || 'Нет выработки';
+  setDeskHtml($('land-facts'), landSummary(facts) + button(water(land?.g) ? 'Осмотреть акваторию' : 'Осмотреть землю', 'tile', {id:landKey}));
+  const context = selected + '/' + currentObject;
+  if (context !== lastFieldObject) {
+    lastFieldObject = context;
+    $('field-land').open = !currentObject;
+    $('unit-log').open = false;
+    $('selection').scrollTop = 0;
+  }
+  $('ground-card').hidden = !observed && !otherCity;
+  if (observed || otherCity) {
+    const name = observed ? (observed.owner ? titleOf(observed.type) : 'Варвары') : t.c.name;
     let detail = '';
     if (observed) {
       const side = troopSide(h, observed.owner), standard = standards[side];
@@ -1028,37 +1103,15 @@ function render(updateDialog = false) {
       button('Дипломатия', 'diplo', {id:foreign, tab:'talk'}) + button('Торговля', 'diplo', {id:foreign, tab:'trade'}) + '</div>' : '';
     const previousResponder = $('response-unit');
     const chosen = previousResponder?.dataset.foe === String(observed?.id) ? previousResponder.value : null;
-    setDeskHtml($('ground-card'), (hasObjects ? '<div class="province-switch" role="group" aria-label="Местность и объекты">' +
-      tabs + '</div>' : '') + '<header class="land-heading"><h3>' + esc(name) + '</h3><small>' +
-      col(selected) + ' / ' + latitude(selected) + '</small></header>' +
-      (detail || landSummary(info)) + (talks || (observed ? '' : t?.v && t.c && !city ?
-        button('Дипломатия',t.c.owner ? 'diplo' : 'minorDiplomacy',{id:t.c.owner || t.k},'primary') : button(water(t?.g) ? 'Осмотреть акваторию' : 'Осмотреть землю', 'tile'))));
+    setDeskHtml($('ground-card'), '<h3>' + esc(name) + '</h3>' + detail +
+      (talks || (otherCity ? button('Дипломатия','minorDiplomacy',{id:t.k}) : '')));
     const responder = $('response-unit');
     if (responder && chosen && [...responder.options].some(o => o.value === chosen)) responder.value = chosen;
   }
-  const portrait = u
-    ? portraitClass('units', u.type)
-    : city
-      ? portraitClass('sites', citySymbol(city.siege, city.capital || city.buildings?.includes('Palace')))
-      : '';
-  $('unit-icon').className = 'token desk-icon ' + portrait;
+  const portrait = u ? portraitClass('units',u.type) : '';
+  $('unit-icon').className = 'desk-icon ' + portrait;
   if (portrait) $('unit-icon').textContent = '';
-
-  const options = u
-    ? unitOrders(h, u, t, world.now, gameSpeed())
-    : city
-      ? [
-          primary('Управлять городом', 'city', {id:city.k}),
-          ...(city.pioneers && !mentoring() ? [button('Получить поселенца', 'order', {action:'pioneers', id:city.k})] : []),
-          ...(city.lastShot <= world.now
-            ? [button('Выбрать цель обстрела', 'target', { kind: 'bombard', id: city.k })]
-            : [])
-        ]
-      : [];
-  const limit = mentoring() && wideDesk.matches ? options.length : 3;
-  const more = options.length > limit ? '<button type="button" class="more-orders" data-act="more" data-args="{}" aria-expanded="' +
-    moreOrders + '">' + (moreOrders ? 'Свернуть' : 'Ещё приказы · ' + (options.length - limit)) + '</button>' : '';
-  setDeskHtml($('panel'), target ? '' : options.slice(0, moreOrders ? options.length : limit).join('') + more);
+  setDeskHtml($('panel'), u && !target ? unitOrders(h,u,t,world.now,gameSpeed()).join('') : '');
   $('unit-status').innerHTML = u
     ? '<span tabindex="0" data-name="Здоровье" data-help="Раненый отряд сражается слабее. При нуле здоровья он погибает.">♥ ' +
       u.hp +
@@ -1074,15 +1127,7 @@ function render(updateDialog = false) {
           timeTag(u.ready || u.due) +
           '</span>'
         : '')
-    : city
-      ? '<span tabindex="0" data-name="Население" data-help="Жители обрабатывают земли и занимают места специалистов. Избыток пищи увеличивает население.">♟ ' +
-        city.pop +
-        '</span>' +
-        '<span class="build-summary">' + productionSummary(h,city,world.now) +
-        '</span><span tabindex="0" data-name="Сила обороны" data-help="Влияет на урон, получаемый при атаке противника. Чем выше защита, тем труднее сломить оборону.">⛨ ' +
-        city.defense +
-        '</span>'
-      : '';
+    : '';
   const queue = $('march-queue');
   const schedule = unitSchedule(u, world.now);
   queue.hidden = !schedule.length;
@@ -1119,12 +1164,6 @@ function render(updateDialog = false) {
       u.reloadUntil > world.now
         ? combatTimer('Перезарядка', u.reloadStart, u.reloadUntil, 'Готов к залпу')
         : '<span tabindex="0" data-help="Перезарядка завершена. Выберите вражескую цель в пределах дальности, чтобы начать подготовку выстрела." class="weapon-ready">● Готов к залпу</span>';
-  else if (city && !u)
-    status =
-      wallMeter(city) +
-      (city.lastShot > world.now
-        ? combatTimer('Обстрел города', city.lastShot - HOUR, city.lastShot, 'Готов к залпу')
-        : '');
   if (u?.assault) {
     const a = u.assault;
     const label =
@@ -1170,7 +1209,6 @@ function render(updateDialog = false) {
       (b.exits && !b.exits.length ? '<small>Отход недоступен</small>' : '');
   }
   weapon.innerHTML = status;
-  setDeskHtml($('stack-switch'), !inspectGround && !target && valid(selected) ? tabs : '');
   $('tile-name').textContent = t
     ? (t.c?.name || t.remembered?.name || (t.village ? 'Рудничный посёлок' : titleOf(t.g))) + (t.n ? ' · ' + titleOf(t.n) : '')
     : 'Неизведанная земля';
@@ -1269,7 +1307,7 @@ function render(updateDialog = false) {
   )
     open(modal, modalId);
   if (dlg.open && modal === 'fronts') drawFronts(modalId);
-  if (dlg.open && modal === 'tile' && t?.c) open('tile');
+  if (dlg.open && modal === 'tile' && t?.c) open('tile', modalId);
   updateCombatTimers();
   updateGuide();
 }
@@ -1633,7 +1671,6 @@ sectionSelect.onchange = () => open(sectionSelect.value);
 
 let researchScroll = null;
 function sheet(kind, title, kicker, html) {
-  closeMapProduction();
   const entering = !dlg.open || modal !== kind;
   if (entering && modal === 'science' && dlg.open && !councilNav.hidden) {
     const tree = dlg.querySelector('.tree-scroll');
@@ -1951,11 +1988,12 @@ async function open(kind, id = null) {
         button('Выбрать · 10 опыта','order',{action:'promote',id,name}) + '</section>').join('') + equipment + '</div>');
   }
   if (kind === 'tile' && h) {
-    const t = s.tiles.find((v) => v.k === selected);
+    const k = id ?? selected;
+    const t = s.tiles.find(v => v.k === k) || h.cities.flatMap(c => c.remotePlots || []).find(v => v.k === k);
     sheet(
       'tile',
       t?.c?.name || t?.remembered?.name || titleOf(t?.g || 'Земля'),
-      col(selected) + ' / ' + latitude(selected),
+      position(k),
       tilePanel(h, t, wallDate)
     );
     return;
@@ -2298,15 +2336,6 @@ document.addEventListener('click', async (e) => {
     if (e.detail === 0) $('target-panel').querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
     return;
   }
-  if (kind === 'observePiece') {
-    unit = null;
-    inspecting = true;
-    inspectedPiece = a.key;
-    render();
-    keepTroopInView(selected);
-    revealActions($('ground-card'));
-    return;
-  }
   if (kind === 'firstChoices' && target?.guided) {
     preview = null;
     ++previewToken;
@@ -2369,12 +2398,6 @@ document.addEventListener('click', async (e) => {
           ? '/'
           : '/?training=1'
     );
-    return;
-  }
-  if (kind === 'more') {
-    moreOrders = !moreOrders;
-    render();
-    if (moreOrders) revealActions($('panel'));
     return;
   }
   if (kind === 'stageWaypoint' && preview && target?.kind === 'move') {
@@ -2517,7 +2540,7 @@ document.addEventListener('click', async (e) => {
     const own = a.side === 'own';
     const u = (own ? s.me.units : s.contacts || []).find(v => v.id === a.id);
     if (!u) return;
-    if (!wideDesk.matches) toggleDesk('army', false);
+    toggleDesk('army', false);
     fly(u.k, own ? u.id : null, !own, own ? null : u.id);
     keepTroopInView(u.k);
     const actions = $(own ? 'panel' : 'ground-card');
@@ -2699,28 +2722,13 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (kind === 'next') return nextOrder();
-  if (kind === 'unit' || kind === 'pickUnit') {
-    const u = s.me.units.find((v) => v.id === a.id);
+  if (kind === 'unit') {
+    const troop = s.me.units.find(v => v.id === a.id);
     dlg.close();
-    if (!u) return;
-    if (kind === 'pickUnit' && u.k === selected) {
-      inspecting = false;
-      unit = u.id;
-      moreOrders = false;
-      render();
-      revealActions($('panel'));
-    } else fly(u.k, u.id);
+    if (troop) fly(troop.k, troop.id);
     return;
   }
-  if (kind === 'pickGround') return select(selected);
-  if (kind === 'pickCity') {
-    inspectedPiece = null;
-    inspecting = false;
-    unit = null;
-    render();
-    revealActions($('panel'));
-    return;
-  }
+  if (kind === 'fieldObject') return chooseFieldObject(a.value);
   if (kind === 'page') {
     rankPage = a.n;
     return open('ranking');
@@ -2779,7 +2787,7 @@ dlg.onclose = () => {
   researchScroll = null;
   modal = '';
   modalId = null;
-  updateGuide();
+  if (s?.me) render();
 };
 dlg.onclick = (e) => {
   if (e.target === dlg) {
