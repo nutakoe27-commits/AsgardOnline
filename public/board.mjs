@@ -4,11 +4,11 @@ import { idOf, disc, biome, ITEMS, LIMIT, valid, neighbours } from './rules.mjs'
 
 const ROOT3 = Math.sqrt(3);
 const palette = {
-  plain: '#adc397',
-  woods: '#85a58b',
-  hill: '#b4aa87',
-  peak: '#a1a9a4',
-  water: '#709ba5'
+  plain: '#d3d5a5',
+  woods: '#b9c9a5',
+  hill: '#d2bd9f',
+  peak: '#d4cfc0',
+  water: '#a3c6be'
 };
 const vectors = Array.from({ length: 6 }, (_, i) => [
   Math.cos(((i * 60 - 90) * Math.PI) / 180),
@@ -245,7 +245,7 @@ export class Board {
       canvas.height = Math.round(h * dpr);
     }
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = '#2a3e42';
+    g.fillStyle = '#d6cab2';
     g.fillRect(0, 0, w, h);
     if (!this.view) return;
     const { world, seen, visible, selected, route, cursor, sites, source, radius } = this.view;
@@ -273,9 +273,9 @@ export class Board {
         const { x: a, y: b } = this.pixel(p),
           kind = known ? biome(p, world.seed) : null;
         hex(g, a, b, r);
-        g.fillStyle = known ? palette[kind] : '#2e4347';
+        g.fillStyle = known ? palette[kind] : '#d9cdb6';
         g.fill();
-        g.strokeStyle = known ? '#52695873' : '#405456';
+        g.strokeStyle = known ? '#52695873' : '#b3aa95';
         g.lineWidth = 0.8;
         g.stroke();
         if (!known) {

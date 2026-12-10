@@ -101,3 +101,59 @@
 #target-panel .march-panel footer { background: var(--ui-panel); color: var(--ui-text); }
 #target-panel .march-panel footer button:not(.primary), #target-panel .march-panel .march-cancel { color: var(--ui-text); }
 #target-panel .march-panel footer button:not(.primary) { background: var(--ui-base); }
+
+/* The binding on a ledger is an original two-strand braid. Its gaps mark crossings. */
+:root[data-interface] {
+  --binding: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 10'%3E%3Cg fill='none' stroke-linecap='butt'%3E%3Cpath d='M-14 5Q0 -3 14 5T42 5T70 5M-14 5Q0 13 14 5T42 5T70 5' stroke='%23365157' stroke-width='3.7'/%3E%3Cpath d='M-14 5Q0 -3 14 5T42 5T70 5M-14 5Q0 13 14 5T42 5T70 5' stroke='%23aabeaa' stroke-width='1.8'/%3E%3Cpath d='M9 2.8L19 7.2M37 7.2L47 2.8' stroke='%23365157' stroke-width='3.7'/%3E%3Cpath d='M9 2.8L19 7.2M37 7.2L47 2.8' stroke='%23aabeaa' stroke-width='1.8'/%3E%3C/g%3E%3C/svg%3E");
+}
+#hall-home .house-seal:not(.seal-settings)::after, #sheet .council-seal:not(.seal-settings) { mask: none; -webkit-mask: none; background: url('/menu-seals.webp') var(--stamp) center / 500% 100% no-repeat; }
+#hall-home .house-seal:not(.seal-settings)::after { inset: 14%; }
+#hall-home .house-seal.seal-settings::after { background: var(--seal-metal); }
+#section-view .landscape { background-color: var(--ui-base); }
+#section-view .landscape::before { background: linear-gradient(90deg, #f8efdf 14%, #f8efdfef 50%, #f8efdf20); }
+#sheet[open] .dialog-top { border-top: 0; background: var(--binding) top left / 44px 7px repeat-x, var(--ui-panel); padding-top: 18px; }
+#sheet[data-view=menu] .council-voyage { background: linear-gradient(90deg,#f9efdd 12%,#f9efddd9 54%,#f9efdd24),url('/menu-atlas-coast.webp') 56% 44% / cover; border-radius: 0; }
+#sheet[data-view=menu] .council-voyage :is(strong,span,small) { color: var(--ui-text); text-shadow: none; }
+#sheet .council-voyage .return-chart, #sheet .council-next { background: #315d5a; border-color: #244b4b; color: #fff7e2; }
+#sheet .council-agenda small, #sheet .dialog-top label, .worldbar #house-badge { color: var(--ui-soft); }
+#sheet[data-view=menu] .council-grid { column-gap: 14px; row-gap: 0; }
+#sheet[data-view=menu] .council-tile { background: transparent; border: 0; border-top: 1px solid var(--ui-line); padding-inline: 5px; }
+#sheet[data-view=menu] .council-tile:hover { background: var(--ui-raised); }
+#sheet :is(.table,.table th,.table td,.city-council,.build-side,.build-queue,.research-follow,.study-progress,.land-choice,.city-map-title,.city-cycle,.book-filters,.book-library,.article-copy,.policy-branch,.kit-option,.charter section,.council-plan,.tech-view .research-detail) { background-color: var(--ui-panel); border-color: var(--ui-line); color: var(--ui-text); }
+#sheet .table tbody tr:nth-child(even), #sheet .table tbody tr:nth-child(even) td { background: var(--ui-raised); }
+#sheet :is(.line strong,.build-catalog .project-grid span,.catalog-cost,.line b,.charter h3,.research-detail strong,.queue-list strong,.city-cycle strong,.build-side h3,.build-catalog h3,.build-queue b,.yield-pill) { color: var(--ui-text); }
+#sheet :is(.line span,.research-detail p,.research-detail dt,.research-detail small,.research-follow small,.research-benefits dt,.book-filters label,#index-count,.build-estimate p,.build-impact p,.build-impact small,.build-estimate small,.belief-detail p,.land-choice span,.city-legend span,.charter p,.council-agenda small,.build-catalog small) { color: var(--ui-soft); }
+#sheet #sheet-body > p, #sheet .build-queue small, #sheet .steward-roster p { color: var(--ui-soft); }
+#sheet :is(.tree-node,.policy-node).ready { color: #204741; background: #d3dec9; border-color: #6a8b78; }
+#sheet :is(.tree-node,.policy-node).known { color: #30584e; background: #e4e9d8; border-color: #8d9f89; }
+#sheet :is(.tree-node,.policy-node).locked { color: #4a524a; background: #e5dfcf; border: 1px dashed #a6a18e; }
+#sheet :is(.tree-node,.policy-node).current { background: #f1dfb6; color: #5c4827; }
+#sheet .tree-node :is(span,small), #sheet .policy-node small { color: inherit; }
+#sheet .tree-node i { color: #254c4f; background: #e0e6d3; }
+#sheet .tree-field, #sheet .tree-scroll, #sheet .policy-branches { background: var(--ui-base); }
+#sheet .study-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.study-jump { display: flex; gap: 6px; align-items: center; margin-inline-start: auto; font-size: .82rem; }
+.study-jump select { max-width: 17ch; min-height: 34px; }
+#sheet .city-map-area { background: #e8dfc7; }
+#sheet .city-hex .plot-status, #sheet .city-hex small { color: #173c40; background: #f8efda; border-radius: 2px; }
+#sheet .article-title { background: var(--binding) bottom left / 44px 7px repeat-x, #e1e6d4; color: var(--ui-text); padding-bottom: 14px; }
+#sheet .article-title :is(h3,small,label) { color: var(--ui-text); text-shadow: none; }
+#sheet .diplomatic-seal { color: #41685c; background: #dce5d2; border-color: var(--ui-edge); }
+#sheet .deal-screen section, #sheet .closed-trade, #sheet .talk-view { color: var(--ui-text); background: var(--ui-panel); border-color: var(--ui-line); }
+#sheet .closed-trade { padding: 8px 14px; }
+#sheet .deal-screen :is(h3,small), #sheet .talk-view h3, .atlas #army-drawer h3 { color: var(--ui-text); }
+.field-envoy { display: flex; gap: 6px; flex-wrap: wrap; }
+#ground-card .field-envoy button { min-height: 42px; margin: 0; }
+#landing-guide :is(#guide-text,#guide-label,.guide-copy strong,.story-goals span) { color: var(--ui-text); }
+body:is(.saga,.chronicle) dialog :is(h2,h3,dt,dd,li,p,.eyebrow), body.saga :is(.domain-summary,.card,.stat,.report,.tray-head,.domain-head) :is(b,p,small,strong) { color: var(--ui-text); }
+body:is(.saga,.chronicle) :is(.dialog-title,.dock,.mast,.tray-head) { border-color: var(--ui-line); }
+body.chronicle :is(.map .plate,.float,.council-row,.realm-row), body.saga :is(.tile,.plot,.log-row,.domain-tabs button,.stats,.slot,.action,.project,.btn) { color: var(--ui-text); background-color: var(--ui-panel); }
+@media (min-width:801px) and (min-height:521px) {
+  #sheet[open][data-view=diplo] { max-width: min(94vw,860px); height: auto; min-height: 0; max-height: 87dvh; }
+}
+@media (max-width:680px) {
+  .study-jump { margin-inline-start: 0; }
+  .study-jump select { min-height: 40px; }
+}
+.atlas #actor-card #unit-status > span, #sheet :is(.group,.closed-trade,.deal-screen) p, #sheet .build-compact :is(div,strong,small), #sheet #index-results button small { color: var(--ui-soft); }
+#sheet .build-compact, #sheet .yield-pill { background: var(--ui-raised); color: var(--ui-text); }

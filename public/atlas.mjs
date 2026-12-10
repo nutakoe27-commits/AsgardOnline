@@ -2,7 +2,7 @@ import {WIDTH,HEIGHT,SEA,elevation,relief,hexCenter} from './terrain.mjs';
 
 const pitch=Math.sqrt(3)/2,patchSize=24,grainX=16,grainY=14;
 // Textures are deterministic in world space, including the features crossing patch edges.
-const colors=['#346676','#386d7a','#3d7581','#437e87','#4c8a90','#55989a','#6caaa6','#8bbdb1','#e1d4a0','#c6c998','#b8c58e','#b0c28a','#a8ba86','#a0b481','#97ae7c','#8da778','#86a176','#829b74','#889b7d','#97a389','#a5ac95','#b5b8a3','#c6c7b2','#d3d3c0','#dfe0cd','#e8eada'];
+const colors=['#649393','#6e9c9a','#79a6a2','#83afa9','#92bcb3','#a0c4bb','#accdc2','#b9d4c4','#e7d8b3','#e0d6b1','#d8d4af','#cdd0a9','#c5cba4','#bac6a3','#adc0a2','#a6bba0','#a0b59a','#a6b49b','#b0b8a0','#b9bca5','#c1c0ab','#c9c5b2','#d3cdbb','#dfd8c6','#eae1cf','#f3ebd8'];
 const shades=colors.map((color,i)=>{
  const rgb=Number.parseInt(color.slice(1),16),end=Number.parseInt(colors[Math.min(i+1,colors.length-1)].slice(1),16);
  return Array.from({length:16},(_,k)=>{

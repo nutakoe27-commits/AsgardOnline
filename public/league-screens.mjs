@@ -513,7 +513,11 @@ export function scienceScreen(h, choice, now = h.joined) {
   return (
     '<div class="tech-view">' +
     '<div class="study-progress"><strong>' + esc(h.target ? titleOf(h.target) : 'Исследование не выбрано') +
-    '</strong>' + (h.target ? '<span>Открытие · ' + timeTag(times[0]) + '</span>' : '') + '</div>' +
+    '</strong>' + (h.target ? '<span>Открытие · ' + timeTag(times[0]) + '</span>' : '') +
+    '<label class="study-jump">Найти технологию<select id="study-jump">' + eras.map(era =>
+      '<optgroup label="' + esc(R.eras[era.name] || era.name) + '">' + researchList.filter(t => t.era === era.name).map(t =>
+        '<option value="' + esc(t.name) + '"' + (t.name === selected.name ? ' selected' : '') + '>' +
+        esc(titleOf(t.name)) + '</option>').join('') + '</optgroup>').join('') + '</select></label></div>' +
     '<div class="tree-scroll" tabindex="0" aria-label="Древо технологий. Перемещение клавишами со стрелками"><div class="tree-field">' +
     bg +
     '<canvas id="tech-links" width="3580" height="490"></canvas>' +
@@ -740,7 +744,10 @@ export function diplomacyScreen(h, id, name, view, good, wallDate = at => at) {
     button('Отношения', 'diplomacyTab', { tab: 'talk' }, view === 'talk' ? 'active' : '') +
     button('Торговля', 'diplomacyTab', { tab: 'trade' }, view === 'trade' ? 'active' : '') +
     '</div>';
-  if (view === 'trade' && !rel?.war) {
+  if (view === 'trade' && rel?.war)
+    return tabs + '<section class="closed-trade"><h3>Торговля закрыта</h3><p>Между домами идёт война. Для торговли нужен мирный договор.</p>' +
+      button('Перейти к переговорам', 'diplomacyTab', {tab:'talk'}) + '</section>';
+  if (view === 'trade') {
     const offer = rel?.trade,
       price = offer?.price ?? 30,
       shipment = rel?.shipment;

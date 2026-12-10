@@ -189,7 +189,7 @@ const refreshHelp = installLeagueHelp(() => ({
   preview
 }));
 function fieldView() {
-  return { selected, unit, inspecting, x: chart.x, y: chart.y, z: chart.z };
+  return { selected, unit, inspecting, observed: inspectedPiece, x: chart.x, y: chart.y, z: chart.z };
 }
 function saveFieldView() {
   if (!visitKey || !s?.me || mentoring()) return;
@@ -202,7 +202,11 @@ function restoreFieldView(view) {
   selected = troop?.k ?? view.selected;
   unit = troop?.id ?? null;
   inspecting = !troop && (view.inspecting === true || view.unit != null);
-  inspectedPiece = null;
+  const tile = s.tiles?.find(t => t.k === selected);
+  const known = view.observed === 'city' ? tile?.v && tile.c && tile.c.owner !== s.me.seat :
+    landTroops(tile).some(v => v.id === view.observed && v.owner !== s.me.seat) ||
+    (!tile && s.contacts?.some(v => v.k === selected && v.id === view.observed));
+  inspectedPiece = inspecting && known ? view.observed : null;
   chart.x = view.x;
   chart.y = view.y;
   chart.z = Math.max(16, Math.min(80, view.z));
@@ -1002,13 +1006,16 @@ function render(updateDialog = false) {
     } else if (otherCity) {
       detail = '<small class="land-observed">' + (t.c.owner ? 'Дом №' + t.c.owner : 'Вольный город') + ' · защита ' + t.c.hp + '</small>';
     }
+    const foreign = observed?.owner || (!observed && t?.v && t.c?.owner !== h.seat && t.c?.owner);
+    const talks = foreign ? '<div class="field-envoy">' +
+      button('Дипломатия', 'diplo', {id:foreign, tab:'talk'}) + button('Торговля', 'diplo', {id:foreign, tab:'trade'}) + '</div>' : '';
     const previousResponder = $('response-unit');
     const chosen = previousResponder?.dataset.foe === String(observed?.id) ? previousResponder.value : null;
     setDeskHtml($('ground-card'), (hasObjects ? '<div class="province-switch" role="group" aria-label="Местность и объекты">' +
       tabs + '</div>' : '') + '<header class="land-heading"><h3>' + esc(name) + '</h3><small>' +
       col(selected) + ' / ' + latitude(selected) + '</small></header>' +
-      (detail || landSummary(info)) + (observed ? '' : t?.v && t.c && !city ?
-        button('Дипломатия',t.c.owner ? 'diplo' : 'minorDiplomacy',{id:t.c.owner || t.k},'primary') : button(water(t?.g) ? 'Осмотреть акваторию' : 'Осмотреть землю', 'tile')));
+      (detail || landSummary(info)) + (talks || (observed ? '' : t?.v && t.c && !city ?
+        button('Дипломатия',t.c.owner ? 'diplo' : 'minorDiplomacy',{id:t.c.owner || t.k},'primary') : button(water(t?.g) ? 'Осмотреть акваторию' : 'Осмотреть землю', 'tile'))));
     const responder = $('response-unit');
     if (responder && chosen && [...responder.options].some(o => o.value === chosen)) responder.value = chosen;
   }
@@ -2093,10 +2100,17 @@ async function open(kind, id = null) {
       empireScreen(h, empireTab, practice)
     );
   else if (kind === 'diplo') {
-    const name = houseNames.get(id) || 'Дом №' + id;
+    const name = s.contactHouses?.[id] || houseNames.get(id) || 'Дом №' + id;
     sheet('diplo', name, 'Дипломатия', diplomacyScreen(h, id, name, diplomacyTab, tradeGood, wallDate));
   }
 }
+document.addEventListener('change', event => {
+  if (event.target.id !== 'study-jump') return;
+  techChoice = event.target.value;
+  open('science');
+  dlg.querySelector('.tree-node.selected')?.scrollIntoView({block:'nearest',inline:'center'});
+  $('study-jump')?.focus({preventScroll:true});
+});
 function filterBook() {
   bookLimit = 60;
   bookMatches = findArticles(bookQuery, bookType);
@@ -2508,7 +2522,8 @@ document.addEventListener('click', async (e) => {
     });
   }
   if (kind === 'diplo') {
-    diplomacyTab = 'talk';
+    if (a.tab) rememberField();
+    diplomacyTab = a.tab || 'talk';
     tradeGood = null;
   }
   if (kind === 'nextResearch') {

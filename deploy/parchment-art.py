@@ -121,6 +121,23 @@ def sheet(name, entries, images, cols=16, size=SIZE):
 
 
 
+def navigation():
+    book = (path('M7 23Q29 15 49 29Q68 15 93 23V76Q69 69 49 84Q29 70 7 76Z', REED)
+            + path('M49 29V80M15 35Q31 32 41 39M59 40Q70 32 84 34M16 45Q29 42 39 48', 'none', NAVY, 2.8))
+    crown = (path('M10 28L32 46L49 16L66 46L89 28L78 72H23Z', GOLD)
+             + ribbon('M23 70Q51 56 77 70M25 79H75', REED, 5))
+    hall = (path('M12 48L49 14L89 48L81 55L50 29L20 55Z', SEA)
+            + path('M24 55L50 35L76 56V81H59V60H44V81H24Z', REED)
+            + ribbon('M13 46L8 37M85 47L91 36', GOLD, 4))
+    chest = (path('M12 41Q14 23 30 23H71Q85 24 88 41V74L80 80H18L12 74Z', SEA)
+             + ribbon('M14 47H86M29 25L27 76M72 25L75 76', REED, 4.5)
+             + path('M44 44H57V59L51 64L44 59Z', GOLD))
+    strip = Image.new('RGBA', (480,96))
+    for i, body in enumerate([book, ship, crown, hall, chest]):
+        strip.alpha_composite(raster(body, 96), (i*96, 0))
+    strip.save(ROOT/'public/menu-seals.webp', lossless=True)
+
+
 def cartography():
     # Paint the eight pairs read by landSlot. Closed shapes stay inside the hex
     # centre; small open strokes repeat without a seam on plains and water.
@@ -153,6 +170,7 @@ def cartography():
     sheet('piece-bases', list(range(6)), lambda i: bases[i], cols=3)
 
 def main():
+    navigation()
     cartography()
     catalogue, eras, units, marks = read_sources()
     art = {key: figure(*key, mark) for key, mark in marks.items()}
