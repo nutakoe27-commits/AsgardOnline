@@ -188,3 +188,19 @@ body.saga :is(#tray-type,#connection,#scout small,#plot-detail span,#plot-detail
 body.saga #details p { color: var(--ui-soft); }
 body.saga #details .record, body.saga #domain #plot-detail { background: var(--ui-panel); color: var(--ui-text); }
 body.saga #details .record :is(time,span) { color: var(--ui-soft); }
+
+.study-inspector { display: contents; }
+@media (min-width: 540px) and (max-height: 520px) and (orientation: landscape) {
+  #sheet .tech-view {
+    display: grid; grid-template-columns: minmax(0, 3fr) minmax(225px, 2fr);
+    grid-template-rows: auto minmax(0, 1fr); overflow: hidden;
+  }
+  #sheet .study-progress { grid-column: 1 / -1; }
+  #sheet .tree-scroll { min-width: 0; min-height: 0; }
+  #sheet .study-inspector {
+    display: block; overflow: auto; min-width: 0; border-inline-start: 1px solid var(--ui-line);
+  }
+  #sheet .study-inspector .research-detail {
+    grid-template-columns: 1fr; max-height: none; overflow: visible;
+  }
+}

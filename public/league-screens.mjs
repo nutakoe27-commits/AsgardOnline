@@ -522,11 +522,11 @@ export function scienceScreen(h, choice, now = h.joined) {
     bg +
     '<canvas id="tech-links" width="3580" height="490"></canvas>' +
     nodes +
-    '</div></div>' +
+    '</div></div><div class="study-inspector">' +
     bottom + (line.includes(selected.name) ? '<div class="research-follow">' +
       button('Снять с плана' + (line.at(-1) === selected.name ? '' : ' вместе с последующими'),'order',
         {action:'trimResearch',name:selected.name}) + '</div>' : '') + nextStudy +
-    '</div>'
+    '</div></div>'
   );
 }
 export function drawTechLinks(canvas, h) {

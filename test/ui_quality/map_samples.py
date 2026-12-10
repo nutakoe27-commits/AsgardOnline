@@ -49,8 +49,11 @@ SAMPLES = """async ({z, mode}) => {
     calls.push({group,name,x,y,r});return original.call(this,ctx,group,name,x,y,r,...rest);
   };
   const cellW=Math.ceil(Math.sqrt(3)*z+10),cellH=Math.ceil(2*z+8), gutter=10;
-  const canvas=document.createElement('canvas');canvas.width=Math.max(300,(cellW+gutter)*3);canvas.height=(cellH+33)*3;
-  const a=canvas.getContext('2d'); a.fillStyle='#fbf3e5';a.fillRect(0,0,canvas.width,canvas.height);
+  const canvas=document.createElement('canvas'), a=canvas.getContext('2d');
+  a.font='12px system-ui';
+  const labelWidth=Math.ceil(Math.max(...cases.map(([name])=>a.measureText(name).width)));
+  canvas.width=3*(Math.max(cellW,labelWidth)+gutter);canvas.height=(cellH+33)*3;
+  a.fillStyle='#fbf3e5';a.fillRect(0,0,canvas.width,canvas.height);
   const hits=[];
   try {
     c.data=new Map();c.x=Math.sqrt(3)*300;c.y=450;c.z=z;c.focus=-1;c.unit=null;

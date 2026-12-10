@@ -43,7 +43,12 @@ def measure(origin, directory, engine, executable, verify):
                     assert box, (width, height, view, part)
                     positions[part] = [round(box[k], 2) for k in ("x", "y", "width", "height")]
                 records.append(dict(width=width, height=height, view=view, geometry=positions))
-                if width in (1440, 390) and index < 2:
+                if verify and height <= 520 and width >= 540 and view == "science":
+                    tree = page.locator(".tree-scroll").bounding_box()
+                    detail = page.locator(".study-inspector").bounding_box()
+                    assert tree["height"] >= height * .30 and tree["width"] >= width * .37
+                    assert detail["x"] >= tree["x"] + tree["width"] - 1
+                if width in (1440, 390, 844) and index < 2:
                     page.screenshot(path=directory / f"{engine}-{width}-{view}.png",
                                     animations="disabled")
                 if verify and index == 0:
