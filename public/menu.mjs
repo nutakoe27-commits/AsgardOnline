@@ -286,6 +286,11 @@ function render() {
     content.replaceChildren();
     return;
   }
+  const section = ({friends:'worlds', archive:'honour'})[tab] || tab;
+  for (const link of document.querySelectorAll('.hall-links a')) {
+    if (link.hash === '#' + section) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
   $('page-title').textContent = pages[tab][0];
   $('world-intro').textContent = pages[tab][1];
   $('identity').textContent = data?.account?.name || '';

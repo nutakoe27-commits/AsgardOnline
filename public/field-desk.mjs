@@ -62,8 +62,10 @@ export function armyGroups(house, contacts = [], view = {}) {
   return tabs + filter + (groups || '<p class="roster-empty">' + (view.filter === 'battle' ? 'Ваши отряды сейчас не сражаются.' :
     view.filter === 'orders' ? 'Все отряды заняты.' : 'У дома пока нет отрядов.') + '</p>');
 }
-export function projectGrid(city, chosen, mode) {
-  const names = availableProjects(city);
+export function projectGrid(city, chosen, mode, query = '') {
+  const match = query.trim().toLocaleLowerCase('ru').replaceAll('ё', 'е');
+  const names = availableProjects(city).filter(name =>
+    !match || titleOf(name).toLocaleLowerCase('ru').replaceAll('ё', 'е').includes(match));
   const categories = [
     [
       'Здания',
@@ -110,7 +112,8 @@ export function projectGrid(city, chosen, mode) {
         : '';
     })
     .join('');
-  return groups || '<p>Доступных проектов в этом разделе пока нет.</p>';
+  return groups || (match ? '<p role="status">Проект не найден. Попробуйте другое название.</p>' :
+    '<p>Доступных проектов в этом разделе пока нет.</p>');
 }
 export function projectOrder(city, name) {
   if (!availableProjects(city).includes(name)) return '';

@@ -28,7 +28,7 @@ function line(g, points, color, width = 1) {
   g.stroke();
 }
 function label(g, value, x, y, color, size, bold = false) {
-  g.font = (bold ? 'bold ' : '') + size + 'px system-ui, sans-serif';
+  g.font = (bold ? 'bold ' : '') + size + 'px "Golos Text", sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillStyle = color;
@@ -412,7 +412,7 @@ export class Board {
       g.stroke();
       label(g, '⌂', x, y - 1, '#2d3732', Math.max(15, r * 0.72), true);
       if (r >= 23) {
-        g.font = '600 11px system-ui';
+        g.font = '600 11px "Golos Text", sans-serif';
         const width = g.measureText(c.name).width + 10;
         g.fillStyle = '#283b3df0';
         g.fillRect(x - width / 2, y + r * 0.55, width, 15);

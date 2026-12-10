@@ -18,7 +18,7 @@
 .game-settings legend {
   padding: 0 .45rem;
   color: #e7cd99;
-  font: 600 1.15rem/1.3 Georgia, serif;
+  font: 600 1.15rem/1.3 var(--ui-font);
 }
 .game-settings .graphics-option {
   display: flex;

@@ -23,7 +23,7 @@ async function check() {
     shadow.innerHTML = `<style>
       :host{all:initial;position:fixed;top:max(.5rem,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:10000}
       section{display:flex;align-items:center;gap:.45rem;background:#1a3033;color:#f9eed1;border:1px solid #c5aa70;
-        padding:.4rem .55rem;box-shadow:0 3px 14px #0005;font:14px/1.3 system-ui;width:max-content;max-width:92vw;box-sizing:border-box}
+        padding:.4rem .55rem;box-shadow:0 3px 14px #0005;font:14px/1.3 var(--ui-font, system-ui);width:max-content;max-width:92vw;box-sizing:border-box}
       button{color:inherit;background:#344b49;border:1px solid #aa956a;border-radius:3px;padding:.4rem;cursor:pointer}
       button:focus-visible{outline:2px solid #ffe49f} </style><section aria-label="Обновление игры">
       <span role="status">Доступна другая версия игры</span><button>Обновить</button><button aria-label="Отложить обновление">×</button></section>`;

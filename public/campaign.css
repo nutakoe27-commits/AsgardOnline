@@ -6,7 +6,7 @@
   --line: #c9c6b7;
   --teal: #1b5a55;
   --gold: #e8ba71;
-  font-family: Inter, 'Segoe UI', Arial, sans-serif;
+  font-family: var(--ui-font);
   color: var(--ink);
   background: var(--paper);
 }
@@ -61,12 +61,11 @@ header {
   align-items: center;
   gap: 12px;
   font:
-    bold 24px Georgia,
-    serif;
+    bold 24px var(--ui-font);
   letter-spacing: 0.14em;
 }
 .brandmark {
-  font: 31px Georgia;
+  font: 31px var(--ui-font);
   color: var(--gold);
 }
 .divider {
@@ -76,8 +75,7 @@ header {
 }
 h1 {
   font:
-    20px Georgia,
-    serif;
+    20px var(--ui-font);
   margin: 0;
 }
 h2,
@@ -236,8 +234,7 @@ aside {
 }
 h2 {
   font:
-    600 29px/1.14 Georgia,
-    serif;
+    600 29px/1.14 var(--ui-font);
 }
 .sub,
 .hint,
@@ -286,8 +283,7 @@ small {
 }
 .stat strong {
   font:
-    600 21px Georgia,
-    serif;
+    600 21px var(--ui-font);
 }
 .stat span {
   font-size: 11px;
@@ -296,8 +292,7 @@ small {
 }
 h3 {
   font:
-    600 17px Georgia,
-    serif;
+    600 17px var(--ui-font);
   margin: 17px 0 9px;
 }
 .menu {
@@ -557,7 +552,7 @@ button[hidden],
   color: #e7d8af;
 }
 #chapter {
-  font: 12px system-ui;
+  font: 12px var(--ui-font);
 }
 #council-tabs {
   padding: 8px 14px;
@@ -621,7 +616,7 @@ button[hidden],
   display: block;
 }
 .ledger strong {
-  font: 24px Georgia;
+  font: 24px var(--ui-font);
 }
 .ledger span,
 .seat {

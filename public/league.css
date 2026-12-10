@@ -11,11 +11,9 @@
   --sea: #9bc2ae;
   --line: #79745b;
   --shadow: 0 4px 16px #06111a75;
-  --serif: Georgia, 'Times New Roman', serif;
+  --serif: var(--ui-font);
   font:
-    14px/1.4 'Segoe UI',
-    system-ui,
-    sans-serif;
+    14px/1.4 var(--ui-font);
   color: #e7e5d6;
   background: #152019;
 }
@@ -102,7 +100,7 @@ a {
   font: 700 18px var(--serif);
 }
 .bars {
-  font: 18px system-ui;
+  font: 18px var(--ui-font);
   color: #d1dbd8;
 }
 #house-badge,
@@ -159,7 +157,7 @@ a {
   font-variant-numeric: tabular-nums;
 }
 #currency i {
-  font: 0.7rem system-ui;
+  font: 0.7rem var(--ui-font);
   color: var(--muted);
 }
 .world-overview {
@@ -236,7 +234,7 @@ a {
 .dialog-top small {
   display: block;
   color: var(--muted);
-  font: 600 9px/1.5 system-ui;
+  font: 600 9px/1.5 var(--ui-font);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -378,7 +376,7 @@ a {
 .token {
   width: 25px;
   height: 26px;
-  font: 16px Georgia;
+  font: 16px var(--ui-font);
   border-radius: 40%;
 }
 .unit-status,
@@ -401,7 +399,7 @@ a {
   border-bottom: 1px solid var(--gold);
 }
 #unit-status {
-  font: 0.75rem system-ui;
+  font: 0.75rem var(--ui-font);
   color: var(--muted);
   padding: 6px 4px 1px;
 }
@@ -1198,7 +1196,7 @@ dialog[open].game-screen {
   height: 22px;
   display: grid;
   place-items: center;
-  font: 16px Georgia;
+  font: 16px var(--ui-font);
 }
 .tree-node span {
   font-size: 0.75rem;
@@ -1462,8 +1460,7 @@ dialog[open].game-screen {
 .combat-meter {
   margin-top: 0.45rem;
   font:
-    0.76rem system-ui,
-    sans-serif;
+    0.76rem var(--ui-font);
 }
 .combat-meter > div {
   display: flex;
@@ -1530,7 +1527,7 @@ dialog[open].game-screen {
   max-height: min(15vh, 116px);
   overflow: auto;
   border-top: 1px solid #607078;
-  font: 0.76rem system-ui;
+  font: 0.76rem var(--ui-font);
   font-variant-numeric: tabular-nums;
 }
 #march-queue li {
@@ -1622,14 +1619,13 @@ body {
 }
 .brand-words b {
   font:
-    600 21px/1 Georgia,
-    serif;
+    600 21px/1 var(--ui-font);
   letter-spacing: 0.09em;
   text-transform: uppercase;
 }
 .brand-words small {
   color: var(--brass);
-  font: 500 10px/1.2 system-ui;
+  font: 500 10px/1.2 var(--ui-font);
   white-space: nowrap;
   max-width: 15ch;
   overflow: hidden;
@@ -1642,7 +1638,7 @@ body {
   border-radius: 0;
   color: #f8de9f;
   background: linear-gradient(100deg, #99633c, #62452e);
-  font: 29px/1 Georgia;
+  font: 29px/1 var(--ui-font);
   width: 34px;
   height: 40px;
   box-shadow: inset 0 2px #e0bd7b;
@@ -1679,11 +1675,11 @@ body {
 #currency em {
   grid-area: 1/1/3/2;
   align-self: center;
-  font: 23px Georgia;
+  font: 23px var(--ui-font);
 }
 #currency small {
   grid-column: 2/4;
-  font: 500 10px/1.2 system-ui;
+  font: 500 10px/1.2 var(--ui-font);
   color: var(--mist);
 }
 #currency b {
@@ -1734,12 +1730,12 @@ body {
 }
 .research-chip strong,
 .tile-card strong {
-  font: 600 15px Georgia;
+  font: 600 15px var(--ui-font);
 }
 .research-chip small,
 .next-action small {
   color: #d1be91;
-  font: 600 9px/1.4 system-ui;
+  font: 600 9px/1.4 var(--ui-font);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
@@ -1773,7 +1769,7 @@ body {
 }
 .next-action span {
   grid-column: 1;
-  font: 600 16px Georgia;
+  font: 600 16px var(--ui-font);
 }
 .next-action b {
   grid-column: 2;
@@ -1919,7 +1915,7 @@ footer {
 }
 .lobby-hero h1 {
   margin: 0;
-  font: 500 clamp(40px, 4.5vw, 67px) / 0.98 Georgia;
+  font: 500 clamp(40px, 4.5vw, 67px) / 0.98 var(--ui-font);
   color: #fff0cc;
 }
 .lobby-meta small,
@@ -2101,7 +2097,7 @@ progress {
   outline: 2px solid var(--brass);
 }
 .book-search > span {
-  font: 22px Georgia;
+  font: 22px var(--ui-font);
   color: var(--brass);
 }
 .book-search input {
@@ -2126,7 +2122,7 @@ progress {
   padding: 6px 18px;
   border-block: 1px solid #546577;
   color: #c6cdbb;
-  font: 11px system-ui;
+  font: 11px var(--ui-font);
   letter-spacing: 0.05em;
 }
 #index-results,
@@ -2161,7 +2157,7 @@ progress {
   height: 30px;
   flex: none;
   border: 1px solid #646f56;
-  font: 18px Georgia;
+  font: 18px var(--ui-font);
   color: var(--brass);
 }
 #index-results b,
@@ -2205,11 +2201,11 @@ progress {
   color: #e0c78b;
   text-transform: uppercase;
   letter-spacing: 0.14em;
-  font: 600 11px system-ui;
+  font: 600 11px var(--ui-font);
 }
 .article-title h3 {
   color: inherit;
-  font: 500 clamp(29px, 4.4vw, 53px) / 1.04 Georgia;
+  font: 500 clamp(29px, 4.4vw, 53px) / 1.04 var(--ui-font);
   margin: 7px 0 0;
   overflow-wrap: anywhere;
 }
@@ -2223,7 +2219,7 @@ progress {
   height: 44px;
   border: 1px solid #b9a373;
   background: #243428b3;
-  font: 23px Georgia;
+  font: 23px var(--ui-font);
 }
 .article-copy {
   max-width: 900px;
@@ -2231,7 +2227,7 @@ progress {
 }
 .article-copy p {
   color: #354637;
-  font: 18px/1.55 Georgia;
+  font: 18px/1.55 var(--ui-font);
   margin: 0 0 20px;
 }
 .article-copy .group {
@@ -2240,7 +2236,7 @@ progress {
   margin: 18px 0;
 }
 .article-copy .group > h3 {
-  font: 600 18px Georgia;
+  font: 600 18px var(--ui-font);
   color: #354a37;
   margin: 0 0 9px;
 }
@@ -2268,7 +2264,7 @@ progress {
 .book-facts strong {
   color: #213744;
   text-align: left;
-  font: 600 18px Georgia;
+  font: 600 18px var(--ui-font);
 }
 .book-sources { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 8px; padding-top: 12px; border-top: 1px solid #63797b; }
 .book-links {
@@ -2391,7 +2387,7 @@ progress {
   }
   .research-chip strong,
   .next-action span {
-    font: 600 13px/1.1 Georgia;
+    font: 600 13px/1.1 var(--ui-font);
   }
   .research-chip small,
   .next-action small {
@@ -2553,7 +2549,7 @@ progress {
     background-position: 65% 58%;
   }
   .lobby-hero h1 {
-    font: 500 34px/1 Georgia;
+    font: 500 34px/1 var(--ui-font);
   }
   .lobby-hero br {
     display: none;
@@ -2725,7 +2721,7 @@ progress {
   background-color: #283b4a;
   border: 1px solid #829097;
   color: #e5c184;
-  font: 700 18px/1 Georgia;
+  font: 700 18px/1 var(--ui-font);
   text-align: center;
 }
 .desk-icon:is(.guard, .bow, .scout, .siege, .settler, .worker, .hall, .stone) {
@@ -2793,7 +2789,7 @@ progress {
 .desk-panel label {
   margin: 1px 0 6px;
   color: #d2dce0;
-  font: 650 11px/1.35 system-ui;
+  font: 650 11px/1.35 var(--ui-font);
   letter-spacing: 0.05em;
 }
 .desk-panel section + section,
@@ -2878,7 +2874,7 @@ progress {
   min-height: 38px;
   background: #293b4b;
   color: #ead4a3;
-  font: 600 17px Georgia;
+  font: 600 17px var(--ui-font);
 }
 .tree-node.ready,
 .policy-node.ready {
@@ -3132,7 +3128,7 @@ progress {
   padding: 14px 20px 10px;
 }
 #sheet[data-view='menu'] .dialog-top small { color: #b7c9bc; letter-spacing: .14em; }
-#sheet[data-view='menu'] .dialog-top h2 { font: 1.65rem Georgia, serif; color: #f3ead4; }
+#sheet[data-view='menu'] .dialog-top h2 { font: 1.65rem var(--ui-font); color: #f3ead4; }
 #sheet[data-view='menu'] #sheet-body { padding: 0 18px 12px; }
 .house-council { color: #e7ece0; }
 .council-voyage {
@@ -3143,7 +3139,7 @@ progress {
 }
 .council-voyage > div { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
 .council-voyage small, .council-agenda small { color: #dfc997; font-size: .73rem; }
-.council-voyage strong { font: 1.55rem/1.1 Georgia, serif; }
+.council-voyage strong { font: 1.55rem/1.1 var(--ui-font); }
 .council-voyage span { color: #d3ded2; font-size: .8rem; }
 .house-council button.return-chart {
   flex: none; min-height: 42px; padding: 5px 15px; color: #162626;
@@ -3348,7 +3344,7 @@ button.council-tile:hover, button.council-tile:focus-visible { background: #3150
 .land-columns h4 {
   margin: 0 0 4px;
   color: #b9cec6;
-  font: 600 .76rem/1.3 system-ui, sans-serif;
+  font: 600 .76rem/1.3 var(--ui-font);
 }
 .land-income { display: grid; gap: 2px; margin: 0; }
 .land-income > div { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
@@ -3393,7 +3389,7 @@ button.council-tile:hover, button.council-tile:focus-visible { background: #3150
 .build-tabs button { flex:1; max-width:180px; }
 .build-desk button[aria-pressed=true] { border-color:#c5ab73; box-shadow:inset 0 -2px #e6ca8c; color:#ffdf9e; }
 .build-desk h3 { font:600 1.07rem var(--serif); color:#f3ddb0; margin:4px 0 8px; }
-.build-desk h3 small { font: .82rem system-ui; color:#c4cfc5; }
+.build-desk h3 small { font: .82rem var(--ui-font); color:#c4cfc5; }
 .build-catalog .project-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:5px; margin-bottom:14px; }
 .build-catalog .project-grid button { width:100%; height:auto; min-height:68px; padding:5px; }
 .build-catalog .project-grid span { font-size:.84rem; white-space:normal; overflow-wrap:anywhere; }
@@ -3441,7 +3437,7 @@ button.council-tile:hover, button.council-tile:focus-visible { background: #3150
   background: #792f34;
   color: #ffe3ce;
   border-bottom: 2px solid #ee9d80;
-  font: 700 11px/1.35 system-ui;
+  font: 700 11px/1.35 var(--ui-font);
   white-space: nowrap;
 }
 #army-drawer {
@@ -3476,7 +3472,7 @@ button.council-tile:hover, button.council-tile:focus-visible { background: #3150
   background: #1b2b35;
   border: 1px solid #647779;
   color: #f0dfc0;
-  font: 13px/1.3 system-ui;
+  font: 13px/1.3 var(--ui-font);
 }
 .troop-row {
   display: grid;
@@ -3494,10 +3490,10 @@ button.council-tile:hover, button.council-tile:focus-visible { background: #3150
 .troop-row + .troop-row { margin-top: 3px; }
 .troop-row:where(:hover, :focus-visible), .troop-row[aria-pressed='true'] { background: #38535d; border-color: var(--standard-ink); }
 .troop-row .desk-icon { width: 26px; height: 26px; }
-.troop-text strong, .troop-location { display: block; font: 600 12px/1.3 system-ui; }
+.troop-text strong, .troop-location { display: block; font: 600 12px/1.3 var(--ui-font); }
 .troop-text strong { overflow-wrap: anywhere; color: #fff0d3; }
 .troop-text strong i { color: var(--standard-ink); font-style: normal; }
-.troop-text small, .troop-location small { display: block; color: #d3dddd; font: 11px/1.4 system-ui; }
+.troop-text small, .troop-location small { display: block; color: #d3dddd; font: 11px/1.4 var(--ui-font); }
 .troop-location { text-align: right; white-space: nowrap; color: #dbcdb1; font-variant-numeric: tabular-nums; font-size: 10px; }
 .troop-health { display: inline-flex; width: 18px; height: 3px; margin-right: 3px; background: #0e2024; vertical-align: middle; }
 .troop-health i { background: var(--standard-ink); }
@@ -3558,11 +3554,11 @@ body.guided-landing { grid-template-rows: auto auto minmax(0,1fr) auto; }
   color:#fff1ce; border-bottom:1px solid #af9163; box-shadow:inset 4px 0 #d5aa68;
 }
 .guide-copy { min-width:0; }
-.guide-copy small { color:#e4be80; font:600 .73rem/1.3 system-ui; letter-spacing:.05em; }
-.guide-copy strong { margin-left:.9em; font:600 1.13rem/1.35 var(--serif,Georgia,serif); }
-.guide-copy p { margin:3px 0 0; color:#e2e8e2; font:normal .9rem/1.35 system-ui; }
+.guide-copy small { color:#e4be80; font:600 .73rem/1.3 var(--ui-font); letter-spacing:.05em; }
+.guide-copy strong { margin-left:.9em; font:600 1.13rem/1.35 var(--serif,var(--ui-font)); }
+.guide-copy p { margin:3px 0 0; color:#e2e8e2; font:normal .9rem/1.35 var(--ui-font); }
 .story-goals { display:flex; gap:.65em; align-items:center; margin:0; padding:0; list-style:none;
-  color:#d3ddd5; font:600 .76rem/1.25 system-ui; }
+  color:#d3ddd5; font:600 .76rem/1.25 var(--ui-font); }
 .story-goals li { white-space:nowrap; }
 .story-goals li::before { content:'◇'; margin-right:.28em; color:#c8ae81; }
 .story-goals .secured::before { content:'✓'; color:#94dabe; }
@@ -3570,7 +3566,7 @@ body.guided-landing { grid-template-rows: auto auto minmax(0,1fr) auto; }
 .guide-actions button,.guide-actions a {
   padding:5px 10px; min-height:34px; display:inline-flex; align-items:center;
   border:1px solid #83918c; border-radius:3px; background:#243944; color:#f0e5cb;
-  text-decoration:none; font:600 .8rem/1.2 system-ui; cursor:pointer;
+  text-decoration:none; font:600 .8rem/1.2 var(--ui-font); cursor:pointer;
 }
 .guide-actions #guide-action { background:#ecd6a6; color:#243539; border-color:#edcc92; }
 .guide-actions [hidden] { display:none; }
@@ -3612,7 +3608,7 @@ body.guided-landing { grid-template-rows: auto auto minmax(0,1fr) auto; }
 #unit-status > span { display:inline-flex; align-items:center; gap:3px; }
 #unit-status .build-summary { display:inline-block; }
 #actor-card #panel button { display:grid; place-items:center; text-align:center; line-height:1.2; }
-#actor-card .unit-title button { display:grid; place-items:center; padding:0; line-height:1; font:0/1 system-ui; }
+#actor-card .unit-title button { display:grid; place-items:center; padding:0; line-height:1; font:0/1 var(--ui-font); }
 #actor-card .unit-title button::after { content:""; width:7px; height:7px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(135deg); }
 #actor-card #next-unit::after { transform:rotate(-45deg); }
 #mini { touch-action:none; cursor:grab; }
@@ -3638,7 +3634,7 @@ body.guided-landing { grid-template-rows: auto auto minmax(0,1fr) auto; }
 .project-effects { display:flex; flex-wrap:wrap; gap:6px; margin-block:6px; }
 .project-effect { flex:0 1 auto; min-width:5rem; display:grid; gap:1px; padding:6px 10px; border-inline-start:2px solid #8ea9a4; background:#20343e; }
 .project-effect > span { font-size:.85rem; color:#e0e7dd; }
-.project-effect strong { font:600 1.15rem/1.2 system-ui; }
+.project-effect strong { font:600 1.15rem/1.2 var(--ui-font); }
 .project-effect .increase { color:#b9e7ab; }
 .project-effect .decrease { color:#ffc0a8; }
 

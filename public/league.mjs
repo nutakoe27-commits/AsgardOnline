@@ -14,7 +14,7 @@ import { logisticsKinds } from './commerce.mjs';
 import { articleList, articleText, codexLayout, findArticles } from './encyclopedia.mjs';
 import { productionSummary, productionDesk, nextEmptyCity, futureProjects, projectDetail } from './production-desk.mjs';
 import { fieldLabels, landTroops, standards, troopSide, nearbyAttackers } from './troop-signals.mjs';
-import { armyGroups, portraitClass } from './field-desk.mjs';
+import { projectGrid, armyGroups, portraitClass } from './field-desk.mjs';
 import { landFacts, installLeagueHelp } from './league-help.mjs';
 import {
   league,
@@ -560,18 +560,34 @@ $('army-drawer').onchange = e => {
   rosterFilter = e.target.value;
   renderDesk(s.me);
 };
+// Keep the map clear on entry; remember the player's choice for the wide roster.
+let wideRosterOpen = false;
+try { wideRosterOpen = localStorage.getItem('asgard.roster.open') === '1'; } catch {}
 $('army-toggle').onclick = () => {
   if (!s?.me) return;
-  toggleDesk('army', $('army-drawer').hidden);
+  const expanded = $('army-drawer').hidden;
+  toggleDesk('army', expanded);
+  if (wideDesk.matches) {
+    wideRosterOpen = expanded;
+    try { localStorage.setItem('asgard.roster.open', expanded ? '1' : '0'); } catch {}
+  }
   renderDesk(s.me);
   updateGuide();
+};
+$('council-jump').onchange = async e => {
+  const kind = e.target.value;
+  if (!kind) return;
+  const city = s?.me?.cities.find(c => c.k === selected) || s?.me?.cities[0];
+  if (kind === 'city' && !city) return;
+  await open(kind, kind === 'city' ? city.k : null);
+  $('sheet-title').focus({preventScroll:true});
 };
 $('projects-toggle').onclick = () => {
   const cities = s?.me?.cities;
   if (cities?.length) open('production', (cities.find(c => c.k === selected) || cities[0]).k);
 };
 function resetDesk() {
-  toggleDesk('army', wideDesk.matches);
+  toggleDesk('army', wideDesk.matches && wideRosterOpen);
   if (s?.me) renderDesk(s.me);
 }
 wideDesk.addEventListener('change', () => { resetDesk(); if (s) render(); });
@@ -716,10 +732,11 @@ function render(updateDialog = false) {
                 '</select>' +
                 primary('Войти в сезон', 'join')
         ) +
-        button('Открыть учебную державу', 'training', { scenario: 'realm' }, 'wide') +
-        button('Бой за поселенца', 'training', { scenario: 'skirmish' }, 'wide') +
-        button('Торговый тракт', 'training', { scenario: 'trade' }, 'wide') +
-        button('Учебная осада', 'training', { scenario: 'siege' }, 'wide');
+        '<details class="lobby-training"><summary>Учебные сценарии</summary><div>' +
+        button('Города Хедебю и Рибе', 'training', { scenario: 'realm' }) +
+        button('Бой за поселенца', 'training', { scenario: 'skirmish' }) +
+        button('Торговый тракт', 'training', { scenario: 'trade' }) +
+        button('Учебная осада', 'training', { scenario: 'siege' }) + '</div></details>';
     }
     return;
   }
@@ -1078,13 +1095,23 @@ function showProduction(c) {
   const same = dlg.open && (modal === 'city' && cityTab === 'queue') && buildView?.city === c.k;
   const scroll = same ? [...dlg.querySelectorAll('.build-catalog,.build-queue,.build-detail')].map(el=>el.scrollTop) : [];
   const focus = same && dlg.contains(document.activeElement) ? document.activeElement : null;
-  if (!same) buildView = {city:c.k,mode:'build',name:null,slot:null,later:false,queueOpen:false};
+  const selection = focus?.id === 'project-search' ? [focus.selectionStart,focus.selectionEnd] : null;
+  if (!same) buildView = {city:c.k,mode:'build',query:'',name:null,slot:null,later:false,queueOpen:false};
   const signature = JSON.stringify(c.queue);
   if (buildView.signature !== signature) buildView.slot = null;
   buildView.signature = signature;
   if (!c.options.includes(buildView.name) || (R.buildings[buildView.name] && c.queue.includes(buildView.name))) buildView.name = null;
   sheet('city',c.name,'Управление городом',cityScreen(s,c,cityPlot,'queue',productionDesk(s,c,buildView)));
   $('build-city').onchange = e => open('production',Number(e.target.value));
+  const search = $('project-search');
+  search.oninput = () => {
+    buildView.query = search.value;
+    $('build-options').innerHTML = projectGrid(c, buildView.name, buildView.mode, search.value);
+  };
+  if (selection) {
+    search.focus({preventScroll:true});
+    search.setSelectionRange(...selection);
+  }
   [...dlg.querySelectorAll('.build-catalog,.build-queue,.build-detail')].forEach((el,i)=>el.scrollTop=scroll[i] || 0);
   if (focus?.id === 'build-city') $('build-city').focus({preventScroll:true});
   else if (focus?.dataset.act) [...dlg.querySelectorAll('button[data-act]')].find(el=>
@@ -1357,6 +1384,14 @@ function sheet(kind, title, kicker, html) {
   modal = kind;
   $('city-supply').hidden = !(kind === 'city' && hasCitySupplies());
   dlg.dataset.view = kind;
+  const jump = $('council-jump');
+  jump.hidden = !s?.me || s.me.defeated || guidedLanding || !Array.from(jump.options).some(option => option.value === kind);
+  if (!jump.hidden) {
+    jump.value = '';
+    for (const option of jump.options) {
+      option.disabled = option.value === kind || (option.value === 'city' && !s.me.cities.length);
+    }
+  }
   dlg.classList.toggle(
     'game-screen',
     ['city', 'science', 'policy', 'faith', 'empire', 'diplo', 'book', 'ranking'].includes(kind)
@@ -1765,9 +1800,20 @@ async function open(kind, id = null) {
     }
     if (kind === 'production') cityTab = 'queue';
     if (cityTab === 'queue') return showProduction(c);
-    const oldScroll = document.querySelector('.city-construction')?.scrollTop || 0;
+    const previous = previousCity === c.k && dlg.querySelector('.city-scroll');
+    const sameTab = previous && previous.classList.contains('residents') === (cityTab === 'stats');
+    const oldScroll = sameTab ? previous.scrollTop : 0;
+    const detailOpen = sameTab && previous.querySelector('.land-record')?.open;
+    const focused = sameTab && previous.contains(document.activeElement) ? document.activeElement : null;
     sheet('city', c.name, 'Управление городом', cityScreen(s, c, cityPlot, cityTab));
-    document.querySelector('.city-construction').scrollTop = oldScroll;
+    const scroller = dlg.querySelector('.city-scroll');
+    const record = scroller.querySelector('.land-record');
+    if (record) record.open = Boolean(detailOpen);
+    scroller.scrollTop = oldScroll;
+    if (focused?.dataset.act) {
+      [...scroller.querySelectorAll('[data-act]')].find(el => el.dataset.act === focused.dataset.act &&
+        el.dataset.args === focused.dataset.args)?.focus({preventScroll:true});
+    }
     updateCombatTimers();
     return;
   }
@@ -1818,6 +1864,12 @@ async function open(kind, id = null) {
         button(h.canPlanReligion && (!h.religion || h.faith < 100) ? 'В очередь · 100 веры' : 'Основать · 100 веры','religion',{id:h.cities[0].k},'primary'));
     }
     sheet(kind,'Религия','Вера · '+fmt(h.faith),body);
+    const pantheon = $('pantheon-choice');
+    if (pantheon) pantheon.onchange = async () => {
+      beliefChoice = pantheon.value;
+      await open('faith');
+      $('pantheon-choice')?.focus({preventScroll:true});
+    };
     if ($('faith-name') && form['faith-name'] !== undefined) $('faith-name').value = form['faith-name'];
     for (const select of dlg.querySelectorAll('#founder,#follower,#enhancer')) {
       if (form[select.id]) select.value = form[select.id];
@@ -2145,7 +2197,7 @@ document.addEventListener('click', async (e) => {
     }
     if (kind === 'buildTech') return open('science',a.name);
     if (kind === 'projectPick') { buildView.name = a.name; buildView.queueOpen = false; }
-    else if (kind === 'buildMode') { buildView.mode = a.mode; buildView.name = null; }
+    else if (kind === 'buildMode') { buildView.mode = a.mode; buildView.name = null; buildView.query = ''; }
     else if (kind === 'buildDismiss') buildView.name = null;
     else if (kind === 'buildSlot') buildView.slot = buildView.slot === a.i ? null : a.i;
     else if (kind === 'buildPane') { buildView.queueOpen = !buildView.queueOpen; buildView.name = null; }
@@ -2231,7 +2283,12 @@ document.addEventListener('click', async (e) => {
     techChoice = a.name;
     return open('science');
   }
-  if (kind === 'beliefPick') { beliefChoice = a.name; return open('faith'); }
+  if (kind === 'beliefPick') {
+    beliefChoice = a.name;
+    await open('faith');
+    if (!e.detail) dlg.querySelector('[data-act="beliefPick"][aria-pressed="true"]')?.focus({preventScroll:true});
+    return;
+  }
   if (kind === 'policyPick') {
     policyChoice = a.name;
     return open('policy');
@@ -2240,12 +2297,14 @@ document.addEventListener('click', async (e) => {
     cityPlot = a.k;
     open('city', a.id);
     revealActions(dlg.querySelector('.land-choice'));
-    revealActions(dlg.querySelector('.plot-detail'));
+    if (dlg.querySelector('.land-record')?.open) revealActions(dlg.querySelector('.plot-detail'));
     return;
   }
   if (kind === 'cityTab') {
     cityTab = a.tab;
-    return open('city', modalId);
+    await open('city', modalId);
+    if (!e.detail) dlg.querySelector('.city-mobile-tabs button.active')?.focus({preventScroll:true});
+    return;
   }
   if (kind === 'cycleCity') {
     const cities = s.me.cities,

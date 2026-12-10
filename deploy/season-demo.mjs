@@ -1,3 +1,4 @@
+import {offlineInterface} from './offline-interface.mjs';
 // Package the same training client and rules into a self-contained file for a browser.
 import { sheetNames } from '../public/map-art.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -74,13 +75,14 @@ let css =
   '\n' +
   (await read('public/map-art.css')) + '\n' +
   (await read('public/settings.css')) + '\n' +
-  (await read('public/actions.css'));
+  (await read('public/actions.css')) + '\n' + await offlineInterface();
 for (const art of ['fjord', 'company', 'workshops', 'menu-atlas-coast', 'menu-seals', ...['land', 'piece-bases', 'unit-pieces', ...sheetNames].map((n) => 'art/' + n)]) {
   const webp = await readFile(new URL('../public/' + art + '.webp', import.meta.url));
   css = css.replaceAll('/' + art + '.webp', 'data:image/webp;base64,' + webp.toString('base64'));
 }
 const icon = await read('public/favicon.svg');
 const html = (await read('public/league.html'))
+  .replace('<link rel="stylesheet" href="/interface.css" />', '')
   .replace('<script type="module" src="/visit.mjs"></script>', '')
   .replace('<html lang="ru">', '<html lang="ru" data-training="true" data-scenario="' + scenario + '">')
   .replace(/<link rel="stylesheet"[^>]+>/, () => '<style>' + css + '</style>')

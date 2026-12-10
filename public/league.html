@@ -13,9 +13,10 @@
     <link rel="stylesheet" href="/map-art.css" />
     <link rel="stylesheet" href="/settings.css" />
     <link rel="stylesheet" href="/actions.css" />
+    <link rel="stylesheet" href="/interface.css" />
     <script type="module" src="/visit.mjs"></script>
   </head>
-  <body class="in-lobby">
+  <body class="season in-lobby">
     <header class="worldbar">
       <button class="realm-menu" id="menu" aria-label="Меню игры" title="Меню игры">
         <span id="house-badge" aria-hidden="true">ᛟ</span
@@ -25,10 +26,10 @@
       <div id="currency" aria-label="Запасы державы"></div>
       <nav class="realm-nav" aria-label="Совет дома">
         <button class="world-overview" id="open-book" aria-label="Энциклопедия">
-          <span aria-hidden="true">▤</span><b>Энциклопедия</b>
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5c3-.8 6-.3 9 1.5 3-1.8 6-2.3 9-1.5v13c-3-.8-6-.3-9 1.5-3-1.8-6-2.3-9-1.5zM12 7v13"/></svg><b>Энциклопедия</b>
         </button>
         <button id="empire" class="world-overview" aria-label="Держава">
-          <span>♜</span> <b>Держава</b>
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M5 20V9h3v3h3V6h2v6h3V9h3v11M10 20v-4h4v4M12 6V2l5 2-5 2"/></svg> <b>Держава</b>
         </button>
       </nav>
     </header>
@@ -58,7 +59,7 @@
       <canvas id="combat-effects" aria-hidden="true"></canvas>
       <div class="top-left hud">
         <button class="research-chip plate" id="research-open">
-          <span class="medal science-icon">✧</span
+          <span class="medal science-icon"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6m-5 0v6L4.5 18a1.7 1.7 0 0 0 1.4 2.5h12.2a1.7 1.7 0 0 0 1.4-2.5L14 9V3M8 14h8"/></svg></span
           ><span
             ><small>Исследование</small><strong id="research-name">Выбрать исследование</strong
             ><i id="research-line"></i
@@ -66,30 +67,25 @@
         </button>
         <div class="sub-tools">
           <button id="policies" title="Общественные институты" aria-label="Общественные институты">
-            ❖</button
-          ><button id="faith" title="Религия" aria-label="Религия">✦</button
-          ><button id="ranking" title="Рейтинг сезона" aria-label="Рейтинг">♛</button>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8 9-5 9 5H3Zm2 12h14M4 17h16M7 10v7m5-7v7m5-7v7"/></svg></button
+          ><button id="faith" title="Религия" aria-label="Религия"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2c1 5 6 7 6 12a6 6 0 0 1-12 0c0-3 2-5 4-7 0 3 1 4 2 4 1-3 1-6 0-9Z"/></svg></button
+          ><button id="ranking" title="Рейтинг сезона" aria-label="Рейтинг"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8v5c0 5-2 7-4 7s-4-2-4-7V3Zm0 2H4v2c0 3 2 5 5 5m7-7h4v2c0 3-2 5-5 5m-3 3v4m-4 2h8m-6-2h4"/></svg></button>
         </div>
       </div>
       <div class="top-right hud">
         <button id="next-action" class="next-action">
-          <small>Следующий приказ</small><span>Следующий приказ</span><b>➜</b></button
+          <small>Приказы</small><span>Следующий приказ</span><b>➜</b></button
         ><button id="start-skirmish" class="plate" hidden>Начать учебный бой</button>
         <button id="fronts" class="plate" hidden></button>
         <button id="events" aria-label="Уведомления">
-          <span>◌</span> <span id="last-event">События</span>
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3zM3 6l9 7 9-7"/></svg> <span id="last-event">События</span>
         </button>
       </div>
       <div id="lobby" class="lobby-card plate">
-        <div class="lobby-hero">
-          <div class="lobby-meta">
-            <span class="roundel">ᛟ</span>
-            <div>
-              <small id="chart">Северный атлас</small><strong id="eyebrow">Мировой сезон</strong>
-            </div>
-          </div>
-          <h1>Северный <br />атлас</h1>
-        </div>
+        <header class="lobby-hero">
+          <small id="eyebrow">Мировой сезон</small>
+          <h1 id="chart">Северный атлас</h1>
+        </header>
         <div id="lobby-panel"></div>
         <a class="hall-return atlas-action action-back" href="/">Главное меню</a>
       </div>
@@ -174,8 +170,20 @@
       <div class="dialog-top">
         <div>
           <small id="sheet-kicker">Асгард</small>
-          <h2 id="sheet-title"></h2>
+          <h2 id="sheet-title" tabindex="-1"></h2>
         </div>
+        <select id="council-jump" aria-label="Перейти к разделу совета" hidden>
+          <option value="">Разделы</option>
+          <option value="menu">Совет дома</option>
+          <option value="city">Город</option>
+          <option value="science">Исследования</option>
+          <option value="policy">Институты</option>
+          <option value="faith">Вера</option>
+          <option value="empire">Держава</option>
+          <option value="ranking">Рейтинг</option>
+          <option value="book">Энциклопедия</option>
+          <option value="settings">Настройки</option>
+        </select>
         <button type="button" id="city-supply" data-help="Посмотреть запасы и применить усиление к этому городу." hidden>Снабжение</button>
         <button id="close" aria-label="Закрыть">×</button>
       </div>

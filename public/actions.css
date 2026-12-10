@@ -11,7 +11,7 @@
   background: linear-gradient(160deg, #324b51, #24383f 68%);
   box-shadow: inset 0 1px #ffffff12, inset 0 -2px #12262c80;
   color: #f2e7cd;
-  font: 600 .93rem/1.3 system-ui, sans-serif;
+  font: 600 .93rem/1.3 var(--ui-font);
   text-decoration: none;
   overflow-wrap: anywhere;
   cursor: pointer;
@@ -111,7 +111,7 @@ details[open] > summary::after { transform: translateY(.15em) rotate(225deg); }
   position: fixed; z-index: 2147483647; left: 50%; bottom: max(12px, env(safe-area-inset-bottom));
   transform: translateX(-50%); width: max-content; max-width: min(42rem, 94vw);
   pointer-events: none; box-sizing: border-box; padding: .65rem .95rem; border: 1px solid #ec9981;
-  background: #55291f; color: #fff4e4; border-radius: 4px; font: 600 .91rem/1.4 system-ui;
+  background: #55291f; color: #fff4e4; border-radius: 4px; font: 600 .91rem/1.4 var(--ui-font);
 }
 .tutor-ring[hidden], .tutor-arrow[hidden], .tutor-warning[hidden], .tutor-land[hidden] { display: none !important; }
 button.tutor-land {

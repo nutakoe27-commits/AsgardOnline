@@ -63,7 +63,9 @@ export function productionDesk(s, c, view) {
     '</div><div class="build-columns"><section class="build-catalog"><nav class="build-tabs" aria-label="Тип проекта">' +
     button('Построить','buildMode',{mode:'build'},'',view.mode==='build') +
     button('Обучить','buildMode',{mode:'train'},'',view.mode==='train') + '</nav>' +
-    projectGrid(c, view.name, view.mode) +
+    '<label class="catalog-search">Поиск по названию<input id="project-search" type="search" autocomplete="off" ' +
+    'aria-controls="build-options" value="' + esc(view.query || '') + '"></label>' +
+    '<div id="build-options">' + projectGrid(c, view.name, view.mode, view.query) + '</div>' +
     (view.mode === 'train' && s.me.tech.includes('The Wheel') ?
       button('Нанять караван · 40 зол.', 'order', {action:'hireCaravan',id:c.k}) : '') +
     '<div class="build-later">' + button(view.later ? 'Скрыть будущие проекты' : 'Будущие проекты',

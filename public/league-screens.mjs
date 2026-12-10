@@ -1,5 +1,5 @@
 import { improvementResearch } from './plot-yields.mjs';
-import { researchTimes, researchPath, policyPath, cityAttention } from './planning.mjs';
+import { productionTimes, researchTimes, researchPath, policyPath, cityAttention } from './planning.mjs';
 import { timeTag } from './orders-desk.mjs';
 import { portraitClass } from './field-desk.mjs';
 import { rules as R } from './season-rules.mjs';
@@ -18,7 +18,6 @@ import {
   bar,
   yieldDetails
 } from './league-council.mjs';
-import { productionSummary } from './production-desk.mjs';
 
 const ruleAttrs = (type, key) => ' tabindex="0" data-rule="' + type + '" data-key="' + esc(key) + '"';
 const pill = (mark, name, val) =>
@@ -29,10 +28,36 @@ const pill = (mark, name, val) =>
   '</i> ' +
   fmt(val) +
   '</span>';
+function cityNavigation(cities, city, tab) {
+  const sections = [['land', 'Обзор'], ['queue', 'Производство'], ['stats', 'Горожане']];
+  const tabs = sections.map(([key, label]) =>
+    button(label, 'cityTab', {tab:key}, key === tab ? 'active' : '', key === tab)).join('');
+  const cycle = cities.length > 1 ? `<div class="city-cycle">
+    ${button('‹', 'cycleCity', {d:-1}, 'city-arrow').replace('<button ', '<button aria-label="Предыдущий город" ')}
+    <span>${cities.findIndex(c => c.k === city.k) + 1} / ${cities.length}</span>
+    ${button('›', 'cycleCity', {d:1}, 'city-arrow').replace('<button ', '<button aria-label="Следующий город" ')}
+  </div>` : '';
+  return `<div class="city-navigation"><nav class="city-mobile-tabs" aria-label="Разделы города">${tabs}</nav>${cycle}</div>`;
+}
+
+function cityWorkshop(s, c) {
+  const [current, next] = c.queue;
+  const item = R.units[current] || R.buildings[current];
+  const progress = item ? `<div class="work-progress"><label for="city-work-progress">Выполнено</label>
+    <b>${fmt(c.prod)} / ${fmt(item.cost)}</b></div>
+    <progress id="city-work-progress" value="${c.prod}" max="${item.cost}"></progress>` : '';
+  const eta = current && !c.productionHold ? productionTimes(s.me, c, s.season.now, [current])[0] : null;
+  const automated = current && (c.governorProject === current || c.formerGovernorProject === current);
+  const when = c.productionHold ? esc(c.productionHold) : eta != null ? 'Готовность ≈ ' + timeTag(eta) : 'Выберите следующий проект';
+  const icon = item ? `<i class="desk-icon work-portrait ${portraitClass(R.units[current] ? 'units' : 'buildings', current)}" aria-hidden="true"></i>` : '';
+  return `<section class="workshop-project"><header><h3>Производство</h3><span>Очередь ${c.queue.length} / 6</span></header>
+    <div class="work-current">${icon}<div><h4>${current ? esc(titleOf(current)) : 'Очередь свободна'}</h4>
+    <p>${when}${automated ? ' · выбран наместником' : ''}</p></div></div>${progress}
+    ${button('Выбрать проект', 'cityTab', {tab:'queue'}, 'primary wide')}
+    ${next ? '<p>Затем — ' + esc(titleOf(next)) + '</p>' : ''}</section>`;
+}
 export function cityScreen(s, c, k, tab = 'land', projects = '') {
-  const tabs = '<nav class="city-mobile-tabs" aria-label="Разделы города">' +
-    [['land','Земли'],['queue','Производство и найм'],['stats','Горожане']]
-      .map(([key,label]) => button(label,'cityTab',{tab:key},key === tab ? 'active' : '',key === tab)).join('') + '</nav>';
+  const tabs = cityNavigation(s.me.cities, c, tab);
   if (tab === 'queue') return tabs + projects;
   const h = s.me,
     sel = k ?? c.k,
@@ -53,10 +78,6 @@ export function cityScreen(s, c, k, tab = 'land', projects = '') {
           : null
     };
   };
-  const left = '<aside class="city-construction"><h3>Производство</h3><div class="build-summary">' +
-    productionSummary(h,c,s.season.now) + '</div>' +
-    button('Производство и найм', 'cityTab', {tab:'queue'}, 'primary wide') +
-    '</aside>';
   const hexes = plots
     .map((n) => {
       const t = data(n),
@@ -127,22 +148,6 @@ export function cityScreen(s, c, k, tab = 'land', projects = '') {
     landAction = h.gold < 35 ? '<small>Для покупки нужно 35 золота</small>' :
       button('Купить землю · 35 зол.', 'order', { action: 'buyLand', id: c.k, k: sel });
   }
-  const map =
-    '<section class="city-map-area"><div class="city-map-title"><small>Владения города</small><strong>' +
-    esc(c.name) +
-    '</strong></div><div class="city-hexes" aria-label="Земли города">' +
-    hexes +
-    '</div><div class="land-choice context-actions"><span>' +
-    esc(titleOf(data(sel).g)) +
-    '</span> ' +
-    (sel === c.k ? '♜' : landAction) +
-    '</div><div class="city-legend"><span tabindex="0" data-help="С этой земли житель приносит городу пищу, производство и другие доступные доходы.">● Обрабатывается</span><span tabindex="0" data-help="Житель останется на этой земле при смене приоритета. Снять закрепление можно в карточке участка.">◆ Закреплено</span></div><div class="city-cycle">' +
-    button('‹', 'cycleCity', { d: -1 }, 'city-arrow') +
-    '<strong>' +
-    esc(c.name) +
-    '</strong>' +
-    button('›', 'cycleCity', { d: 1 }, 'city-arrow') +
-    '</div></section>';
   const plotsDetail =
     '<div class="plot-detail context-actions"><small>Выбранная земля · ' +
     col(sel) +
@@ -156,6 +161,26 @@ export function cityScreen(s, c, k, tab = 'land', projects = '') {
     yieldDetails(t, h.tech, sel === c.k) +
     landAction +
     '</div>';
+  const council = button(c.governor ? 'Наместник города' : 'Назначить наместника', 'governor', {id:c.k}) +
+    (c.pioneers ? button('Получить поселенца', 'order', {action:'pioneers',id:c.k}) : '') +
+    (c.outfits ? button('Снарядить экспедицию', 'outfit', {id:c.k}, 'council-next') : '');
+  if (tab === 'land') {
+    return tabs + `<div class="city-scroll" tabindex="0" aria-label="Обзор города"><div class="workshop">
+      ${cityWorkshop(s, c)}
+      <section class="workshop-people"><header><h3>Горожане</h3>${button('Управлять', 'cityTab', {tab:'stats'}, 'text-action')}</header>
+        <dl class="city-ledger"><div><dt>Жителей</dt><dd>${c.pop}</dd></div>
+        <div><dt>Запас пищи</dt><dd>${fmt(c.food)} / ${12 + 8*c.pop}</dd></div>
+        <div><dt>Выработка</dt><dd>${fmt(c.yields.production)}/ч</dd></div></dl>
+        <p class="city-priority">Приоритет жителей <b>${esc(statName[c.focus] || statName.food)}</b></p>
+        <div class="city-offices">${council}</div></section>
+      <section class="workshop-map"><header><h3>Земли города</h3><span>Участков во владении · ${c.land.length}</span></header>
+        <div class="city-plotbox"><div class="city-hexes" role="group" aria-label="Земли города">${hexes}</div></div>
+        <div class="land-choice context-actions"><b>${esc(titleOf(t.g))}</b> <span>${col(sel)} / ${latitude(sel)}</span> ${landAction}</div>
+        <div class="city-legend"><span tabindex="0" data-help="Житель получает доходы с этого участка.">● Обрабатывается</span>
+        <span tabindex="0" data-help="Житель остаётся на участке при смене приоритета.">◆ Закреплено</span></div>
+        <details class="land-record"><summary>Сведения об участке</summary>${plotsDetail}</details></section>
+      </div></div>`;
+  }
   const right =
     '<aside class="city-stats"><h3>Горожане</h3>' +
     row('Население', c.pop) +
@@ -238,19 +263,8 @@ export function cityScreen(s, c, k, tab = 'land', projects = '') {
       : '') +
     plotsDetail +
     '</aside>';
-  return (
-    '<nav class="city-council" aria-label="Совет города">' +
-    button(c.governor ? 'Наместник · назначен' : 'Назначить наместника', 'governor', {id:c.k}) +
-    (c.pioneers ? button('Получить поселенца', 'order', {action:'pioneers',id:c.k}) : '') +
-    (c.outfits ? button('Снарядить экспедицию', 'outfit', {id:c.k}, 'council-next') : '') +
-    '</nav>' + tabs + '<div class="city-view" data-tab="' +
-    tab +
-    '">' +
-    left +
-    map +
-    right +
-    '</div>'
-  );
+  return tabs + '<div class="city-scroll residents" tabindex="0" aria-label="Управление горожанами">' +
+    right + '<div class="city-offices">' + council + '</div></div>';
 }
 const researchList = Object.values(R.tech);
 const techPos = (t) => ({ x: 20 + t.column * 198, y: 48 + (t.row - 1) * 41 });

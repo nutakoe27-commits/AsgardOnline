@@ -22,8 +22,7 @@
   box-shadow: 0 4px 16px #08121970;
   text-align: left;
   font:
-    400 13px/1.45 system-ui,
-    sans-serif;
+    400 13px/1.45 var(--ui-font);
   overflow-wrap: anywhere;
 }
 #game-tooltip > span { white-space: pre-line; }

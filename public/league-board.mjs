@@ -22,14 +22,14 @@ import {
 import { unitMark, marchTime } from './league-world.mjs';
 import { SIZE, tile, col, row, ground, freeTown, hash, startHex, distance } from './league-map.mjs';
 export const colors = {
-  Grassland: '#859d52',
-  Plains: '#cba156',
-  Forest: '#39674d',
-  Hill: '#978179',
-  Mountain: '#95aebe',
-  Coast: '#459e9f',
-  Ocean: '#2a607d',
-  Desert: '#cf955b'
+  Grassland: '#a6b691',
+  Plains: '#c4be92',
+  Forest: '#74957b',
+  Hill: '#acaa91',
+  Mountain: '#a8b2ad',
+  Coast: '#7fa7a1',
+  Ocean: '#537e82',
+  Desert: '#c9ac83'
 };
 const SQ = Math.sqrt(3),
   center = (k) => [SQ * (col(k) + (row(k) % 2) * 0.5), 1.5 * row(k)];
@@ -60,6 +60,25 @@ function outline(a, x, y, z) {
     i ? a.lineTo(x1, y1) : a.moveTo(x1, y1);
   }
   a.closePath();
+}
+// Small survey marks distinguish terrain even where neighboring fills are similar.
+const terrainMarks = typeof Path2D === 'undefined' ? {} : {
+  Forest: new Path2D('M-8 3l3-7 3 7m-3-3v6m4-2 3-7 3 7m-3-3v5'),
+  Hill: new Path2D('M-8 3q4-8 9-5m-6 7q4-8 11-7'),
+  Mountain: new Path2D('M-9 5l6-11 7 11m-2-3 3-6 6 9'),
+  Coast: new Path2D('M-8 1q3-3 6 0t6 0m-8 4q3-2 6 0'),
+};
+function drawTerrainMark(ctx, land, x, y, zoom) {
+  const shape = terrainMarks[land];
+  if (!shape || zoom < 25) return;
+  ctx.save();
+  ctx.translate(x - zoom * .37, y + zoom * .31);
+  ctx.scale(zoom / 44, zoom / 44);
+  ctx.lineWidth = 1.15;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#294f4090';
+  ctx.stroke(shape);
+  ctx.restore();
 }
 export class Chart {
   constructor(canvas, onPick, onPan, guide) {
@@ -429,7 +448,7 @@ export class Chart {
       g.lineWidth = 1.5;
       g.stroke();
     }
-    g.font = '600 11px system-ui';
+    g.font = '600 11px "Golos Text", sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     const occupied = [];
@@ -512,7 +531,7 @@ export class Chart {
     }
     const lossLabel = (x, y, loss, color) => {
       if (!loss) return;
-      ctx.font = 'bold 15px system-ui';
+      ctx.font = 'bold 15px "Golos Text", sans-serif';
       ctx.textAlign = 'center';
       ctx.strokeStyle = '#192630';
       ctx.lineWidth = 4;
@@ -555,7 +574,7 @@ export class Chart {
           ctx.arc(0, 0, this.z * 0.24, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-          ctx.font = 'bold ' + Math.max(11, this.z * 0.29) + 'px Georgia';
+          ctx.font = 'bold ' + Math.max(11, this.z * 0.29) + 'px "Golos Text", sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillStyle = '#fff0cf';
@@ -595,7 +614,7 @@ export class Chart {
         }
         lossLabel(tx, ty - this.z * 0.45 - age * 12, e.hit, '#ffd4b5');
         if (e.captured) {
-          ctx.font = 'bold 13px system-ui';
+          ctx.font = 'bold 13px "Golos Text", sans-serif';
           ctx.textAlign = 'center';
           ctx.lineWidth = 4;
           ctx.strokeStyle = '#172c32';
@@ -807,6 +826,7 @@ export class Chart {
       a.strokeStyle = '#122d3b64';
       a.lineWidth = Math.max(0.55, z * 0.018);
       a.stroke();
+      if (flat) drawTerrainMark(a, g, sx, sy, z);
       const water = g === 'Coast' || g === 'Ocean';
       if (t?.v && !this.preview) paintVeil(a, sx, sy, z);
       if (water || t?.river) {
@@ -930,7 +950,7 @@ export class Chart {
       a.stroke();
       a.textAlign = 'center';
       a.textBaseline = 'middle';
-      a.font = 'bold ' + Math.max(11, z * 0.27) + 'px Georgia';
+      a.font = 'bold ' + Math.max(11, z * 0.27) + 'px "Golos Text", sans-serif';
       a.lineWidth = 3;
       a.strokeStyle = '#51372c';
       a.fillStyle = '#fff2d0';
@@ -1127,7 +1147,7 @@ export class Chart {
     }
     for (const [name, x, y, k, pop, remembered] of labels) {
       const fontSize = Math.max(11, z * 0.28);
-      a.font = '600 ' + fontSize + 'px system-ui';
+      a.font = '600 ' + fontSize + 'px "Golos Text", sans-serif';
       a.textAlign = 'center';
       a.textBaseline = 'middle';
       const label = (pop ? pop + '  ' : '') + name,
@@ -1156,7 +1176,7 @@ export class Chart {
         if (!marks.length) continue;
         let cy = sy + z * (t.c || t.village ? 0.82 : 0.62);
         const size = Math.max(9, Math.min(13, z * 0.245));
-        a.font = '700 ' + size + 'px system-ui';
+        a.font = '700 ' + size + 'px "Golos Text", sans-serif';
         a.textBaseline = 'middle';
         a.textAlign = 'left';
         const labels = marks.map(
@@ -1202,7 +1222,7 @@ export class Chart {
       badges.addPath(alert);
       a.fillStyle = '#803527'; a.fill(alert);
       a.strokeStyle = '#ffdc8b'; a.lineWidth = 1.5; a.stroke(alert);
-      a.fillStyle = '#fff2d1'; a.font = 'bold 13px system-ui'; a.textAlign = 'center'; a.textBaseline = 'middle';
+      a.fillStyle = '#fff2d1'; a.font = 'bold 13px "Golos Text", sans-serif'; a.textAlign = 'center'; a.textBaseline = 'middle';
       a.fillText('!', x, y);
       a.restore();
     }
@@ -1217,7 +1237,7 @@ export class Chart {
       a.strokeStyle = '#b2f0dc';
       a.lineWidth = 2;
       a.stroke(suggestionBadge);
-      a.font = 'bold 13px system-ui';
+      a.font = 'bold 13px "Golos Text", sans-serif';
       a.fillStyle = '#f6fff5';
       a.textAlign = 'center';
       a.textBaseline = 'middle';
