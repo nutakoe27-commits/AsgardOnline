@@ -88,6 +88,7 @@
 .unit-caption { display: grid; min-width: 0; gap: 1px; align-content: center; }
 #unit-duty { font-size: .79rem; line-height: 1.15; font-weight: 500; color: var(--ui-ice); }
 .atlas #actor-card #unit-status { color: var(--ui-soft); }
+.atlas #actor-card .line strong, .atlas #actor-card time { color: var(--ui-text); }
 .atlas #actor-card #panel .more-orders { color: var(--ui-ice); font-weight: 600; background: transparent; border-style: dashed; }
 .atlas #weapon-status :is(.weapon-ready,.plan-blocked), .atlas #weapon-status small { color: var(--ui-soft); }
 .atlas #weapon-status .plan-blocked { color: var(--ui-danger); }
