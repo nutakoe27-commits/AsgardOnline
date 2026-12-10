@@ -632,7 +632,7 @@ function openMapProduction(city, from = null) {
   $('map-city-projects').scrollTop = 0;
   $('map-city-title').focus({preventScroll:true});
 }
-function returnFromCity() {
+async function returnFromCity() {
   if (!mapProduction) return;
   const {city, receipt, view, from} = mapProduction;
   const c = s.me.cities.find(v => v.k === city);
@@ -650,7 +650,16 @@ function returnFromCity() {
     }, 4000);
   }
   render();
-  if (from) return open(from);
+  if (from) {
+    await open(from.section);
+    const list = $('sheet-body');
+    list.scrollTop = from.scroll;
+    const queue = [...list.querySelectorAll('[data-act="cityQueue"]')].find(
+      button => JSON.parse(button.dataset.args).id === city
+    );
+    (queue || $('close')).focus({preventScroll:true});
+    return;
+  }
   $('map').focus({preventScroll:true});
 }
 function renderMapProduction(h) {
@@ -1600,9 +1609,14 @@ for (const [view,label] of councilSections) {
 }
 sectionSelect.onchange = () => open(sectionSelect.value);
 
+let researchScroll = null;
 function sheet(kind, title, kicker, html) {
   closeMapProduction();
   const entering = !dlg.open || modal !== kind;
+  if (entering && modal === 'science' && dlg.open && !councilNav.hidden) {
+    const tree = dlg.querySelector('.tree-scroll');
+    if (tree) researchScroll = [tree.scrollLeft, tree.scrollTop];
+  }
   modal = kind;
   $('city-supply').hidden = !(kind === 'city' && hasCitySupplies());
   dlg.dataset.view = kind;
@@ -2033,9 +2047,9 @@ async function open(kind, id = null) {
     return;
   }
   if (kind === 'science') {
-    const old = dlg.open && modal === kind ? document.querySelector('.tree-scroll') : null,
-      pos = old ? [old.scrollLeft, old.scrollTop] : null;
-    if (!old) techChoice = R.tech[id] ? id : h.target || h.research[0] || h.tech.at(-1);
+    const old = dlg.open && modal === kind ? document.querySelector('.tree-scroll') : null;
+    const pos = old ? [old.scrollLeft, old.scrollTop] : dlg.open && !id ? researchScroll : null;
+    if (!old && !pos) techChoice = R.tech[id] ? id : h.target || h.research[0] || h.tech.at(-1);
     sheet(kind, 'Древо технологий', 'Наука · ' + fmt(h.science), scienceScreen(h, techChoice, s.season.now));
     navigateResearch(dlg.querySelector('.tree-scroll'));
     drawTechLinks($('tech-links'), h);
@@ -2223,7 +2237,7 @@ document.addEventListener('click', async (e) => {
     const city = s.me.cities.find(c => c.k === a.id);
     if (!city) return open('governors');
     if (mentoring() || s.season.finished || s.me.defeated) return open('city', city.k);
-    const from = modal === 'governors' ? 'governors' : 'empire';
+    const from = { section: modal === 'governors' ? 'governors' : 'empire', scroll: $('sheet-body').scrollTop };
     dlg.close();
     openMapProduction(city, from);
     return;
@@ -2738,6 +2752,7 @@ $('close').onclick = () => {
 };
 dlg.onclose = () => {
   if (dlg.open) return;
+  researchScroll = null;
   modal = '';
   modalId = null;
   updateGuide();

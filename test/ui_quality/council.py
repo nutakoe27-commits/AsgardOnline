@@ -9,7 +9,7 @@ from playwright.sync_api import expect, sync_playwright
 SIZES = [(1440, 900), (1280, 720), (390, 844), (360, 740), (844, 390),
          (800, 700), (801, 700), (900, 520), (900, 521)]
 SECTIONS = ["science", "governors", "science", "empire", "policy", "faith",
-            "ranking", "settings", "book"]
+            "ranking", "settings", "book", "governors"]
 
 
 def measure(origin, directory, engine, executable, verify):
@@ -46,6 +46,24 @@ def measure(origin, directory, engine, executable, verify):
                 if width in (1440, 390) and index < 2:
                     page.screenshot(path=directory / f"{engine}-{width}-{view}.png",
                                     animations="disabled")
+                if verify and index == 0:
+                    page.locator("#study-jump").select_option("Sailing")
+                    tree = page.locator(".tree-scroll")
+                    tree.evaluate("el => el.scrollTo(560, 60)")
+                    study_position = tree.evaluate("el => [el.scrollLeft, el.scrollTop]")
+                if verify and view == "governors" and index > 2:
+                    queue = page.locator('.city-record [data-act="cityQueue"]').last
+                    queue.scroll_into_view_if_needed()
+                    city_args = queue.get_attribute("data-args")
+                    city_scroll = page.locator("#sheet-body").evaluate("el => el.scrollTop")
+                    queue.tap() if touch else queue.click()
+                    page.locator("#map-city-return").click()
+                    expect(sheet).to_have_attribute("data-view", "governors")
+                    expect(page.locator(":focus")).to_have_attribute("data-args", city_args)
+                    assert abs(page.locator("#sheet-body").evaluate("el => el.scrollTop") - city_scroll) <= 1
+                if verify and index == 2:
+                    expect(page.locator("#study-jump")).to_have_value("Sailing")
+                    assert page.locator(".tree-scroll").evaluate("el => [el.scrollLeft, el.scrollTop]") == study_position
                 if baseline and verify:
                     for part, rect in positions.items():
                         # Title text may have a different intrinsic width.

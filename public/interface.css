@@ -250,11 +250,6 @@
 #sheet .pantheon-list { grid-template-columns: repeat(auto-fit,minmax(155px,1fr)); gap: 5px; }
 #sheet .pantheon-list button { min-height: 42px; text-align: left; }
 #sheet .pantheon-list button[aria-pressed=true] { border-color: var(--ui-ice); color: var(--ui-ice); }
-@media (min-width:801px) and (min-height:521px) {
-  #sheet[open]:is([data-view=empire],[data-view=governors],[data-view=faith],[data-view=settings],[data-view=ranking]):has(#council-nav:not([hidden])) {
-    width: min(94vw,1080px); height: min(82dvh,670px);
-  }
-}
 @media (max-width:680px) {
   .empire-totals { margin-bottom: 12px; }
   .empire-totals button { padding: 8px 4px; text-align: center; }
