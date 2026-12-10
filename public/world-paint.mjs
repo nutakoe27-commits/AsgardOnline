@@ -271,6 +271,21 @@ export class WorldPaint {
     this.flatSprites.set(key, sprite);
     return sprite;
   }
+  plotMark(ctx, group, name, x, y, r) {
+    const resource = group === 'resources';
+    const ink = resource ? '#674a29' : '#305a5b';
+    ctx.save();
+    ctx.fillStyle = resource ? '#fff1cb' : '#e3eadc';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = Math.max(1, r * .09);
+    ctx.beginPath();
+    if (resource) ctx.arc(x, y, r, 0, Math.PI * 2);
+    else ctx.roundRect(x - r, y - r, 2 * r, 2 * r, r * .19);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    this.token(ctx, group, name, x, y, r * (this.schematic ? .94 : 1.16), ink, resource ? '◆' : '⚒');
+  }
   token(ctx, group, name, x, y, r, ink, fallback, era = this.era) {
     const unit = unitPieceCell(group, name);
     if (this.schematic) {

@@ -841,7 +841,8 @@ export class Chart {
       const site = displayTile?.v ? (displayTile.c || displayTile.camp || displayTile.village) : displayTile?.remembered;
       const symbol = displayTile && (groundSymbol(displayTile, site) ||
         (flat && displayTile.v && displayTile.ford && !site ? ['sites', 'Ford'] : null));
-      const base = baseForPiece(site ? ['sites'] : symbol);
+      const fieldMark = symbol && (symbol[0] === 'resources' || symbol[0] === 'improvements');
+      const base = fieldMark ? null : baseForPiece(site ? ['sites'] : symbol);
       if (base !== null) {
         const r = z * .97;
         this.art.cell(a, 'piece-bases', base, sx - SQ * r / 2, sy - r, SQ * r, 2 * r, 0);
@@ -886,25 +887,25 @@ export class Chart {
       if (symbol) {
         const [group, name] = symbol;
         const shared = t.v && (t.units?.length || t.raider);
-        let r = z * (shared ? .47 : .72);
-        let x = shared ? sx - z * .27 : sx;
-        let y = sy - z * .05;
-        const improvement = flat && z >= 26 && t.v && group === 'resources' && t.work?.improvement;
-        if (flat) {
-          r = z * (shared ? .33 : .47);
-          x = shared ? sx - z * .42 : sx;
-          if (improvement) {
-            if (!shared) x -= z * .16;
-            y -= z * .10;
+        if (group === 'resources' || group === 'improvements') {
+          if (!shared || z >= 26) {
+            const work = z >= 26 && t.v && group === 'resources' && t.work?.improvement;
+            const r = z * (shared ? .23 : work ? .31 : .40);
+            const x = sx - z * (shared ? .44 : work ? .35 : 0);
+            const y = sy - z * (shared && work ? .32 : .10);
+            this.art.plotMark(a, group, name, x, y, r);
+            if (work) {
+              const workX = shared ? x : sx + z * .35;
+              const workY = shared ? sy + z * .19 : y;
+              this.art.plotMark(a, 'improvements', work, workX, workY, r);
+            }
+            if (t.v && group === 'resources' && R.resources[name]?.resourceType !== 'Bonus')
+              particles('gleam', x + r * .44, y - r * .55, grain);
           }
+        } else {
+          const r = z * (flat ? .47 : .65);
+          this.art.token(a, group, name, shared ? sx - z * .40 : sx, sy - z * .06, r, '#38291c', '◆');
         }
-        this.art.token(a, group, name, x, y, r, '#38291c', '◆');
-        if (improvement) {
-          const workX = sx + z * (shared ? -.39 : .30);
-          this.art.token(a, 'improvements', improvement, workX, sy + z * .20, z * .22, '#33454c', '⚒');
-        }
-        if (t.v && group === 'resources' && R.resources[name]?.resourceType !== 'Bonus')
-          particles('gleam', x + r * 0.44, sy - r * 0.55, grain);
       }
       if (!t.v) {
         if (t.remembered) {
@@ -967,13 +968,14 @@ export class Chart {
         t.units?.[0];
       const ink = houseInk(c?.owner ?? u?.owner ?? t.owner, self);
       const settled = c || t.village || t.camp;
-      const shared = settled || ((u || t.raider) && symbol);
+      const shared = settled || ((u || t.raider) && symbol && z >= 26);
       const companion = u && t.units.find(v => v.id !== u.id);
       const paired = companion && (flat || (t.units.length === 2 &&
         [u.type, companion.type].some(type => ['Settler', 'Worker', 'Caravan'].includes(type))));
       const occupied = u || t.raider;
       let r = Math.max(8, z * (settled ? .46 : shared ? .53 : .67));
-      let siteX = sx - (u ? z * .12 : 0), siteY = sy - z * .12, siteRadius = z * .70;
+      let siteX = sx - (occupied ? z * .33 : 0), siteY = sy - z * .12;
+      let siteRadius = z * (occupied ? .44 : .70);
       let labelY = sy + z * .46;
       if (flat) {
         r = Math.max(9, z * (shared || paired ? .50 : .65));

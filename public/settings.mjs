@@ -33,7 +33,7 @@ export function graphicsPanel() {
       <span>Детализированная графика</span>
       <input type="checkbox" data-detailed-graphics aria-describedby="graphics-hint" ${detailedGraphics ? 'checked' : ''}>
     </label>
-    <p id="graphics-hint">Снимите флажок, чтобы видеть схематичную карту с условными знаками.</p>
+    <p id="graphics-hint">Снимите флажок, чтобы видеть схематичную карту с условными знаками. В обоих видах круг обозначает ресурс, квадрат — улучшение земли.</p>
   </fieldset>`;
 }
 
