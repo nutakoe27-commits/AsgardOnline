@@ -1165,7 +1165,7 @@ export class Chart {
       a.fillText(label, x, y);
     }
     a.textBaseline = 'alphabetic';
-    if (!this.preview) {
+    if (!this.preview && this.showPlotYields !== false) {
       a.save();
       for (const { t, sx, sy } of objects) {
         if (!t.v || (!this.yields && (!t.n || z < 26))) continue;

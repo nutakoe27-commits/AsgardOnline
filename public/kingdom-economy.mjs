@@ -1,0 +1,142 @@
+export const materials = {
+  provisions: 'Провизия',
+  timber: 'Древесина',
+  stone: 'Камень',
+  iron: 'Железо',
+  silver: 'Серебро',
+};
+
+export const accounts = {
+  knowledge: 'Знания',
+  influence: 'Влияние',
+  favour: 'Благосклонность',
+  glory: 'Слава',
+};
+
+export const jobs = {
+  farming: 'Хозяйство',
+  logging: 'Лесозаготовка',
+  mining: 'Горное дело',
+  craft: 'Ремесло',
+  trade: 'Торговля',
+  building: 'Строительство',
+};
+
+const materialKeys = Object.keys(materials);
+const emptyMaterials = () => Object.fromEntries(materialKeys.map((key) => [key, 0]));
+const baseCapacity = { provisions: 1000, timber: 1000, stone: 1000, iron: 500, silver: 5000 };
+const seasons = [
+  { id: 'spring', label: 'Весна', harvest: 110 },
+  { id: 'summer', label: 'Лето', harvest: 130 },
+  { id: 'autumn', label: 'Осень', harvest: 150 },
+  { id: 'winter', label: 'Зима', harvest: 50 },
+];
+
+export function timeOfYear(tick, ticksPerSeason) {
+  return seasons[Math.floor(tick / ticksPerSeason) % seasons.length];
+}
+
+export const outposts = {
+  farm: { label: 'Ферма', art: 'Farm', work: 4, cost: { timber: 60, stone: 10, silver: 20 }, job: 'farming', material: 'provisions', yield: 6 },
+  fishery: { label: 'Рыбацкая пристань', art: 'Fishing Boats', work: 4, cost: { timber: 70, silver: 20 }, job: 'farming', material: 'provisions', yield: 5 },
+  logging: { label: 'Лесозаготовочный лагерь', art: 'Lumber Mill', work: 4, cost: { timber: 80, stone: 20, silver: 30 }, job: 'logging', material: 'timber', yield: 6 },
+  quarry: { label: 'Каменоломня', art: 'Quarry', work: 5, cost: { timber: 70, stone: 10, silver: 20 }, job: 'mining', material: 'stone', yield: 6 },
+  mine: { label: 'Железная шахта', art: 'Mine', work: 6, cost: { timber: 100, stone: 50, silver: 30 }, job: 'mining', material: 'iron', yield: 5 },
+  pasture: { label: 'Скотный двор', art: 'Pasture', work: 4, cost: { timber: 60, silver: 30 }, job: 'farming', material: 'provisions', yield: 4 },
+};
+
+export const buildings = {
+  granary: { label: 'Амбар', art: 'Granary', work: 5, cost: { timber: 70, stone: 20 }, storage: { provisions: 400 } },
+  storehouse: { label: 'Склад', work: 5, cost: { timber: 60, stone: 45 }, storage: { timber: 400, stone: 400, iron: 200 } },
+  treasury: { label: 'Казначейство', work: 6, cost: { timber: 45, stone: 75, silver: 60 }, storage: { silver: 1500 }, capitalOnly: true },
+  longhouse: { label: 'Длинный дом', work: 5, cost: { timber: 70, stone: 25 }, housing: 6 },
+  well: { label: 'Колодец', work: 3, cost: { timber: 25, stone: 35 }, growth: 1 },
+  palisade: { label: 'Частокол', work: 5, cost: { timber: 80 }, fortification: 1 },
+  barracks: { label: 'Казармы', work: 6, cost: { timber: 120, stone: 60, iron: 15, silver: 40 }, specialty: 'military' },
+  smithy: { label: 'Кузница', work: 6, cost: { timber: 100, stone: 80, iron: 20, silver: 50 }, specialty: 'craft' },
+  market: { label: 'Рынок', work: 5, cost: { timber: 100, stone: 40, silver: 80 }, specialty: 'trade' },
+  shipyard: { label: 'Верфь', work: 8, cost: { timber: 200, stone: 60, iron: 30, silver: 100 }, specialty: 'sea' },
+  shrine: { label: 'Святилище', work: 7, cost: { timber: 80, stone: 150, silver: 60 }, specialty: 'faith' },
+  workshop: { label: 'Мастерская', work: 7, cost: { timber: 110, stone: 75, silver: 55 }, specialty: 'building' },
+};
+
+export function terrainWork(terrain, deposit) {
+  if (deposit === 'Iron') return { project: 'mine', yield: 2 };
+  if (deposit === 'Cattle' || deposit === 'Sheep') return { project: 'pasture', yield: 2 };
+  if (terrain === 'Forest') return { project: 'logging', yield: 3 };
+  if (terrain === 'Mountain' || terrain === 'Hill') return { project: 'quarry', yield: 3 };
+  if (terrain === 'Coast') return { project: 'fishery', yield: 2 };
+  if (terrain === 'Grassland' || terrain === 'Plains') return { project: 'farm', yield: 3 };
+  return null;
+}
+
+export function freeWorkers(city) {
+  return city.population - city.recruited - Object.values(city.workers).reduce((sum, n) => sum + n, 0);
+}
+
+export function setWorkers(city, job, count) {
+  if (!Object.hasOwn(jobs, job) || !Number.isSafeInteger(count) || count < 0 ||
+      count > freeWorkers(city) + (city.workers[job] || 0))
+    throw Error('Нет свободных жителей для такого распределения.');
+  city.workers[job] = count;
+}
+
+export function canPay(stock, cost) {
+  return materialKeys.every((key) => stock[key] >= (cost[key] || 0));
+}
+
+export function payMaterials(stock, cost) {
+  if (!canPay(stock, cost)) throw Error('В хранилище не хватает ресурсов.');
+  for (const key of materialKeys) stock[key] -= cost[key] || 0;
+}
+
+export function storageCapacity(cities) {
+  const capacity = { ...baseCapacity };
+  for (const city of cities)
+    for (const kind of city.buildings) {
+      const storage = buildings[kind]?.storage;
+      if (storage) for (const [key, extra] of Object.entries(storage)) capacity[key] += extra;
+    }
+  return capacity;
+}
+
+export function constructionPower(city) {
+  const bonus = city.buildings.includes('workshop') ? 1 : 0;
+  return 1 + city.workers.building + bonus;
+}
+
+// Each worker has one assignment. Work on a richer plot takes precedence over
+// the same job on a less productive plot, including when a route is disrupted.
+export function cityIncome(city, plots) {
+  const income = emptyMaterials();
+  const remaining = { ...city.workers };
+  for (const plot of [...plots].sort((a, b) => b.yield - a.yield || a.k - b.k)) {
+    if (!remaining[plot.job] || !plot.yield) continue;
+    remaining[plot.job]--;
+    income[plot.material] += plot.yield;
+  }
+  income.silver += city.workers.trade * (city.buildings.includes('market') ? 3 : 1);
+  return income;
+}
+
+export function stockChange(cities, workByCity, armies, season) {
+  const production = emptyMaterials();
+  const consumption = emptyMaterials();
+  for (const city of cities) {
+    const income = cityIncome(city, workByCity.get(city.k) || []);
+    for (const key of materialKeys) production[key] += income[key];
+    consumption.provisions += city.population - city.recruited;
+  }
+  production.provisions *= season.harvest / 100;
+  for (const army of armies) consumption.provisions += army.upkeep;
+  return { production, consumption };
+}
+
+export function storeIncome(stock, capacity, { production, consumption }) {
+  const result = {};
+  for (const key of materialKeys) {
+    const value = stock[key] + production[key] - consumption[key];
+    result[key] = Math.round(Math.max(0, Math.min(capacity[key], value)) * 100) / 100;
+  }
+  return result;
+}

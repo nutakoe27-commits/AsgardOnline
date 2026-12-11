@@ -3,6 +3,7 @@ import { sheetNames } from '../public/map-art.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 const destination = process.argv[2];
 const scenario = ['guide', 'trade', 'siege', 'valley', 'scout-city'].includes(process.argv[3]) ? process.argv[3] : 'realm';
+const kingdom = process.argv[3] === 'kingdom';
 if (!destination) throw Error('Укажите путь к HTML-файлу.');
 const root = new URL('../', import.meta.url),
   read = (p) => readFile(new URL(p, root), 'utf8');
@@ -49,7 +50,8 @@ for (const name of [
   'league-world',
   'league-screens',
   'league-council',
-  'league'
+  'league',
+  ...(kingdom ? ['kingdom-economy', 'kingdom-engine', 'kingdom'] : []),
 ]) {
   let code = (await read('public/' + name + '.mjs'))
     .replace(/from (['"])\.\/([\w-]+)\.mjs\1/g, "from 'atlas/$2'")
@@ -65,7 +67,7 @@ for (const name of [
   }
   imports['atlas/' + name] = 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
 }
-let css =
+let css = kingdom ? (await read('public/map-art.css')) + '\n' + (await read('public/kingdom.css')) :
   (await read('public/league.css')) +
   '\n' +
   (await read('public/hover-help.css')) +
@@ -80,7 +82,8 @@ for (const art of ['fjord', 'company', 'workshops', 'menu-atlas-coast', 'menu-se
   css = css.replaceAll('/' + art + '.webp', 'data:image/webp;base64,' + webp.toString('base64'));
 }
 const icon = await read('public/favicon.svg');
-const html = (await read('public/league.html'))
+const entry = kingdom ? 'kingdom' : 'league';
+const html = (await read('public/' + entry + '.html'))
   .replace('<script type="module" src="/visit.mjs"></script>', '')
   .replace(/<html\b/, '<html data-training="true" data-scenario="' + scenario + '"')
   .replace(/<link rel="stylesheet"[^>]+>/, () => '<style>' + css + '</style>')
@@ -91,14 +94,15 @@ const html = (await read('public/league.html'))
   .replace(/<link rel="stylesheet" href="\/actions.css"\s*\/?>/, '')
   .replace(/<link rel="stylesheet" href="\/interface.css"\s*\/?>/, '')
   .replace(/<link rel="stylesheet" href="\/parchment.css"\s*\/?>/, '')
+  .replace(/<link rel="stylesheet" href="\/kingdom.css"\s*\/?>/, '')
   .replace('/favicon.svg', 'data:image/svg+xml;base64,' + Buffer.from(icon).toString('base64'))
   .replace('href="/"', 'href="https://asgardmmo.online/"')
   .replace('href="/chronicles"', 'href="https://asgardmmo.online/chronicles"')
   .replace(
-    /<script type="module" src="\/league.mjs"><\/script>/,
+    '<script type="module" src="/' + entry + '.mjs"></script>',
     () =>
       '<script type="importmap">' +
       JSON.stringify({ imports }) +
-      '</script><script type="module">import "atlas/league";</script>'
+      '</script><script type="module">import "atlas/' + entry + '";</script>'
   );
 await writeFile(destination, html);

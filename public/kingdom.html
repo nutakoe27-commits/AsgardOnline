@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru" data-interface="kingdom">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#e8dcc5">
+    <title>Асгард Онлайн · Королевство</title>
+    <link rel="icon" href="/favicon.svg">
+    <link rel="stylesheet" href="/map-art.css">
+    <link rel="stylesheet" href="/kingdom.css">
+  </head>
+  <body>
+    <header class="kingdom-bar">
+      <a class="kingdom-brand" href="/" aria-label="Асгард · главное меню">
+        <span aria-hidden="true">ᛟ</span> <b>Асгард</b>
+      </a>
+      <nav id="resources" aria-label="Материальные запасы"></nav>
+      <button id="advance" class="primary" type="button">Следующий ход</button>
+      <a id="kingdom-mode" href="/kingdom?mode=shared">Общий мир</a>
+    </header>
+    <p id="entry-error" role="status" hidden></p>
+    <main>
+      <nav class="kingdom-nav" aria-label="Навигация по королевству">
+        <button id="capital" type="button">Столица</button>
+        <button id="companies" type="button">Дружины</button>
+        <button id="mine-location" type="button">Железо</button>
+        <button id="events" type="button" aria-controls="journal">События</button>
+      </nav>
+      <section id="map-zone" aria-label="Карта королевства">
+        <canvas id="map" tabindex="0" aria-label="Карта. Стрелки выбирают соседний гекс, плюс и минус меняют масштаб."></canvas>
+        <canvas id="world-atmosphere" aria-hidden="true"></canvas>
+        <canvas id="march-routes" aria-hidden="true"></canvas>
+        <canvas id="combat-effects" aria-hidden="true"></canvas>
+        <p id="season"></p>
+        <div class="map-tools">
+          <button id="zoom-in" type="button" aria-label="Приблизить">+</button>
+          <button id="zoom-out" type="button" aria-label="Отдалить">−</button>
+        </div>
+      </section>
+      <aside class="kingdom-desk" aria-label="Выбранный объект">
+        <p id="feedback" role="status" hidden></p>
+        <div id="selection"></div>
+      </aside>
+    </main>
+    <dialog id="journal" aria-labelledby="journal-title">
+      <header><h2 id="journal-title">События королевства</h2><form method="dialog"><button>Закрыть</button></form></header>
+      <ol id="event-list"></ol>
+    </dialog>
+    <script type="module" src="/kingdom.mjs"></script>
+  </body>
+</html>
