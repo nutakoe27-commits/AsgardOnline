@@ -70,7 +70,7 @@ export function ritualStatus(world, house, kind) {
   if (!god) return 'Неизвестный ритуал.';
   if (!sanctuary(world, house)) return 'Постройте святилище.';
   const pantheon = pantheonOf(house);
-  if (pantheon.cooldown[kind] > world.tick) return 'До восстановления: ' + (pantheon.cooldown[kind] - world.tick) + ' игр. ч';
+  if (pantheon.cooldown[kind] > world.tick) return 'Восстановление · ' + (pantheon.cooldown[kind] - world.tick) + ' игр. ч';
   if (Object.keys(gods).filter((key) => blessing(world, house, key)).length >= 3)
     return 'Уже действуют три благословения.';
   if (house.accounts.favour < god.favour || !canPay(house.stock, { [god.material]: god.amount }))

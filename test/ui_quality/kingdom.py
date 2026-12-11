@@ -168,6 +168,10 @@ def shared_atlas(args, browser):
                     expect(page.locator(".unit-queue li")).to_have_count(3)
                     expect(page.locator(".queue-time [data-eta]").first).to_have_text(re.compile(r"19:(3[7-9]|40)"))
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+                    if width < 700:
+                        for item in page.locator(".kingdom-utilities button").all():
+                            target = item.bounding_box()
+                            assert target["width"] >= 44 and target["height"] >= 44, target
                     page.wait_for_load_state("networkidle")
                     page.screenshot(path=args.output / f"atlas-{width}.png", animations="disabled")
                     if width < 700:

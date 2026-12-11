@@ -219,7 +219,7 @@ dialog p + p { margin-top: 8px; }
   #season small { font-size: .68rem; }
   #season i { font-size: 1.15rem; }
   .kingdom-utilities { padding-left: 0; gap: 0; }
-  .kingdom-utilities button { min-width: 34px; }
+  .kingdom-utilities button { min-width: 44px; min-height: 44px; }
   #resources { flex: 1 0 100%; order: 2; border-top: 1px solid var(--rule); }
   #resources button { font-size: .9rem; padding-inline: 3px; justify-content: center; }
   #resources small { font-size: .62rem; }
