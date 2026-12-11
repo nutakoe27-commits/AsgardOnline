@@ -8,6 +8,7 @@
     <link rel="icon" href="/favicon.svg">
     <link rel="stylesheet" href="/map-art.css">
     <link rel="stylesheet" href="/kingdom.css">
+    <link rel="stylesheet" href="/kingdom-hints.css">
   </head>
   <body>
     <header class="kingdom-bar">
@@ -54,6 +55,7 @@
               <button id="zoom-in" type="button" aria-label="Приблизить" title="Приблизить">+</button>
               <button id="zoom-out" type="button" aria-label="Отдалить" title="Отдалить">−</button>
               <button id="capital" type="button" aria-label="К столице" title="К столице">⌖</button>
+              <button id="return-unit" type="button" aria-label="Вернуться к дружине" title="Вернуться к дружине · F" hidden>↶</button>
             </div>
           </div>
           <nav id="layer" aria-label="Слой карты">
@@ -87,6 +89,7 @@
       <p>Нажмите на гекс, чтобы увидеть землю и все объекты. Выберите дружину, затем движение или атаку. Карта отметит доступные цели.</p>
       <p>Перетаскивайте карту или нажимайте стрелки. Колесо и клавиши + и − меняют масштаб. Кнопка ⌖ возвращает к столице.</p>
       <p>На телефоне можно выбрать размер карточки. На большом экране разделы доступны по клавишам, указанным в подсказках навигации.</p>
+      <p>Для быстрого возврата к последней дружине нажмите ↶ или F. Подсказки открываются при наведении, с клавиатуры или удержанием на телефоне.</p>
     </dialog>
     <dialog id="kingdom-settings" aria-labelledby="settings-title">
       <header><h2 id="settings-title">Настройки</h2><form method="dialog"><button>Закрыть</button></form></header>

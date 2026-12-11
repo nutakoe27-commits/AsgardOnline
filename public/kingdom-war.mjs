@@ -5,7 +5,8 @@ import { heroFrom } from './kingdom-heroes.mjs';
 import { follows } from './kingdom-progress.mjs';
 
 export const companies = {
-  scout: { label: 'Разведчики', art: 'Scout', people: 4, upkeep: 1, attack: 4, defence: 5, role: 'light' },
+  scout: { label: 'Разведчики', art: 'Scout', people: 4, upkeep: 1, attack: 4, defence: 5, role: 'light',
+    work: 3, cost: { timber: 10, silver: 10 }, canAutoScout: true },
   levy: { label: 'Ополчение', art: 'Warrior', people: 6, upkeep: 2, attack: 7, defence: 8, role: 'light',
     work: 4, cost: { timber: 15, iron: 5, silver: 10 } },
   spears: { label: 'Копейщики', art: 'Spearman', people: 6, upkeep: 2, attack: 10, defence: 12, role: 'spear',
@@ -21,7 +22,7 @@ export const companies = {
   archers: { label: 'Лучники', art: 'Archer', people: 6, upkeep: 2, attack: 12, defence: 4, role: 'bow', range: 2,
     work: 5, cost: { timber: 35, iron: 5, silver: 25 }, building: 'barracks' },
   cavalry: { label: 'Конные разведчики', art: 'Horseman', people: 6, upkeep: 3, attack: 9, defence: 7, role: 'horse',
-    work: 6, cost: { timber: 25, iron: 15, silver: 45 }, building: 'stable' },
+    work: 6, cost: { timber: 25, iron: 15, silver: 45 }, building: 'stable', canAutoScout: true },
   drakkar: { label: 'Драккар', art: 'Trireme', people: 7, upkeep: 5, attack: 12, defence: 9, role: 'ship', naval: true,
     work: 8, cost: { timber: 180, iron: 25, silver: 80 }, building: 'shipyard' },
   raiders: { label: 'Налётчики', art: 'Warrior', people: 5, upkeep: 2, attack: 8, defence: 8, role: 'light' },

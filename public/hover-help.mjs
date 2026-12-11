@@ -2,7 +2,9 @@ const HOVER_DELAY_MS = 1500;
 const TOUCH_HOLD_MS = 800;
 
 // One tooltip for the page, including controls added by a later game update.
-export function installHelp(describe, extra = '') {
+export function installHelp(describe, extra = '', {
+  hoverDelay = HOVER_DELAY_MS, focusDelay = hoverDelay, touchDelay = TOUCH_HOLD_MS, focusVisible = false,
+} = {}) {
   const selector = [
     'button',
     'a[href]',
@@ -104,7 +106,7 @@ export function installHelp(describe, extra = '') {
         show();
         if (source === 'touch' && press && !tip.hidden) swallow = { id: press.id, el: anchor };
       },
-      source === 'touch' ? TOUCH_HOLD_MS : HOVER_DELAY_MS
+      source === 'touch' ? touchDelay : source === 'focus' ? focusDelay : hoverDelay
     );
   }
   function enter(el, p, how) {
@@ -246,7 +248,7 @@ export function installHelp(describe, extra = '') {
   document.addEventListener(
     'focusin',
     (e) => {
-      if (keyboard) enter(targetAt(e.target), null, 'focus');
+      if (keyboard || (focusVisible && e.target.matches?.(':focus-visible'))) enter(targetAt(e.target), null, 'focus');
     },
     true
   );

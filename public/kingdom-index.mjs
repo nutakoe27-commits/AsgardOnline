@@ -39,12 +39,15 @@ function hasPendingOrder(unit) {
 
 export const pendingCompanies = (world) => indexes.has(world) ? [...indexes.get(world).pending].sort(bySerial) :
   Object.values(world.companies).filter(hasPendingOrder);
+const scouting = (unit) => unit.autoScout && unit.autoScout.status !== 'paused';
+export const scoutingCompanies = (world) => indexes.has(world) ? [...indexes.get(world).scouts].sort(bySerial) :
+  Object.values(world.companies).filter(scouting);
 
 // The shared world's entities are indexed in memory. Derived data never enters the checkpoint.
 export function indexKingdom(world, influence) {
   const index = {
     influence, cities: new Map(), claims: new Map(), outposts: new Map(), projects: new Map(),
-    companies: new Map(), positions: new Map(), pending: new Set(), work: new Map(),
+    companies: new Map(), positions: new Map(), pending: new Set(), scouts: new Set(), work: new Map(),
   };
   indexes.set(world, index);
   for (const city of Object.values(world.cities)) placeCity(world, city);
@@ -120,6 +123,7 @@ export function clearCompany(world, unit) {
   remove(index.companies, unit.house, unit);
   remove(index.positions, unit.k, unit);
   index.pending.delete(unit);
+  index.scouts.delete(unit);
 }
 
 export function moveCompany(world, unit, k) {
@@ -132,10 +136,13 @@ export function moveCompany(world, unit, k) {
 }
 
 export function trackCompanyOrders(world, unit) {
-  const pending = indexes.get(world)?.pending;
-  if (!pending) return;
-  if (hasPendingOrder(unit) && Object.hasOwn(world.companies, unit.id)) pending.add(unit);
-  else pending.delete(unit);
+  const index = indexes.get(world);
+  if (!index) return;
+  const present = Object.hasOwn(world.companies, unit.id);
+  if (present && hasPendingOrder(unit)) index.pending.add(unit);
+  else index.pending.delete(unit);
+  if (present && scouting(unit)) index.scouts.add(unit);
+  else index.scouts.delete(unit);
 }
 
 export function terrainProfile(world, k, compute) {

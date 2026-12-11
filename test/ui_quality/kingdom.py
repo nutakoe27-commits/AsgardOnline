@@ -56,6 +56,8 @@ def offline_journey(page, path, width, zoom):
     for _ in range(3):
         page.get_by_role("button", name="Движение", exact=True).click()
         choose_offset(page, zoom, 1, 0)
+        expect(page.locator("#route-preview")).to_contain_text("около")
+        page.get_by_role("button", name="Отправить", exact=True).click()
         expect(page.locator(".unit-queue li")).to_have_count(1)
         page.clock.fast_forward(PULSE)
     choose_offset(page, zoom, 0.5, -1)
@@ -104,7 +106,6 @@ def shared_journey(page, context, origin, name, zoom):
     expect(page.get_by_text("В очереди · Железная шахта")).to_be_visible()
     page.wait_for_load_state("networkidle")
     page.reload()
-    choose_offset(page, zoom, 1, 0)
     expect(page.get_by_text("В очереди · Железная шахта")).to_be_visible()
     page.wait_for_load_state("networkidle")
     page.goto(origin + "/#profile")
@@ -206,7 +207,8 @@ def run(args):
                               localStorage.setItem('asgard.sound.1', JSON.stringify({music: 0, effects: 0}));
                             } catch {}""")
                             page.on("pageerror", lambda error: errors.append(str(error)))
-                            page.on("requestfailed", lambda req: errors.append((req.url[:120], req.failure)))
+                            page.on("requestfailed", lambda req: errors.append((req.url[:120], req.failure))
+                                    if not re.search(r"aborted|cancelled", req.failure or "", re.I) else None)
                             if mode == "offline":
                                 offline_journey(page, args.html.resolve(), width, zoom)
                             else:

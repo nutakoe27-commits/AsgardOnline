@@ -12,7 +12,7 @@ test('knowledge and traditions unlock distinct choices through practice and alte
   const at = house.capital;
   const order = (command) => kingdomOrder(world, house.id, command);
   assert.throws(() => order({ action: 'learn', kind: 'smithcraft' }), /Шахты/);
-  assert.throws(() => order({ action: 'build', city: at, kind: 'smithy' }), /нужное знание/);
+  assert.throws(() => order({ action: 'build', city: at, kind: 'smithy' }), /Нужно знание «Кузнечное дело»/);
   order({ action: 'develop', city: at, k: tile(col(at) + 1, row(at)), kind: 'mine' });
   for (let i = 0; i < 10; i++) kingdomTick(world);
   order({ action: 'learn', kind: 'smithcraft' });

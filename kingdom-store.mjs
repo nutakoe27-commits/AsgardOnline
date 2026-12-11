@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { problem } from './hall-store.mjs';
 import {
-  cityInfluence, enemyOf, foundHouse, kingdomMarch, kingdomOrder, kingdomTick, newKingdomWorld, plotPlans, plotRights,
+  cityInfluence, cityProjectHold, enemyOf, foundHouse, hasRecruitmentDock, kingdomMarch, kingdomOrder, kingdomTick, newKingdomWorld, plotPlans, plotRights,
   previewBattle, resourceForecast, roadPlan, visibilityOf,
 } from './public/kingdom-engine.mjs';
 import { companiesAt, indexKingdom, ownedCities, ownedCompanies, ownedOutposts } from './public/kingdom-index.mjs';
@@ -216,7 +216,10 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
       hostile: enemyOf(world, actor, item.house), occupiedBy: item.occupiedBy === actor ? actor : null });
     const unit = (item) => ({ id: item.id, k: item.k, kind: item.kind, people: item.people,
       foreign: true, hostile: enemyOf(world, actor, item.house) });
-    const cities = ownedCities(world, actor);
+    const cities = ownedCities(world, actor).map((item) => ({
+      ...item, productionHold: cityProjectHold(world, house, item),
+      ...(item.buildings.includes('shipyard') && { hasDock: hasRecruitmentDock(world, item) }),
+    }));
     const outposts = ownedOutposts(world, actor);
     const companies = ownedCompanies(world, actor);
     const roads = {};
@@ -242,7 +245,9 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
       version: world.version, season: world.season, revision: world.revision, tick: world.tick, pulse: world.pulse,
       ticksPerSeason: world.ticksPerSeason,
       ...calendar(state, stamp), chapter: world.chapter, weather: forecast.season.label,
-      house: { ...house, seen: known }, forecast,
+      house: { ...house, seen: known, events: house.events.map((event) => ({ ...event,
+        canLocate: valid(event.k) && (Boolean(house.seen[event.k]) || sight.has(event.k)),
+      })) }, forecast,
       trade: marketView(world, actor, (k) => sight.has(k) && (!region || distance(k, region.center) <= region.radius)),
       divineSight: divineSight(world, house), result: world.result,
       cities, outposts, companies, roads, contacts,

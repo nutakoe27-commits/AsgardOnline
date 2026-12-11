@@ -3,7 +3,7 @@ import test from 'node:test';
 import { col, neighbours, row, tile } from '../public/league-map.mjs';
 import { freeWorkers, outposts } from '../public/kingdom-economy.mjs';
 import {
-  foundHouse, kingdomOrder, kingdomTick, newKingdomWorld, plotPlans, resourceForecast,
+  cityProjectHold, foundHouse, kingdomOrder, kingdomTick, newKingdomWorld, plotPlans, resourceForecast,
 } from '../public/kingdom-engine.mjs';
 
 function setup() {
@@ -47,6 +47,7 @@ test('recruitment reserves workers and resources while a garrison waits for a va
   kingdomTick(world);
   kingdomTick(world);
   assert.equal(city.queue[0].left, 0);
+  assert.match(cityProjectHold(world, house, city), /освободит гекс города/);
   assert.equal(Object.keys(world.companies).length, 1);
   const [scouts] = Object.values(world.companies);
   kingdomOrder(world, house.id, { action: 'march', unit: scouts.id, k: neighbours(scouts.k)[0] });
@@ -54,6 +55,51 @@ test('recruitment reserves workers and resources while a garrison waits for a va
   assert.equal(city.queue.length, 0);
   assert.equal(Object.values(world.companies).filter((unit) => unit.k === city.k).length, 1);
   assert.equal(city.recruited, 10);
+});
+
+test('waiting orders can move or refund their original costs and release recruited residents', () => {
+  const { world, house, city } = setup();
+  const order = (command) => kingdomOrder(world, house.id, { city: city.k, ...command });
+  assert.throws(() => order({ action: 'recruit', kind: 'levy' }), /Нужно 6 свободных жителей. Сейчас свободны 3/);
+  assert.throws(() => order({ action: 'build', kind: 'market' }), /Купеческое дело/);
+  order({ action: 'workers', job: 'farming', count: 2 });
+  order({ action: 'build', kind: 'granary' });
+  order({ action: 'recruit', kind: 'levy' });
+  order({ action: 'build', kind: 'storehouse' });
+  const [granary, levy, storehouse] = city.queue;
+  assert.equal(city.recruited, 10);
+  assert.throws(() => order({ action: 'move-project', index: 1, to: 0, expected: { id: levy.id } }), /ожидающие проекты/);
+  order({ action: 'move-project', index: 1, to: 2, expected: { id: levy.id } });
+  assert.deepEqual(city.queue.map(({ id }) => id), [granary.id, storehouse.id, levy.id]);
+  assert.throws(() => order({ action: 'cancel-project', index: 1, expected: { id: levy.id } }), /Очередь уже изменилась/);
+  // Storage overflow is never minted into resources the house cannot hold.
+  house.stock.timber = 998;
+  order({ action: 'cancel-project', index: 2, expected: { id: levy.id } });
+  assert.equal(city.recruited, 4);
+  assert.equal(house.stock.iron, 15);
+  assert.equal(house.stock.silver, 125);
+  assert.equal(house.stock.timber, 1000);
+  const stone = house.stock.stone;
+  order({ action: 'cancel-project', index: 0, expected: { id: granary.id } });
+  assert.equal(house.stock.stone, stone);
+  assert.deepEqual(city.queue.map(({ id }) => id), [storehouse.id]);
+});
+
+test('a second scout is recruitable and older queue entries can be cleared', () => {
+  const { world, house, city } = setup();
+  const order = (command) => kingdomOrder(world, house.id, { city: city.k, ...command });
+  const old = { action: 'build', kind: 'granary', label: 'Амбар', left: 3 };
+  city.queue.push(old);
+  order({ action: 'cancel-project', index: 0, expected: { action: old.action, kind: old.kind, left: old.left } });
+  assert.equal(house.stock.timber, 180);
+  assert.deepEqual(city.queue, []);
+  const [scout] = Object.values(world.companies);
+  order({ action: 'march', unit: scout.id, k: neighbours(scout.k)[0] });
+  order({ action: 'workers', job: 'mining', count: 1 });
+  order({ action: 'recruit', kind: 'scout' });
+  kingdomTick(world);
+  kingdomTick(world);
+  assert.equal(Object.values(world.companies).filter((company) => company.kind === 'scout').length, 2);
 });
 
 test('warehouse capacity and winter projections survive saving and loading the world', () => {

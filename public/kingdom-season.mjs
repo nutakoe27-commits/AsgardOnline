@@ -3,6 +3,7 @@ import { canPay, operating, payMaterials } from './kingdom-economy.mjs';
 import { commemorate, follows, practise, titles } from './kingdom-progress.mjs';
 import { around, distance, hash, neighbours, valid, water } from './league-map.mjs';
 import { ground } from './kingdom-map.mjs';
+import { updateScoutFrontier } from './kingdom-scout.mjs';
 
 export const gods = {
   odin: { label: 'Один', rite: 'Вороны Одина', effect: 'Временно открывает местность вокруг выбранного гекса.',
@@ -128,6 +129,7 @@ function quest(world, house, k) {
   if (site.god === 'njord') for (const plot of around(k, 4)) {
     if (house.seen[plot]) continue;
     house.seen[plot] = true;
+    updateScoutFrontier(house.seen, plot);
     house.surveyed++;
   }
   const text = 'Пройдено испытание «' + site.name + '».';

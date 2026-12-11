@@ -1,0 +1,33 @@
+[data-interface='kingdom'] #game-tooltip {
+  position: fixed;
+  inset: auto;
+  z-index: 10000;
+  display: grid;
+  gap: 4px;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 16px));
+  margin: 0;
+  padding: 8px 11px;
+  border: 1px solid #978765;
+  border-radius: 6px;
+  color: #233432;
+  background: #fcf3de;
+  box-shadow: 0 3px 12px #29251d36;
+  font: 400 .86rem/1.36 system-ui, sans-serif;
+  text-align: left;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+[data-interface='kingdom'] #game-tooltip strong {
+  color: #274c47;
+}
+
+[data-interface='kingdom'] #game-tooltip > span {
+  white-space: pre-line;
+}
+
+[data-interface='kingdom'] #game-tooltip[hidden],
+[data-interface='kingdom'] #game-tooltip strong[hidden] {
+  display: none;
+}
