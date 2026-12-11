@@ -7,6 +7,7 @@ import {assetType,buildFile} from './crm/release-builds.mjs';
 import {hallStore, problem} from './hall-store.mjs';
 import {seasonService} from './league-store.mjs';
 import {kingdomService} from './kingdom-store.mjs';
+import {SIZE} from './public/league-map.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomUUID, randomBytes,createHash} from 'node:crypto';
 import {mkdirSync,readFileSync} from 'node:fs';
@@ -55,6 +56,7 @@ const save=()=>write.run(JSON.stringify(w));
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const entries=new Map([['/','menu.html'],['/play','league.html'],['/kingdom','kingdom.html'],['/chronicles','campaign.html'],['/saga','index.html']]);
 const lookupAccount=db.prepare('SELECT player FROM sessions JOIN accounts USING(player) WHERE token=?');
+const lookupSession=db.prepare('SELECT player FROM sessions WHERE token=?');
 function clientRelease(req) {
   const token=/(?:^|; *)asgard=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
   return releases.forPlayer(token && lookupAccount.get(digest(token))?.player).id;
@@ -64,6 +66,21 @@ function json(res,status,data) {
   res.end(JSON.stringify(data));
 }
 function point(x){return Number.isSafeInteger(x)&&Math.abs(x)<=1000000;}
+function kingdomInteger(query,key,min,max) {
+  const raw=query.get(key);
+  if(raw===null)return undefined;
+  const value=Number(raw);
+  if(!/^\d+$/.test(raw)||!Number.isSafeInteger(value)||value<min||value>max)
+    throw problem(400,'Некорректные координаты, масштаб или версия карты.');
+  return value;
+}
+function kingdomViewport(query,conditional) {
+  const center=kingdomInteger(query,'center',0,SIZE*SIZE-1);
+  const radius=kingdomInteger(query,'radius',4,20)??12;
+  const revision=conditional&&center!==undefined&&query.has('radius')?
+    kingdomInteger(query,'revision',0,Number.MAX_SAFE_INTEGER):undefined;
+  return {center,radius,revision};
+}
 async function body(req,limit=2048) {
   const parts=[];
   let size=0;
@@ -143,23 +160,27 @@ const server=http.createServer(async(req,res)=>{
       res.end(contents);return;
     }
     const campaignAPI=['/api/campaign/session','/api/campaign/state','/api/campaign/order'].includes(u.pathname);
-    const kingdomAPI=['/api/kingdom/session','/api/kingdom/state','/api/kingdom/order','/api/kingdom/preview','/api/kingdom/archive','/api/kingdom/leaders'].includes(u.pathname);
+    const kingdomAPI=['/api/kingdom/session','/api/kingdom/state','/api/kingdom/order','/api/kingdom/preview','/api/kingdom/inspect','/api/kingdom/archive','/api/kingdom/leaders'].includes(u.pathname);
     const seasonAPI=['/api/season/session','/api/season/state','/api/season/order','/api/season/ranking','/api/season/recovery','/api/season/restore','/api/season/preview','/api/season/production','/api/season/supplies','/api/season/claim-task'].includes(u.pathname);
     const hallAPI=['/api/hall','/api/hall/archive','/api/hall/leaders','/api/account/profile','/api/account/supplies','/api/account/visit','/api/account/register','/api/account/login','/api/account/logout','/api/lobby/create','/api/lobby/join','/api/lobby/start','/api/lobby/leave'].includes(u.pathname);
     if(!hallAPI && !seasonAPI && !campaignAPI && !kingdomAPI && u.pathname!='/api/session' && u.pathname!='/api/world' && u.pathname!='/api/order'){json(res,404,{});return;}
     if(req.method==='POST' && (req.headers['sec-fetch-site']==='cross-site'||req.headers['content-type']?.split(';')[0]!=='application/json')){json(res,403,{});return;}
     const token=(req.headers.cookie||'').match(/(?:^|; *)asgard=([a-f0-9]{64})(?:;|$)/)?.[1];
-    let me=token && db.prepare('SELECT player FROM sessions WHERE token=?').get(digest(token))?.player;
+    let me=token && lookupSession.get(digest(token))?.player;
     if(kingdomAPI){
       const kind=u.pathname.split('/').pop();
-      if(req.method!==(['state','preview','archive','leaders'].includes(kind)?'GET':'POST'))throw problem(405,'Неверный метод.');
+      if(req.method!==(['state','preview','inspect','archive','leaders'].includes(kind)?'GET':'POST'))throw problem(405,'Неверный метод.');
       if(kind==='leaders'){json(res,200,kingdom.leaders());return;}
       const account=hall.account(me);
       if(!account)throw problem(401,'Войдите в игровой аккаунт.');
-      const result=kind==='session'?kingdom.enter(me,account.name):
-        kind==='order'?kingdom.order(me,await body(req)):
+      const viewport=['session','order','state'].includes(kind)?kingdomViewport(u.searchParams,kind==='state'):undefined;
+      const result=kind==='session'?kingdom.enter(me,account.name,viewport):
+        kind==='order'?kingdom.order(me,await body(req),viewport):
         kind==='archive'?kingdom.archive(me):
-        kind==='preview'?kingdom.preview(me,u.searchParams.get('unit'),u.searchParams.get('target')):kingdom.state(me);
+        kind==='inspect'?kingdom.inspect(me,kingdomInteger(u.searchParams,'tile',0,SIZE*SIZE-1)):
+        kind==='preview'?kingdom.preview(me,u.searchParams.get('unit'),u.searchParams.get('target')):kingdom.state(me,viewport);
+      res.setHeader('X-Asgard-Time',String(Date.now()));
+      if(kind==='state'&&result===null){res.writeHead(304,{'Cache-Control':'no-store'});res.end();return;}
       json(res,200,result);return;
     }
     if(hallAPI){
@@ -325,12 +346,18 @@ const server=http.createServer(async(req,res)=>{
 const crm=process.env.ASGARD_CRM_HOST ? startCRM({db,hall,traffic,tutorials,releases,body,host:process.env.ASGARD_CRM_HOST,
   port:Number(process.env.ASGARD_CRM_PORT || 3102), bind:process.env.HOST || '0.0.0.0'}) : null;
 const timer=setInterval(()=>{advance(w,Date.now());save();hall.maintain();traffic.maintain();tutorials.maintain();},5000);
+const kingdomTimer=setInterval(()=>{
+  try { kingdom.maintain(); }
+  catch(error) { console.error('Kingdom maintenance failed',error); }
+},5000);
 server.listen(Number(process.env.PORT||3000),process.env.HOST||'0.0.0.0',()=>console.log('Asgard Online on port '+server.address().port));
 let closing=false;
 function shutdown() {
   if(closing)return;
   closing=true;
   clearInterval(timer);
+  clearInterval(kingdomTimer);
+  kingdom.checkpoint?.();
   hall.checkpoint();
   advance(w,Date.now());
   save();

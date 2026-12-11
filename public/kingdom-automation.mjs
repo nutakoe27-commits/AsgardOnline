@@ -1,5 +1,6 @@
-import { canPay, freeWorkers, payMaterials } from './kingdom-economy.mjs';
-import { commerceOrder, marketView } from './kingdom-trade.mjs';
+import { buildings, canPay, freeWorkers, payMaterials } from './kingdom-economy.mjs';
+import { affordableOffers, commerceOrder } from './kingdom-trade.mjs';
+import { companiesAt, outpostsFor } from './kingdom-index.mjs';
 
 export const priorities = {
   balanced: { label: 'Сбалансированное развитие', jobs: ['farming', 'logging', 'mining', 'building', 'craft', 'trade'] },
@@ -9,19 +10,25 @@ export const priorities = {
   trade: { label: 'Торговля и серебро', jobs: ['trade', 'farming', 'craft', 'mining'] },
 };
 
-const defaults = { priority: 'balanced', workers: false, reserve: 0, budget: 0, repairs: false, garrison: false };
+const defaults = {
+  priority: 'balanced', workers: false, reserve: 0, budget: 0, repairs: false, garrison: false, project: null, buyMissing: false,
+};
 export const automationOf = (city) => ({ ...defaults, ...city.automation });
 const repairCost = { timber: 12, stone: 8, silver: 5 };
 export const repairQuote = () => ({ ...repairCost });
 
 export function setAutomation(city, input) {
   const { priority, workers, reserve, budget, repairs, garrison } = input;
+  const selectedProject = input.project === undefined ? city.automation?.project ?? null : input.project;
+  const project = selectedProject === '' ? null : selectedProject;
+  const buyMissing = input.buyMissing === undefined ? city.automation?.buyMissing ?? false : input.buyMissing;
   if (typeof priority !== 'string' || !Object.hasOwn(priorities, priority) ||
       typeof workers !== 'boolean' || typeof repairs !== 'boolean' || typeof garrison !== 'boolean' ||
+      typeof buyMissing !== 'boolean' || (project !== null && (typeof project !== 'string' || !Object.hasOwn(buildings, project))) ||
       !Number.isSafeInteger(reserve) || reserve < 0 || reserve > 10000 ||
       !Number.isSafeInteger(budget) || budget < 0 || budget > 1000)
     throw Error('Проверьте приоритет, резерв провизии и лимит расходов.');
-  city.automation = { priority, workers, reserve, budget, repairs, garrison };
+  city.automation = { priority, workers, reserve, budget, repairs, garrison, project, buyMissing };
 }
 
 export function repairPost(post, house) {
@@ -49,31 +56,52 @@ export function allocateFreeWorkers(city, terrain) {
   }
 }
 
-export function automateCity(world, city, house, capacity, notify) {
+function buyWithinBudget(world, house, capacity, material, target, ceiling, budget, committedSilver = 0) {
+  for (const offer of affordableOffers(world, house, material, ceiling - house.stock[material])) {
+    if (house.stock[material] >= target || budget <= 0) break;
+    if (offer.price > budget || offer.price + committedSilver > house.stock.silver ||
+        house.stock[material] + offer.amount > ceiling) continue;
+    try {
+      commerceOrder(world, house, { action: 'buy', id: offer.id }, capacity);
+      budget -= offer.price;
+    } catch {
+      // The trade still has to fit in both treasuries and the receiving stockroom.
+    }
+  }
+  return budget;
+}
+
+export function automateCity(world, city, house, capacity, notify, quoteProject) {
   if (city.occupiedBy) return;
   const profile = automationOf(city);
   let budget = profile.budget;
   if (budget <= 0) return;
   if (profile.reserve > house.stock.provisions) {
-    const offers = marketView(world, house.id);
-    if (offers.open) {
-      const max = Math.min(profile.reserve, capacity(house).provisions);
-      const candidates = offers.offers.filter((offer) => !offer.own && offer.material === 'provisions' &&
-        house.stock.provisions + offer.amount <= max).sort((a, b) => a.price / a.amount - b.price / b.amount);
-      for (const offer of candidates) {
-        if (offer.price > budget || offer.price > house.stock.silver || house.stock.provisions + offer.amount > max) continue;
-        try {
-          commerceOrder(world, house, { action: 'buy', id: offer.id }, capacity);
-          budget -= offer.price;
-        } catch {
-          // A listed offer can be unreachable, for example when the seller is at war with the buyer.
-        }
+    const max = Math.min(profile.reserve, capacity(house).provisions);
+    if (max > house.stock.provisions)
+      budget = buyWithinBudget(world, house, capacity, 'provisions', max, max, budget);
+  }
+  const project = profile.project && quoteProject?.(profile.project);
+  const silver = project?.cost.silver ?? 0;
+  if (project && silver <= budget && silver <= house.stock.silver) {
+    if (profile.buyMissing && budget > silver) {
+      let purchases = budget - silver;
+      for (const [material, amount] of Object.entries(project.cost)) {
+        if (material === 'silver' || house.stock[material] >= amount) continue;
+        const max = Math.min(amount + house.stock[material], capacity(house)[material]);
+        purchases = buyWithinBudget(world, house, capacity, material, amount, max, purchases, silver);
+        budget = purchases + silver;
       }
+    }
+    if (canPay(house.stock, project.cost)) {
+      project.enqueue();
+      budget -= silver;
+      notify(world, house, 'construction', 'Наместник поставил в очередь: ' + project.label + '.', city.k);
     }
   }
   if (profile.repairs) {
-    const candidates = Object.values(world.outposts).filter((post) =>
-      post.house === house.id && post.city === city.k && post.damaged && !post.occupiedBy);
+    const candidates = outpostsFor(world, city.k).filter((post) =>
+      post.house === house.id && post.damaged && !post.occupiedBy);
     for (const post of candidates) {
       if (budget < repairCost.silver || !canPay(house.stock, repairCost)) break;
       repairPost(post, house);
@@ -82,8 +110,8 @@ export function automateCity(world, city, house, capacity, notify) {
     }
   }
   if (profile.garrison && budget >= 3 && freeWorkers(city) > 0) {
-    const unit = Object.values(world.companies).find((candidate) =>
-      candidate.origin === city.k && candidate.k === city.k && candidate.house === house.id &&
+    const unit = companiesAt(world, city.k).find((candidate) =>
+      candidate.origin === city.k && candidate.house === house.id &&
       candidate.kind !== 'mercenaries' && candidate.people < candidate.maximum && !candidate.orders.length);
     if (unit && canPay(house.stock, { provisions: 4, silver: 3 })) {
       payMaterials(house.stock, { provisions: 4, silver: 3 });

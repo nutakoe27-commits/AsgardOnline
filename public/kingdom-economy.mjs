@@ -33,7 +33,7 @@ const seasons = [
 ];
 
 export function timeOfYear(tick, ticksPerSeason) {
-  return seasons[Math.floor(tick / ticksPerSeason) % seasons.length];
+  return seasons[Math.min(seasons.length - 1, Math.floor(tick / ticksPerSeason))];
 }
 
 export const outposts = {
@@ -47,10 +47,37 @@ export const outposts = {
   tradePost: { label: 'Торговый пост', art: 'Trading post', work: 6, cost: { timber: 75, stone: 25, silver: 45 },
     job: 'trade', material: 'silver', yield: 5 },
   harbor: { label: 'Морской порт', art: 'Fishing Boats', work: 8, cost: { timber: 120, stone: 55, silver: 65 }, admin: 2 },
-  watchtower: { label: 'Сторожевая башня', art: 'Fort', work: 5, cost: { timber: 60, stone: 50, silver: 20 }, admin: .5 },
+  watchtower: { label: 'Сторожевая башня', art: 'Fort', work: 5, cost: { timber: 60, stone: 50, silver: 20 }, admin: .5,
+    effect: 'При снабжении видит дружины в четырёх переходах.' },
   camp: { label: 'Военный лагерь', art: 'Camp', work: 5, cost: { timber: 55, stone: 15, provisions: 20 } },
   shrine: { label: 'Святилище на карте', art: 'Holy site', work: 7, cost: { timber: 45, stone: 105, silver: 50 } },
 };
+
+export const outpostProfiles = {
+  mine: {
+    industry: { label: 'Промышленная', effect: 'Добыча больше на 3. Требуются два работника.' },
+    guard: { label: 'Укреплённая', effect: 'Запас лучше защищён от набега. Добыча меньше на 1.' },
+    export: { label: 'Торговая', effect: 'Доход поступает в серебре. Шахта больше не пополняет запас железа.' },
+  },
+  harbor: {
+    merchant: { label: 'Торговый', effect: 'Регулярный караван отправляется на два часа раньше.' },
+    navy: { label: 'Военный', effect: 'Пополняет снабжение флота в трёх морских переходах.' },
+    voyage: { label: 'Экспедиционный', effect: 'Морская экспедиция поблизости требует на 20 древесины меньше.' },
+  },
+  fort: {
+    rampart: { label: 'Оборонительный', effect: 'Усиливает защиту дружины непосредственно на гексе форта.' },
+    depot: { label: 'Снабжение', effect: 'Восстанавливает снабжение дружин в трёх переходах.' },
+    watch: { label: 'Разведывательный', effect: 'Открывает карту и следит за дружинами в трёх переходах.' },
+  },
+  shrine: {
+    odin: { label: 'Одина' }, thor: { label: 'Тора' }, freyr: { label: 'Фрейра' },
+    freyja: { label: 'Фрейи' }, njord: { label: 'Ньёрда' }, loki: { label: 'Локи' },
+  },
+};
+
+export const profileKnowledge = { mine: 'smithcraft', harbor: 'navigation', fort: 'fortification', shrine: 'assembly' };
+export const profileCost = { timber: 20, stone: 15, silver: 20 };
+export const operating = (post) => !post.occupiedBy && post.supply > 25;
 
 export const buildings = {
   granary: { label: 'Амбар', art: 'Granary', work: 5, cost: { timber: 70, stone: 20 }, storage: { provisions: 400 } },

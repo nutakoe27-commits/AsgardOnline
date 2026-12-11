@@ -1,3 +1,4 @@
+import { ownedCities, ownedCompanies } from './kingdom-index.mjs';
 import { commemorate, titles } from './kingdom-progress.mjs';
 
 const roster = [
@@ -6,7 +7,7 @@ const roster = [
   { name: 'Сигне Зоркая', specialty: 'scout', ability: 'Более широкая разведка' },
   { name: 'Фрейдис Серебряная', specialty: 'trade', ability: 'Серебро от рынков' },
   { name: 'Торстен Каменщик', specialty: 'building', ability: 'Быстрое строительство в городе' },
-  { name: 'Астрид Скальд', specialty: 'lore', ability: 'Дополнительные знания за ход' },
+  { name: 'Астрид Скальд', specialty: 'lore', ability: 'Дополнительные знания каждый игровой час' },
 ];
 
 export function heroCandidates(house) {
@@ -38,11 +39,11 @@ export function heroOrder(world, house, order) {
   const city = Number.isSafeInteger(order.city) ? world.cities[order.city] : null;
   const assistant = order.action === 'command-hero' ? company : city;
   if (!assistant || assistant.house !== house.id) throw Error('Выберите свою дружину или поселение.');
-  for (const unit of Object.values(world.companies)) {
-    if (unit.house === house.id && unit.commander === hero.specialty) unit.commander = null;
+  for (const unit of ownedCompanies(world, house.id)) {
+    if (unit.commander === hero.specialty) unit.commander = null;
   }
-  for (const place of Object.values(world.cities)) {
-    if (place.house === house.id && place.governor === hero.specialty) place.governor = null;
+  for (const place of ownedCities(world, house.id)) {
+    if (place.governor === hero.specialty) place.governor = null;
   }
   if (order.action === 'command-hero') assistant.commander = hero.specialty;
   else assistant.governor = hero.specialty;

@@ -21,11 +21,12 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
     CREATE TABLE IF NOT EXISTS account_registration(player TEXT PRIMARY KEY, registered INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS player_matches ON match_members(player,match);`);
   releases?.retainExistingMatches();
+  const accountName = db.prepare('SELECT name FROM accounts WHERE player=?');
   const rewards = supplies(db, clock);
   const limiters = new Map();
   let hashes = 0;
   function account(player) {
-    return player && db.prepare('SELECT name FROM accounts WHERE player=?').get(player);
+    return player && accountName.get(player);
   }
   async function credentials(action, input) {
     const name = typeof input.name === 'string' ? input.name.normalize('NFKC').trim() : '';

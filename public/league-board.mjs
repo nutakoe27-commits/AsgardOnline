@@ -21,6 +21,8 @@ import {
 } from './world-paint.mjs';
 import { unitMark, marchTime } from './league-world.mjs';
 import { SIZE, tile, col, row, ground, freeTown, hash, startHex, distance } from './league-map.mjs';
+import { settlementSprite } from './settlement-art.mjs';
+import { paintKingdomCompany, paintKingdomTerrain } from './kingdom-cartography.mjs';
 export const colors = {
   Grassland: '#d3d5a5',
   Plains: '#e3d3a7',
@@ -196,7 +198,7 @@ export class Chart {
       Math.abs(x - b.x) <= b.w / 2 + 2 && Math.abs(y - b.y) <= b.h / 2 + 2);
     if (standard) return { k: standard.k, standard };
     const label = this.banners?.findLast(b => Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= b.h / 2);
-    if (label) return { k: label.k, city: label.city };
+    if (label) return { k: label.k, city: label.city, standard: label.id ? { lead: { id: label.id } } : undefined };
     const figure = this.figures?.findLast(f => Math.hypot(x - f.x, y - f.y) <= f.r);
     if (figure) return { k: figure.k, standard: figure };
     return { k: this.hit(x, y) };
@@ -414,7 +416,7 @@ export class Chart {
       drawLeg(from, { ...leg, arrival:null }, i, true, false, selected);
       from = leg.path.at(-1);
     }
-    const schedule = unitSchedule(selected, this.s.season.now);
+    const schedule = this.kingdomAtlas ? [] : unitSchedule(selected, this.s.season.now);
     for (const [i, step] of schedule.entries()) {
       const [x, y] = point(step.k);
       if (!step.active && step.path?.length && step.from === from && from !== step.k)
@@ -637,12 +639,12 @@ export class Chart {
       h = mini.height,
       focus = this.s?.me?.home ?? startHex(1);
     // At continent scale, explored hexes remain legible even on a one-million-cell map.
-    const span = this.overviewWorld ? SIZE : 64,
+    const span = this.overviewWorld ? SIZE : this.kingdomAtlas ? 24 : 64,
       cx = Number.isFinite(this.x) ? this.x / SQ : col(focus),
       cy = Number.isFinite(this.y) ? this.y / 1.5 : row(focus);
     const left = this.miniDrag?.left ?? Math.max(0, Math.min(SIZE - span, cx - span / 2)),
       top = this.miniDrag?.top ?? Math.max(0, Math.min(SIZE - span, cy - span / 2));
-    a.fillStyle = '#ded3b9';
+    a.fillStyle = this.kingdomAtlas ? '#a9bdab' : '#ded3b9';
     a.fillRect(0, 0, w, h);
     a.strokeStyle = '#a8a28e';
     a.lineWidth = 0.5;
@@ -660,6 +662,7 @@ export class Chart {
         a.fillRect(((n % 64) * w) / 64, ((n >> 6) * h) / 64, w / 64 + 1, h / 64 + 1);
     }
     for (const t of this.data.values()) {
+      if (this.kingdomAtlas && t.g === 'Fog') continue;
       a.fillStyle = t.v && t.owner ? houseInk(t.owner, this.s?.me?.seat) : colors[t.g] || '#789371';
       a.fillRect(
         ((col(t.k) - left) * w) / span,
@@ -809,10 +812,12 @@ export class Chart {
           grain = hash(x, y, 1);
         lands.push({ x, y, k, t, g, sx, sy, grain });
         outline(a, sx, sy, z + 0.4);
-        a.fillStyle = colors[g] || colors.Plains;
+        a.fillStyle = g === 'Fog' ? '#c9c4a8' : this.kingdomAtlas && g === 'Ocean' ? '#8eb8bf'
+          : this.kingdomAtlas && g === 'Coast' ? '#a4c6c7' : colors[g] || colors.Plains;
         a.fill();
       }
-    this.art.landscape(a, lands, z, ...px(0, 0));
+    if (this.kingdomAtlas && !flat) paintKingdomTerrain(a, lands, z);
+    else this.art.landscape(a, lands, z, ...px(0, 0));
     for (const { x, y, k, t, g, sx, sy, grain } of lands) {
       outline(a, sx, sy, z);
       if (t?.v && t.owner) {
@@ -823,7 +828,7 @@ export class Chart {
         a.restore();
         collectFrontier(borders, this.data, t, x, y, sx, sy, z);
       }
-      a.strokeStyle = '#122d3b64';
+      a.strokeStyle = this.kingdomAtlas ? '#46574659' : '#122d3b64';
       a.lineWidth = Math.max(0.55, z * 0.018);
       a.stroke();
       if (t?.v && t.overlay) {
@@ -834,7 +839,7 @@ export class Chart {
         a.restore();
       }
       const water = g === 'Coast' || g === 'Ocean';
-      if (t?.v && !this.preview) paintVeil(a, sx, sy, z);
+      if (t?.v && !this.preview && !this.kingdomAtlas) paintVeil(a, sx, sy, z);
       if (water || t?.river) {
         const links = [];
         for (let i = 0; i < 6; i++) {
@@ -905,7 +910,8 @@ export class Chart {
             const r = z * (shared ? .23 : work ? .31 : .40);
             const x = sx - z * (shared ? .44 : work ? .35 : 0);
             const y = sy - z * (shared && work ? .32 : .10);
-            this.art.plotMark(a, group, name, x, y, r);
+            if (this.kingdomAtlas && !flat) this.art.token(a, group, name, x, y, r * 1.1, '#38291c', '◆');
+            else this.art.plotMark(a, group, name, x, y, r);
             if (work) {
               const workX = shared ? x : sx + z * .35;
               const workY = shared ? sy + z * .19 : y;
@@ -927,7 +933,12 @@ export class Chart {
           labels.push([t.remembered.name, sx, sy + z * .46, t.k, null, true]);
         }
         outline(a, sx, sy, z);
-        a.fillStyle = '#77776f72';
+        a.fillStyle = t.g === 'Fog' ? '#837e641c' : '#77776f72';
+        a.fill();
+      }
+      if (t.rememberedOnly) {
+        outline(a, sx, sy, z);
+        a.fillStyle = '#766f593b';
         a.fill();
       }
       if (this.exits?.includes(t.k)) {
@@ -1001,8 +1012,15 @@ export class Chart {
       if (c) {
         const capital = town?.capital || town?.buildings?.includes('Palace');
         const townCentre = flat && c.owner && !c.siege && !capital;
-        this.art.token(a, townCentre ? 'improvements' : 'sites',
-          townCentre ? 'City center' : citySymbol(c.siege, capital), siteX, siteY, siteRadius, ink, '♜');
+        if (this.kingdomAtlas && !flat) {
+          const sprite = settlementSprite(c.owner === self ? 'self' : 'rival', !capital, !!c.siege || capital);
+          const scale = siteRadius * 3.8 / sprite.width;
+          a.drawImage(sprite, siteX - sprite.width * scale / 2, siteY - sprite.height * scale * .75,
+            sprite.width * scale, sprite.height * scale);
+        } else {
+          this.art.token(a, townCentre ? 'improvements' : 'sites',
+            townCentre ? 'City center' : citySymbol(c.siege, capital), siteX, siteY, siteRadius, ink, '♜');
+        }
         if (c.owner) {
           particles('pennant', sx - z * 0.42, sy - z * 0.43, grain, houseInk(c.owner, self));
           particles('hearth', sx - z * 0.09, sy - z * 0.49, grain);
@@ -1074,17 +1092,20 @@ export class Chart {
       if (u) {
         const x = shared ? sx + z * .38 : flat && paired ? sx - z * .24 : sx,
           y = flat ? sy : settled ? sy - z * .30 : sy;
-        addFigure(t.k, u.id, this.art.token(
+        const standard = standards[troopSide(this.s.me, u.owner)];
+        const drawn = this.kingdomAtlas && !flat ? paintKingdomCompany(a, x, y, r * 1.35,
+          standard.field, u.naval, u.people) : this.art.token(
           a,
           'units',
           u.type,
           x,
           y,
           r,
-          standards[troopSide(this.s.me, u.owner)].rim,
+          standard.rim,
           unitMark(u.type),
           eraFor(u.owner)
-        ));
+        );
+        addFigure(t.k, u.id, drawn);
         if (u.id === picked) {
           const radius = Math.max(8, r + 2), arm = radius * .43;
           const corners = new Path2D();
@@ -1137,8 +1158,10 @@ export class Chart {
             eraFor(companion.owner)
           ));
         }
+        if (this.kingdomAtlas && u.id === picked && !c)
+          labels.push([u.name || u.label, x, y + z * .66, t.k, undefined, false, 'company', u.id]);
       }
-      if (groups.length) {
+      if (groups.length && (!this.kingdomAtlas || flat || t.units?.length > 1 || groups[0].side === 'hostile')) {
         const weight = g => g.count > 1 ? 1.77 : g.side === 'hostile' ? 1.38 : 1.13;
         const space = SQ * z - 2 * groups.length;
         const height = Math.min(Math.max(14, Math.min(21, z * .42)), space / groups.reduce((n, g) => n + weight(g), 0));
@@ -1152,25 +1175,37 @@ export class Chart {
         }
       }
       if (t.ford && !t.c) labels.push(['Переправа', sx, labelY, t.k]);
+      if (t.bridge && !t.c) labels.push(['Мост', sx, labelY, t.k]);
+      if (t.outpost && !t.c && !occupied && z >= 26) labels.push([t.outpost, sx, labelY, t.k]);
       if (this.dutyGoal === t.k) labels.push(['Пост отряда', sx, sy - z * 0.62, t.k]);
       if (t.village) labels.push(['Рудничный посёлок', sx, labelY, t.k]);
     }
-    for (const [name, x, y, k, pop, remembered] of labels) {
+    for (const [name, x, y, k, pop, remembered, labelKind, id] of labels) {
       const fontSize = Math.max(11, z * 0.28);
       a.font = '600 ' + fontSize + 'px system-ui';
       a.textAlign = 'center';
       a.textBaseline = 'middle';
-      const label = (pop ? pop + '  ' : '') + name,
+      const label = (pop && !this.kingdomAtlas ? pop + '  ' : '') + name,
         size = a.measureText(label).width + 15, height = Math.ceil(fontSize * 1.4) + 3;
-      this.banners.push({ k, x, y, w: size, h: height, city: !!this.data.get(k)?.c && towns.has(k) });
+      this.banners.push({ k, x, y, w: size, h: height, city: !!this.data.get(k)?.c && towns.has(k), id });
       badges.rect(x - size / 2 - 1, y - height / 2 - 1, size + 2, height + 2);
       a.save();
-      a.strokeStyle = remembered ? '#e5ddc8' : '#fff4db';
-      a.lineWidth = 3;
-      a.lineJoin = 'round';
-      a.strokeText(label, x, y);
+      if (this.kingdomAtlas) {
+        a.beginPath();
+        a.roundRect(x - size / 2, y - height / 2, size, height, 4);
+        a.fillStyle = labelKind === 'company' ? '#284e4b' : remembered ? '#d9d4b8' : '#f3e7c9';
+        a.fill();
+        a.strokeStyle = '#7d79628c';
+        a.lineWidth = 1;
+        a.stroke();
+      } else {
+        a.strokeStyle = remembered ? '#e5ddc8' : '#fff4db';
+        a.lineWidth = 3;
+        a.lineJoin = 'round';
+        a.strokeText(label, x, y);
+      }
       a.restore();
-      a.fillStyle = remembered ? '#374b4c' : '#213e44';
+      a.fillStyle = labelKind === 'company' ? '#fff2ce' : remembered ? '#374b4c' : '#213e44';
       a.fillText(label, x, y);
     }
     a.textBaseline = 'alphabetic';

@@ -1,8 +1,10 @@
-import { distance } from './league-map.mjs';
-import { atlasRoute } from './kingdom-map.mjs';
-import { canPay, materials, payMaterials } from './kingdom-economy.mjs';
-import { commemorate, follows, knows, practise } from './kingdom-progress.mjs';
-import { blessing } from './kingdom-season.mjs';
+import { companiesAt, ownedCities, ownedCompanies, ownedOutposts } from './kingdom-index.mjs';
+import { distance, hash, water } from './league-map.mjs';
+import { atlasRoute, ground } from './kingdom-map.mjs';
+import { canPay, materials, operating, payMaterials } from './kingdom-economy.mjs';
+import { canSignTradeRoutes, commemorate, follows, practise } from './kingdom-progress.mjs';
+import { blessing, gainRegard } from './kingdom-season.mjs';
+import { pactWith } from './kingdom-pacts.mjs';
 
 const exchange = (world) => world.trade ??= { offers: {}, contracts: {}, prices: {} };
 const pair = (a, b) => [a, b].sort().join('/');
@@ -10,14 +12,45 @@ const need = (condition, message) => { if (!condition) throw Error(message); };
 const tradable = (key) => typeof key === 'string' && key !== 'silver' && Object.hasOwn(materials, key);
 const volume = (amount) => Number.isSafeInteger(amount) && amount >= 1 && amount <= 500;
 const own = (set, key) => typeof key === 'string' && Object.hasOwn(set, key) ? set[key] : null;
-const market = (world, house) => Object.values(world.cities).some((city) =>
-  city.house === house.id && !city.occupiedBy && city.buildings.includes('market'));
-const vessels = (world, house) => Object.values(world.cities).some((city) =>
-  city.house === house.id && !city.occupiedBy && city.buildings.includes('shipyard')) ||
-  Object.values(world.outposts).some((post) => post.house === house.id && !post.occupiedBy && post.kind === 'harbor' && post.supply > 25);
+const market = (world, house) => ownedCities(world, house.id).some((city) =>
+  !city.occupiedBy && city.buildings.includes('market'));
+const vessels = (world, house) => ownedCities(world, house.id).some((city) =>
+  !city.occupiedBy && city.buildings.includes('shipyard')) ||
+  ownedOutposts(world, house.id).some((post) => !post.occupiedBy && post.kind === 'harbor' && post.supply > 25);
+
+const fairs = [
+  { material: 'provisions', amount: 40, price: 65 },
+  { material: 'timber', amount: 30, price: 70 },
+  { material: 'stone', amount: 25, price: 80 },
+  { material: 'iron', amount: 20, price: 90 },
+];
+
+function traders(world, house) {
+  const hour = world.tick % 24;
+  if (hour < 4 || hour >= 10) return null;
+  const day = Math.floor(world.tick / 24);
+  const offer = fairs[hash(day, world.seed, 426) % fairs.length];
+  return { ...offer, day, until: day * 24 + 10, bought: house.fairDay === day };
+}
 
 function hostile(world, a, b) {
   return a !== b && (a === 'raiders' || b === 'raiders' || world.wars?.[pair(a, b)] === true);
+}
+
+function allied(world, a, b) {
+  const pact = pactWith(world, a, b);
+  return a === b || (pact?.type === 'alliance' && pact.accepted);
+}
+
+function canEscort(world, deal, actor) {
+  return allied(world, actor, deal.seller) || allied(world, actor, deal.buyer);
+}
+
+function activeEscort(world, deal, plot = deal.cargo?.k) {
+  const company = world.companies[deal.escort];
+  if (plot !== undefined && company?.supply && canEscort(world, deal, company.house) && distance(company.k, plot) <= 1)
+    return company;
+  return null;
 }
 
 function enemyHold(world, k, house) {
@@ -44,8 +77,10 @@ function filled(world, a, b, scope, keys) {
   for (const [house, partner] of [[a, b], [b, a]]) {
     mark(world, house, text, house.capital);
     if (commemorate(house, world.tick, 'trade-' + scope + '-' + partner.id,
-      'Первая поставка с домом «' + world.cities[partner.capital].name + '»', 9, house.capital))
+      'Первая поставка с домом «' + world.cities[partner.capital].name + '»', 9, house.capital)) {
       practise(house, 'tradeContracts');
+      gainRegard(house, 'njord', 2);
+    }
   }
 }
 
@@ -53,7 +88,7 @@ export function marketView(world, actor, visible = () => false) {
   const state = world.trade;
   const house = world.houses[actor];
   return {
-    open: market(world, house),
+    open: market(world, house), fair: traders(world, house),
     offers: Object.values(state?.offers ?? {}).map(({ seller, ...offer }) => ({
       ...offer, own: seller === actor, seller: world.cities[world.houses[seller].capital]?.name,
     })),
@@ -61,16 +96,36 @@ export function marketView(world, actor, visible = () => false) {
       .map((deal) => ({ ...deal, mine: deal.seller === actor })),
     caravans: Object.values(state?.contracts ?? {}).filter((deal) => deal.cargo &&
       (deal.seller === actor || deal.buyer === actor || visible(deal.cargo.k)))
-      .map((deal) => ({ id: deal.id, k: deal.cargo.k, kind: deal.state, hostile: hostile(world, actor, deal.seller) })),
+      .map((deal) => ({ id: deal.id, k: deal.cargo.k, kind: deal.state, hostile: hostile(world, actor, deal.seller),
+        escortable: canEscort(world, deal, actor), escorted: Boolean(activeEscort(world, deal)),
+        escort: world.companies[deal.escort]?.house === actor ? deal.escort : undefined })),
     prices: { ...state?.prices },
   };
 }
 
-export const commerceActions = new Set(['sell', 'buy', 'withdraw-offer', 'offer-deal', 'accept-deal', 'cancel-deal', 'intercept']);
+export function affordableOffers(world, house, material, headroom) {
+  if (!market(world, house)) return [];
+  return Object.values(world.trade?.offers ?? {}).filter((offer) => offer.seller !== house.id &&
+    offer.material === material && offer.amount <= headroom && !hostile(world, house.id, offer.seller))
+    .sort((a, b) => a.price / a.amount - b.price / b.amount);
+}
+
+export const commerceActions = new Set(['sell', 'buy', 'buy-fair', 'withdraw-offer', 'offer-deal', 'accept-deal', 'cancel-deal', 'escort', 'intercept']);
 
 export function commerceOrder(world, house, command, capacity) {
   const state = exchange(world);
   const { action, material, amount, price, id } = command;
+  if (action === 'buy-fair') {
+    const offer = traders(world, house);
+    need(offer && market(world, house) && !offer.bought && command.day === offer.day,
+      'Предложение странников закончилось или уже использовано.');
+    need(exchangeRoom(house, capacity(house), offer.material, offer.amount), 'В хранилище нет места для этого объёма.');
+    payMaterials(house.stock, { silver: offer.price });
+    house.stock[offer.material] += offer.amount;
+    house.fairDay = offer.day;
+    mark(world, house, 'Странствующие торговцы доставили припасы на рынок.', house.capital);
+    return;
+  }
   if (action === 'sell') {
     need(market(world, house), 'Для торговли нужен работающий рынок.');
     need(tradable(material) && volume(amount) && Number.isSafeInteger(price) && price >= 1 && price <= 10000,
@@ -112,7 +167,7 @@ export function commerceOrder(world, house, command, capacity) {
     need(tradable(material) && typeof wanted === 'string' && Object.hasOwn(materials, wanted) &&
       wanted !== material && volume(amount) && volume(receiving),
       'Укажите два разных ресурса и объём каждой поставки.');
-    need(!command.recurring || knows(house, 'treaties'), 'Для регулярного маршрута нужны торговые договоры.');
+    need(!command.recurring || canSignTradeRoutes(house), 'Для регулярного маршрута нужны торговые договоры или караванная гильдия.');
     need(Object.values(state.contracts).filter((deal) => deal.seller === house.id).length < 8,
       'У дома уже восемь незакрытых договоров.');
     const key = 'deal-' + ++world.serial;
@@ -124,10 +179,21 @@ export function commerceOrder(world, house, command, capacity) {
   need(deal, 'Договор уже закрыт.');
   const sender = world.houses[deal.seller];
   const receiver = world.houses[deal.buyer];
+  if (action === 'escort') {
+    const unit = own(world.companies, command.unit);
+    need(unit?.house === house.id, 'Выберите свою дружину для сопровождения.');
+    if (deal.escort === unit.id) { delete deal.escort; return; }
+    need(deal.cargo && unit.supply && distance(unit.k, deal.cargo.k) <= 1 && canEscort(world, deal, house.id),
+      'Для сопровождения нужна снабжённая дружина рядом со своим или союзным караваном.');
+    need(!activeEscort(world, deal), 'Караван уже сопровождает другая дружина.');
+    deal.escort = unit.id;
+    return;
+  }
   if (action === 'intercept') {
     const unit = own(world.companies, command.unit);
     need(deal.cargo && unit?.house === house.id && hostile(world, house.id, deal.seller) &&
       distance(unit.k, deal.cargo.k) <= 1 && !unit.loot, 'Эта дружина не может перехватить караван.');
+    need(!activeEscort(world, deal), 'Караван под охраной. Сначала оттесните его сопровождение.');
     unit.loot = { [deal.material]: deal.amount };
     deal.cargo = null;
     deal.next = world.tick + 6;
@@ -151,6 +217,31 @@ export function commerceOrder(world, house, command, capacity) {
   delete state.contracts[id];
 }
 
+function seaDanger(world, deal, house, from, to) {
+  if (!water(ground(to, world.seed)) || blessing(world, house, 'njord')) return false;
+  const phase = Math.floor(world.tick / 6);
+  if (hash(to, world.seed, phase + 475) % 31 !== 0) return false;
+  if (activeEscort(world, deal, to)?.kind === 'drakkar') return false;
+  return !ownedCompanies(world, house.id).some((unit) => unit.kind === 'drakkar' && unit.supply &&
+    distance(unit.k, from) <= 2 && distance(unit.k, to) <= 2);
+}
+
+function passage(world, deal, k, sender, capacity) {
+  const post = world.outposts[k];
+  if (!post || !['harbor', 'tradePost'].includes(post.kind) || !operating(post)) return true;
+  const owner = world.houses[post.house];
+  if (owner?.law !== 'tolls' || owner.id === deal.buyer || allied(world, owner.id, sender.id) ||
+      deal.cargo.tolls?.includes(owner.id)) return true;
+  if (!exchangeRoom(owner, capacity(owner), 'silver', 2)) return true;
+  if (!canPay(sender.stock, { silver: 2 })) return false;
+  payMaterials(sender.stock, { silver: 2 });
+  owner.stock.silver += 2;
+  (deal.cargo.tolls ??= []).push(owner.id);
+  mark(world, sender, 'Оплачено право прохода каравана · 2 серебра.', k);
+  mark(world, owner, 'С каравана получена пошлина · 2 серебра.', k);
+  return true;
+}
+
 export function tickTrade(world, capacity) {
   for (const deal of Object.values(world.trade?.contracts ?? {})) {
     if (deal.state === 'offered' && deal.buyer === world.trainingTrader) {
@@ -167,8 +258,8 @@ export function tickTrade(world, capacity) {
     const open = !hostile(world, sender.id, receiver.id) &&
       !world.cities[sender.capital]?.occupiedBy && !world.cities[receiver.capital]?.occupiedBy;
     if (!open) { deal.state = 'blocked'; continue; }
-    const foes = Object.values(world.companies).filter((unit) => hostile(world, sender.id, unit.house));
-    const block = (k) => enemyHold(world, k, sender) || foes.some((unit) => unit.k === k);
+    const block = (k) => enemyHold(world, k, sender) ||
+      companiesAt(world, k).some((unit) => hostile(world, sender.id, unit.house));
     if (!deal.cargo) {
       if (sender.stock[deal.material] < deal.amount) { deal.state = 'waiting'; continue; }
       const path = atlasRoute(world, sender.capital, receiver.capital, {
@@ -185,6 +276,14 @@ export function tickTrade(world, capacity) {
       const speed = blessing(world, sender, 'njord') || (world.roads?.[cargo.k] && world.roads?.[cargo.path[0]]) ? 2 : 1;
       for (let i = 0; i < speed && cargo.path.length; i++) {
         if (block(cargo.path[0])) { deal.state = 'blocked'; break; }
+        if (seaDanger(world, deal, sender, cargo.k, cargo.path[0])) {
+          deal.state = 'sea-danger';
+          deal.next = (Math.floor(world.tick / 6) + 1) * 6;
+          mark(world, sender, 'Морское чудовище задержало караван. Груз ждёт безопасного прохода.', cargo.k, 'myth');
+          mark(world, receiver, 'Поставка задержалась из-за морского чудовища.', receiver.capital, 'myth');
+          break;
+        }
+        if (!passage(world, deal, cargo.path[0], sender, capacity)) { deal.state = 'awaiting-toll'; break; }
         cargo.k = cargo.path.shift();
         deal.state = 'travel';
       }
@@ -204,7 +303,9 @@ export function tickTrade(world, capacity) {
     if (!deal.recurring) delete world.trade.contracts[deal.id];
     else {
       deal.cargo = null;
-      deal.next = world.tick + 8;
+      const merchantHarbor = ownedOutposts(world, sender.id).some((post) =>
+        post.kind === 'harbor' && post.specialty === 'merchant' && operating(post));
+      deal.next = world.tick + (merchantHarbor ? 6 : 8);
       deal.state = 'waiting';
     }
   }
@@ -245,5 +346,5 @@ export function unloadSpoils(world, house, unit, capacity) {
   if (Object.keys(unit.loot).length) return;
   delete unit.loot;
   mark(world, house, 'Дружина доставила добычу.', home.k, 'raid');
-  commemorate(house, world.tick, 'first-raid', 'Дружина вернулась с первой добычей', 8, home.k);
+  if (commemorate(house, world.tick, 'first-raid', 'Дружина вернулась с первой добычей', 8, home.k)) gainRegard(house, 'loki', 3);
 }

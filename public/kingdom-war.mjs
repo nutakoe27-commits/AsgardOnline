@@ -88,9 +88,11 @@ function strength(world, attacker, defender, ranged) {
   if (heroFrom(world, defender)) factors.push({ side: 'defence', label: 'Командир дружины' });
   if (blessing(world, world.houses[defender.house], 'thor')?.target === defender.id) adjust('defence', 1.25, 'Щит Тора');
   if (world.cities[defender.k]?.buildings?.includes('palisade')) adjust('defence', 1.18, 'Частокол');
-  if (world.outposts[defender.k]?.kind === 'fort' &&
-      (world.outposts[defender.k].occupiedBy ?? world.outposts[defender.k].house) === defender.house)
-    adjust('defence', 1.28, 'Пограничный форт');
+  const fort = world.outposts[defender.k];
+  if (fort?.kind === 'fort' && (fort.occupiedBy ?? fort.house) === defender.house) {
+    const prepared = !fort.occupiedBy && fort.supply > 25 && fort.specialty === 'rampart';
+    adjust('defence', prepared ? 1.48 : 1.28, prepared ? 'Укреплённый форт' : 'Пограничный форт');
+  }
   const to = ground(defender.k, world.seed);
   if (to === 'Hill' || to === 'Forest') adjust('defence', 1.16, to === 'Hill' ? 'Позиция на холме' : 'Укрытие в лесу');
   if (!ranged && river(defender.k, world.seed) && !river(attacker.k, world.seed))

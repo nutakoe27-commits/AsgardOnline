@@ -1,3 +1,4 @@
+import { companiesAt, ownedCities, ownedOutposts, transferOutpost } from './kingdom-index.mjs';
 import { distance, valid } from './league-map.mjs';
 import { canPay, payMaterials } from './kingdom-economy.mjs';
 import { commemorate, practise, titles } from './kingdom-progress.mjs';
@@ -10,6 +11,7 @@ export const laws = {
   market: { label: 'Торговый сбор', effect: 'Каждый действующий городской рынок даёт +2 серебра.' },
   roads: { label: 'Дорожная повинность', effect: 'Новые дороги строятся на один ход быстрее.' },
   stores: { label: 'Общий резерв', effect: 'Общее хранилище вмещает ещё 300 провизии.' },
+  tolls: { label: 'Пошлина за проход', effect: 'Чужой караван платит 2 серебра за проход через действующий порт или торговый пост.' },
 };
 
 function cityName(world, house) {
@@ -18,6 +20,62 @@ function cityName(world, house) {
 
 export function pactWith(world, a, b) {
   return world.pacts?.[keyOf(a, b)] ?? null;
+}
+
+const claimHours = 6;
+export const warAim = (world, a, b) => world.warAims?.[keyOf(a, b)] ?? null;
+
+function closestTown(world, actor, k) {
+  return ownedCities(world, actor).filter((city) => !city.occupiedBy && distance(city.k, k) <= 7)
+    .sort((a, b) => distance(a.k, k) - distance(b.k, k) || a.k - b.k)[0];
+}
+
+export function declareClaim(world, attacker, defender, k) {
+  const post = valid(k) && world.outposts[k];
+  need(post?.house === defender.id && !post.occupiedBy && closestTown(world, attacker.id, k),
+    'Для спора о владении выберите свободный аванпост у своего поселения.');
+  (world.warAims ??= {})[keyOf(attacker.id, defender.id)] = {
+    from: attacker.id, to: defender.id, k, held: 0, required: claimHours,
+  };
+}
+
+export function endWar(world, a, b) {
+  const key = keyOf(a, b);
+  delete world.wars?.[key];
+  delete world.truces?.[key];
+  delete world.warAims?.[key];
+  for (const [owner, rival] of [[a, b], [b, a]]) {
+    for (const item of [...ownedCities(world, owner), ...ownedOutposts(world, owner)])
+      if (item.occupiedBy === rival) delete item.occupiedBy;
+  }
+}
+
+export function resolveWarAims(world, notify) {
+  for (const [key, aim] of Object.entries(world.warAims ?? {})) {
+    const attacker = world.houses[aim.from], defender = world.houses[aim.to];
+    const post = world.outposts[aim.k];
+    if (post?.house !== defender.id) {
+      endWar(world, attacker.id, defender.id);
+      notify(world, attacker, 'war', 'Цель войны утрачена. Дома заключили мир.', aim.k);
+      notify(world, defender, 'war', 'Цель войны утрачена. Дома заключили мир.', aim.k);
+      continue;
+    }
+    const garrison = companiesAt(world, aim.k).some((unit) => unit.house === aim.from && unit.supply);
+    const town = closestTown(world, attacker.id, aim.k);
+    if (post.occupiedBy !== aim.from || !garrison || !town) {
+      aim.held = 0;
+      continue;
+    }
+    if (++aim.held < aim.required) continue;
+    transferOutpost(world, post, attacker.id, town.k);
+    delete post.occupiedBy;
+    endWar(world, attacker.id, defender.id);
+    if (world.pacts?.[key]?.type === 'annex') delete world.pacts[key];
+    const text = 'Аванпост удержан и присоединён. Пограничная война завершена.';
+    notify(world, attacker, 'war', text, aim.k);
+    notify(world, defender, 'war', 'Утрачен аванпост. Пограничная война завершена.', aim.k);
+    commemorate(attacker, world.tick, 'war-aim-' + aim.k, text, 12, aim.k);
+  }
 }
 
 export function diplomaticOrder(world, house, order, atWar, notify) {
@@ -67,18 +125,12 @@ export function diplomaticOrder(world, house, order, atWar, notify) {
   need(present && !present.accepted && present.to === house.id, 'Предложение ожидает решения другого дома.');
   if (present.type === 'annex') {
     const post = world.outposts[present.k];
-    const cities = Object.values(world.cities).filter((city) => city.house === opponent.id && !city.occupiedBy && distance(city.k, present.k) <= 7)
-      .sort((a, b) => distance(a.k, present.k) - distance(b.k, present.k) || a.k - b.k);
-    need(post?.house === house.id && post.occupiedBy === opponent.id && cities.length > 0,
+    const town = closestTown(world, opponent.id, present.k);
+    need(post?.house === house.id && post.occupiedBy === opponent.id && town,
       'Передача недоступна: аванпост больше не занят или нет связанного поселения.');
-    post.house = opponent.id;
-    post.city = cities[0].k;
+    transferOutpost(world, post, opponent.id, town.k);
     delete post.occupiedBy;
-    delete world.wars?.[key];
-    delete world.truces?.[key];
-    for (const other of Object.values(world.outposts))
-      if ((other.house === house.id && other.occupiedBy === opponent.id) ||
-          (other.house === opponent.id && other.occupiedBy === house.id)) delete other.occupiedBy;
+    endWar(world, house.id, opponent.id);
     delete pacts[key];
     notify(world, opponent, 'diplomacy', 'Аванпост присоединён по мирному договору.', post.k);
     return;

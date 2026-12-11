@@ -12,23 +12,28 @@
   <body>
     <header class="kingdom-bar">
       <a class="kingdom-brand" href="/" aria-label="Асгард · главное меню">
-        <span aria-hidden="true">ᛟ</span> <b>Асгард</b>
+        <span class="kingdom-pennant" aria-hidden="true">ᛟ</span>
+        <span class="kingdom-wordmark"><b>Асгард</b><small>онлайн</small></span>
       </a>
       <nav id="resources" aria-label="Материальные запасы"></nav>
-      <button id="advance" class="primary" type="button">Следующий ход</button>
-      <a id="kingdom-mode" href="/?world=kingdom-midgard">Общий мир</a>
+      <p id="season" aria-label="Игровой календарь"></p>
+      <div class="kingdom-utilities" aria-label="Служебное меню">
+        <button id="open-journal" type="button" aria-label="Журнал событий" title="Журнал событий" aria-controls="journal"><i data-art="bell" aria-hidden="true"></i></button>
+        <button id="open-help" type="button" aria-label="Справка" title="Справка" aria-controls="kingdom-help"><i aria-hidden="true">?</i></button>
+        <button id="open-settings" type="button" aria-label="Настройки" title="Настройки" aria-controls="kingdom-settings"><i aria-hidden="true">⚙</i></button>
+      </div>
     </header>
     <p id="entry-error" role="status" hidden></p>
     <main>
       <nav class="kingdom-nav" aria-label="Навигация по королевству">
-        <button id="map-nav" type="button" aria-label="Карта" title="Карта · M"><i aria-hidden="true">⌖</i><span>Карта</span></button>
-        <button id="kingdom-nav" type="button" aria-label="Королевство" title="Королевство · C"><i aria-hidden="true">♜</i><span>Королевство</span></button>
-        <button id="commerce" type="button" aria-label="Экономика" title="Экономика · E"><i aria-hidden="true">◈</i><span>Экономика</span></button>
-        <button id="army-nav" type="button" aria-label="Армия" title="Армия · A"><i aria-hidden="true">⚔</i><span>Армия</span></button>
-        <button id="diplomacy-nav" type="button" aria-label="Дипломатия" title="Дипломатия · D" class="extra-nav"><i aria-hidden="true">⚑</i><span>Дипломатия</span></button>
-        <button id="development" type="button" aria-label="Развитие" title="Развитие · K" class="extra-nav"><i aria-hidden="true">❖</i><span>Развитие</span></button>
-        <button id="pantheon" type="button" aria-label="Пантеон" title="Пантеон · G" class="extra-nav"><i aria-hidden="true">✦</i><span>Пантеон</span></button>
-        <button id="more-nav" type="button" aria-expanded="false">Ещё</button>
+        <button id="map-nav" type="button" aria-pressed="true" title="Карта · M"><i data-art="map" aria-hidden="true"></i><span>Карта</span></button>
+        <button id="kingdom-nav" type="button" aria-pressed="false" title="Королевство · C"><i data-art="kingdom" aria-hidden="true"></i><span>Королевство</span></button>
+        <button id="commerce" type="button" aria-pressed="false" title="Экономика · E"><i data-art="silver" aria-hidden="true"></i><span>Экономика</span></button>
+        <button id="army-nav" type="button" aria-pressed="false" title="Армия · A"><i data-art="army" aria-hidden="true"></i><span>Армия</span></button>
+        <button id="diplomacy-nav" type="button" aria-pressed="false" title="Дипломатия · D" class="extra-nav"><i data-art="diplomacy" aria-hidden="true"></i><span>Дипломатия</span></button>
+        <button id="development" type="button" aria-pressed="false" title="Знания · K" class="extra-nav"><i data-art="knowledge" aria-hidden="true"></i><span>Знания</span></button>
+        <button id="pantheon" type="button" aria-pressed="false" title="Боги · G" class="extra-nav"><i data-art="gods" aria-hidden="true"></i><span>Боги</span></button>
+        <button id="more-nav" type="button" aria-expanded="false"><i aria-hidden="true">•••</i><span>Ещё</span></button>
         <button id="collapse-nav" type="button" aria-expanded="true" aria-label="Свернуть навигацию">‹</button>
       </nav>
       <section id="map-zone" aria-label="Карта королевства">
@@ -36,31 +41,35 @@
         <canvas id="world-atmosphere" aria-hidden="true"></canvas>
         <canvas id="march-routes" aria-hidden="true"></canvas>
         <canvas id="combat-effects" aria-hidden="true"></canvas>
-        <p id="season"></p>
-        <button id="events" type="button" aria-controls="journal">События</button>
+        <button id="events" type="button" aria-controls="journal" aria-label="События королевства"><i data-art="bell" aria-hidden="true"></i><span><b id="event-heading">События</b><small id="event-teaser"></small></span><span class="event-arrow" aria-hidden="true">›</span></button>
         <section id="practice-guide" aria-label="Учебная задача" hidden>
           <p id="practice-task"></p>
           <button id="practice-action" type="button">Показать</button>
           <button id="practice-dismiss" type="button" aria-label="Скрыть учебные подсказки">×</button>
         </section>
         <div class="map-tools">
-          <button id="zoom-in" type="button" aria-label="Приблизить">+</button>
-          <button id="zoom-out" type="button" aria-label="Отдалить">−</button>
-          <button id="capital" type="button">К столице</button>
-          <label><span class="sr-only">Слой карты</span>
-            <select id="layer">
-              <option value="standard">Карта</option>
-              <option value="resources">Ресурсы</option>
-              <option value="territory">Территории</option>
-              <option value="war">Дружины</option>
-              <option value="supply">Снабжение</option>
-              <option value="trade">Торговля</option>
-            </select>
-          </label>
+          <div class="map-navigator">
+            <canvas id="mini" width="264" height="174" tabindex="0" aria-label="Мини-карта. Стрелки перемещают камеру."></canvas>
+            <div class="map-zoom">
+              <button id="zoom-in" type="button" aria-label="Приблизить" title="Приблизить">+</button>
+              <button id="zoom-out" type="button" aria-label="Отдалить" title="Отдалить">−</button>
+              <button id="capital" type="button" aria-label="К столице" title="К столице">⌖</button>
+            </div>
+          </div>
+          <nav id="layer" aria-label="Слой карты">
+            <button type="button" data-layer="standard" aria-label="Карта" aria-pressed="true" title="Карта"><i data-art="map" aria-hidden="true"></i></button>
+            <button type="button" data-layer="resources" aria-label="Ресурсы" aria-pressed="false" title="Ресурсы"><i data-art="timber" aria-hidden="true"></i></button>
+            <button type="button" data-layer="territory" aria-label="Территории" aria-pressed="false" title="Территории"><i data-art="territory" aria-hidden="true"></i></button>
+            <button type="button" data-layer="war" aria-label="Дружины" aria-pressed="false" title="Дружины"><i data-art="army" aria-hidden="true"></i></button>
+            <button type="button" data-layer="supply" aria-label="Снабжение" aria-pressed="false" title="Снабжение"><i data-art="provisions" aria-hidden="true"></i></button>
+            <button type="button" data-layer="trade" aria-label="Торговля" aria-pressed="false" title="Торговля"><i data-art="silver" aria-hidden="true"></i></button>
+          </nav>
         </div>
       </section>
       <aside class="kingdom-desk" aria-label="Выбранный объект" data-size="half">
+        <button id="close-desk" type="button" aria-label="Скрыть карточку" title="Скрыть карточку">×</button>
         <div class="desk-sizes" aria-label="Размер карточки">
+          <div class="desk-grip" aria-hidden="true"></div>
           <button data-size="compact" aria-pressed="false">Кратко</button>
           <button data-size="half" aria-pressed="true">Карточка</button>
           <button data-size="full" aria-pressed="false">Развернуть</button>
@@ -72,6 +81,17 @@
     <dialog id="journal" aria-labelledby="journal-title">
       <header><h2 id="journal-title">События королевства</h2><form method="dialog"><button>Закрыть</button></form></header>
       <ol id="event-list"></ol>
+    </dialog>
+    <dialog id="kingdom-help" aria-labelledby="help-title">
+      <header><h2 id="help-title">Управление</h2><form method="dialog"><button>Закрыть</button></form></header>
+      <p>Нажмите на гекс, чтобы увидеть землю и все объекты. Выберите дружину, затем движение или атаку. Карта отметит доступные цели.</p>
+      <p>Перетаскивайте карту или нажимайте стрелки. Колесо и клавиши + и − меняют масштаб. Кнопка ⌖ возвращает к столице.</p>
+      <p>На телефоне можно выбрать размер карточки. На большом экране разделы доступны по клавишам, указанным в подсказках навигации.</p>
+    </dialog>
+    <dialog id="kingdom-settings" aria-labelledby="settings-title">
+      <header><h2 id="settings-title">Настройки</h2><form method="dialog"><button>Закрыть</button></form></header>
+      <p><label><input id="settings-guide" type="checkbox"> Учебные подсказки</label></p>
+      <p><a id="kingdom-mode" href="/?world=kingdom-midgard">Общий мир</a></p>
     </dialog>
     <script type="module" src="/kingdom.mjs"></script>
   </body>

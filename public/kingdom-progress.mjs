@@ -7,6 +7,50 @@ export const disciplines = {
   craft: 'Ремесло',
 };
 
+export const masterySpecializations = {
+  fieldSupply: { label: 'Походное снабжение', path: 'warfare', level: 4,
+    effect: 'Скидка в 1 провизию за каждую восстановленную единицу снабжения. Минимальный расход составляет 1 провизию.' },
+  coastalBuilders: { label: 'Береговые строители', path: 'sailing', level: 5,
+    effect: 'Практика мореплавания открывает строительство портов на известных побережьях.' },
+  pilots: { label: 'Лоцманы', path: 'sailing', level: 7,
+    effect: 'Базовый запас снабжения кораблей повышается с трёх до четырёх.' },
+  caravanGuild: { label: 'Караванная гильдия', path: 'commerce', level: 3,
+    effect: 'Можно заключать регулярные торговые договоры благодаря опыту торговли.' },
+  localCharters: { label: 'Земельные грамоты', path: 'government', level: 4,
+    effect: 'Административная ёмкость увеличивается на 3.' },
+  winterStores: { label: 'Зимние запасы', path: 'husbandry', level: 3,
+    effect: 'Каждый амбар вмещает ещё 100 провизии.' },
+  roadBuilders: { label: 'Дорожные мастера', path: 'craft', level: 5,
+    effect: 'Можно прокладывать дороги благодаря опыту строительства.' },
+};
+
+export const masteryLimit = 2;
+
+export function masteryStatus(house, kind) {
+  const item = typeof kind === 'string' && Object.hasOwn(masterySpecializations, kind) ? masterySpecializations[kind] : null;
+  if (!item) return { reason: 'Неизвестная специализация.' };
+  const selected = house.progress?.specializations ?? [];
+  if (selected.includes(kind)) return { reason: 'Специализация уже выбрана.' };
+  if (selected.some((key) => masterySpecializations[key]?.path === item.path))
+    return { reason: 'Для этого направления уже выбрана специализация.' };
+  if (selected.length >= masteryLimit) return { reason: 'На этот сезон уже выбраны две специализации.' };
+  const level = house.progress?.mastery?.[item.path] ?? 0;
+  if (level < item.level) return { reason: `Мастерство ${level} / ${item.level}.` };
+  return { available: true };
+}
+
+export function chooseMastery(house, kind) {
+  const status = masteryStatus(house, kind);
+  if (!status.available) throw Error(status.reason);
+  const progress = progressOf(house);
+  (progress.specializations ??= []).push(kind);
+  return masterySpecializations[kind].label;
+}
+
+export function hasMastery(house, kind) {
+  return house.progress?.specializations?.includes(kind) ?? false;
+}
+
 export const knowledge = {
   shieldWall: { label: 'Стена щитов', path: 'warfare', points: 6, practice: ['companies', 1], unlock: 'Открывает оборонительное построение.' },
   fortification: { label: 'Пограничные укрепления', path: 'warfare', points: 9, after: 'shieldWall', practice: ['sites', 2], unlock: 'Открывает пограничные форты.' },
@@ -44,7 +88,7 @@ export const traditions = {
   chieftainRule: { label: 'Власть ярла', slot: 'politics', after: 'assembly', cost: 6,
     effect: 'Больше места для поселений. Столица получает меньше влияния.' },
   runes: { label: 'Хранители древних рун', slot: 'faith', after: 'assembly', cost: 6,
-    effect: 'Святилища дают дополнительную благосклонность за 2 серебра в ход.' },
+    effect: 'Святилища дают дополнительную благосклонность за 2 серебра в игровой час.' },
   ancestors: { label: 'Культ предков', slot: 'faith', after: 'assembly', cost: 6,
     effect: 'Укреплённые дружины быстрее восстанавливают дух. Святилища дают меньше благосклонности.' },
   settlers: { label: 'Колонизаторы', slot: 'expansion', after: 'masonry', cost: 6,
@@ -84,6 +128,10 @@ export function progressOf(house) {
 
 export function knows(house, kind) {
   return house.progress?.learned.includes(kind) ?? false;
+}
+
+export function canSignTradeRoutes(house) {
+  return knows(house, 'treaties') || hasMastery(house, 'caravanGuild');
 }
 
 export function follows(house, tradition) {

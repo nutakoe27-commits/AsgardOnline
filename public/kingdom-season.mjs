@@ -1,25 +1,33 @@
-import { canPay, payMaterials } from './kingdom-economy.mjs';
+import { companiesAt, ownedCities, ownedOutposts, placeCompany } from './kingdom-index.mjs';
+import { canPay, operating, payMaterials } from './kingdom-economy.mjs';
 import { commemorate, follows, practise, titles } from './kingdom-progress.mjs';
-import { around, distance, hash, valid, water } from './league-map.mjs';
+import { around, distance, hash, neighbours, valid, water } from './league-map.mjs';
 import { ground } from './kingdom-map.mjs';
 
 export const gods = {
-  odin: { label: 'Один', rite: 'Вороны Одина', effect: 'Четыре хода показывают местность вокруг выбранного гекса.',
+  odin: { label: 'Один', rite: 'Вороны Одина', effect: 'Временно открывает местность вокруг выбранного гекса.',
     material: 'silver', amount: 25, favour: 4, duration: 4, cooldown: 9, target: 'plot' },
-  thor: { label: 'Тор', rite: 'Щит Тора', effect: 'Четыре хода усиливает оборону выбранной дружины.',
+  thor: { label: 'Тор', rite: 'Щит Тора', effect: 'Временно усиливает оборону выбранной дружины.',
     material: 'iron', amount: 8, favour: 5, duration: 4, cooldown: 9, target: 'company' },
-  freyr: { label: 'Фрейр', rite: 'Благословение урожая', effect: 'Четыре хода сбор провизии выше на 30%.',
+  freyr: { label: 'Фрейр', rite: 'Благословение урожая', effect: 'Повышает сбор провизии на 30%.',
     material: 'silver', amount: 25, favour: 5, duration: 4, cooldown: 10 },
-  freyja: { label: 'Фрейя', rite: 'Дар Фрейи', effect: 'Четыре хода ускоряет естественный рост населения.',
+  freyja: { label: 'Фрейя', rite: 'Дар Фрейи', effect: 'Временно ускоряет рост населения.',
     material: 'provisions', amount: 35, favour: 4, duration: 4, cooldown: 10 },
-  njord: { label: 'Ньёрд', rite: 'Ветер Ньёрда', effect: 'Караваны в пути проходят на один гекс больше за ход.',
+  njord: { label: 'Ньёрд', rite: 'Ветер Ньёрда', effect: 'Караваны проходят на один гекс больше за игровой час.',
     material: 'silver', amount: 30, favour: 4, duration: 4, cooldown: 10 },
   loki: { label: 'Локи', rite: 'Сделка Локи', effect: 'Рискованный обмен серебра на влияние. Исход открывается после ритуала.',
     material: 'silver', amount: 18, favour: 4, duration: 1, cooldown: 12 },
 };
 
-const sites = ['Корни Иггдрасиля', 'Древний курган', 'Источник Мимира', 'Алтарь Тора', 'Врата Биврёста'];
-export function sacredPlace(world, k) {
+const sites = [
+  { name: 'Корни Иггдрасиля', god: 'freyr', relic: 'Жёлудь Иггдрасиля', description: 'Подношение у корней восстановило снабжение дружины.' },
+  { name: 'Древний курган', god: 'freyja', relic: 'Брошь древнего ярла', description: 'Награда за схватку с защитником кургана.' },
+  { name: 'Источник Мимира', god: 'odin', relic: 'Руна Мимира', description: 'Испытание мудрости дало восемь очков знаний.' },
+  { name: 'Алтарь Тора', god: 'thor', relic: 'Кольцо грозы', description: 'Дружина пережила испытание и восстановила боевой дух.' },
+  { name: 'Врата Биврёста', god: 'njord', relic: 'Осколок Биврёста', description: 'Клан открыл земли за вратами во время Рагнарёка.' },
+];
+
+function siteAt(world, k) {
   if (!valid(k)) return null;
   const terrain = ground(k, world.seed);
   if (water(terrain) || terrain === 'Mountain') return null;
@@ -27,8 +35,21 @@ export function sacredPlace(world, k) {
   return value % 47 === 0 ? sites[Math.floor(value / 47) % sites.length] : null;
 }
 
+export function sacredPlace(world, k) {
+  return siteAt(world, k)?.name ?? null;
+}
+
 export function pantheonOf(house) {
   return house.pantheon ??= { regard: {}, active: {}, cooldown: {} };
+}
+
+export function gainRegard(house, kind, amount) {
+  const { regard } = pantheonOf(house);
+  regard[kind] = Math.min(100, (regard[kind] ?? 0) + amount);
+}
+
+export function ritualDuration(house, kind) {
+  return gods[kind].duration + (kind !== 'loki' && (house.pantheon?.regard[kind] ?? 0) >= 25 ? 2 : 0);
 }
 
 export function blessing(world, house, kind) {
@@ -41,16 +62,15 @@ export function divineSight(world, house) {
   return ravens ? around(ravens.target, 2) : [];
 }
 
-const sanctuary = (world, house) => Object.values(world.cities).some((city) =>
-  city.house === house.id && !city.occupiedBy && city.buildings.includes('shrine')) ||
-  Object.values(world.outposts).some((post) => post.house === house.id && !post.occupiedBy && post.kind === 'shrine' && post.supply > 25);
+const sanctuary = (world, house) => ownedCities(world, house.id).some((city) => !city.occupiedBy && city.buildings.includes('shrine')) ||
+  ownedOutposts(world, house.id).some((post) => !post.occupiedBy && post.kind === 'shrine' && post.supply > 25);
 
 export function ritualStatus(world, house, kind) {
   const god = typeof kind === 'string' && Object.hasOwn(gods, kind) ? gods[kind] : null;
   if (!god) return 'Неизвестный ритуал.';
   if (!sanctuary(world, house)) return 'Постройте святилище.';
   const pantheon = pantheonOf(house);
-  if (pantheon.cooldown[kind] > world.tick) return 'Восстановление · ' + (pantheon.cooldown[kind] - world.tick) + ' ход.';
+  if (pantheon.cooldown[kind] > world.tick) return 'До восстановления: ' + (pantheon.cooldown[kind] - world.tick) + ' игр. ч';
   if (Object.keys(gods).filter((key) => blessing(world, house, key)).length >= 3)
     return 'Уже действуют три благословения.';
   if (house.accounts.favour < god.favour || !canPay(house.stock, { [god.material]: god.amount }))
@@ -62,20 +82,60 @@ function need(condition, message) {
   if (!condition) throw Error(message);
 }
 
+function sacredCompany(world, house, k) {
+  return companiesAt(world, k).find((unit) => unit.house === house.id && unit.supply);
+}
+
+export function questStatus(world, house, k) {
+  const site = siteAt(world, k);
+  if (!site || !house.seen[k]) return 'Сначала разведайте священную землю.';
+  if (house.progress?.deeds.some((item) => item.deed === 'sacred-' + k)) return 'Испытание уже пройдено.';
+  const company = sacredCompany(world, house, k);
+  if (!company) return 'Для испытания нужна снабжённая дружина на священной земле.';
+  if (site.god === 'freyr' && house.stock.provisions < 15) return 'У корней нужно оставить 15 провизии.';
+  if (site.god === 'odin' && house.accounts.knowledge < 5) return 'Мимир допускает к испытанию кланы с пятью очками знаний.';
+  if (site.god === 'thor' && company.people < 4) return 'Испытание Тора требует не менее четырёх воинов.';
+  if (site.god === 'njord' && chapter(world) !== 'Рагнарёк') return 'Врата откроются во время Рагнарёка.';
+  if (site.god === 'freyja' && world.companies[world.barrows?.[k]]) return 'Сначала победите защитника кургана.';
+  return '';
+}
+
+function wakeBarrow(world, k) {
+  const plot = neighbours(k).find((key) => {
+    const terrain = ground(key, world.seed);
+    return !water(terrain) && terrain !== 'Mountain' && !world.cities[key] && !world.outposts[key] && !companiesAt(world, key).length;
+  });
+  need(plot !== undefined, 'У кургана нужна свободная соседняя земля.');
+  const id = 'draugr-' + ++world.serial;
+  placeCompany(world, { id, kind: 'draugr', k: plot, lair: plot, house: 'raiders', people: 3, maximum: 3,
+    morale: 65, supply: 3, experience: 0, formation: 'line', orders: [] });
+  (world.barrows ??= {})[k] = id;
+  return 'Драугр поднялся из кургана на соседней земле.';
+}
+
 function quest(world, house, k) {
-  const site = sacredPlace(world, k);
-  const company = Object.values(world.companies).find((unit) => unit.k === k && unit.house === house.id && unit.supply);
-  need(site && company, 'Для испытания нужна снабжённая дружина на священной земле.');
-  const identifier = 'sacred-' + k;
-  const text = 'Пройдено испытание «' + site + '».';
-  need(commemorate(house, world.tick, identifier, text, 14, k), 'Испытание уже пройдено.');
+  const reason = questStatus(world, house, k);
+  need(!reason, reason);
+  const site = siteAt(world, k);
+  const company = sacredCompany(world, house, k);
+  if (site.god === 'freyja' && !world.barrows?.[k]) return wakeBarrow(world, k);
+  if (site.god === 'freyr') {
+    payMaterials(house.stock, { provisions: 15 });
+    company.supply = Math.max(company.supply, 4);
+  }
+  if (site.god === 'odin') house.accounts.knowledge += 8;
+  if (site.god === 'thor') company.morale = Math.min(100, company.morale + 25);
+  if (site.god === 'njord') for (const plot of around(k, 4)) {
+    if (house.seen[plot]) continue;
+    house.seen[plot] = true;
+    house.surveyed++;
+  }
+  const text = 'Пройдено испытание «' + site.name + '».';
+  commemorate(house, world.tick, 'sacred-' + k, text, 14, k);
   practise(house, 'honours');
-  const kind = { 'Корни Иггдрасиля': 'freyr', 'Древний курган': 'freyja', 'Источник Мимира': 'odin',
-    'Алтарь Тора': 'thor', 'Врата Биврёста': 'njord' }[site];
-  const pantheon = pantheonOf(house);
-  pantheon.regard[kind] = Math.min(100, (pantheon.regard[kind] || 0) + 10);
+  (house.relics ??= {})[site.god] ??= { name: site.relic, description: site.description };
+  gainRegard(house, site.god, 10);
   house.accounts.favour += 5;
-  if (kind === 'odin') house.accounts.knowledge += 4;
   return text;
 }
 
@@ -97,11 +157,13 @@ export function seasonalOrder(world, house, command) {
   payMaterials(house.stock, { [god.material]: god.amount });
   house.accounts.favour -= god.favour;
   const pantheon = pantheonOf(house);
-  pantheon.active[kind] = { target, until: world.tick + god.duration };
+  const powerful = (pantheon.regard[kind] ?? 0) >= 25;
+  pantheon.active[kind] = { target, until: world.tick + ritualDuration(house, kind) };
   pantheon.cooldown[kind] = world.tick + god.cooldown;
-  pantheon.regard[kind] = Math.min(100, (pantheon.regard[kind] || 0) + 4);
+  gainRegard(house, kind, 4);
   if (kind === 'loki') {
-    const gain = hash(house.capital, world.seed, world.tick) % 3 ? 5 : 0;
+    const reward = powerful ? 8 : 5;
+    const gain = hash(house.capital, world.seed, world.tick) % 3 ? reward : 0;
     house.accounts.influence += gain;
     return gain ? 'Локи помог получить влияние · +' + gain : 'Локи принял дар и улыбнулся.';
   }
@@ -141,6 +203,9 @@ export function seasonalTick(world, event) {
       if (world.cities[house.capital]?.buildings.includes('greatTemple') && !world.cities[house.capital].occupiedBy)
         house.accounts.favour += 2;
     }
+    for (const post of ownedOutposts(world, house.id)) {
+      if (post.kind === 'shrine' && Object.hasOwn(gods, post.specialty) && operating(post)) gainRegard(house, post.specialty, 1);
+    }
     if (began) {
       event(world, house, 'season', 'Глава сезона · ' + phase, house.capital);
       if (phase === 'Рагнарёк' && house.stock.provisions >= 150) {
@@ -149,11 +214,11 @@ export function seasonalTick(world, event) {
       if (phase === 'Рагнарёк') {
         const k = around(house.capital, 2).find((key) => distance(key, house.capital) === 2 &&
           house.seen[key] && !water(ground(key, world.seed)) && ground(key, world.seed) !== 'Mountain' &&
-          !world.cities[key] && !world.outposts[key] && !Object.values(world.companies).some((unit) => unit.k === key));
+          !world.cities[key] && !world.outposts[key] && !companiesAt(world, key).length);
         if (k !== undefined) {
           const id = 'draugr-' + ++world.serial;
-          world.companies[id] = { id, kind: 'draugr', k, house: 'raiders', people: 5, maximum: 5,
-            morale: 75, supply: 3, experience: 2, formation: 'line', orders: [] };
+          placeCompany(world, { id, kind: 'draugr', k, house: 'raiders', people: 5, maximum: 5,
+            morale: 75, supply: 3, experience: 2, formation: 'line', orders: [] });
           event(world, house, 'myth', 'На границе появились восставшие драугры.', k);
         }
       }
@@ -180,6 +245,4 @@ export function seasonalTick(world, event) {
     event(world, house, 'season', 'Сезон завершён. Итоги и сага доступны в разделе развития.', house.capital);
 }
 
-export const questAvailable = (world, house, k) =>
-  !!sacredPlace(world, k) && !house.progress?.deeds.some((item) => item.deed === 'sacred-' + k) &&
-  Object.values(world.companies).some((unit) => unit.k === k && unit.house === house.id && unit.supply);
+export const questAvailable = (world, house, k) => !questStatus(world, house, k);

@@ -397,9 +397,12 @@ function render() {
 }
 function kingdomChronicles() {
   const past = chronicles?.map((row) =>
-    `<details><summary>Сезон ${row.season} · место ${row.place} · ${row.glory} славы</summary><ol>${
-      row.deeds.map((item) => '<li>Ход ' + (item.tick + 1) + ' · ' + escape(item.text) + '</li>').join('')
-    }</ol></details>`).join('');
+    `<details><summary>Сезон ${row.season} · место ${row.place} · ${row.glory} славы</summary>${
+      row.name ? '<p><strong>' + escape(row.name) + '</strong> · ' + escape(row.title) +
+        (row.victories === undefined ? '' : ' · Побед: ' + row.victories) + '</p>' : ''
+    }<ol>${
+      row.deeds.map((item) => '<li>Час ' + (item.tick + 1) + ' · ' + escape(item.text) + '</li>').join('')
+    }</ol>${row.relics?.length ? '<h3>Реликвии</h3><ul>' + row.relics.map((relic) => '<li>' + escape(relic.name) + '</li>').join('') + '</ul>' : ''}</details>`).join('');
   return '<article class="card"><h2>Саги Мидгарда</h2>' +
     (past || '<p>Здесь появятся итоги завершённых сезонов Мидгарда.</p>') + '</article>';
 }
