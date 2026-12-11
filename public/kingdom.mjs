@@ -738,7 +738,6 @@ function render() {
     forecast.season.label + ' · ход ' + (world.tick + 1) + (world.chapter ? ' · ' + world.chapter : '');
   if (world.result) {
     $('advance').disabled = true;
-    $('advance').textContent = 'Сезон завершён';
   }
   $('selection').innerHTML = selectionCard();
   renderPractice();

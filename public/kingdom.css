@@ -27,7 +27,8 @@ button:active { background: #cddacc; }
 button[aria-pressed='true'] { background: #cddacc; border-color: var(--focus); }
 button:disabled { color: #59574e; background: var(--raised); cursor: default; }
 .primary { color: var(--paper); background: #275655; border-color: #244c50; font-weight: 650; }
-.primary:hover, .primary:active { background: #1c4548; }
+.primary:not(:disabled):is(:hover, :active) { background: #1c4548; }
+.primary:disabled { color: var(--muted); background: var(--raised); border-color: var(--line); }
 :is(a, button, canvas):focus-visible { outline: 3px solid #255e60; outline-offset: -2px; }
 .kingdom-bar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: #e8dcc5; border-bottom: 1px solid var(--line); }
 .kingdom-brand { display: flex; align-items: center; gap: 8px; padding: 8px 3px; white-space: nowrap; text-decoration: none; }
