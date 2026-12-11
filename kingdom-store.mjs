@@ -1,5 +1,7 @@
 import { problem } from './hall-store.mjs';
-import { foundHouse, kingdomOrder, kingdomTick, newKingdomWorld, resourceForecast } from './public/kingdom-engine.mjs';
+import {
+  enemyOf, foundHouse, kingdomOrder, kingdomTick, newKingdomWorld, previewBattle, resourceForecast, visibleTo,
+} from './public/kingdom-engine.mjs';
 import { CAPACITY, HOUR, PERIOD } from './public/league-map.mjs';
 
 // The new world has its own checkpoint and request journal. Existing leagues
@@ -44,16 +46,20 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
     const house = Object.hasOwn(world.houses, actor) ? world.houses[actor] : null;
     if (!house) throw problem(404, 'Сначала займите место в новом мире.');
     const own = (item) => item.house === actor;
-    const observed = (item) => own(item) || house.seen[item.k];
-    const city = (item) => own(item) ? item : { k: item.k, kind: item.kind, name: item.name, foreign: true };
-    const post = (item) => own(item) ? item : { k: item.k, kind: item.kind, foreign: true };
-    const unit = (item) => own(item) ? item : { id: item.id, k: item.k, kind: item.kind, people: item.people, foreign: true };
+    const observed = (item) => own(item) || visibleTo(world, house, item.k);
+    const city = (item) => own(item) ? item : { k: item.k, kind: item.kind, name: item.name, house: item.house, foreign: true };
+    const post = (item) => own(item) ? item : { k: item.k, kind: item.kind, foreign: true,
+      hostile: enemyOf(world, actor, item.house), occupiedBy: item.occupiedBy === actor ? actor : null };
+    const unit = (item) => own(item) ? item : { id: item.id, k: item.k, kind: item.kind, people: item.people,
+      foreign: true, hostile: enemyOf(world, actor, item.house) };
     return {
       version: world.version, tick: world.tick, seed: world.seed, ...calendar, step,
       house, forecast: resourceForecast(world, house),
       cities: Object.values(world.cities).filter(observed).map(city),
       outposts: Object.values(world.outposts).filter(observed).map(post),
       companies: Object.values(world.companies).filter(observed).map(unit),
+      contacts: Object.values(world.houses).filter((other) => other.id !== actor && house.seen[other.capital])
+        .map((other) => ({ id: other.id, name: world.cities[other.capital].name, atWar: enemyOf(world, actor, other.id) })),
     };
   }
 
@@ -92,5 +98,13 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
     });
   }
 
-  return { enter, state, order };
+  function preview(actor, unit, target) {
+    return run((world) => {
+      const forecast = previewBattle(world, actor, unit, target);
+      if (!forecast) throw problem(400, 'Эту дружину сейчас нельзя атаковать.');
+      return { result: forecast, changed: false };
+    });
+  }
+
+  return { enter, state, order, preview };
 }

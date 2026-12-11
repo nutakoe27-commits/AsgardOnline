@@ -1,0 +1,148 @@
+export const disciplines = {
+  warfare: 'Военное дело',
+  sailing: 'Мореплавание',
+  commerce: 'Торговля',
+  government: 'Управление',
+  husbandry: 'Хозяйство',
+  craft: 'Ремесло',
+};
+
+export const knowledge = {
+  shieldWall: { label: 'Стена щитов', path: 'warfare', points: 6, practice: ['companies', 1], unlock: 'Открывает оборонительное построение.' },
+  fortification: { label: 'Пограничные укрепления', path: 'warfare', points: 9, after: 'shieldWall', practice: ['sites', 2], unlock: 'Открывает пограничные форты.' },
+  navigation: { label: 'Навигация', path: 'sailing', points: 6, practice: ['explored', 5], unlock: 'Открывает строительство верфи.' },
+  voyages: { label: 'Дальние экспедиции', path: 'sailing', points: 10, after: 'navigation', practice: ['ports', 1], unlock: 'Открывает морское освоение.' },
+  logistics: { label: 'Купеческое дело', path: 'commerce', points: 5, unlock: 'Открывает строительство рынка.' },
+  treaties: { label: 'Торговые договоры', path: 'commerce', points: 8, after: 'logistics', practice: ['markets', 1], unlock: 'Открывает постоянные торговые маршруты.' },
+  assembly: { label: 'Тинг', path: 'government', points: 5, unlock: 'Открывает политические традиции.' },
+  stewardship: { label: 'Наместники', path: 'government', points: 8, after: 'assembly', practice: ['settlements', 1], unlock: 'Увеличивает административную ёмкость на 4.' },
+  granaries: { label: 'Хранение припасов', path: 'husbandry', points: 5, practice: ['farms', 1], unlock: 'Увеличивает вместимость каждого амбара на 200.' },
+  fisheries: { label: 'Северный промысел', path: 'husbandry', points: 7, practice: ['explored', 7], unlock: 'Добавляет единицу провизии к добыче рыбацкой пристани.' },
+  smithcraft: { label: 'Кузнечное дело', path: 'craft', points: 5, practice: ['mines', 1], unlock: 'Открывает строительство кузницы.' },
+  masonry: { label: 'Каменная кладка', path: 'craft', points: 8, practice: ['sites', 2], unlock: 'Ускоряет строительство каменных зданий.' },
+};
+
+export const traditionGroups = {
+  society: 'Общество', economy: 'Хозяйство', warfare: 'Война', politics: 'Политика', faith: 'Вера', expansion: 'Экспансия',
+};
+
+export const traditions = {
+  elders: { label: 'Совет старейшин', slot: 'society', after: 'assembly', cost: 5,
+    effect: 'Четыре очка административной ёмкости. Мобилизация занимает больше времени.' },
+  brotherhood: { label: 'Воинское братство', slot: 'society', after: 'shieldWall', cost: 5,
+    effect: 'Мобилизация быстрее. Административная ёмкость меньше на два.' },
+  agrarian: { label: 'Земледельцы', slot: 'economy', after: 'granaries', cost: 5,
+    effect: 'Амбары вмещают больше провизии. Один специализированный слот зарезервирован под хозяйство.' },
+  merchants: { label: 'Морские купцы', slot: 'economy', after: 'logistics', cost: 5,
+    effect: 'Торговля приносит больше серебра. Мобилизация требует больше серебра.' },
+};
+
+export const titles = {
+  chieftain: { label: 'Хёвдинг', capacity: 12, privilege: 'Управление землями и ополчением.' },
+  jarl: { label: 'Ярл', capacity: 24, privilege: 'Наместники и специализация городов.', glory: 20,
+    paths: [['settlements', 1], ['sites', 3], ['discoveries', 2]] },
+  highJarl: { label: 'Великий ярл', capacity: 36, privilege: 'Союзы кланов и вассальные договоры.', glory: 55,
+    paths: [['fellowship', 3], ['tradeContracts', 3], ['honours', 2]] },
+  king: { label: 'Конунг', capacity: 48, privilege: 'Законы королевства.', glory: 105,
+    paths: [['tradeContracts', 5], ['battles', 5], ['honours', 4]] },
+  highKing: { label: 'Верховный конунг', capacity: 60, privilege: 'Признание северных домов.', glory: 175,
+    paths: [['fellowship', 5], ['tradeContracts', 10], ['honours', 6]] },
+};
+
+export const exploits = {
+  explored: 'Новые гексы разведчиков', companies: 'Дружины в походном строю', sites: 'Аванпосты',
+  ports: 'Верфи и порты', markets: 'Рынки', settlements: 'Основанные поселения',
+  farms: 'Фермы', mines: 'Шахты', fellowship: 'Союзы с другими домами', tradeContracts: 'Выполненные договоры',
+  honours: 'Мифологические подвиги', battles: 'Победы в сражениях', discoveries: 'Записи о разведке',
+};
+
+const disciplinesByAction = { explored: 'sailing', companies: 'warfare', sites: 'craft', ports: 'sailing',
+  markets: 'commerce', settlements: 'government', farms: 'husbandry', mines: 'craft', battles: 'warfare',
+  fellowship: 'government', tradeContracts: 'commerce', honours: 'government' };
+
+export function progressOf(house) {
+  return house.progress ??= {
+    learned: [], traditions: {}, practice: {}, mastery: {}, deeds: [],
+  };
+}
+
+export function knows(house, kind) {
+  return house.progress?.learned.includes(kind) ?? false;
+}
+
+export function follows(house, tradition) {
+  return house.progress?.traditions[traditions[tradition]?.slot] === tradition;
+}
+
+export function practise(house, kind, amount = 1) {
+  const progress = progressOf(house);
+  progress.practice[kind] = (progress.practice[kind] || 0) + amount;
+  const discipline = disciplinesByAction[kind];
+  if (discipline) progress.mastery[discipline] = Math.min(20, (progress.mastery[discipline] || 0) + amount);
+}
+
+export function commemorate(house, tick, deed, text, glory = 0, k = null) {
+  const progress = progressOf(house);
+  if (progress.deeds.some((entry) => entry.deed === deed)) return false;
+  progress.deeds.push({ deed, tick, text, glory, k });
+  house.accounts.glory += glory;
+  return true;
+}
+
+export function knowledgeStatus(house, kind) {
+  const item = Object.hasOwn(knowledge, kind) ? knowledge[kind] : null;
+  if (!item) return { reason: 'Неизвестное знание.' };
+  if (knows(house, kind)) return { reason: 'Уже изучено.' };
+  if (item.after && !knows(house, item.after)) return { reason: 'Нужно знание «' + knowledge[item.after].label + '».' };
+  if (item.practice) {
+    const [practice, target] = item.practice;
+    const completed = progressOf(house).practice[practice] || 0;
+    if (completed < target) return { reason: exploits[practice] + ' · ' + completed + ' / ' + target };
+  }
+  if (house.accounts.knowledge < item.points) return { reason: 'Недостаточно очков знаний.' };
+  return { available: true };
+}
+
+export function learn(house, kind) {
+  const status = knowledgeStatus(house, kind);
+  if (!status.available) throw Error(status.reason);
+  house.accounts.knowledge -= knowledge[kind].points;
+  progressOf(house).learned.push(kind);
+  return knowledge[kind].label;
+}
+
+export function traditionStatus(house, kind) {
+  const item = Object.hasOwn(traditions, kind) ? traditions[kind] : null;
+  if (!item) return { reason: 'Неизвестная традиция.' };
+  if (progressOf(house).traditions[item.slot]) return { reason: 'Традиция этого направления уже выбрана.' };
+  if (!knows(house, item.after)) return { reason: 'Нужно знание «' + knowledge[item.after].label + '».' };
+  if (house.accounts.influence < item.cost) return { reason: 'Недостаточно влияния.' };
+  return { available: true };
+}
+
+export function enact(house, kind) {
+  const status = traditionStatus(house, kind);
+  if (!status.available) throw Error(status.reason);
+  const item = traditions[kind];
+  house.accounts.influence -= item.cost;
+  progressOf(house).traditions[item.slot] = kind;
+  return item.label;
+}
+
+export function nextTitle(house) {
+  const order = Object.keys(titles);
+  const key = order[order.indexOf(house.title) + 1];
+  if (!key) return null;
+  const title = titles[key];
+  const progress = progressOf(house).practice;
+  const paths = title.paths.map(([kind, target]) => ({ kind, target, count: progress[kind] || 0 }));
+  return { key, ...title, paths, available: house.accounts.glory >= title.glory &&
+    paths.some(({ count, target }) => count >= target) };
+}
+
+export function promoteRuler(house) {
+  const next = nextTitle(house);
+  if (!next?.available) throw Error('Требования к титулу ещё не выполнены.');
+  house.title = next.key;
+  return next.label;
+}

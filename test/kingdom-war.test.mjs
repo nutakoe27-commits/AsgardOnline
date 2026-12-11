@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { col, neighbours, row, tile } from '../public/league-map.mjs';
+import { foundHouse, kingdomOrder, kingdomTick, newKingdomWorld, previewBattle, resourceForecast } from '../public/kingdom-engine.mjs';
+
+test('a rival company cuts a mine off, can occupy it and fights using the loss projection', () => {
+  const world = newKingdomWorld();
+  const a = foundHouse(world, 'raven', 1, 'Храфнхейм');
+  const b = foundHouse(world, 'bear', 2, 'Медвежий берег');
+  const scoutA = Object.values(world.companies).find((unit) => unit.house === a.id);
+  const scoutB = Object.values(world.companies).find((unit) => unit.house === b.id);
+  const mine = tile(col(a.capital) + 1, row(a.capital));
+  const command = (house, action, values) => kingdomOrder(world, house.id, { action, ...values });
+  command(a, 'develop', { city: a.capital, k: mine, kind: 'mine' });
+  for (let i = 0; i < 3; i++) kingdomTick(world);
+  assert.equal(resourceForecast(world, a).production.iron, 5);
+  scoutB.k = mine;
+  assert.equal(previewBattle(world, a.id, scoutA.id, scoutB.id), null);
+  b.seen[a.capital] = true;
+  command(b, 'war', { target: a.id });
+  kingdomTick(world);
+  assert.equal(world.outposts[mine].supply, 25);
+  command(b, 'occupy', { unit: scoutB.id });
+  assert.equal(world.outposts[mine].house, a.id);
+  assert.equal(world.outposts[mine].occupiedBy, b.id);
+  assert.equal(resourceForecast(world, a).production.iron, 0);
+  command(b, 'fortify', { unit: scoutB.id });
+  const preview = previewBattle(world, a.id, scoutA.id, scoutB.id);
+  assert.ok(preview.factors.some((entry) => entry.label === 'Укреплённая позиция'));
+  command(a, 'attack', { unit: scoutA.id, target: scoutB.id });
+  kingdomTick(world);
+  assert.ok(4 - scoutB.people >= preview.defender[0]);
+  assert.ok(4 - scoutB.people <= preview.defender[1]);
+  assert.ok(a.events.some((event) => event.kind === 'battle'));
+  assert.ok(neighbours(a.capital).includes(mine));
+});

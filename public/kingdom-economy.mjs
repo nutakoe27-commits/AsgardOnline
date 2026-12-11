@@ -43,6 +43,7 @@ export const outposts = {
   quarry: { label: 'Каменоломня', art: 'Quarry', work: 5, cost: { timber: 70, stone: 10, silver: 20 }, job: 'mining', material: 'stone', yield: 6 },
   mine: { label: 'Железная шахта', art: 'Mine', work: 6, cost: { timber: 100, stone: 50, silver: 30 }, job: 'mining', material: 'iron', yield: 5 },
   pasture: { label: 'Скотный двор', art: 'Pasture', work: 4, cost: { timber: 60, silver: 30 }, job: 'farming', material: 'provisions', yield: 4 },
+  fort: { label: 'Пограничный форт', art: 'Fort', work: 8, cost: { timber: 100, stone: 100, silver: 40 }, admin: 2 },
 };
 
 export const buildings = {
@@ -53,6 +54,7 @@ export const buildings = {
   well: { label: 'Колодец', work: 3, cost: { timber: 25, stone: 35 }, growth: 1 },
   palisade: { label: 'Частокол', work: 5, cost: { timber: 80 }, fortification: 1 },
   barracks: { label: 'Казармы', work: 6, cost: { timber: 120, stone: 60, iron: 15, silver: 40 }, specialty: 'military' },
+  stable: { label: 'Конюшня', work: 6, cost: { timber: 110, stone: 45, silver: 55 }, specialty: 'military' },
   smithy: { label: 'Кузница', work: 6, cost: { timber: 100, stone: 80, iron: 20, silver: 50 }, specialty: 'craft' },
   market: { label: 'Рынок', work: 5, cost: { timber: 100, stone: 40, silver: 80 }, specialty: 'trade' },
   shipyard: { label: 'Верфь', work: 8, cost: { timber: 200, stone: 60, iron: 30, silver: 100 }, specialty: 'sea' },
