@@ -45,3 +45,27 @@ test('new-world orders are isolated, idempotent and recover across a database re
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('a finished shared season remains in the saga archive after the next season starts', () => {
+  const db = new DatabaseSync(':memory:');
+  let now = 0;
+  const game = kingdomService(db, () => now, 1000);
+  try {
+    const first = game.enter('clan', 'Храфнхейм');
+    assert.equal(first.season, 1);
+    now = 720000;
+    const end = game.state('clan');
+    assert.equal(end.result.ranking[0].name, 'Храфнхейм');
+    assert.deepEqual(end.result, game.state('clan').result);
+    now = end.nextSeason;
+    const second = game.enter('clan', 'Новый Храфнхейм');
+    assert.equal(second.season, 2);
+    assert.equal(second.tick, 0);
+    const [archive] = game.archive('clan');
+    assert.equal(archive.season, 1);
+    assert.equal(archive.place, 1);
+    assert.ok(archive.deeds[0].text.includes('Храфнхейм'));
+    assert.throws(() => game.order('clan', { season: 1, request: 'first-epoch-retry',
+      command: { action: 'learn', kind: 'assembly' } }), /новый сезон/);
+  } finally { db.close(); }
+});

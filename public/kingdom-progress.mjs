@@ -35,6 +35,22 @@ export const traditions = {
     effect: 'Амбары вмещают больше провизии. Один специализированный слот зарезервирован под хозяйство.' },
   merchants: { label: 'Морские купцы', slot: 'economy', after: 'logistics', cost: 5,
     effect: 'Торговля приносит больше серебра. Мобилизация требует больше серебра.' },
+  guardians: { label: 'Хранители Севера', slot: 'warfare', after: 'shieldWall', cost: 6,
+    effect: 'Своим дружинам легче обороняться дома. Походы вдали требуют больше провизии.' },
+  raiders: { label: 'Культура набегов', slot: 'warfare', after: 'shieldWall', cost: 6,
+    effect: 'Дружины везут больше добычи. Казна получает меньше серебра от работников рынка.' },
+  assemblyRule: { label: 'Народное собрание', slot: 'politics', after: 'assembly', cost: 6,
+    effect: 'Клан получает больше влияния. Набор дружины занимает дольше.' },
+  chieftainRule: { label: 'Власть ярла', slot: 'politics', after: 'assembly', cost: 6,
+    effect: 'Больше места для поселений. Столица получает меньше влияния.' },
+  runes: { label: 'Хранители древних рун', slot: 'faith', after: 'assembly', cost: 6,
+    effect: 'Святилища дают дополнительную благосклонность за 2 серебра в ход.' },
+  ancestors: { label: 'Культ предков', slot: 'faith', after: 'assembly', cost: 6,
+    effect: 'Укреплённые дружины быстрее восстанавливают дух. Святилища дают меньше благосклонности.' },
+  settlers: { label: 'Колонизаторы', slot: 'expansion', after: 'masonry', cost: 6,
+    effect: 'Основание поселения дешевле. Каждое новое поселение занимает больше места в управлении.' },
+  sailors: { label: 'Великие мореплаватели', slot: 'expansion', after: 'voyages', cost: 6,
+    effect: 'Флот дольше сохраняет снабжение. Содержание кораблей дороже.' },
 };
 
 export const titles = {
@@ -62,7 +78,7 @@ const disciplinesByAction = { explored: 'sailing', companies: 'warfare', sites: 
 
 export function progressOf(house) {
   return house.progress ??= {
-    learned: [], traditions: {}, practice: {}, mastery: {}, deeds: [],
+    learned: [], studies: [], traditions: {}, practice: {}, mastery: {}, deeds: [],
   };
 }
 
@@ -93,6 +109,7 @@ export function knowledgeStatus(house, kind) {
   const item = Object.hasOwn(knowledge, kind) ? knowledge[kind] : null;
   if (!item) return { reason: 'Неизвестное знание.' };
   if (knows(house, kind)) return { reason: 'Уже изучено.' };
+  if (progressOf(house).learned.length >= 8) return { reason: 'Открыты все восемь доступных знаний сезона.' };
   if (item.after && !knows(house, item.after)) return { reason: 'Нужно знание «' + knowledge[item.after].label + '».' };
   if (item.practice) {
     const [practice, target] = item.practice;
@@ -107,8 +124,28 @@ export function learn(house, kind) {
   const status = knowledgeStatus(house, kind);
   if (!status.available) throw Error(status.reason);
   house.accounts.knowledge -= knowledge[kind].points;
-  progressOf(house).learned.push(kind);
+  const progress = progressOf(house);
+  progress.learned.push(kind);
+  if (progress.studies) progress.studies = progress.studies.filter((pending) => pending !== kind);
   return knowledge[kind].label;
+}
+
+export function queueKnowledge(house, kind, remove = false) {
+  const progress = progressOf(house);
+  if (typeof kind !== 'string' || !Object.hasOwn(knowledge, kind)) throw Error('Неизвестное знание.');
+  const list = progress.studies ??= [];
+  if (remove) {
+    progress.studies = list.filter((item) => item !== kind);
+    return;
+  }
+  if (knows(house, kind) || list.includes(kind) || list.length >= 5 ||
+      progress.learned.length + list.length >= 8) throw Error('Знание уже учтено или очередь заполнена.');
+  list.push(kind);
+}
+
+export function queuedStudy(house) {
+  const next = progressOf(house).studies?.[0];
+  return next && knowledgeStatus(house, next).available ? learn(house, next) : null;
 }
 
 export function traditionStatus(house, kind) {

@@ -51,7 +51,7 @@ for (const name of [
   'league-screens',
   'league-council',
   'league',
-  ...(kingdom ? ['kingdom-economy', 'kingdom-engine', 'kingdom-progress', 'kingdom-war', 'kingdom'] : []),
+  ...(kingdom ? ['kingdom-map', 'kingdom-economy', 'kingdom-engine', 'kingdom-progress', 'kingdom-war', 'kingdom-trade', 'kingdom-season', 'kingdom-automation', 'kingdom-heroes', 'kingdom-pacts', 'kingdom'] : []),
 ]) {
   let code = (await read('public/' + name + '.mjs'))
     .replace(/from (['"])\.\/([\w-]+)\.mjs\1/g, "from 'atlas/$2'")

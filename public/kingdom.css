@@ -42,10 +42,21 @@ button:disabled { color: #59574e; background: var(--raised); cursor: default; }
 #resources .positive { color: var(--focus); }
 #resources .negative { color: #8d3932; }
 #resources .change { margin-inline-start: .45em; font-size: .75rem; }
-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 134px minmax(0, 1fr) minmax(270px, 320px); }
+main { flex: 1; min-height: 0; position: relative; display: grid; grid-template-columns: 134px minmax(0, 1fr); }
 .kingdom-nav { display: flex; flex-direction: column; gap: 5px; padding: 9px; border-right: 1px solid var(--line); background: var(--panel); }
-.kingdom-nav button { text-align: left; }
+.kingdom-nav button { text-align: left; padding-inline: 8px; }
+.kingdom-nav i { display: none; font-style: normal; font-size: 1.15rem; }
+#more-nav, .desk-sizes { display: none; }
+#collapse-nav { margin-top: auto; font-size: 1.25rem; }
+main:has(.kingdom-nav.rail) { grid-template-columns: 61px minmax(0, 1fr); }
+.kingdom-nav.rail :is(button) { text-align: center; }
+.kingdom-nav.rail i { display: inline; }
+.kingdom-nav.rail span { display: none; }
 .kingdom-desk { min-width: 0; overflow-y: auto; border-left: 1px solid var(--line); padding: 14px; background: var(--paper); }
+@media (min-width: 921px) {
+  .kingdom-desk { position: absolute; z-index: 1; top: 62px; right: 12px; width: clamp(270px, 23vw, 320px);
+    max-height: calc(100% - 88px); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 2px 6px #302c231c; }
+}
 #selection { display: grid; gap: 10px; }
 #selection .actions, #selection .objects { display: flex; flex-wrap: wrap; gap: 5px; }
 #selection .actions > button { flex: 1 1 44%; }
@@ -57,7 +68,19 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 134px minma
 .study { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-block: 9px; }
 .study h3 small { font-weight: 500; color: var(--muted); }
 .study button { margin-block: 3px; }
+.saga + details { margin-top: 6px; }
+summary { cursor: pointer; min-height: 44px; padding-block: 8px; }
 .saga { display: grid; gap: 5px; padding-inline-start: 1.4em; }
+.trade-list { display: grid; list-style: none; padding: 0; gap: 8px; }
+.trade-list li { border-top: 1px solid var(--line); padding-block: 8px; }
+.trade-list button { margin-top: 4px; }
+.trade-form { display: grid; gap: 6px; }
+.trade-form label { display: grid; gap: 3px; font-size: .88rem; }
+.trade-form label:has(input[type='checkbox']) { display: flex; align-items: center; min-height: 44px; }
+.trade-form :is(select, input:not([type='checkbox'])) {
+  min-width: 0; width: 100%; min-height: 44px; padding: 5px 8px;
+  font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
+}
 dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
 dd { text-align: right; font-weight: 650; }
 #feedback { color: #8d3932; margin-bottom: 8px; font-weight: 600; }
@@ -68,6 +91,15 @@ dd { text-align: right; font-weight: 650; }
 #map-zone canvas:not(#map) { pointer-events: none; }
 #map-zone .map-tools { position: absolute; bottom: 10px; left: 10px; display: flex; gap: 5px; }
 .map-tools button { min-width: 44px; }
+.map-tools select { color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+  min-height: 44px; font: inherit; border-radius: 4px; padding: 4px 8px; }
+#events { position: absolute; top: 10px; right: 10px; }
+#practice-guide { position: absolute; left: 10px; top: 48px; display: flex; align-items: center; gap: 5px;
+  max-width: min(390px, calc(100% - 20px)); border: 1px solid var(--line); background: var(--paper); padding: 5px 6px 5px 10px; border-radius: 4px; }
+#practice-guide[hidden] { display: none; }
+#practice-guide p { color: var(--muted); font-size: .82rem; }
+#practice-guide button { min-width: 44px; padding-inline: 5px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 #season { position: absolute; left: 10px; top: 10px; padding: 5px 9px; border: 1px solid var(--line); background: var(--paper); pointer-events: none; font-size: .86rem; }
 dialog { color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 6px; width: min(90vw, 560px); max-height: 80dvh; padding: 16px; }
 dialog::backdrop { background: #162f3a8a; }
@@ -75,8 +107,9 @@ dialog header { display: flex; align-items: center; justify-content: space-betwe
 dialog li { margin-bottom: 6px; }
 
 @media (max-width: 920px) {
-  main { grid-template-columns: minmax(0, 1fr) minmax(265px, 300px); }
+  main, main:has(.kingdom-nav.rail) { grid-template-columns: minmax(0, 1fr) minmax(265px, 300px); }
   .kingdom-nav { grid-column: 1/-1; flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); }
+  #collapse-nav { display: none; }
 }
 @media (max-width: 640px) {
   body { min-height: 100dvh; height: auto; }
@@ -85,9 +118,19 @@ dialog li { margin-bottom: 6px; }
   #resources button { font-size: .9rem; padding-inline: 2px; text-align: center; }
   #resources small { font-size: .68rem; }
   #resources .change { display: none; }
-  main { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  main, main:has(.kingdom-nav.rail) { grid-template-columns: minmax(0, 1fr); align-content: start; }
   .kingdom-nav { order: 3; position: sticky; bottom: 0; z-index: 1; padding: 5px max(5px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom)) 5px; gap: 3px; border-top: 1px solid var(--line); }
   .kingdom-nav button { flex: 1; padding-inline: 4px; text-align: center; font-size: .85rem; }
+  .kingdom-nav i, #more-nav { display: block; }
+  .kingdom-nav .extra-nav { display: none; flex-basis: 30%; }
+  .kingdom-nav.expanded .extra-nav { display: block; order: -1; }
   #map-zone { min-height: clamp(239px, 45dvh, 480px); }
   .kingdom-desk { border-left: 0; border-top: 1px solid var(--line); min-height: 230px; padding: 11px; }
+  .desk-sizes { display: flex; gap: 4px; margin-bottom: 8px; }
+  .desk-sizes button { flex: 1; min-height: 44px; font-size: .82rem; padding-inline: 5px; }
+  main:has(.kingdom-desk[data-size='full']) #map-zone { min-height: 140px; }
+  .kingdom-desk[data-size='compact'] { min-height: 0; }
+  .kingdom-desk[data-size='compact'] #selection > :not(:is(h2,.description,.objects)) { display: none; }
+  #events { top: 7px; right: 6px; min-height: 40px; }
+  #season { max-width: calc(100% - 112px); }
 }

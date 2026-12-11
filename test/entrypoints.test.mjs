@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-test('season bookmarks reach the current client and archived campaigns keep their own URLs', async (t) => {
+test('the hall opens the kingdom client and classic bookmarks keep their own URLs', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'asgard-entry-'));
   const server = spawn(process.execPath, [fileURLToPath(new URL('../server.mjs', import.meta.url))], {
     env: { ...process.env, ASGARD_DATA: dir, ASGARD_SEASON_START: '', HOST: '127.0.0.1', PORT: '0' },
@@ -31,7 +31,11 @@ test('season bookmarks reach the current client and archived campaigns keep thei
   const menu = await (await fetch(origin + '/')).text();
   const launchers = menu.match(/<nav id="sections"[^>]*>([\s\S]*?)<\/nav>/)[1];
   assert.deepEqual([...launchers.matchAll(/href="([^"]+)"/g)].map(match => match[1]),
-    ['/?training=guide', '/#worlds', '/#honour', '/#profile', '/#boosters', '/#settings']);
+    ['/kingdom', '/#worlds', '/#honour', '/#profile', '/#settings']);
+  const kingdom = await fetch(origin + '/kingdom');
+  assert.equal(kingdom.status, 200);
+  assert.match(await kingdom.text(), /data-interface="kingdom"/);
+  assert.equal((await fetch(origin + '/api/kingdom/state')).status, 401);
   const training = await (await fetch(origin + '/?training=guide')).text();
   assert.match(training, /name="asgard-edition" content="season"/);
   assert.match(training, /id="landing-guide"/);

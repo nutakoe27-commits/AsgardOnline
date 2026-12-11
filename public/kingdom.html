@@ -16,16 +16,20 @@
       </a>
       <nav id="resources" aria-label="Материальные запасы"></nav>
       <button id="advance" class="primary" type="button">Следующий ход</button>
-      <a id="kingdom-mode" href="/kingdom?mode=shared">Общий мир</a>
+      <a id="kingdom-mode" href="/?world=kingdom-midgard">Общий мир</a>
     </header>
     <p id="entry-error" role="status" hidden></p>
     <main>
       <nav class="kingdom-nav" aria-label="Навигация по королевству">
-        <button id="capital" type="button">Столица</button>
-        <button id="companies" type="button">Дружины</button>
-        <button id="mine-location" type="button">Железо</button>
-        <button id="development" type="button">Развитие</button>
-        <button id="events" type="button" aria-controls="journal">События</button>
+        <button id="map-nav" type="button" aria-label="Карта" title="Карта · M"><i aria-hidden="true">⌖</i><span>Карта</span></button>
+        <button id="kingdom-nav" type="button" aria-label="Королевство" title="Королевство · C"><i aria-hidden="true">♜</i><span>Королевство</span></button>
+        <button id="commerce" type="button" aria-label="Экономика" title="Экономика · E"><i aria-hidden="true">◈</i><span>Экономика</span></button>
+        <button id="army-nav" type="button" aria-label="Армия" title="Армия · A"><i aria-hidden="true">⚔</i><span>Армия</span></button>
+        <button id="diplomacy-nav" type="button" aria-label="Дипломатия" title="Дипломатия · D" class="extra-nav"><i aria-hidden="true">⚑</i><span>Дипломатия</span></button>
+        <button id="development" type="button" aria-label="Развитие" title="Развитие · K" class="extra-nav"><i aria-hidden="true">❖</i><span>Развитие</span></button>
+        <button id="pantheon" type="button" aria-label="Пантеон" title="Пантеон · G" class="extra-nav"><i aria-hidden="true">✦</i><span>Пантеон</span></button>
+        <button id="more-nav" type="button" aria-expanded="false">Ещё</button>
+        <button id="collapse-nav" type="button" aria-expanded="true" aria-label="Свернуть навигацию">‹</button>
       </nav>
       <section id="map-zone" aria-label="Карта королевства">
         <canvas id="map" tabindex="0" aria-label="Карта. Стрелки выбирают соседний гекс, плюс и минус меняют масштаб."></canvas>
@@ -33,12 +37,34 @@
         <canvas id="march-routes" aria-hidden="true"></canvas>
         <canvas id="combat-effects" aria-hidden="true"></canvas>
         <p id="season"></p>
+        <button id="events" type="button" aria-controls="journal">События</button>
+        <section id="practice-guide" aria-label="Учебная задача" hidden>
+          <p id="practice-task"></p>
+          <button id="practice-action" type="button">Показать</button>
+          <button id="practice-dismiss" type="button" aria-label="Скрыть учебные подсказки">×</button>
+        </section>
         <div class="map-tools">
           <button id="zoom-in" type="button" aria-label="Приблизить">+</button>
           <button id="zoom-out" type="button" aria-label="Отдалить">−</button>
+          <button id="capital" type="button">К столице</button>
+          <label><span class="sr-only">Слой карты</span>
+            <select id="layer">
+              <option value="standard">Карта</option>
+              <option value="resources">Ресурсы</option>
+              <option value="territory">Территории</option>
+              <option value="war">Дружины</option>
+              <option value="supply">Снабжение</option>
+              <option value="trade">Торговля</option>
+            </select>
+          </label>
         </div>
       </section>
-      <aside class="kingdom-desk" aria-label="Выбранный объект">
+      <aside class="kingdom-desk" aria-label="Выбранный объект" data-size="half">
+        <div class="desk-sizes" aria-label="Размер карточки">
+          <button data-size="compact" aria-pressed="false">Кратко</button>
+          <button data-size="half" aria-pressed="true">Карточка</button>
+          <button data-size="full" aria-pressed="false">Развернуть</button>
+        </div>
         <p id="feedback" role="status" hidden></p>
         <div id="selection"></div>
       </aside>

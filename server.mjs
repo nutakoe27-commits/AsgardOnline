@@ -143,7 +143,7 @@ const server=http.createServer(async(req,res)=>{
       res.end(contents);return;
     }
     const campaignAPI=['/api/campaign/session','/api/campaign/state','/api/campaign/order'].includes(u.pathname);
-    const kingdomAPI=['/api/kingdom/session','/api/kingdom/state','/api/kingdom/order','/api/kingdom/preview'].includes(u.pathname);
+    const kingdomAPI=['/api/kingdom/session','/api/kingdom/state','/api/kingdom/order','/api/kingdom/preview','/api/kingdom/archive','/api/kingdom/leaders'].includes(u.pathname);
     const seasonAPI=['/api/season/session','/api/season/state','/api/season/order','/api/season/ranking','/api/season/recovery','/api/season/restore','/api/season/preview','/api/season/production','/api/season/supplies','/api/season/claim-task'].includes(u.pathname);
     const hallAPI=['/api/hall','/api/hall/archive','/api/hall/leaders','/api/account/profile','/api/account/supplies','/api/account/visit','/api/account/register','/api/account/login','/api/account/logout','/api/lobby/create','/api/lobby/join','/api/lobby/start','/api/lobby/leave'].includes(u.pathname);
     if(!hallAPI && !seasonAPI && !campaignAPI && !kingdomAPI && u.pathname!='/api/session' && u.pathname!='/api/world' && u.pathname!='/api/order'){json(res,404,{});return;}
@@ -152,11 +152,13 @@ const server=http.createServer(async(req,res)=>{
     let me=token && db.prepare('SELECT player FROM sessions WHERE token=?').get(digest(token))?.player;
     if(kingdomAPI){
       const kind=u.pathname.split('/').pop();
-      if(req.method!==(['state','preview'].includes(kind)?'GET':'POST'))throw problem(405,'Неверный метод.');
+      if(req.method!==(['state','preview','archive','leaders'].includes(kind)?'GET':'POST'))throw problem(405,'Неверный метод.');
+      if(kind==='leaders'){json(res,200,kingdom.leaders());return;}
       const account=hall.account(me);
       if(!account)throw problem(401,'Войдите в игровой аккаунт.');
       const result=kind==='session'?kingdom.enter(me,account.name):
         kind==='order'?kingdom.order(me,await body(req)):
+        kind==='archive'?kingdom.archive(me):
         kind==='preview'?kingdom.preview(me,u.searchParams.get('unit'),u.searchParams.get('target')):kingdom.state(me);
       json(res,200,result);return;
     }

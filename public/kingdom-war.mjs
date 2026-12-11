@@ -1,4 +1,8 @@
-import { ground, hash, river } from './league-map.mjs';
+import { hash, river } from './league-map.mjs';
+import { ground } from './kingdom-map.mjs';
+import { blessing } from './kingdom-season.mjs';
+import { heroFrom } from './kingdom-heroes.mjs';
+import { follows } from './kingdom-progress.mjs';
 
 export const companies = {
   scout: { label: 'Разведчики', art: 'Scout', people: 4, upkeep: 1, attack: 4, defence: 5, role: 'light' },
@@ -10,11 +14,18 @@ export const companies = {
     work: 5, cost: { timber: 25, iron: 20, silver: 30 }, building: 'smithy' },
   shields: { label: 'Щитоносцы', art: 'Swordsman', people: 6, upkeep: 3, attack: 8, defence: 16, role: 'shield',
     work: 6, cost: { timber: 20, iron: 30, silver: 40 }, building: 'smithy' },
+  berserkers: { label: 'Берсерки', art: 'Swordsman', people: 6, upkeep: 4, attack: 20, defence: 5, role: 'axe',
+    work: 6, cost: { timber: 10, iron: 35, silver: 60 }, building: 'hirdHall' },
+  mercenaries: { label: 'Наёмники', art: 'Warrior', people: 6, upkeep: 3, silver: 4, attack: 9, defence: 9, role: 'light',
+    mercenary: true, work: 4, cost: { timber: 20, silver: 75 }, building: 'market' },
   archers: { label: 'Лучники', art: 'Archer', people: 6, upkeep: 2, attack: 12, defence: 4, role: 'bow', range: 2,
     work: 5, cost: { timber: 35, iron: 5, silver: 25 }, building: 'barracks' },
   cavalry: { label: 'Конные разведчики', art: 'Horseman', people: 6, upkeep: 3, attack: 9, defence: 7, role: 'horse',
     work: 6, cost: { timber: 25, iron: 15, silver: 45 }, building: 'stable' },
+  drakkar: { label: 'Драккар', art: 'Trireme', people: 7, upkeep: 5, attack: 12, defence: 9, role: 'ship', naval: true,
+    work: 8, cost: { timber: 180, iron: 25, silver: 80 }, building: 'shipyard' },
   raiders: { label: 'Налётчики', art: 'Warrior', people: 5, upkeep: 2, attack: 8, defence: 8, role: 'light' },
+  draugr: { label: 'Драугры', art: 'Warrior', people: 5, upkeep: 2, attack: 10, defence: 10, role: 'axe' },
 };
 
 export const formations = {
@@ -22,6 +33,12 @@ export const formations = {
   wall: { label: 'Стена щитов', attack: 0.85, defence: 1.28, knowledge: 'shieldWall' },
   wedge: { label: 'Клин', attack: 1.18, defence: 0.9 },
   loose: { label: 'Рассыпной строй', attack: 0.95, defence: 1, againstRanged: 1.25 },
+};
+
+export const companyPaths = {
+  sentinel: { label: 'Страж', detail: 'Оборона дома сильнее. Атака слабее.' },
+  hunter: { label: 'Охотник', detail: 'Сильнее против конницы. Защита слабее.' },
+  veteran: { label: 'Ветеран', detail: 'Устойчивее без снабжения. Требует больше провизии.' },
 };
 
 const counters = [
@@ -32,10 +49,11 @@ const counters = [
   ['horse', 'light', 1.20, 'Конница против лёгкой пехоты'],
 ];
 
-function effective(unit, stat) {
+function effective(world, unit, stat) {
   const experience = Math.min(20, unit.experience || 0);
-  const supply = unit.supply > 0 ? 1 : 0.66;
-  const commander = unit.commander ? 1.05 : 1;
+  const supply = unit.supply > 0 ? 1 : unit.path === 'veteran' ? .82 : .66;
+  const hero = heroFrom(world, unit);
+  const commander = hero ? 1.05 + hero.experience * .005 + (hero.specialty === 'guard' && stat === 'defence' ? .10 : 0) : 1;
   return companies[unit.kind][stat] * unit.people * (0.50 + unit.morale / 200) *
     (1 + experience * 0.009) * supply * commander;
 }
@@ -44,8 +62,8 @@ function strength(world, attacker, defender, ranged) {
   const a = companies[attacker.kind], d = companies[defender.kind];
   const attackFormation = formations[attacker.formation], defenceFormation = formations[defender.formation];
   const factors = [];
-  let attack = effective(attacker, 'attack');
-  let defence = effective(defender, 'defence');
+  let attack = effective(world, attacker, 'attack');
+  let defence = effective(world, defender, 'defence');
   const adjust = (side, factor, label) => {
     if (factor === 1) return;
     factors.push({ side, label, factor });
@@ -56,9 +74,19 @@ function strength(world, attacker, defender, ranged) {
     if (a.role === first && d.role === second) adjust('attack', factor, label);
     if (d.role === first && a.role === second) adjust('defence', factor, label);
   }
+  if (attacker.path === 'sentinel') adjust('attack', .90, 'Страж в наступлении');
+  if (defender.path === 'sentinel' && world.cities[defender.k]?.house === defender.house)
+    adjust('defence', 1.22, 'Страж на своих землях');
+  if (attacker.path === 'hunter' && d.role === 'horse') adjust('attack', 1.25, 'Охотник против конницы');
+  if (defender.path === 'hunter') adjust('defence', .92, 'Охотники в обороне');
   adjust('attack', attackFormation.attack, attackFormation.label);
   adjust('defence', defenceFormation.defence * (ranged ? defenceFormation.againstRanged ?? 1 : 1), defenceFormation.label);
   if (defender.fortified) adjust('defence', 1.2, 'Укреплённая позиция');
+  const house = world.houses[defender.house];
+  if (house && follows(house, 'guardians') && world.cities[defender.k]?.house === defender.house)
+    adjust('defence', 1.18, 'Хранители Севера');
+  if (heroFrom(world, defender)) factors.push({ side: 'defence', label: 'Командир дружины' });
+  if (blessing(world, world.houses[defender.house], 'thor')?.target === defender.id) adjust('defence', 1.25, 'Щит Тора');
   if (world.cities[defender.k]?.buildings?.includes('palisade')) adjust('defence', 1.18, 'Частокол');
   if (world.outposts[defender.k]?.kind === 'fort' &&
       (world.outposts[defender.k].occupiedBy ?? world.outposts[defender.k].house) === defender.house)
@@ -70,8 +98,8 @@ function strength(world, attacker, defender, ranged) {
   if (attacker.people !== defender.people) factors.push({
     side: attacker.people > defender.people ? 'attack' : 'defence', label: 'Численное превосходство',
   });
-  if (!attacker.supply) factors.push({ side: 'attack', label: 'Нападающие без снабжения', factor: 0.66 });
-  if (!defender.supply) factors.push({ side: 'defence', label: 'Защитники без снабжения', factor: 0.66 });
+  if (!attacker.supply) factors.push({ side: 'attack', label: 'Нападающие без снабжения', factor: attacker.path === 'veteran' ? .82 : .66 });
+  if (!defender.supply) factors.push({ side: 'defence', label: 'Защитники без снабжения', factor: defender.path === 'veteran' ? .82 : .66 });
   return { attack, defence, factors };
 }
 

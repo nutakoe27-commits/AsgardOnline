@@ -44,6 +44,12 @@ export const outposts = {
   mine: { label: 'Железная шахта', art: 'Mine', work: 6, cost: { timber: 100, stone: 50, silver: 30 }, job: 'mining', material: 'iron', yield: 5 },
   pasture: { label: 'Скотный двор', art: 'Pasture', work: 4, cost: { timber: 60, silver: 30 }, job: 'farming', material: 'provisions', yield: 4 },
   fort: { label: 'Пограничный форт', art: 'Fort', work: 8, cost: { timber: 100, stone: 100, silver: 40 }, admin: 2 },
+  tradePost: { label: 'Торговый пост', art: 'Trading post', work: 6, cost: { timber: 75, stone: 25, silver: 45 },
+    job: 'trade', material: 'silver', yield: 5 },
+  harbor: { label: 'Морской порт', art: 'Fishing Boats', work: 8, cost: { timber: 120, stone: 55, silver: 65 }, admin: 2 },
+  watchtower: { label: 'Сторожевая башня', art: 'Fort', work: 5, cost: { timber: 60, stone: 50, silver: 20 }, admin: .5 },
+  camp: { label: 'Военный лагерь', art: 'Camp', work: 5, cost: { timber: 55, stone: 15, provisions: 20 } },
+  shrine: { label: 'Святилище на карте', art: 'Holy site', work: 7, cost: { timber: 45, stone: 105, silver: 50 } },
 };
 
 export const buildings = {
@@ -54,12 +60,17 @@ export const buildings = {
   well: { label: 'Колодец', work: 3, cost: { timber: 25, stone: 35 }, growth: 1 },
   palisade: { label: 'Частокол', work: 5, cost: { timber: 80 }, fortification: 1 },
   barracks: { label: 'Казармы', work: 6, cost: { timber: 120, stone: 60, iron: 15, silver: 40 }, specialty: 'military' },
+  hirdHall: { label: 'Зал хирда', work: 7, cost: { timber: 140, stone: 75, iron: 25, silver: 55 }, specialty: 'military' },
   stable: { label: 'Конюшня', work: 6, cost: { timber: 110, stone: 45, silver: 55 }, specialty: 'military' },
   smithy: { label: 'Кузница', work: 6, cost: { timber: 100, stone: 80, iron: 20, silver: 50 }, specialty: 'craft' },
   market: { label: 'Рынок', work: 5, cost: { timber: 100, stone: 40, silver: 80 }, specialty: 'trade' },
   shipyard: { label: 'Верфь', work: 8, cost: { timber: 200, stone: 60, iron: 30, silver: 100 }, specialty: 'sea' },
   shrine: { label: 'Святилище', work: 7, cost: { timber: 80, stone: 150, silver: 60 }, specialty: 'faith' },
   workshop: { label: 'Мастерская', work: 7, cost: { timber: 110, stone: 75, silver: 55 }, specialty: 'building' },
+  greatTemple: { label: 'Великий храм Одина', work: 15, cost: { timber: 160, stone: 250, silver: 120 },
+    specialty: 'faith', capitalOnly: true, legend: 22 },
+  royalMint: { label: 'Королевский монетный двор', work: 14, cost: { timber: 125, stone: 180, iron: 35, silver: 120 },
+    specialty: 'trade', capitalOnly: true, legend: 20 },
 };
 
 export function terrainWork(terrain, deposit) {
@@ -113,11 +124,12 @@ export function cityIncome(city, plots) {
   const income = emptyMaterials();
   const remaining = { ...city.workers };
   for (const plot of [...plots].sort((a, b) => b.yield - a.yield || a.k - b.k)) {
-    if (!remaining[plot.job] || !plot.yield) continue;
-    remaining[plot.job]--;
+    const workers = plot.workers || 1;
+    if (remaining[plot.job] < workers || !plot.yield) continue;
+    remaining[plot.job] -= workers;
     income[plot.material] += plot.yield;
   }
-  income.silver += city.workers.trade * (city.buildings.includes('market') ? 3 : 1);
+  income.silver += remaining.trade * (city.buildings.includes('market') ? 3 : 1);
   return income;
 }
 

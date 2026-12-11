@@ -826,6 +826,13 @@ export class Chart {
       a.strokeStyle = '#122d3b64';
       a.lineWidth = Math.max(0.55, z * 0.018);
       a.stroke();
+      if (t?.v && t.overlay) {
+        a.save();
+        a.fillStyle = t.overlay;
+        a.globalAlpha = .25;
+        a.fill();
+        a.restore();
+      }
       const water = g === 'Coast' || g === 'Ocean';
       if (t?.v && !this.preview) paintVeil(a, sx, sy, z);
       if (water || t?.river) {
@@ -844,7 +851,7 @@ export class Chart {
       const displayTile =
         t || (this.preview && freeTown(k) ? { k, v: true, c: { owner: 0, name: 'Бирка' } } : null);
       const site = displayTile?.v ? (displayTile.c || displayTile.camp || displayTile.village) : displayTile?.remembered;
-      const symbol = displayTile && (groundSymbol(displayTile, site) ||
+      const symbol = displayTile && (displayTile.marker || groundSymbol(displayTile, site) ||
         (flat && displayTile.v && displayTile.ford && !site ? ['sites', 'Ford'] : null));
       const fieldMark = symbol && (symbol[0] === 'resources' || symbol[0] === 'improvements');
       const base = fieldMark ? null : baseForPiece(site ? ['sites'] : symbol);
@@ -966,7 +973,9 @@ export class Chart {
       const c = t.c,
         town = towns.get(t.k);
       const picked = t.k === this.focus ? this.observed ?? this.unit : this.unit;
-      const groups = this.s?.me ? troopGroups(t, this.s.me, picked) : [];
+      const groups = this.s?.me ? troopGroups(t, this.s.me, picked).map((group) =>
+        group.count === 1 && Number.isInteger(group.lead.people) ? { ...group, count: group.lead.people } : group
+      ) : [];
       const u =
         t.units?.find((v) => v.id === picked) ||
         t.units?.find((v) => !R.units[v.type]?.unitType.includes('Civilian')) ||

@@ -1,10 +1,9 @@
-import { guideUrl, firstArrival, landingStatus } from './landing-guide.mjs';
 import { beginSoundAction, sound } from './game-audio.mjs';
 import { settingsPanel } from './settings.mjs';
 import { boosterPanel, leaderboard, leagueTabs, profilePanel, realDuration } from './menu-panels.mjs';
 const $ = (id) => document.getElementById(id);
 const pages = {
-  worlds: ['Миры Асгарда', 'Выбери темп сезона или собери друзей для короткого матча.'],
+  worlds: ['Миры Асгарда', 'Новый сезон в Мидгарде и классические партии.'],
   friends: ['Игра с друзьями', 'Собери от двух до шести участников по приглашению.'],
   archive: ['Архив лиг','Итоговые таблицы завершённых публичных сезонов.'],
   honour: ['Зал славы', 'Десять сильнейших домов каждой лиги по очкам текущего сезона.'],
@@ -20,13 +19,14 @@ function currentTab() {
   return Object.hasOwn(pages, id) ? id : 'home';
 }
 const params = () => new URLSearchParams(location.search);
-let checkingArrival = ['active', 'course'].includes(landingStatus()) && firstArrival(location, null);
 let tab = currentTab(),
   activeUrl = location.href,
   roomId = params().get('room');
 let archiveData, archivePage=0, archiveWorld=null, archiveSeason=null;
 let league = 'classic',
   profile,
+  chronicles,
+  midgardLeaders,
   leaders,
   extraVersion = 0,
   supplyWorld = params().get('league') || 'classic';
@@ -39,7 +39,8 @@ const escape = (text) =>
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
   );
-const play = (id) => '/play?world=' + encodeURIComponent(id);
+const kingdomId = 'kingdom-midgard';
+const play = (id) => id === kingdomId ? '/kingdom?mode=shared' : '/play?world=' + encodeURIComponent(id);
 const date = (ms) =>
   new Date(ms).toLocaleString('ru-RU', {
     day: 'numeric',
@@ -156,7 +157,9 @@ function worlds() {
   const upcoming = data.worlds.filter((w) => w.start > now);
   const rooms = data.rooms.filter((r) => r.state !== 'finished');
   return (
-    '<div class="section-head"><h2>Активные миры</h2><button data-tab="friends">Игра с друзьями</button></div>' +
+    '<article class="card"><h2>Мидгард</h2><p>Осваивай земли, собирай дружины и зарабатывай славу к Рагнарёку.</p>' +
+    '<a class="action primary" href="' + (data.account ? play(kingdomId) : '/?world=' + kingdomId) + '">Войти в Мидгард</a></article>' +
+    '<details><summary>Классические партии</summary><div class="section-head"><h2>Активные лиги</h2><button data-tab="friends">Игра с друзьями</button></div>' +
     (active.length ? worldCards(active) : '<p>Сейчас нет открытых публичных лиг.</p>') +
     (upcoming.length ? '<h3>Скоро откроются</h3>' + worldCards(upcoming) : '') +
     (rooms.length
@@ -175,7 +178,7 @@ function worlds() {
               '">Открыть</button></div>'
           )
           .join('')
-      : '')
+      : '') + '<p><a href="/#boosters">Усиления классических лиг</a></p></details>'
   );
 }
 function lobby(room) {
@@ -269,36 +272,17 @@ function friends() {
 }
 function render() {
   const home = tab === 'home';
-  if (checkingArrival && home && firstArrival(location, null)) {
-    $('hall-home').hidden = $('section-view').hidden = true;
-    message('Открываем Асгард…');
-    return;
-  }
   $('hall-home').hidden = !home;
   $('section-view').hidden = home;
   document.body.classList.toggle('at-gate', home);
   document.title = (home ? 'Главное меню' : pages[tab][0]) + ' — Асгард Онлайн';
   const content = $('content');
   if (home) {
-    $('hint-worlds').textContent = data ? 'Активных миров: ' + activeWorlds(data).length : hallError ? 'Миры недоступны' : 'Загрузка миров…';
-    const learn = $('gate-learn').closest('a');
-    learn.href = guideUrl;
-    const progress = landingStatus();
-    const settled = data ? activeWorlds(data).filter(w => w.house) : [];
-    let last = null;
-    try { last = localStorage.getItem('asgard.last-world'); } catch {}
-    const matches = data?.rooms.filter(r => r.state === 'playing') || [];
-    const choices = [...settled, ...matches];
-    const world = choices.find(w => w.id === last) || choices[0];
     const resume = $('gate-resume');
-    resume.hidden = !world;
-    if (world) {
-      resume.href = data.account ? play(world.id) : '/?world=' + encodeURIComponent(world.id);
-      resume.querySelector('strong').textContent = 'Продолжить · ' + world.title;
-      resume.querySelector('small').textContent = world.house ? world.house + ' · Сезон ' + world.number : 'Матч с друзьями · ' + plural(world.hours);
-    }
-    $('gate-learn').textContent = world ? 'Обучение' : progress === 'complete' ? 'Учебный мир' :
-      progress ? 'Продолжить высадку' : 'Начать высадку';
+    resume.hidden = !data?.account;
+    resume.href = play(kingdomId);
+    resume.querySelector('strong').textContent = 'В Мидгард';
+    resume.querySelector('small').textContent = 'Общий мир · сезон королевств';
     content.replaceChildren();
     return;
   }
@@ -391,10 +375,10 @@ function render() {
   }
   if (tab === 'honour') {
     content.innerHTML =
-      '<button data-tab="archive">Архив завершённых лиг</button><div class="section-head"><h2>Десятка лиги</h2>' +
+      kingdomHonour() + '<details><summary>Классические лиги</summary><button data-tab="archive">Архив завершённых лиг</button><div class="section-head"><h2>Десятка лиги</h2>' +
       leagueTabs(league, data.worlds) +
       '</div>' +
-      (!league ? '<p>Сейчас нет действующих лиг.</p>' : leaders ? leaderboard(leaders) : '<p role="status">Загружаем рейтинг…</p>');
+      (!league ? '<p>Сейчас нет действующих лиг.</p>' : leaders ? leaderboard(leaders) : '<p role="status">Загружаем рейтинг…</p>') + '</details>';
     return;
   }
   if (tab === 'boosters' && !data.account) {
@@ -409,7 +393,23 @@ function render() {
   else if (!profile) content.innerHTML = '<p role="status">Загружаем данные аккаунта…</p>';
   else
     content.innerHTML =
-      tab === 'profile' ? profilePanel(profile, data.account, data.worlds) : boosterPanel(profile, supplyWorld, data.worlds);
+      tab === 'profile' ? kingdomChronicles() + profilePanel(profile, data.account, data.worlds) : boosterPanel(profile, supplyWorld, data.worlds);
+}
+function kingdomChronicles() {
+  const past = chronicles?.map((row) =>
+    `<details><summary>Сезон ${row.season} · место ${row.place} · ${row.glory} славы</summary><ol>${
+      row.deeds.map((item) => '<li>Ход ' + (item.tick + 1) + ' · ' + escape(item.text) + '</li>').join('')
+    }</ol></details>`).join('');
+  return '<article class="card"><h2>Саги Мидгарда</h2>' +
+    (past || '<p>Здесь появятся итоги завершённых сезонов Мидгарда.</p>') + '</article>';
+}
+function kingdomHonour() {
+  if (!midgardLeaders) return '<p role="status">Загружаем славу Мидгарда…</p>';
+  const rows = midgardLeaders.rows.map((house, index) =>
+    `<tr><td>${index + 1}</td><td>${escape(house.name)}</td><td>${escape(house.title)}</td><td>${house.glory}</td></tr>`).join('');
+  return '<h2>Мидгард · сезон ' + midgardLeaders.season + '</h2>' + (rows ?
+    '<table class="ranking"><thead><tr><th>Место</th><th>Дом</th><th>Титул</th><th>Слава</th></tr></thead><tbody>' +
+    rows + '</tbody></table>' : '<p>Кланы ещё не появились в Мидгарде.</p>');
 }
 async function refreshSection() {
   const version = ++extraVersion;
@@ -420,14 +420,19 @@ async function refreshSection() {
       const result=await api('hall/archive?'+q);
       if(version!==extraVersion)return;
       archiveData=result;
-    } else if (tab === 'honour' && league) {
-      const result = await api('hall/leaders?world=' + league);
+    } else if (tab === 'honour') {
+      const [result, kingdom] = await Promise.all([league ? api('hall/leaders?world=' + league) : undefined, api('kingdom/leaders')]);
       if (version !== extraVersion) return;
       leaders = result;
+      midgardLeaders = kingdom;
     } else if (data?.account && (tab === 'profile' || tab === 'boosters')) {
-      const result = await api(tab === 'boosters' ? 'account/supplies' : 'account/profile');
+      const [result, record] = await Promise.all([
+        api(tab === 'boosters' ? 'account/supplies' : 'account/profile'),
+        tab === 'profile' ? api('kingdom/archive') : undefined,
+      ]);
       if (version !== extraVersion) return;
       profile = result;
+      chronicles = record;
     } else return;
     render();
   } catch (e) {
@@ -480,11 +485,6 @@ async function load() {
   const version = ++revision;
   const fresh = await api('hall');
   if (version !== revision) return;
-  if (checkingArrival) {
-    checkingArrival = false;
-    message();
-    if (firstArrival(location, fresh.account)) { location.replace(guideUrl); return; }
-  }
   if (fresh.account) await api('account/visit', {});
   if (version !== revision) return;
   updateDirectory(fresh);
@@ -702,15 +702,13 @@ async function openHall() {
     const next = params().get('world');
     if (next && data?.account && !params().has('invite')) location.replace(play(next));
   } catch (e) {
-    if (checkingArrival && firstArrival(location, null)) { location.replace(guideUrl); return; }
-    checkingArrival = false;
     hallError = true;
     render();
     if (!['home', 'settings'].includes(tab)) message(e.message);
   }
 }
 function redirectLessonLink() {
-  if (['#lessons','#learn'].includes(location.hash)) location.replace(guideUrl);
+  if (['#lessons','#learn'].includes(location.hash)) location.replace('/kingdom');
   else return false;
   return true;
 }
