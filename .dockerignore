@@ -8,6 +8,7 @@
 !public/
 !public/**
 !league-store.mjs
+!kingdom-store.mjs
 !hall-store.mjs
 !reference/
 !reference/MPL-2.0.txt
