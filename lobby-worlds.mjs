@@ -1,3 +1,5 @@
+import { randomInt, randomUUID } from 'node:crypto';
+import { worldTitle } from './crm/world.mjs';
 import { problem } from './hall-store.mjs';
 import { kingdomService } from './kingdom-store.mjs';
 import { HOUR } from './public/league-map.mjs';
@@ -25,6 +27,11 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
       PRIMARY KEY(actor,world,season)
     );
     CREATE INDEX IF NOT EXISTS lobby_preorders_season ON lobby_preorders(world,season);
+    CREATE TABLE IF NOT EXISTS kingdom_public_worlds (
+      id TEXT PRIMARY KEY, title TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE,
+      speed INTEGER NOT NULL, starts_at INTEGER NOT NULL, seed INTEGER NOT NULL,
+      admissions INTEGER NOT NULL CHECK(admissions IN (0,1))
+    );
   `);
   const visits = db.prepare('SELECT world,season,visited,seen FROM lobby_world_visits WHERE actor=? ORDER BY visited DESC,rowid DESC');
   const visit = db.prepare(`INSERT INTO lobby_world_visits(actor,world,season,visited,seen) VALUES(?,?,?,?,?)
@@ -36,8 +43,102 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
   const unbook = db.prepare('DELETE FROM lobby_preorders WHERE actor=? AND world=? AND season=?');
   const services = new Map(publicWorlds.map((options) => [options.id, kingdomService(db, clock, options.step,
     { ...options, startsAt: initialEpoch(origins[options.id]) })]));
+  const definitions = db.prepare('SELECT * FROM kingdom_public_worlds ORDER BY starts_at,id');
+  const insertWorld = db.prepare('INSERT INTO kingdom_public_worlds VALUES (?,?,?,?,?,?,?)');
+  const updateWorld = db.prepare('UPDATE kingdom_public_worlds SET title=?, name_key=?, admissions=? WHERE id=?');
+  const managed = new Map();
+  for (const row of definitions.all()) {
+    managed.set(row.id, row);
+    services.set(row.id, managedService(row));
+  }
   const matches = new Map();
   const archived = db.prepare('SELECT 1 FROM kingdom_world_history WHERE world=? AND season=1');
+
+  function managedService({ id, title, speed, starts_at: startsAt, seed, admissions }) {
+    return kingdomService(db, clock, HOUR / speed, { id, title, mode: speed > 1 ? 'swift' : 'classic',
+      startsAt, seed, admissions: Boolean(admissions), arrival: true, scaledArrival: true });
+  }
+
+  function titleKey(title, except) {
+    const key = title.toLocaleLowerCase('ru');
+    const taken = publicWorlds.some((world) => world.id !== except && world.title.toLocaleLowerCase('ru') === key) ||
+      [...managed.values()].some((world) => world.id !== except && world.name_key === key) ||
+      hall.directory(null).worlds.some((world) => world.id !== except && world.title.toLocaleLowerCase('ru') === key);
+    if (taken) throw problem(409, 'Это название мира уже занято.');
+    return key;
+  }
+
+  function recordChange(write) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      write();
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  function createWorld(settings, recordLaunch) {
+    const now = clock();
+    if (settings.startsAt != null && settings.startsAt < now)
+      throw problem(400, 'Дата открытия уже прошла. Выберите будущую дату или откройте мир сразу.');
+    const title = worldTitle(settings.title);
+    const nameKey = titleKey(title);
+    const row = { id: 'kingdom-' + randomUUID(), title, name_key: nameKey,
+      speed: settings.speed, starts_at: settings.startsAt ?? now, seed: randomInt(0x1_0000_0000),
+      admissions: Number(settings.admissions) };
+    const game = managedService(row);
+    recordChange(() => {
+      insertWorld.run(row.id, row.title, row.name_key, row.speed, row.starts_at, row.seed, row.admissions);
+      recordLaunch(row.id, now);
+    });
+    managed.set(row.id, row);
+    services.set(row.id, game);
+    return row.id;
+  }
+
+  function adminSummary(details) {
+    return { ...details, engine: 'kingdom', managed: managed.has(details.id), play: mapLink(details.id),
+      started: details.start, number: details.season,
+      status: details.start > clock() ? 'upcoming' : details.finished ? 'finished' : 'active' };
+  }
+
+  function adminWorlds() {
+    return [...services.values()].map((game) => adminSummary(game.inspectLobby(null)));
+  }
+
+  function adminWorld(id) {
+    const room = services.has(id) ? null : hall.kingdomRoom?.(id);
+    const game = services.get(id) ?? (room?.started != null ? matchService(room) : null);
+    if (!game) return null;
+    return { ...adminSummary(game.inspectAdmin()), latestResults: game.archives().slice(0, 5) };
+  }
+
+  function lifecycle({ world, season, type, before, value }, record) {
+    const row = managed.get(world);
+    if (!row) throw problem(400, 'Эта операция доступна для публичных миров, созданных в CRM.');
+    if (type !== 'rename' && type !== 'admissions')
+      throw problem(400, 'Для миров Мидгарда доступны переименование и управление высадкой.');
+    const game = services.get(world);
+    if (game.inspectLobby(null).season !== season) throw problem(409, 'Сезон сменился. Обновите страницу.');
+    let current = row;
+    if (type === 'rename') {
+      if (before !== row.title) throw problem(409, 'Название уже изменилось. Обновите страницу.');
+      const title = worldTitle(value);
+      current = { ...row, title, name_key: titleKey(title, world) };
+    } else {
+      if (before !== Boolean(row.admissions)) throw problem(409, 'Условия высадки уже изменились. Обновите страницу.');
+      if (typeof value !== 'boolean') throw problem(400, 'Укажите, разрешена ли высадка.');
+      current = { ...row, admissions: Number(value) };
+    }
+    recordChange(() => {
+      updateWorld.run(current.title, current.name_key, current.admissions, current.id);
+      record(row.title);
+    });
+    managed.set(world, current);
+    game.setWorldSettings({ title: current.title, admissions: Boolean(current.admissions) });
+  }
 
   function matchService(room) {
     if (!room?.started && room?.started !== 0) throw problem(409, 'Хозяин ещё не начал матч.');
@@ -67,7 +168,7 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
     let details = game.inspectLobby(actor);
     const entry = saved.find((item) => item.world === details.id && item.season === details.season);
     if (entry?.seen != null && details.player) details = game.inspectLobby(actor, entry.seen);
-    return { ...details, engine: 'kingdom', play: mapLink(details.id), visited: entry?.visited };
+    return { ...details, engine: 'kingdom', managed: managed.has(details.id), play: mapLink(details.id), visited: entry?.visited };
   }
 
   function catalogue(actor) {
@@ -95,7 +196,8 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
       const season = row.start > clock() ? row.season : row.season + 1;
       const start = row.start > clock() ? row.start : row.next;
       if (!start) return [];
-      return [{ id: row.id, title: row.title, season, mode: row.mode, start, end: start + row.end - row.start,
+      return [{ id: row.id, title: row.title, season, mode: row.mode, engine: row.engine,
+        admissions: row.admissions, start, end: start + row.end - row.start,
         speed: row.speed, movement: row.movement, count: reserved.all(row.id, season).length,
         booked: Boolean(actor && ownBooking.get(actor, row.id, season)), limit: row.limit }];
     });
@@ -115,6 +217,8 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
     if (Number(season) !== next) throw problem(409, 'Выберите предстоящий сезон.');
     if (cancel === true || cancel === 'true') unbook.run(actor, world, next);
     else {
+      if (dates.admissions === false && !ownBooking.get(actor, world, next))
+        throw problem(409, 'Новые записи на высадку закрыты владельцем мира.');
       if (!ownBooking.get(actor, world, next) && reserved.all(world, next).length >= dates.limit)
         throw problem(409, 'Все места на открытие уже заняты.');
       book.run(actor, world, next, clock());
@@ -154,6 +258,8 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
   }
 
   function rankings(query = {}) {
+    if (query.world && services.has(query.world))
+      return services.get(query.world).rankings(query).filter((row) => !query.mode || row.mode === query.mode);
     return [...services.values(), ...(query.mode && query.mode !== 'private' ? [] : publicMatches())]
       .flatMap((game) => game.rankings(query)).filter((row) =>
         (!query.world || row.world === query.world) && (!query.mode || row.mode === query.mode));
@@ -178,5 +284,6 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
     for (const game of [...services.values(), ...matches.values()]) game.checkpoint();
   }
 
-  return { realm, catalogue, enter, record, preregister, archive, rankings, progress, maintain, checkpoint };
+  return { realm, catalogue, enter, record, preregister, archive, rankings, progress, maintain, checkpoint,
+    createWorld, adminWorlds, adminWorld, lifecycle };
 }

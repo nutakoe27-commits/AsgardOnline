@@ -1,7 +1,8 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
-import { editor, worldSettings, worldSpeed } from './world.mjs';
+import { editor, midgardSpeeds, midgardWorldSettings, worldSettings, worldSpeed } from './world.mjs';
 import { access, fail } from './access.mjs';
+import { arrivalDays, arrivalHours } from '../public/kingdom-arrival.mjs';
 
 const staticFiles = new Map([
   ['/', ['desk.html', 'text/html']],
@@ -22,7 +23,7 @@ function number(value, min, max) {
     throw fail(400, 'Некорректное число.');
   return +value;
 }
-export function startCRM({ db, hall, traffic, tutorials, releases, body, host, bind = '0.0.0.0', port = 3102 }) {
+export function startCRM({ db, hall, worlds, traffic, tutorials, releases, body, host, bind = '0.0.0.0', port = 3102 }) {
   const auth = access(db);
   const seen = db.prepare('SELECT change,world,season FROM crm_audit WHERE actor=? AND request=?');
   const insert = db.prepare(
@@ -34,6 +35,9 @@ export function startCRM({ db, hall, traffic, tutorials, releases, body, host, b
   };
   const getWorld = (q) => hall.crmRealm(q.get('world') || 'classic');
   const origin = 'https://' + host;
+  const gameOrigin = new URL(origin);
+  const hasGameDomain = gameOrigin.hostname.startsWith('admin.');
+  if (hasGameDomain) gameOrigin.hostname = gameOrigin.hostname.slice(6);
   const srv = http.createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -98,23 +102,18 @@ export function startCRM({ db, hall, traffic, tutorials, releases, body, host, b
           if (user.role !== 'owner') throw fail(403, 'Для запуска сервера нужна роль владельца.');
           if (typeof input.request !== 'string' || !/^[a-z0-9-]{12,64}$/i.test(input.request))
             throw fail(400, 'Некорректный номер операции.');
-          const settings = worldSettings(input);
-          const change = JSON.stringify({ type: 'launch', ...settings });
           const prior = seen.get(user.login, input.request);
+          const priorLeague = prior?.world?.startsWith('league-');
+          const engine = input.engine ?? (worlds && !priorLeague ? 'kingdom' : 'league');
+          if (!['kingdom', 'league'].includes(engine) || engine === 'kingdom' && !worlds)
+            throw fail(400, 'Неизвестный движок публичного мира.');
+          const settings = engine === 'kingdom' ? midgardWorldSettings(input) : worldSettings(input);
+          const change = JSON.stringify({ type: 'launch', ...(engine === 'kingdom' && { engine }), ...settings });
           if (prior && prior.change !== change) throw fail(409, 'Номер операции уже использован.');
-          const id =
-            prior?.world ??
-            hall.createWorld(settings, (world, at) => {
-              insert.run(
-                at,
-                user.login,
-                world,
-                1,
-                input.request,
-                change,
-                JSON.stringify({ name: settings.title }),
-              );
-            });
+          const registry = engine === 'kingdom' ? worlds : hall;
+          const id = prior?.world ?? registry.createWorld(settings, (world, at) => {
+            insert.run(at, user.login, world, 1, input.request, change, JSON.stringify({ name: settings.title }));
+          });
           reply(res, prior ? 200 : 201, { id });
           return;
         }
@@ -127,7 +126,7 @@ export function startCRM({ db, hall, traffic, tutorials, releases, body, host, b
             season < 0 ||
             typeof request !== 'string' ||
             !/^[a-z0-9-]{12,64}$/i.test(request) ||
-            !['rename','speed', 'restart', 'removeWorld', 'removeResult'].includes(type) ||
+            !['rename', 'admissions', 'speed', 'restart', 'removeWorld', 'removeResult'].includes(type) ||
             input.confirmed !== true
           )
             throw fail(400, 'Подтвердите действие для выбранной игры.');
@@ -137,7 +136,11 @@ export function startCRM({ db, hall, traffic, tutorials, releases, body, host, b
             throw fail(409, 'Номер операции уже занят.');
           const record = (name) =>
             insert.run(Date.now(), user.login, world, season, request, change, JSON.stringify({ name }));
-          if (!prior && type === 'removeResult') {
+          if (!prior && worlds?.adminWorld(world)) {
+            worlds.lifecycle(input, record);
+          } else if (!prior && type === 'admissions') {
+            throw fail(400, 'Приём новых кланов меняется в карточке мира Мидгарда.');
+          } else if (!prior && type === 'removeResult') {
             db.exec('SAVEPOINT remove_result');
             try {
               record(hall.archive.remove(world, season));
@@ -167,6 +170,8 @@ export function startCRM({ db, hall, traffic, tutorials, releases, body, host, b
         const prior = seen.get(user.login, request);
         if (prior && (prior.change !== change || prior.world !== world || prior.season !== season))
           throw fail(409, 'Номер операции уже занят.');
+        if (!prior && worlds?.adminWorld(world))
+          throw fail(409, 'В мире Мидгарда доступно управление приёмом новых кланов и названием.');
         if (!prior)
           hall.crmRealm(world).crmEdit({ ...input, request: user.login + ':' + request }, (detail) => {
             insert.run(Date.now(), user.login, world, season, request, change, JSON.stringify(detail));
@@ -187,7 +192,8 @@ export function startCRM({ db, hall, traffic, tutorials, releases, body, host, b
         data = {accounts:releases.search(q.get('q') || '')};
       else if (pathname === '/api/worlds/options') {
         if (user.role !== 'owner') throw fail(403,'Для запуска сервера нужна роль владельца.');
-        data = {speed:worldSpeed, fields:editor({},'world',0).fields, builds:releases?.builds() || []};
+        data = worlds ? { engine: 'kingdom', speeds: midgardSpeeds, seasonDays: arrivalDays, protectionHours: arrivalHours } :
+          { speed: worldSpeed, fields: editor({}, 'world', 0).fields, builds: releases?.builds() || [] };
       }
       else if (pathname === '/api/users') data = hall.users(q.get('q') || '',number(q.get('page')||0,0,1000000));
       else if (pathname === '/api/user') data = hall.userProfile(q.get('id') || '');
@@ -209,11 +215,11 @@ export function startCRM({ db, hall, traffic, tutorials, releases, body, host, b
           count(CASE WHEN started+hours*3600000 BETWEEN ? AND ? THEN 1 END) finished FROM matches`,
           )
           .get(report.now, since, since, since, report.now);
-        const worlds = hall.directory(null).worlds;
+        const publicWorlds = [...(worlds?.adminWorlds() ?? []), ...hall.directory(null).worlds];
         data = {
           ...report,
           rooms,
-          worlds,
+          worlds: publicWorlds,
           accounts: db.prepare('SELECT count(*) n FROM accounts').get().n,
         };
       } else if (pathname === '/api/rooms') {
@@ -226,17 +232,23 @@ export function startCRM({ db, hall, traffic, tutorials, releases, body, host, b
           .all(page * 25);
         data = { rooms: rooms.slice(0, 25), more: rooms.length > 25, now: Date.now() };
       } else if (pathname === '/api/world') {
+        const worldId = q.get('world') || 'classic';
+        const managed = worlds?.adminWorld(worldId);
         const type = q.get('type') || 'world';
         if (!['world', 'house', 'city', 'unit'].includes(type)) throw fail(400, 'Неизвестный тип.');
-        const id = q.has('id') ? number(q.get('id'), 0, 1e12) : type === 'world' ? 0 : null;
-        data = getWorld(q).crmView(
-          type,
-          id,
-          (q.get('q') || '').trim().toLowerCase().slice(0, 80),
-          number(q.get('page') || 0, 0, 1e6),
-          number(q.get('house') || 0, 0, 1000),
-        );
-        data.online = traffic.onlineIn(q.get('world') || 'classic');
+        if (managed) {
+          if (type !== 'world') throw fail(409, 'Участники Мидгарда доступны в сводке сезона.');
+          const search = (q.get('q') ?? '').trim().toLocaleLowerCase('ru').slice(0, 80);
+          const page = number(q.get('page') || 0, 0, 1e6);
+          const players = managed.players.filter(({ name }) => name.toLocaleLowerCase('ru').includes(search));
+          data = { ...managed, players: players.slice(page * 25, page * 25 + 25), morePlayers: players.length > (page + 1) * 25,
+            ...(hasGameDomain && { publicUrl: new URL(managed.play, gameOrigin).href }) };
+        } else {
+          const id = q.has('id') ? number(q.get('id'), 0, 1e12) : type === 'world' ? 0 : null;
+          data = getWorld(q).crmView(type, id, (q.get('q') || '').trim().toLowerCase().slice(0, 80),
+            number(q.get('page') || 0, 0, 1e6), number(q.get('house') || 0, 0, 1000));
+        }
+        data.online = traffic.onlineIn(worldId);
       } else if (pathname === '/api/audit') {
         const cursor = number(q.get('before') || Number.MAX_SAFE_INTEGER, 1, Number.MAX_SAFE_INTEGER);
         const rows = db

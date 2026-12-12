@@ -1,118 +1,73 @@
-const fieldNames = {
-  production: 'Производство городов',
-  food: 'Выработка пищи',
-  science: 'Выработка науки',
-  damage: 'Урон в бою',
-  reload: 'Время перезарядки',
-  hurry: 'Стоимость срочного производства',
-  admissions: 'Принимать новые дома',
-  orders: 'Принимать приказы игроков',
-};
-const format = (value) => value.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+const timeFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
+const hour = 3_600_000;
 
-export function launchForm(view, options, { box, escape, confirm }) {
-  const part = (keys) =>
-    keys
-      .map((key) => {
-        const field = options.fields.find((f) => f.key === key);
-        if (field.max === 1)
-          return (
-            '<label class="check"><input type="checkbox" name="' +
-            key +
-            '"' + (field.value ? ' checked' : '') + '>' +
-            fieldNames[key] +
-            '</label>'
-          );
-        return (
-          '<label>' +
-          fieldNames[key] +
-          '<span class="with-unit"><input name="' +
-          key +
-          '" type="number" step="1" required min="' +
-          field.min +
-          '" max="' +
-          field.max +
-          '" value="' +
-          field.value +
-          '"><span>%</span></span></label>'
-        );
-      })
-      .join('');
-  const speed = options.speed;
-  view.innerHTML =
-    '<form id="create-world">' +
-    box(
-      'Параметры сервера',
-      '<div class="form-pair"><label>Название<input name="title" maxlength="48" placeholder="Например, Альвхейм" required></label>' +
-        '<label>Скорость мира<span class="with-unit"><input name="speed" type="number" required min="' +
-        speed.min +
-        '" max="' +
-        speed.max +
-        '" value="' +
-        speed.value +
-        '"><span>×</span></span></label></div>' +
-        '<label class="version-field">Сборка правил<select name="build"><option value="">Общая версия на старте каждого сезона</option>' +
-        options.builds
-          .map((b) => '<option value="' + b.id + '">' + escape(b.label) + ' · №' + b.number + '</option>')
-          .join('') +
-        '</select><small>Выбранная вручную сборка закрепляется за этим сервером во всех сезонах.</small></label>' +
-        '<p class="time-preview" role="status"></p>',
-    ) +
-    '<div class="split equal">' +
-    box(
-      'Экономика',
-      '<div class="rule-fields">' + part(['production', 'food', 'science', 'hurry']) + '</div>',
-    ) +
-    box('Боевые правила', '<div class="rule-fields">' + part(['damage', 'reload']) + '</div>') +
-    '</div>' +
-    box('Доступ игроков', '<div class="admissions">' + part(['admissions', 'orders']) + '</div>') +
-    '<div class="form-end"><a class="button-link" href="#worlds">Отмена</a><button class="primary">Проверить настройки</button></div></form>';
-  const form = view.querySelector('form');
-  function preview() {
-    const input = form.elements.speed,
-      n = input.valueAsNumber;
-    form.querySelector('.time-preview').textContent = input.validity.valid
-      ? 'Сезон · ' +
-        format(720 / n) +
-        ' ч реального времени. Один обычный переход · ' +
-        format(300 / n) +
-        ' с.'
-      : 'Допустимая скорость · от ×' + speed.min + ' до ×' + speed.max + '.';
+function realTime(hours) {
+  const minutes = Math.round(hours * 60);
+  const days = Math.floor(minutes / 1440);
+  const parts = [days && days + ' д.', Math.floor(minutes / 60) % 24 && Math.floor(minutes / 60) % 24 + ' ч',
+    minutes % 60 && minutes % 60 + ' мин'];
+  return parts.filter(Boolean).join(' ');
+}
+
+export function launchForm(view, options, { box, confirm }) {
+  const { speeds, seasonDays, protectionHours } = options;
+  view.innerHTML = '<form id="create-world">' + box('Публичный мир Мидгарда',
+    '<div class="form-pair">' +
+    '<label>Название<input name="title" maxlength="48" placeholder="Например, Альвхейм" required></label>' +
+    '<label>Скорость мира<select name="speed">' + speeds.map((speed) =>
+      '<option value="' + speed + '">×' + speed + '</option>').join('') + '</select></label>' +
+    '<label>Начало сезона<select name="opening"><option value="now">Сразу после запуска</option>' +
+    '<option value="scheduled">По расписанию</option></select></label>' +
+    '<label id="opening-date" hidden>Дата и время открытия<input type="datetime-local" name="startsAt" disabled>' +
+    '<small>Время на вашем устройстве</small></label></div>' +
+    '<p class="time-preview" role="status"></p>') +
+    box('Доступ игроков', '<div class="admissions"><label class="check"><input type="checkbox" name="admissions" checked>' +
+      'Принимать новые кланы</label></div><p>При открытом приёме игроки могут записаться до начала сезона.</p>') +
+    '<div class="form-end"><a class="button-link" href="#worlds">Отмена</a>' +
+    '<button class="primary">Проверить настройки</button></div></form>';
+
+  const form = view.querySelector('#create-world');
+  const fields = form.elements;
+  const dateField = view.querySelector('#opening-date');
+  const preview = form.querySelector('.time-preview');
+  function timing(speed) {
+    return 'Сезон · ' + seasonDays + ' игровых суток (' + realTime(seasonDays * 24 / speed) +
+      ' реального времени). Поддержка новой высадки · до ' + realTime(protectionHours / speed) + '.';
   }
-  form.elements.title.oninput = () => form.elements.title.setCustomValidity('');
-  form.elements.speed.oninput = preview;
-  preview();
+  form.oninput = () => {
+    fields.title.setCustomValidity('');
+    fields.startsAt.setCustomValidity('');
+    const scheduled = fields.opening.value === 'scheduled';
+    dateField.hidden = !scheduled;
+    fields.startsAt.required = scheduled;
+    fields.startsAt.disabled = !scheduled;
+    preview.textContent = timing(Number(fields.speed.value));
+  };
+  form.oninput();
   form.onsubmit = (event) => {
     event.preventDefault();
-    const title = form.elements.title.value.trim();
+    const title = fields.title.value.trim();
     if (!title) {
-      form.elements.title.setCustomValidity('Введите название сервера.');
-      form.elements.title.reportValidity();
+      fields.title.setCustomValidity('Введите название сервера.');
+      fields.title.reportValidity();
       return;
     }
-    const rules = {},
-      summary = [];
-    for (const f of options.fields) {
-      const field = form.elements[f.key];
-      rules[f.key] = field.type === 'checkbox' ? Number(field.checked) : field.valueAsNumber;
-      summary.push(
-        fieldNames[f.key] + ' · ' + (f.max === 1 ? (rules[f.key] ? 'да' : 'нет') : rules[f.key] + ' %'),
-      );
+    const speed = Number(fields.speed.value);
+    const startsAt = fields.opening.value === 'scheduled' ? new Date(fields.startsAt.value).getTime() : null;
+    if (startsAt !== null && (!Number.isFinite(startsAt) || startsAt <= Date.now())) {
+      fields.startsAt.setCustomValidity('Выберите время открытия в будущем.');
+      fields.startsAt.reportValidity();
+      return;
     }
-    const speed = form.elements.speed.valueAsNumber;
-    confirm(
-      { title, speed, rules, rulesBuild: form.elements.build.value || null, request: crypto.randomUUID() },
-      '«' +
-        title +
-        '» · ×' +
-        speed +
-        '\n' +
-        form.elements.build.selectedOptions[0].textContent +
-        '\n' +
-        form.querySelector('.time-preview').textContent +
-        '\n\n' +
-        summary.join('\n') +
-        '\n\nСервер появится в списке публичных миров сразу после запуска.',
-    );
+    const admissions = fields.admissions.checked;
+    const start = startsAt ?? Date.now();
+    const summary = [
+      '«' + title + '» · Мидгард · ×' + speed,
+      'Открытие · ' + (startsAt === null ? 'сразу после запуска' : timeFormat.format(startsAt)),
+      'Конец первого сезона · ' + (startsAt === null ? 'ориентировочно ' : '') + timeFormat.format(start + seasonDays * 24 * hour / speed),
+      timing(speed),
+      'Принимать новые кланы · ' + (admissions ? 'да' : 'нет'),
+    ];
+    confirm({ title, speed, startsAt, admissions, request: crypto.randomUUID() }, summary.join('\n'));
   };
 }

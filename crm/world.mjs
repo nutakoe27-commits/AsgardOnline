@@ -27,12 +27,24 @@ const fields = {
   unit: { hp: ['Здоровье', 1, 100], xp: ['Опыт', 0, 100000] },
 };
 export const worldSpeed = { min: 1, max: 240, value: 1 };
+export const midgardSpeeds = [1, 2, 5, 10, 20, 60];
 export function worldTitle(value) {
   const title =
     typeof value === 'string' ? value.normalize('NFKC').trim().replace(/\s+/gu, ' ') : '';
   if (!title || title.length > 48 || /[\p{Cc}\p{Cf}]/u.test(title))
     throw Error('Укажите название до 48 символов.');
   return title;
+}
+export function midgardWorldSettings(input) {
+  const title = worldTitle(input.title);
+  const { speed = 1, startsAt = null, admissions = true } = input;
+  if (!midgardSpeeds.includes(speed)) throw Error('Выберите скорость мира из списка.');
+  if (startsAt !== null && (!Number.isSafeInteger(startsAt) || startsAt < 0 || startsAt >= 8.64e15 - 31 * 86_400_000))
+    throw Error('Укажите корректную дату открытия.');
+  if (typeof admissions !== 'boolean') throw Error('Укажите, принимаются ли новые кланы.');
+  if (Object.hasOwn(input, 'rules') || Object.hasOwn(input, 'rulesBuild'))
+    throw Error('Для Мидгарда действуют текущие правила игры. Обновите форму нового сервера.');
+  return { title, speed, startsAt, admissions };
 }
 export function worldSettings(input) {
   const title=worldTitle(input.title);

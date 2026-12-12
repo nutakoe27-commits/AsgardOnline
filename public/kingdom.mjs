@@ -1314,9 +1314,9 @@ function render() {
   const season = world.weather ?? forecast.season.label;
   const match = Boolean(world.rules?.mapType);
   const entry = sharedSnapshot;
-  const days = Number.isFinite(entry?.end) ? Math.ceil((entry.end - entry.started) / (24 * HOUR)) : 30;
-  const today = Number.isFinite(entry?.started) ? Math.floor((clockNow() - entry.started) / (24 * HOUR)) + 1 :
-    Math.floor(world.tick / 24) + 1;
+  const days = entry?.totalDays ?? (Number.isFinite(entry?.end) ? Math.ceil((entry.end - entry.started) / (24 * HOUR)) : 30);
+  const today = entry?.day ?? (Number.isFinite(entry?.started) ? Math.floor((clockNow() - entry.started) / (24 * HOUR)) + 1 :
+    Math.floor(world.tick / 24) + 1);
   const running = match && !world.result ? 'До конца <span data-eta="' + entry.end + '">' + duration(entry.end - clockNow()) + '</span>' :
     shared ? 'День ' + Math.max(1, Math.min(days, today)) + ' / ' + days : 'Час ' + (world.tick + 1) + ' · ×' + trainingSpeed;
   $('season').innerHTML = `<i aria-hidden="true">${seasonMarks[season] ?? '◈'}</i><span><b>${esc(season)}</b>

@@ -78,7 +78,7 @@ const pager = (page, more, action) =>
       '</div>'
     : '';
 let usersPage = 0, usersQuery = '', archivePage = 0, tutorialPage = 0, tutorialAudience = 'all';
-const operations = {rename:'Переименовать игру',speed:'Изменить скорость',restart:'Перезапустить игру',removeWorld:'Удалить игру',removeResult:'Удалить результат'};
+const operations = {rename:'Переименовать игру',admissions:'Изменить приём кланов',speed:'Изменить скорость',restart:'Перезапустить игру',removeWorld:'Удалить игру',removeResult:'Удалить результат'};
 let user,
   generation = 0,
   days = 7,
@@ -136,7 +136,7 @@ function worldCards(worlds) {
         (w) =>
           '<article class="world"><div class="world-key"><span>Сезон ' +
           num(w.number) +
-          '</span><b>×' +
+          ' · ' + (w.engine === 'kingdom' ? 'Мидгард' : 'Лига') + '</span><b>×' +
           num(w.speed) +
           '</b></div>' +
           '<h2><a href="#world/' +
@@ -154,8 +154,8 @@ function worldCards(worlds) {
           '" max="' +
           w.limit +
           '"></progress>' +
-          '<small>Конец сезона · ' +
-          date(w.end) +
+          '<small>' + (w.status === 'upcoming' ? 'Открытие · ' + date(w.start) :
+            w.status === 'finished' ? 'Сезон завершён' : 'Конец сезона · ' + date(w.end)) +
           '</small></article>',
       )
       .join('') +
@@ -321,7 +321,7 @@ function overview(d) {
       ),
     ) +
     '</div>' +
-    '<h2>Публичные лиги</h2>' +
+    '<h2>Публичные миры</h2>' +
     worldCards(d.worlds);
   chartData = d.series;
   drawChart();
@@ -342,7 +342,7 @@ function worlds(d, r) {
     ];
   });
   $('view').innerHTML =
-    '<h2>Публичные лиги</h2>' +
+    '<h2>Публичные миры</h2>' +
     worldCards(d.worlds) +
     box(
       'Матчи с друзьями',
@@ -352,7 +352,49 @@ function worlds(d, r) {
         pager(roomPage, r.more, 'rooms-page'),
     );
 }
+function midgardWorldPage(d) {
+  const status = { upcoming: 'Ожидает открытия', active: 'Идёт в реальном времени', finished: 'Завершён' };
+  const back = '<a class="button-link" href="#worlds">Все миры</a>';
+  const play = d.publicUrl ? '<a class="button-link" href="' + escape(d.publicUrl) + '">Открыть в игре</a>' : '';
+  header(d.title, 'Мидгард · сезон ' + num(d.number) + ' · ×' + num(d.speed), back + play);
+  const facts = table(['Показатель', 'Значение'], [
+    ['Состояние', status[d.status]],
+    ['Открытие', date(d.start)],
+    ['Конец сезона', date(d.end)],
+    d.mode === 'private' ? ['Вступление', 'Доступно участникам матча'] :
+      ['Новым кланам', d.admissions ? 'Вступление разрешено по правилам сезона' : 'Вступление закрыто владельцем'],
+    ['Игроки онлайн', num(d.online.players)],
+  ]);
+  const seats = '<div class="metrics">' + metric('Кланы в сезоне', num(d.count), 'Лимит · ' + num(d.limit)) + '</div>';
+  const search = '<form id="search" class="filters"><label>Название клана<input name="q" maxlength="80" value="' +
+    escape(query) + '"></label><button>Найти</button></form>';
+  const players = d.players.map((r) => [escape(r.name), escape(r.title), num(r.glory), num(r.settlements),
+    num(r.population), num(r.companies)]);
+  const list = box('Участники сезона', search + (players.length ?
+    table(['Клан', 'Титул', 'Слава', 'Поселения', 'Жители', 'Дружины'], players) :
+    empty(query ? 'Кланы по этому запросу не найдены.' : 'В этом сезоне пока нет кланов.')) +
+    pager(objectPage, d.morePlayers, 'objects-page'));
+  let manage = '';
+  if (user.role === 'owner') {
+    const ownerActions = d.managed ? '<form id="world-name" class="filters"><label>Название<input name="title" required maxlength="48" value="' +
+      escape(d.title) + '"></label><button>Переименовать</button></form>' +
+      '<form id="midgard-admissions"><button>' + (d.admissions ? 'Закрыть приём новых кланов' : 'Открыть приём новых кланов') + '</button></form>' :
+      '<p>' + (d.mode === 'private' ? 'Параметры матча выбрал его хозяин в лобби.' :
+        'Параметры запуска этого мира задаются конфигурацией сервера.') + '</p>';
+    manage = box('Управление миром', ownerActions +
+      '<p>Скорость и расписание задаются при создании. Текущий сезон завершится по расписанию.</p>' +
+      '<p>Удаление мира, досрочный перезапуск и изменение ресурсов, городов и дружин через CRM недоступны для Мидгарда.</p>');
+  }
+  const previous = d.latestResults?.length ? box('Завершённые сезоны', table(['Сезон', 'Завершение', 'Кланы'],
+    d.latestResults.map((r) => [num(r.season), date(r.finished), num(r.count)]))) : '';
+  $('view').innerHTML = seats + box('Состояние сезона', facts) + list + manage + previous;
+  detail = d;
+}
 function worldPage(d) {
+  if (d.engine === 'kingdom') {
+    midgardWorldPage(d);
+    return;
+  }
   const s = d.season,
     target = d.selection;
   header(
@@ -497,10 +539,11 @@ function audit(d) {
   header('Журнал изменений', 'Управление');
   const rows = d.rows.map((r) => operations[r.type] ? [
     date(r.at),escape(r.actor),escape(r.name)+' · '+r.season,operations[r.type],
-    r.type==='rename' ? escape(r.before)+' → '+escape(r.value) : r.type==='speed' ? '×'+num(r.before)+' → ×'+num(r.speed) : '—','Подтверждено владельцем'
+    r.type==='rename' ? escape(r.before)+' → '+escape(r.value) : r.type==='speed' ? '×'+num(r.before)+' → ×'+num(r.speed) :
+      r.type==='admissions' ? (r.value ? 'Приём открыт' : 'Приём закрыт') : '—','Подтверждено владельцем'
   ] : r.type === 'launch' ? [
     date(r.at),escape(r.actor),'<a href="#world/'+encodeURIComponent(r.world)+'">'+escape(r.name)+'</a>',
-    'Запуск сервера', '×'+num(r.speed), 'Создан публичный мир'
+    'Запуск сервера', (r.engine === 'kingdom' ? 'Мидгард · ' : 'Лига · ') + '×'+num(r.speed), 'Создан публичный мир'
   ] : [
     date(r.at),
     escape(r.actor),
@@ -955,10 +998,20 @@ document.addEventListener('submit', (e) => {
   }
   if (e.target.id==='world-name') {
     e.preventDefault();
-    const value=e.target.elements.title.value.trim(), s=detail.season;
+    const value=e.target.elements.title.value.trim(), s=detail.engine === 'kingdom' ? detail : detail.season;
     if (value===s.title) { notice('Это название уже установлено.'); return; }
     draft={lifecycle:{type:'rename',world:worldId,season:s.number,value,before:s.title,confirmed:true,request:crypto.randomUUID()}};
     review('Переименовать игру?',s.title+' → '+value,'Переименовать'); return;
+  }
+  if (e.target.id === 'midgard-admissions') {
+    e.preventDefault();
+    const before = detail.admissions, value = !before;
+    const action = value ? 'Открыть приём' : 'Закрыть приём';
+    draft = { lifecycle: { type: 'admissions', world: worldId, season: detail.number, before, value,
+      confirmed: true, request: crypto.randomUUID() } };
+    review(action + '?', detail.title + ' · ' + (value ? 'Новые кланы смогут вступить по правилам сезона.' :
+      'Участники сезона смогут продолжить игру.'), action);
+    return;
   }
   if (e.target.id==='world-speed') {
     e.preventDefault();

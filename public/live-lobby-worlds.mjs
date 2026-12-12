@@ -4,7 +4,8 @@ import { date, esc, externalLink, facts, icon, link, remaining, badge, table, sc
 const modes = { classic: 'Классический сезон', swift: 'Ускоренный сезон', private: 'Матч с друзьями' };
 const art = { classic: 'art-fjord', swift: 'art-coast', private: 'art-land' };
 const format = (world) => world.engine === 'league' && world.mode !== 'private' ?
-  (world.mode === 'swift' ? 'Ускоренная лига' : 'Классическая лига') : modes[world.mode] ?? 'Сезон';
+  (world.mode === 'swift' ? 'Прежняя лига · ускоренная' : 'Прежняя лига') :
+  (world.mode === 'private' ? modes.private : 'Мидгард · ' + (modes[world.mode] ?? 'Сезон'));
 const open = (world) => externalLink(world.player ? 'Продолжить игру' : 'Войти в мир', world.play, 'primary');
 const ruleValues = { fame: 'Слава', straits: 'Контроль проливов', capitals: 'Захват столиц', teams: 'Два альянса',
   open: 'Свободные договоры', off: 'Отключено', myth: 'Пантеон', classic: 'Основной атлас', coast: 'Побережье',
@@ -53,8 +54,9 @@ function renderContinue(tab, { catalogue: data }, context) {
     link('Открытые миры', 'worlds/open', 'primary') + link('Скоро открытие', 'worlds/upcoming') + link('Мои саги', 'sagas/chronicle') + '</div></section>';
 
   const player = world.player;
-  const day = Math.max(1, Math.min(Math.ceil((world.end - world.start) / 86_400_000), 1 + Math.floor((data.now - world.start) / 86_400_000)));
-  const days = Math.max(1, Math.ceil((world.end - world.start) / 86_400_000));
+  const dayLength = 86_400_000 / (world.speed || 1);
+  const days = world.entry?.totalDays ?? Math.max(1, Math.round((world.end - world.start) / dayLength));
+  const day = world.entry?.day ?? Math.max(1, Math.min(days, 1 + Math.floor((data.now - world.start) / dayLength)));
   const stats = player.stats;
   const title = world.mode === 'private' ? 'До конца матча' : 'До конца сезона';
   if (tab === 'events') return '<section class="panel stack"><div class="split"><h2>События · ' + esc(world.title) + '</h2>' +
@@ -91,6 +93,7 @@ function renderContinue(tab, { catalogue: data }, context) {
 }
 
 function preregister(world, account) {
+  if (world.admissions === false && !world.booked) return '<p>Запись на высадку закрыта владельцем мира.</p>';
   return account ? '<form data-endpoint="/api/lobby-world/preregister"><input type="hidden" name="world" value="' + esc(world.id) +
     '"><input type="hidden" name="season" value="' + world.season + '">' +
     (world.booked ? '<input type="hidden" name="cancel" value="true">' : '') + '<button class="primary">' +
@@ -105,10 +108,12 @@ function entryTerms(entry) {
     ...(entry.outposts.length ? [['Аванпосты', esc(entry.outposts.join(', '))]] : []),
     ...(entry.knowledge.length ? [['Открытые знания', esc(entry.knowledge.join(', '))]] : []),
     ['Запасы', esc(entry.supply)],
-    ['Защита', entry.phase === 'finale' ? 'До конца сезона' : Math.ceil(entry.protectionHours) + ' ч'],
+    ['Защита', entry.phase === 'finale' ? 'До конца сезона' : remaining(entry.protectionHours * 3_600_000)],
   ];
   return '<div class="entry-package">' + facts(packageDetails) + '</div>' + (entry.boostMaxPercent ?
-    '<p>Базовое хозяйство и знания развиваются быстрее до 72 часов. Размер поддержки зависит от развития клана и других участников.</p>' : '') +
+    '<p>Базовое хозяйство и знания развиваются быстрее. Срок поддержки — до ' +
+      remaining((entry.boostHours ?? entry.protectionHours) * 3_600_000) +
+      ' с момента высадки. Размер поддержки зависит от развития клана и других участников.</p>' : '') +
     (entry.phase === 'finale' ? '<p>Откроются финальные испытания и PvE. Клан участвует вне общего рейтинга.</p>' : '');
 }
 
@@ -146,7 +151,8 @@ function worldDetails(world, data, upcoming) {
       (data.account ? open(world) : link('Войти', 'account/login', 'primary')) :
       data.upcoming.some(({ id }) => id === world.id) ?
         link('Запись на следующий сезон', 'worlds/next-' + world.id, 'primary') : '<p>Высадка сейчас закрыта.</p>';
-  return '<div class="stack"><div>' + link('К списку миров', upcoming ? 'worlds/upcoming' : 'worlds/open') +
+  const listing = upcoming ? 'worlds/upcoming' : world.engine === 'league' ? 'worlds/legacy' : 'worlds/open';
+  return '<div class="stack"><div>' + link('К списку миров', listing) +
     '</div><div class="grid-2 world-details">' + worldCard(world, data, upcoming ? 'upcoming' : '', true) +
     '<section class="panel stack"><h2>Правила · ' + esc(world.title) + '</h2>' +
     (!upcoming && world.entry && !world.player ? '<h3>Условия высадки</h3>' + entryTerms(world.entry) : '') +
@@ -186,8 +192,9 @@ function renderWorlds(tab, { catalogue: data, ranking, observed }) {
   if (tab.startsWith('world-')) return worldDetails(data.worlds.find(({ id }) => id === tab.slice(6)), data, false);
   if (tab.startsWith('next-')) return worldDetails(data.upcoming.find(({ id }) => id === tab.slice(5)), data, true);
   const items = tab === 'upcoming' ? data.upcoming : tab === 'mine' ? data.worlds.filter((world) => world.player) :
-    data.worlds.filter((world) => world.mode !== 'private' && (world.accessible ||
-      world.entry?.phase === 'registration' && !world.finished));
+    data.worlds.filter((world) => world.mode !== 'private' && (tab === 'legacy' ? world.engine === 'league' :
+      world.engine === 'kingdom' && (world.accessible || (world.managed || world.entry?.phase === 'registration') &&
+        world.start <= data.now && !world.finished)));
   return items.length ? '<div class="grid-2">' + items.map((item) => worldCard(item, data, tab)).join('') + '</div>' :
     '<section class="panel stack"><h2>' + (tab === 'mine' ? 'У вас пока нет миров' : 'Миров в этом списке пока нет') + '</h2>' +
     link('Открытые миры', 'worlds/open') + '</section>';
@@ -196,7 +203,8 @@ function renderWorlds(tab, { catalogue: data, ranking, observed }) {
 export function worldPages() {
   return {
     continue: { title: 'Продолжить игру', render: renderContinue },
-    worlds: { title: 'Миры', tabs: [['mine','Мои миры'],['open','Открытые миры'],['upcoming','Скоро открытие'],['archive','Архив']],
+    worlds: { title: 'Миры', tabs: [['mine','Мои миры'],['open','Открытые миры'],['upcoming','Скоро открытие'],
+      ['archive','Архив'],['legacy','Прежние лиги']],
       async load(api, tab, { catalogue }) {
         const observed = tab.startsWith('observe-') && catalogue.worlds.find((world) =>
           world.id === tab.slice(8) && world.entry);

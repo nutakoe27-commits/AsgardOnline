@@ -74,8 +74,13 @@ function commonDivisor(first, second) {
 
 export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) {
   if (!Number.isSafeInteger(step) || step <= 0) throw Error('Некорректный шаг игрового времени.');
-  const { id = 'kingdom-midgard', title = 'Мидгард', mode = 'classic', room } = options;
+  const { id = 'kingdom-midgard', mode = 'classic', room, seed } = options;
+  let { title = 'Мидгард', admissions = true } = options;
+  if (seed !== undefined && (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffff_ffff))
+    throw Error('Некорректный ключ карты.');
   const arrivals = !room && options.arrival === true;
+  const scaledArrival = arrivals && options.scaledArrival === true;
+  const arrivalDuration = arrivalHours * (scaledArrival ? step : HOUR);
   const pulseMs = room ? commonDivisor(step, STEP / room.rules.movement) : step / pulsesPerTick;
   const marchStride = room ? STEP / room.rules.movement / pulseMs : 1;
   const tickStride = room ? step / pulseMs : pulsesPerTick;
@@ -103,8 +108,10 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
   }
 
   function buildWorld(season, revision = 0) {
-    const world = { ...newKingdomWorld(room?.seed ?? randomInt(0x1_0000_0000), maxTicks / 4), season, revision, pulse: 0,
-      ...(room && { rules: room.rules, rosterSize: room.memberIds.length }), ...(arrivals && { arrivals }) };
+    const mapSeed = room?.seed ?? (seed === undefined ? randomInt(0x1_0000_0000) : (seed + season - 1) >>> 0);
+    const world = { ...newKingdomWorld(mapSeed, maxTicks / 4), season, revision, pulse: 0,
+      ...(room && { rules: room.rules, rosterSize: room.memberIds.length }), ...(arrivals && { arrivals }),
+      ...(scaledArrival && { scaledArrival }) };
     for (const [index, member] of (room?.members ?? []).entries())
       foundHouse(world, member.player, index + 1, member.name);
     return world;
@@ -115,6 +122,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
     const saved = load();
     const world = saved ? JSON.parse(saved.state) : buildWorld(1);
     if (arrivals) world.arrivals = true;
+    if (scaledArrival) world.scaledArrival = true;
     world.pulse ??= world.tick * tickStride;
     world.season ??= 1;
     world.revision ??= 0;
@@ -226,8 +234,10 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
     const { world, started } = state;
     const finished = Boolean(world.result) || world.pulse >= maxPulses;
     const nextMarch = (Math.floor(world.pulse / marchStride) + 1) * marchStride;
+    const end = started + (room && world.matchProgress?.winner ? world.matchProgress.elapsed : duration);
+    const timing = !room && arrivalPhase(stamp, started, end);
     return {
-      started, finished, end: started + (room && world.matchProgress?.winner ? world.matchProgress.elapsed : duration),
+      started, finished, end, ...(!room && { day: timing.day, totalDays: timing.totalDays }),
       nextSeason: room ? null : started + seasonLength, step, now: stamp,
       pulseMilliseconds: pulseMs * marchStride,
       nextPulseAt: finished || nextMarch > maxPulses ? null : started + Math.ceil(nextMarch * pulseMs),
@@ -385,6 +395,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
     const { day, phase } = timing;
     let reason;
     if (stamp < started) reason = 'Сезон ещё не начался.';
+    else if (!admissions) reason = 'Приём новых кланов в этот мир закрыт.';
     else if (stamp >= end || world.result || phase === 'registration')
       reason = 'Высадка закрыта. Можно записаться на следующий сезон.';
     else if (Object.keys(world.houses).length >= CAPACITY) reason = 'В мире пока нет свободных мест.';
@@ -392,7 +403,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
     const seat = availableSeat(world);
     if (seat > maxSeats) return { entry: { ...timing, eligible: false, reason: 'В мире пока нет свободных мест для высадки.' } };
     const catchup = phase === 'adaptive' || phase === 'advanced';
-    const grace = Math.min(maxPulses, Math.ceil((stamp - started + arrivalHours * HOUR) / pulseMs));
+    const grace = Math.min(maxPulses, Math.ceil((stamp - started + arrivalDuration) / pulseMs));
     const protectedUntil = phase === 'finale' ? maxPulses : grace;
     const boostUntil = catchup ? grace : world.pulse;
     if (cachedArrival?.world === world && cachedArrival.revision === world.revision &&
@@ -403,7 +414,8 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
       population: landing.population + (landing.satellite?.population ?? 0), settlements: landing.satellite ? 2 : 1,
       buildings: landing.buildings.map((kind) => buildings[kind].label), companies: 1 + landing.scouts.length,
       outposts: landing.posts.map(({ kind }) => outposts[kind].label), knowledge: landing.knowledge.map((kind) => knowledge[kind].label),
-      protectionHours: Math.min(phase === 'finale' ? Infinity : arrivalHours, (protectedUntil - world.pulse) * pulseMs / HOUR),
+      protectionHours: Math.min(end - stamp, phase === 'finale' ? Infinity : arrivalDuration) / HOUR,
+      boostHours: catchup ? Math.min(end - stamp, arrivalDuration) / HOUR : 0,
       boostMaxPercent: catchup ? maxArrivalBoost * 100 : 0,
       supply: 'Обычные стартовые запасы' } };
     cachedArrival = { world, revision: world.revision, day, grace, offer };
@@ -415,6 +427,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
     const { world } = state;
     if (!Object.hasOwn(world.houses, actor)) {
       if (stamp < state.started) throw problem(409, 'Сезон ещё не начался.');
+      if (!room && !admissions) throw problem(409, 'Приём новых кланов в этот мир закрыт.');
       const memberIndex = room?.memberIds.indexOf(actor);
       if (memberIndex === -1) throw problem(404, 'Матч не найден среди ваших игр.');
       if (calendar(state, stamp).finished) throw problem(409, 'Первый сезон завершён.');
@@ -543,17 +556,17 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
       });
   }
 
-  function inspectLobby(actor, acknowledged) {
-    const { state, stamp } = synchronize();
+  function lobbyView(state, stamp, actor, acknowledged) {
     const { world } = state;
     const house = world.houses[actor];
     const dates = calendar(state, stamp);
     const offer = arrivals && arrivalOffer(state, stamp).entry;
     const details = {
       id, title, mode, season: world.season, start: state.started, end: dates.end, next: dates.nextSeason,
+      day: dates.day, totalDays: dates.totalDays, admissions,
       finished: dates.finished, count: Object.keys(world.houses).length, limit: room?.rules.players ?? CAPACITY,
       speed: HOUR / step, movement: STEP / dates.pulseMilliseconds, ...(room && { rules: room.rules }),
-      accessible: !dates.finished && stamp >= state.started && (!offer || Boolean(house) || offer.eligible),
+      accessible: !dates.finished && stamp >= state.started && (Boolean(house) || admissions && (!offer || offer.eligible)),
       ...(offer && { entry: structuredClone(offer) }),
     };
     if (!house) return details;
@@ -584,6 +597,26 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
     } };
   }
 
+  function inspectLobby(actor, acknowledged) {
+    const { state, stamp } = synchronize();
+    return lobbyView(state, stamp, actor, acknowledged);
+  }
+
+  function inspectAdmin() {
+    const { state, stamp } = synchronize();
+    const { world } = state;
+    const players = Object.values(world.houses).map((house) => {
+      const { companies, glory, population, settlements } = houseStats(world, house);
+      return { id: house.id, name: world.cities[house.capital]?.name ?? house.id, title: titles[house.title].label,
+        companies, glory, population, settlements };
+    });
+    return { ...lobbyView(state, stamp), players };
+  }
+
+  function setWorldSettings(settings) {
+    ({ title, admissions } = settings);
+  }
+
   function leaders() {
     const { state, stamp } = synchronize();
     const { world } = state;
@@ -604,5 +637,6 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
     if (active) atomic(() => saveCheckpoint(active));
   }
 
-  return { enter, state, order, inspect, preview, archive, archives, rankings, inspectLobby, leaders, maintain, checkpoint };
+  return { enter, state, order, inspect, preview, archive, archives, rankings, inspectLobby, inspectAdmin,
+    setWorldSettings, leaders, maintain, checkpoint };
 }

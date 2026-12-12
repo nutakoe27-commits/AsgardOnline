@@ -162,6 +162,7 @@ test('two releases deliver complete separate clients, stable cohorts and durable
   assert.equal((await state()).stable, stable);
   assert.equal((await crm('/api/releases')).code, 401);
   const launch = {
+    engine: 'league',
     title: 'Альвхейм',
     speed: 12,
     rules: { production: 175, damage: 120 },

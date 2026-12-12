@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { Agent, request } from 'node:http';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -11,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 export const project = fileURLToPath(new URL('../..', import.meta.url));
 const testPassword = 'temporary local account 73';
+const adminHost = 'admin.test';
 
 export function expectHTTP(response, status = 200) {
   assert.equal(response.status, status, `${response.status} ${response.path} ${response.data?.error ?? ''}`);
@@ -38,13 +40,21 @@ export async function fixture(t) {
     time = next;
   }
 
-  async function start({ source = project, data = join(dir, 'data') } = {}) {
+  async function start({ source = project, data = join(dir, 'data'), admin = false } = {}) {
     await mkdir(data, { recursive: true });
+    let adminPort;
+    if (admin) {
+      const reserved = createServer().listen(0, '127.0.0.1');
+      await once(reserved, 'listening');
+      adminPort = reserved.address().port;
+      await new Promise((resolve) => reserved.close(resolve));
+    }
     const clockModule = fileURLToPath(new URL('./kingdom-clock.mjs', import.meta.url));
     const child = spawn(process.execPath, ['--import', clockModule, join(source, 'server.mjs')], {
       cwd: source,
       env: { ...process.env, HOST: '127.0.0.1', PORT: '0', ASGARD_DATA: data,
-        ASGARD_CRM_HOST: '', ASGARD_SECURE_COOKIE: '', ASGARD_TEST_CLOCK_FILE: clockPath, NODE_OPTIONS: '' },
+        ASGARD_CRM_HOST: admin ? adminHost : '', ASGARD_CRM_PORT: adminPort ? String(adminPort) : '',
+        ASGARD_SECURE_COOKIE: '', ASGARD_TEST_CLOCK_FILE: clockPath, NODE_OPTIONS: '' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stderr = '';
@@ -80,19 +90,22 @@ export async function fixture(t) {
       throw Error(`${error.message}\n${stderr}`, { cause: error });
     }
 
-    server.call = (path, body, cookie) => new Promise((resolve, reject) => {
-      assert.match(path, /^\/api\//);
+    const call = (path, body, cookie, crm = false) => new Promise((resolve, reject) => {
+      assert.match(path, /^\//);
       const method = body === undefined ? 'GET' : 'POST';
-      const headers = { ...(cookie && { cookie }), ...(body !== undefined && { 'Content-Type': 'application/json' }) };
-      const req = request({ host: '127.0.0.1', port, agent, path, method, headers }, (res) => {
+      const headers = { ...(cookie && { cookie }), ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        ...(crm && { Host: adminHost, Origin: 'https://' + adminHost }) };
+      const req = request({ host: '127.0.0.1', port: crm ? adminPort : port, agent, path, method, headers }, (res) => {
         const chunks = [];
         res.on('data', (chunk) => chunks.push(chunk));
         res.on('error', reject);
         res.on('end', () => {
           const bytes = Buffer.concat(chunks);
           try {
-            resolve({ path, status: res.statusCode, data: bytes.length ? JSON.parse(bytes.toString()) : null,
-              size: bytes.length, serverTime: Number(res.headers['x-asgard-time']),
+            const type = res.headers['content-type'];
+            resolve({ path, status: res.statusCode, data: bytes.length ?
+              (type?.includes('application/json') ? JSON.parse(bytes.toString()) : bytes.toString()) : null,
+              headers: res.headers, size: bytes.length, serverTime: Number(res.headers['x-asgard-time']),
               cookie: res.headers['set-cookie']?.[0]?.split(';')[0] });
           } catch (error) {
             reject(Error(`Invalid response from ${path} (${res.statusCode})`, { cause: error }));
@@ -103,6 +116,8 @@ export async function fixture(t) {
       req.on('error', reject);
       req.end(body === undefined ? undefined : JSON.stringify(body));
     });
+    server.call = (path, body, cookie) => call(path, body, cookie);
+    if (admin) server.crm = (path, body, cookie) => call(path, body, cookie, true);
 
     server.account = async (name, action = 'register') => {
       const response = await server.call(`/api/account/${action}`, { name, password: testPassword });

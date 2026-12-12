@@ -387,7 +387,7 @@ const server=http.createServer(async(req,res)=>{
     json(res,200,view(w,me,rx,ry,radius,focus));
   }catch(e){json(res,e.status || 400,{error:e instanceof SyntaxError?'Некорректные данные.':e.message});}
 });
-const crm=process.env.ASGARD_CRM_HOST ? startCRM({db,hall,traffic,tutorials,releases,body,host:process.env.ASGARD_CRM_HOST,
+const crm=process.env.ASGARD_CRM_HOST ? startCRM({db,hall,worlds,traffic,tutorials,releases,body,host:process.env.ASGARD_CRM_HOST,
   port:Number(process.env.ASGARD_CRM_PORT || 3102), bind:process.env.HOST || '0.0.0.0'}) : null;
 const timer=setInterval(()=>{advance(w,Date.now());save();hall.maintain();traffic.maintain();tutorials.maintain();},5000);
 const kingdomTimer=setInterval(()=>{
