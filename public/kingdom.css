@@ -153,6 +153,7 @@ progress::-moz-progress-bar { background: #4b745e; }
 .city-work-heading { justify-content: space-between; }
 .city-work-controls > p { flex-basis: 100%; }
 .plot-order { display: grid; gap: 4px; }
+.kingdom-guide { display: inline-flex; width: fit-content; min-height: 44px; align-items: center; color: var(--focus); }
 #selection .economy-row { display: grid; grid-template-columns: 1fr auto 22px auto; align-items: center; gap: 6px; }
 .economy-row :is(button) { padding: 5px 10px; min-width: 44px; }
 .study { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-block: 9px; }

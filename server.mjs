@@ -6,7 +6,8 @@ import {releaseStore} from './crm/releases.mjs';
 import {assetType,buildFile} from './crm/release-builds.mjs';
 import {hallStore, problem} from './hall-store.mjs';
 import {seasonService} from './league-store.mjs';
-import {kingdomService} from './kingdom-store.mjs';
+import {lobbyWorlds, MIDGARD} from './lobby-worlds.mjs';
+import {lobbyAccount} from './lobby-account.mjs';
 import {SIZE} from './public/league-map.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomUUID, randomBytes,createHash} from 'node:crypto';
@@ -25,7 +26,11 @@ db.exec('CREATE TABLE IF NOT EXISTS campaigns (id TEXT PRIMARY KEY, state TEXT N
 const releaseRoot=join(dir,'releases');
 const releases=releaseStore(db,releaseRoot,fileURLToPath(new URL('./public/',import.meta.url)),process.env.ASGARD_BUILD_REF);
 const hall=hallStore(db,()=>seasonService(db,Date.now,undefined,{engineFor:releases.engine}),Date.now,releases);
-const kingdom=kingdomService(db);
+const worlds=lobbyWorlds(db,hall,Date.now,{
+  [MIDGARD]:process.env.ASGARD_MIDGARD_START,
+  'kingdom-north':process.env.ASGARD_NORTH_START,
+});
+const lobbyAccounts=lobbyAccount(db,{hall,worlds});
 const traffic=trafficStore(db);
 const tutorials=tutorialStore(db);
 const readCampaign=db.prepare('SELECT state FROM campaigns WHERE id=?');
@@ -54,7 +59,7 @@ const w=saved?loadWorld(JSON.parse(saved.state)):world();
 const write=db.prepare('INSERT OR REPLACE INTO world VALUES(1,?)');
 const save=()=>write.run(JSON.stringify(w));
 const digest=s=>createHash('sha256').update(s).digest('hex');
-const entries=new Map([['/','menu.html'],['/play','league.html'],['/kingdom','kingdom.html'],['/chronicles','campaign.html'],['/saga','index.html']]);
+const entries=new Map([['/','menu.html'],['/lobby','menu.html'],['/play','league.html'],['/kingdom','kingdom.html'],['/chronicles','campaign.html'],['/saga','index.html']]);
 const lookupAccount=db.prepare('SELECT player FROM sessions JOIN accounts USING(player) WHERE token=?');
 const lookupSession=db.prepare('SELECT player FROM sessions WHERE token=?');
 function clientRelease(req) {
@@ -79,7 +84,7 @@ function kingdomViewport(query,conditional) {
   const radius=kingdomInteger(query,'radius',4,20)??12;
   const revision=conditional&&center!==undefined&&query.has('radius')?
     kingdomInteger(query,'revision',0,Number.MAX_SAFE_INTEGER):undefined;
-  return {center,radius,revision};
+  return {center,radius,revision,hub:query.get('hub')==='1'};
 }
 async function body(req,limit=2048) {
   const parts=[];
@@ -141,8 +146,10 @@ const server=http.createServer(async(req,res)=>{
       const fixed=/^\/_build\/([0-9a-f]{32})\/(.+)$/.exec(u.pathname);
       const entry=entries.get(u.pathname);
       const id=fixed ? fixed[1] : clientRelease(req);
-      const file=entry==='menu.html' && (u.searchParams.has('training') || u.searchParams.get('view')==='encyclopedia') ? 'league.html' : entry || fixed?.[2] || u.pathname.slice(1);
       const files=releases.names(id);
+      const file=u.pathname==='/' && (u.searchParams.has('training') || u.searchParams.get('view')==='encyclopedia') ? 'league.html' :
+        u.pathname==='/' && u.searchParams.has('legacy') && files?.has('legacy-menu.html') ? 'legacy-menu.html' :
+        entry || fixed?.[2] || u.pathname.slice(1);
       if(!files?.has(file) || (!entry && assetType(file)==='text/html')){json(res,404,{});return;}
       const type=assetType(file);
       if(entry && !traffic.visitor(req.headers.cookie))
@@ -162,25 +169,51 @@ const server=http.createServer(async(req,res)=>{
     const campaignAPI=['/api/campaign/session','/api/campaign/state','/api/campaign/order'].includes(u.pathname);
     const kingdomAPI=['/api/kingdom/session','/api/kingdom/state','/api/kingdom/order','/api/kingdom/preview','/api/kingdom/inspect','/api/kingdom/archive','/api/kingdom/leaders'].includes(u.pathname);
     const seasonAPI=['/api/season/session','/api/season/state','/api/season/order','/api/season/ranking','/api/season/recovery','/api/season/restore','/api/season/preview','/api/season/production','/api/season/supplies','/api/season/claim-task'].includes(u.pathname);
-    const hallAPI=['/api/hall','/api/hall/archive','/api/hall/leaders','/api/account/profile','/api/account/supplies','/api/account/visit','/api/account/register','/api/account/login','/api/account/logout','/api/lobby/create','/api/lobby/join','/api/lobby/start','/api/lobby/leave'].includes(u.pathname);
-    if(!hallAPI && !seasonAPI && !campaignAPI && !kingdomAPI && u.pathname!='/api/session' && u.pathname!='/api/world' && u.pathname!='/api/order'){json(res,404,{});return;}
+    const hallAPI=['/api/hall','/api/hall/archive','/api/hall/leaders','/api/account/profile','/api/account/supplies','/api/account/visit','/api/account/register','/api/account/login','/api/account/logout','/api/lobby/create','/api/lobby/join','/api/lobby/start','/api/lobby/leave','/api/lobby/room','/api/lobby/rooms','/api/lobby/presets','/api/lobby/ready','/api/lobby/update','/api/lobby/preset-save','/api/lobby/preset-delete'].includes(u.pathname);
+    const worldAPI=['/api/lobby-world/catalogue','/api/lobby-world/preregister'].includes(u.pathname);
+    const accountAPI=/^\/api\/lobby-account\/(profile|settings|cosmetics|public|rankings|security)$/.test(u.pathname);
+    if(!hallAPI && !seasonAPI && !campaignAPI && !kingdomAPI && !worldAPI && !accountAPI && u.pathname!='/api/session' && u.pathname!='/api/world' && u.pathname!='/api/order'){json(res,404,{});return;}
     if(req.method==='POST' && (req.headers['sec-fetch-site']==='cross-site'||req.headers['content-type']?.split(';')[0]!=='application/json')){json(res,403,{});return;}
     const token=(req.headers.cookie||'').match(/(?:^|; *)asgard=([a-f0-9]{64})(?:;|$)/)?.[1];
     let me=token && lookupSession.get(digest(token))?.player;
+    if(worldAPI || accountAPI){
+      const kind=u.pathname.split('/').pop();
+      const account=hall.account(me);
+      if(worldAPI && kind==='catalogue' && req.method==='GET'){
+        const catalogue=worlds.catalogue(account ? me : null);
+        json(res,200,{...catalogue,appearance:account ? lobbyAccounts.appearance?.(me) : undefined});return;
+      }
+      if(!account && !(accountAPI && req.method==='GET' && ['public','rankings'].includes(kind)))
+        throw problem(401,'Войдите в игровой аккаунт.');
+      if(worldAPI && kind==='preregister' && req.method==='POST'){
+        json(res,200,worlds.preregister(me,await body(req)));return;
+      }
+      if(accountAPI && req.method==='GET'){
+        json(res,200,await lobbyAccounts.read(kind,me,u.searchParams));return;
+      }
+      if(accountAPI && req.method==='POST'){
+        json(res,200,await lobbyAccounts.write(kind,me,await body(req),token && digest(token)));return;
+      }
+      throw problem(405,'Неверный метод.');
+    }
     if(kingdomAPI){
       const kind=u.pathname.split('/').pop();
       if(req.method!==(['state','preview','inspect','archive','leaders'].includes(kind)?'GET':'POST'))throw problem(405,'Неверный метод.');
+      const id=u.searchParams.get('world') ?? MIDGARD;
+      const kingdom=worlds.realm(id,me);
       if(kind==='leaders'){json(res,200,kingdom.leaders());return;}
       const account=hall.account(me);
       if(!account)throw problem(401,'Войдите в игровой аккаунт.');
       const viewport=['session','order','state'].includes(kind)?kingdomViewport(u.searchParams,kind==='state'):undefined;
-      const result=kind==='session'?kingdom.enter(me,account.name,viewport):
+      const result=kind==='session'?worlds.enter(kingdom,id,me,account.name,viewport):
         kind==='order'?kingdom.order(me,await body(req),viewport):
         kind==='archive'?kingdom.archive(me):
         kind==='inspect'?kingdom.inspect(me,kingdomInteger(u.searchParams,'tile',0,SIZE*SIZE-1)):
         kind==='preview'?kingdom.preview(me,u.searchParams.get('unit'),u.searchParams.get('target')):kingdom.state(me,viewport);
       res.setHeader('X-Asgard-Time',String(Date.now()));
       if(kind==='state'&&result===null){res.writeHead(304,{'Cache-Control':'no-store'});res.end();return;}
+      if(kind==='session'||(u.searchParams.get('visit')==='1'&&['state','order'].includes(kind)))
+        worlds.record(me,id,result.season,result.house.events[0]?.id ?? 0,kind==='session');
       json(res,200,result);return;
     }
     if(hallAPI){
@@ -203,6 +236,13 @@ const server=http.createServer(async(req,res)=>{
       if(u.pathname==='/api/hall'){
         if(req.method!=='GET')throw problem(405,'Требуется GET.');
         json(res,200,hall.directory(hall.account(me)?me:null));return;
+      }
+      if(['/api/lobby/rooms','/api/lobby/room','/api/lobby/presets'].includes(u.pathname)){
+        if(req.method!=='GET')throw problem(405,'Требуется GET.');
+        if(!hall.account(me))throw problem(401,'Войдите в аккаунт.');
+        const kind=u.pathname.split('/').pop();
+        json(res,200,kind==='rooms'?hall.roomDirectory(me):
+          kind==='room'?hall.roomDetails(me,u.searchParams.get('id')):hall.lobbyPresets(me));return;
       }
       if(req.method!=='POST')throw problem(405,'Требуется POST.');
       const input=await body(req);
@@ -250,7 +290,6 @@ const server=http.createServer(async(req,res)=>{
         throw problem(401,'Войдите в аккаунт через главное меню.');
       const input=['order','claim-task'].includes(kind)?await body(req):null;
       const seasons=hall.realm(world,me);
-      if(kind==='session')hall.visit(me);
       if(kind==='ranking'){
         const num=Number(u.searchParams.get('season')||0),page=Number(u.searchParams.get('page')||1);
         if(!Number.isSafeInteger(num)||!Number.isSafeInteger(page))throw Error('Некорректный номер страницы или сезона.');
@@ -274,7 +313,12 @@ const server=http.createServer(async(req,res)=>{
         json(res,200,seasons.preview(me,Number(u.searchParams.get('id')),Number(u.searchParams.get('k')),u.searchParams.get('kind'),via,Number(u.searchParams.get('escort')||0)));return;
       }
       const hex=u.searchParams.has('center')?Number(u.searchParams.get('center')):null;
-      json(res,200,kind==='order'?seasons.order(me,input):seasons.view(me,hex,Number(u.searchParams.get('radius')||11)));return;
+      const snapshot=kind==='order'?seasons.order(me,input):seasons.view(me,hex,Number(u.searchParams.get('radius')||11));
+      if(kind==='session'){
+        hall.visit(me);
+        worlds.record(me,world,seasons.summary(me).season.number);
+      }
+      json(res,200,snapshot);return;
     }
     if(campaignAPI){
       const kind=u.pathname.split('/').pop();
@@ -347,7 +391,7 @@ const crm=process.env.ASGARD_CRM_HOST ? startCRM({db,hall,traffic,tutorials,rele
   port:Number(process.env.ASGARD_CRM_PORT || 3102), bind:process.env.HOST || '0.0.0.0'}) : null;
 const timer=setInterval(()=>{advance(w,Date.now());save();hall.maintain();traffic.maintain();tutorials.maintain();},5000);
 const kingdomTimer=setInterval(()=>{
-  try { kingdom.maintain(); }
+  try { worlds.maintain(); }
   catch(error) { console.error('Kingdom maintenance failed',error); }
 },5000);
 server.listen(Number(process.env.PORT||3000),process.env.HOST||'0.0.0.0',()=>console.log('Asgard Online on port '+server.address().port));
@@ -357,7 +401,7 @@ function shutdown() {
   closing=true;
   clearInterval(timer);
   clearInterval(kingdomTimer);
-  kingdom.checkpoint?.();
+  worlds.checkpoint();
   hall.checkpoint();
   advance(w,Date.now());
   save();

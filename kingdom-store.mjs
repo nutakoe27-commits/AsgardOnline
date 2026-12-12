@@ -1,62 +1,85 @@
 import { randomInt } from 'node:crypto';
 import { problem } from './hall-store.mjs';
+import { kingdomPersistence } from './kingdom-persistence.mjs';
 import {
-  cityInfluence, cityProjectHold, enemyOf, foundHouse, hasRecruitmentDock, kingdomMarch, kingdomOrder, kingdomTick, newKingdomWorld, plotPlans, plotRights,
+  cityInfluence, cityProjectHold, enemyOf, foundHouse, hasRecruitmentDock, kingdomMarch, kingdomOrder, kingdomTick, newKingdomWorld, plotPlans, plotRights, projectTime,
   previewBattle, resourceForecast, roadPlan, visibilityOf,
 } from './public/kingdom-engine.mjs';
 import { companiesAt, indexKingdom, ownedCities, ownedCompanies, ownedOutposts } from './public/kingdom-index.mjs';
-import { around, CAPACITY, distance, HOUR, PERIOD, river, startHex, STEP, valid } from './public/league-map.mjs';
-import { ground, resource } from './public/kingdom-map.mjs';
+import { around, CAPACITY, col, distance, HOUR, PERIOD, row, startHex, STEP, valid } from './public/league-map.mjs';
+import { ground, resource, river } from './public/kingdom-map.mjs';
+import { advanceMatchObjectives, matchObjective, matchOverview, matchTile } from './public/kingdom-match.mjs';
 import { marketView } from './public/kingdom-trade.mjs';
-import { divineSight, questStatus, sacredPlace } from './public/kingdom-season.mjs';
+import { divineSight, finishKingdom, gods, questStatus, ritualStatus, sacredPlace } from './public/kingdom-season.mjs';
 import { pactWith, warAim } from './public/kingdom-pacts.mjs';
 import { titles } from './public/kingdom-progress.mjs';
 
 const pulsesPerTick = HOUR / STEP;
-const maxTicks = PERIOD / HOUR;
-const maxPulses = maxTicks * pulsesPerTick;
+const seasonTicks = PERIOD / HOUR;
 const maxSeats = 1024;
 const checkpointEvents = 192;
 const checkpointPulses = 4 * pulsesPerTick;
 const maintenancePulses = 6 * pulsesPerTick;
 
+function houseStats(world, house) {
+  const practice = house.progress?.practice ?? {};
+  const cities = ownedCities(world, house.id);
+  const companies = ownedCompanies(world, house.id);
+  return {
+    population: cities.reduce((sum, city) => sum + city.population, 0), settlements: cities.length,
+    companies: companies.length, outposts: ownedOutposts(world, house.id).length,
+    victories: practice.battles ?? 0, voyages: practice.voyages ?? 0, expeditions: practice.voyages ?? 0,
+    settlementsFounded: practice.settlements ?? 0, fellowship: practice.fellowship ?? 0, produced: house.productionTotals ?? {},
+    trades: practice.tradeContracts ?? 0, buildings: (practice.sites ?? 0) + (practice.settlements ?? 0),
+    sacred: practice.honours ?? 0, influence: house.accounts.influence,
+    glory: house.accounts.glory, explored: practice.explored ?? 0,
+    status: house.title, deeds: house.progress?.deeds.length ?? 0,
+  };
+}
+
+function rankingRows(world) {
+  return Object.values(world.houses).filter(({ id }) => id !== world.trainingTrader).map((house) => {
+    const stats = houseStats(world, house);
+    return { id: house.id, name: world.cities[house.capital]?.name ?? house.id, title: titles[house.title].label, deeds: stats.deeds,
+      metrics: { glory: stats.glory, war: stats.victories, sea: stats.voyages, trade: stats.trades,
+        build: stats.buildings, faith: stats.sacred, diplomacy: stats.influence } };
+  });
+}
+
+function publicOrder(a, b) {
+  return b.metrics.glory - a.metrics.glory || b.deeds - a.deeds || a.id.localeCompare(b.id);
+}
+
+function sagaMap(world, house) {
+  const cities = ownedCities(world, house.id).map(({ k, name, kind }) => ({ k, name, kind }));
+  const posts = ownedOutposts(world, house.id).map(({ k, kind }) => ({ k, kind }));
+  const anchors = [...cities, ...posts];
+  const sites = new Set(anchors.map(({ k }) => k));
+  const seen = new Set(anchors.flatMap(({ k }) => around(k, 4).filter((tile) => house.seen[tile])));
+  return { capital: house.capital, cities, posts, tiles: [...seen].sort((a, b) => a - b).map((k) =>
+    ({ k, ground: ground(k, world.seed, world.rules), owned: sites.has(k) || plotRights(world, k, house) === 'owned' })) };
+}
+
 // The shared world owns an independent checkpoint and a replayable event log. A valid
 // order and its idempotency receipt commit together before the server replies.
-export function kingdomService(db, clock = Date.now, step = HOUR) {
+function commonDivisor(first, second) {
+  while (second) [first, second] = [second, first % second];
+  return first;
+}
+
+export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) {
   if (!Number.isSafeInteger(step) || step <= 0) throw Error('Некорректный шаг игрового времени.');
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS kingdom_checkpoint (
-      id INTEGER PRIMARY KEY CHECK(id = 1), started INTEGER NOT NULL, state TEXT NOT NULL, sequence INTEGER NOT NULL DEFAULT 0
-    );
-    CREATE TABLE IF NOT EXISTS kingdom_orders (
-      actor TEXT NOT NULL, request TEXT NOT NULL, command TEXT NOT NULL, tick INTEGER NOT NULL,
-      PRIMARY KEY(actor, request)
-    );
-    CREATE TABLE IF NOT EXISTS kingdom_journal (
-      sequence INTEGER PRIMARY KEY AUTOINCREMENT, season INTEGER NOT NULL, pulse INTEGER NOT NULL,
-      actor TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('enter','order')), payload TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS kingdom_history (
-      season INTEGER PRIMARY KEY, started INTEGER NOT NULL, finished INTEGER NOT NULL, result TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS kingdom_sagas (
-      season INTEGER NOT NULL, actor TEXT NOT NULL, deeds TEXT NOT NULL, PRIMARY KEY(season, actor)
-    );
-  `);
-  if (!db.prepare('PRAGMA table_info(kingdom_checkpoint)').all().some(({ name }) => name === 'sequence'))
-    db.exec('ALTER TABLE kingdom_checkpoint ADD COLUMN sequence INTEGER NOT NULL DEFAULT 0');
-  const load = db.prepare('SELECT started,state,sequence FROM kingdom_checkpoint WHERE id=1');
-  const save = db.prepare('INSERT OR REPLACE INTO kingdom_checkpoint(id,started,state,sequence) VALUES(1,?,?,?)');
-  const pending = db.prepare('SELECT * FROM kingdom_journal WHERE sequence>? ORDER BY sequence');
-  const trimJournal = db.prepare('DELETE FROM kingdom_journal WHERE sequence<=?');
-  const append = db.prepare('INSERT INTO kingdom_journal(season,pulse,actor,kind,payload) VALUES(?,?,?,?,?)');
-  const previous = db.prepare('SELECT command FROM kingdom_orders WHERE actor=? AND request=?');
-  const record = db.prepare('INSERT INTO kingdom_orders(actor,request,command,tick) VALUES(?,?,?,?)');
-  const completed = db.prepare('INSERT OR IGNORE INTO kingdom_history(season,started,finished,result) VALUES(?,?,?,?)');
-  const saveSaga = db.prepare('INSERT OR IGNORE INTO kingdom_sagas(season,actor,deeds) VALUES(?,?,?)');
-  const sagas = db.prepare(`SELECT kingdom_sagas.season,started,finished,result,deeds FROM kingdom_sagas
-    JOIN kingdom_history USING(season) WHERE actor=? ORDER BY season DESC`);
-  const seasonLength = (maxTicks + 6) * step;
+  const { id = 'kingdom-midgard', title = 'Мидгард', mode = 'classic', room } = options;
+  const pulseMs = room ? commonDivisor(step, STEP / room.rules.movement) : step / pulsesPerTick;
+  const marchStride = room ? STEP / room.rules.movement / pulseMs : 1;
+  const tickStride = room ? step / pulseMs : pulsesPerTick;
+  const duration = room ? room.ends - room.started : seasonTicks * step;
+  const maxTicks = room ? Math.ceil(duration / step / 4) * 4 : seasonTicks;
+  const maxPulses = Math.ceil(duration / pulseMs);
+  const seasonLength = room ? duration : (seasonTicks + 6) * step;
+  const startsAt = options.startsAt ?? room?.started;
+  const persistence = kingdomPersistence(db, id);
+  const { load, save, pending, trimJournal, append, previous, record, completed, saveSaga, sagas, history } = persistence;
   let active;
 
   function atomic(work) {
@@ -73,20 +96,24 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
   }
 
   function buildWorld(season, revision = 0) {
-    return { ...newKingdomWorld(randomInt(0x1_0000_0000), maxTicks / 4), season, revision, pulse: 0 };
+    const world = { ...newKingdomWorld(room?.seed ?? randomInt(0x1_0000_0000), maxTicks / 4), season, revision, pulse: 0,
+      ...(room && { rules: room.rules, rosterSize: room.memberIds.length }) };
+    for (const [index, member] of (room?.members ?? []).entries())
+      foundHouse(world, member.player, index + 1, member.name);
+    return world;
   }
 
   function openWorld(stamp) {
     if (active) return active;
-    const saved = load.get();
+    const saved = load();
     const world = saved ? JSON.parse(saved.state) : buildWorld(1);
-    world.pulse ??= world.tick * pulsesPerTick;
+    world.pulse ??= world.tick * tickStride;
     world.season ??= 1;
     world.revision ??= 0;
     indexKingdom(world, cityInfluence);
-    const state = { started: saved?.started ?? stamp, sequence: saved?.sequence ?? 0, events: 0,
+    const state = { started: saved?.started ?? startsAt ?? stamp, sequence: saved?.sequence ?? 0, events: 0,
       savedPulse: world.pulse, world };
-    for (const entry of pending.all(state.sequence)) {
+    for (const entry of pending(state.sequence)) {
       if (entry.season !== world.season || entry.pulse < world.pulse || entry.pulse > maxPulses)
         throw Error('Некорректная последовательность событий общего мира.');
       advanceWorld(world, entry.pulse);
@@ -103,8 +130,8 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
   }
 
   function saveCheckpoint(state) {
-    save.run(state.started, JSON.stringify(state.world), state.sequence);
-    trimJournal.run(state.sequence);
+    save(state.started, JSON.stringify(state.world), state.sequence);
+    trimJournal(state.sequence);
     state.savedPulse = state.world.pulse;
     state.events = 0;
   }
@@ -112,21 +139,31 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
   function archiveSeason(state) {
     const { world, started } = state;
     if (!world.result) return;
-    if (!completed.run(world.season, started, started + maxTicks * step, JSON.stringify(world.result)).changes) return;
-    const standings = new Map(world.result.ranking.map((row, index) => [row.id, { ...row, place: index + 1 }]));
+    const finished = started + (room && world.matchProgress?.winner ? world.matchProgress.elapsed : duration);
+    const hall = rankingRows(world);
+    if (!completed(world.season, started, finished, JSON.stringify({ ...world.result, hall })).changes) return;
+    persistence.sample(world.season, finished, JSON.stringify(hall));
+    const standings = new Map(world.result.ranking.map((row, index) => [row.id, { ...row, place: row.rank ?? index + 1 }]));
     for (const house of Object.values(world.houses)) {
-      const { name, title, glory, place } = standings.get(house.id);
+      const standing = standings.get(house.id);
+      if (!standing) continue;
+      const { name, title, glory, place } = standing;
       const saga = { name, title, glory, place, deeds: house.progress?.deeds ?? [], relics: Object.values(house.relics ?? {}),
-        victories: house.progress?.practice.battles ?? 0 };
-      saveSaga.run(world.season, house.id, JSON.stringify(saga));
+        victories: house.progress?.practice.battles ?? 0, stats: houseStats(world, house),
+        events: house.events, map: sagaMap(world, house) };
+      saveSaga(world.season, house.id, JSON.stringify(saga));
     }
   }
 
   function advanceWorld(world, pulse) {
-    while (world.pulse < pulse) {
+    while (world.pulse < pulse && !(room && world.result)) {
       world.pulse++;
-      kingdomMarch(world);
-      if (world.pulse % pulsesPerTick === 0) kingdomTick(world, false);
+      if (world.pulse % marchStride === 0 && world.pulse * pulseMs <= duration) kingdomMarch(world);
+      if (world.pulse % tickStride === 0 && world.pulse * pulseMs <= duration) kingdomTick(world, false);
+      if (room) {
+        const objectives = advanceMatchObjectives(world, Math.min(duration, world.pulse * pulseMs));
+        if (objectives?.winner || world.pulse === maxPulses) finishKingdom(world, true);
+      }
       world.revision++;
     }
   }
@@ -136,18 +173,18 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
     const state = openWorld(stamp);
     let { world } = state;
     try {
-      let target = Math.min(maxPulses, Math.floor((stamp - state.started) * pulsesPerTick / step));
+      let target = targetPulse(stamp, state.started);
       const hadResult = Boolean(world.result);
       const before = world.pulse;
       advanceWorld(world, Math.min(target, before + limit));
       const passed = Math.max(0, Math.floor((stamp - state.started) / seasonLength));
-      if (passed && world.pulse === maxPulses) {
+      if (!room && passed && world.pulse === maxPulses) {
         atomic(() => {
           archiveSeason(state);
           state.started += passed * seasonLength;
           world = state.world = buildWorld(world.season + passed, world.revision + 1);
           indexKingdom(world, cityInfluence);
-          target = Math.min(maxPulses, Math.floor((stamp - state.started) * pulsesPerTick / step));
+          target = targetPulse(stamp, state.started);
           advanceWorld(world, Math.min(target, limit - (maxPulses - before)));
           saveCheckpoint(state);
           archiveSeason(state);
@@ -158,7 +195,10 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
           saveCheckpoint(state);
         });
       }
-      return { state, stamp, caughtUp: world.pulse >= target };
+      if (world.pulse > before && !world.result && (before === 0 ||
+          Math.floor((state.started + before * pulseMs) / (24 * HOUR)) !== Math.floor((state.started + world.pulse * pulseMs) / (24 * HOUR))))
+        persistence.sample(world.season, state.started + Math.ceil(world.pulse * pulseMs), JSON.stringify(rankingRows(world)));
+      return { state, stamp, caughtUp: Boolean(room && world.result) || world.pulse >= target };
     } catch (error) {
       // The persisted journal is the rollback boundary for partially applied simulation.
       active = undefined;
@@ -166,13 +206,20 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
     }
   }
 
+  function targetPulse(stamp, started) {
+    if (stamp >= started + duration) return maxPulses;
+    return Math.max(0, Math.min(maxPulses, Math.floor((stamp - started) / pulseMs + 1e-10)));
+  }
+
   function calendar(state, stamp) {
     const { world, started } = state;
-    const finished = world.pulse >= maxPulses;
+    const finished = Boolean(world.result) || world.pulse >= maxPulses;
+    const nextMarch = (Math.floor(world.pulse / marchStride) + 1) * marchStride;
     return {
-      started, finished, nextSeason: started + seasonLength, step, now: stamp,
-      pulseMilliseconds: step / pulsesPerTick,
-      nextPulseAt: finished ? null : started + Math.ceil((world.pulse + 1) * step / pulsesPerTick),
+      started, finished, end: started + (room && world.matchProgress?.winner ? world.matchProgress.elapsed : duration),
+      nextSeason: room ? null : started + seasonLength, step, now: stamp,
+      pulseMilliseconds: pulseMs * marchStride,
+      nextPulseAt: finished || nextMarch > maxPulses ? null : started + Math.ceil(nextMarch * pulseMs),
       nextTickAt: finished ? null : started + (world.tick + 1) * step,
     };
   }
@@ -183,8 +230,9 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
   }
 
   function terrain(world, k) {
-    return { ground: ground(k, world.seed), resource: resource(k, world.seed), river: river(k, world.seed),
-      sacred: sacredPlace(world, k) };
+    return { ground: ground(k, world.seed, world.rules), resource: resource(k, world.seed, world.rules),
+      river: river(k, world.seed, world.rules),
+      sacred: sacredPlace(world, k), ...(world.rules && { objective: matchObjective(world, k) }) };
   }
 
   function regionFor(world, house, options, sight) {
@@ -192,7 +240,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
     const radius = options.radius ?? 12;
     if (!valid(center) || !Number.isInteger(radius) || radius < 4 || radius > 20)
       throw problem(400, 'Некорректная область карты.');
-    const area = around(center, radius);
+    const area = around(center, radius).filter((k) => matchTile(world.rules, k));
     const visible = area.filter((k) => sight.has(k));
     const known = area.filter((k) => house.seen[k] || sight.has(k));
     return {
@@ -244,12 +292,18 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
     const snapshot = {
       version: world.version, season: world.season, revision: world.revision, tick: world.tick, pulse: world.pulse,
       ticksPerSeason: world.ticksPerSeason,
+      world: id, title, mode, ...(world.rules && { rules: world.rules }),
       ...calendar(state, stamp), chapter: world.chapter, weather: forecast.season.label,
       house: { ...house, seen: known, events: house.events.map((event) => ({ ...event,
         canLocate: valid(event.k) && (Boolean(house.seen[event.k]) || sight.has(event.k)),
       })) }, forecast,
-      trade: marketView(world, actor, (k) => sight.has(k) && (!region || distance(k, region.center) <= region.radius)),
+      trade: marketView(world, actor, (k) => sight.has(k) && (!region || distance(k, region.center) <= region.radius), Boolean(options?.hub)),
       divineSight: divineSight(world, house), result: world.result,
+      ...(room && { match: matchOverview(world, actor, sight) }),
+      rituals: Object.fromEntries(Object.keys(gods).map((kind) => [kind,
+        world.rules?.mythology === false ? 'Мифология выключена правилами матча.' : ritualStatus(world, house, kind)])),
+      ...(options?.hub && { sacredSites: Object.keys(house.seen).map(Number).map((k) => ({ k, site: sacredPlace(world, k) }))
+        .filter(({ site }) => site).map((item) => ({ ...item, reason: questStatus(world, house, item.k) })) }),
       cities, outposts, companies, roads, contacts,
     };
     return structuredClone(region ? { ...snapshot, region } : { ...snapshot, seed: world.seed });
@@ -259,8 +313,8 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
     atomic(() => {
       const { world } = state;
       mutate();
-      if (request) record.run(actor, request, payload, world.tick);
-      state.sequence = append.run(world.season, world.pulse, actor, kind, payload).lastInsertRowid;
+      if (request) record(actor, request, payload, world.tick);
+      state.sequence = append(world.season, world.pulse, actor, kind, payload).lastInsertRowid;
       state.events++;
       world.revision++;
       if (state.events >= checkpointEvents) saveCheckpoint(state);
@@ -272,20 +326,23 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
     world.nextSeat = seat + 1;
   }
 
-  function enter(actor, name, options) {
+  function enter(actor, name, viewport) {
     const { state, stamp } = synchronize();
     const { world } = state;
     if (!Object.hasOwn(world.houses, actor)) {
+      if (stamp < state.started) throw problem(409, 'Сезон ещё не начался.');
+      const memberIndex = room?.memberIds.indexOf(actor);
+      if (memberIndex === -1) throw problem(404, 'Матч не найден среди ваших игр.');
       if (calendar(state, stamp).finished) throw problem(409, 'Первый сезон завершён.');
       const residents = Object.keys(world.houses).length;
-      if (residents >= CAPACITY) throw problem(409, 'В мире пока нет свободных мест.');
-      let seat = world.nextSeat ?? residents + 1;
-      while (seat <= maxSeats && (world.cities[startHex(seat)] || world.outposts[startHex(seat)])) seat++;
+      if (residents >= (room?.rules.players ?? CAPACITY)) throw problem(409, 'В мире пока нет свободных мест.');
+      let seat = room ? (options.seats?.[memberIndex] ?? memberIndex + 1) : world.nextSeat ?? residents + 1;
+      while (!room && seat <= maxSeats && (world.cities[startHex(seat)] || world.outposts[startHex(seat)])) seat++;
       if (seat > maxSeats) throw problem(409, 'В мире пока нет свободных мест для высадки.');
       const payload = { seat, name };
       commitEvent(state, actor, 'enter', JSON.stringify(payload), () => settle(world, actor, payload));
     }
-    return overview(state, actor, stamp, options);
+    return overview(state, actor, stamp, viewport);
   }
 
   function state(actor, options) {
@@ -305,7 +362,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
     const { world } = state;
     if (input.season !== undefined && input.season !== world.season)
       throw problem(409, 'Наступил новый сезон. Обновите карту.');
-    const prior = previous.get(actor, request);
+    const prior = previous(actor, request);
     if (prior) {
       if (prior.command !== encoded) throw problem(409, 'Номер уже относится к другому приказу.');
       return overview(state, actor, stamp, options);
@@ -351,15 +408,92 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
 
   function archive(actor) {
     synchronize();
-    return sagas.all(actor).map((row) => {
+    return sagas(actor).map((row) => {
       const recorded = JSON.parse(row.deeds);
-      const calendar = { season: row.season, started: row.started, finished: row.finished };
+      const calendar = { world: id, worldName: title, worldTitle: title, mode, season: row.season, started: row.started, finished: row.finished };
       if (!Array.isArray(recorded)) return { ...calendar, ...recorded };
       const result = JSON.parse(row.result);
       const place = result.ranking.findIndex(({ id }) => id === actor) + 1;
       const standing = result.ranking[place - 1];
       return { ...calendar, place, name: standing?.name, title: standing?.title, glory: standing?.glory ?? 0, deeds: recorded };
     });
+  }
+
+  function archives() {
+    synchronize();
+    return history().map(({ season, started, finished, result }) => {
+      const { ranking, awards } = JSON.parse(result);
+      return { world: id, title, mode, season, started, finished, count: ranking.length,
+        rows: ranking.slice(0, 100).map(({ name, glory, title, score }) => ({ name, glory, title, score })), awards };
+    });
+  }
+
+  function rankings({ season, since, until } = {}) {
+    const { state, stamp } = synchronize();
+    const { world, started } = state;
+    const current = { season: world.season, started, finished: started + duration, rows: rankingRows(world) };
+    const archive = history().filter((entry) => entry.season !== current.season).map((entry) => {
+      const result = JSON.parse(entry.result);
+      return { ...entry, rows: result.hall ?? result.ranking.map(({ id, name, title, glory, deeds }) =>
+        ({ id, name, title, deeds, metrics: { glory } })) };
+    });
+    const metricsFor = (entry, boundary) => {
+      const sample = persistence.before(entry.season, boundary);
+      return new Map((sample ? JSON.parse(sample.ranking) : []).map((row) => [row.id, row.metrics]));
+    };
+    return [current, ...archive].filter((entry) =>
+      (!season || entry.season === season) && (!since || entry.finished >= since) && (!until || entry.started <= until))
+      .flatMap((entry) => {
+        const from = since > entry.started ? metricsFor(entry, since) : null;
+        const to = until < Math.min(entry.finished, stamp) ? metricsFor(entry, until) : null;
+        const rows = to ? entry.rows.filter((row) => to.has(row.id)) : entry.rows;
+        return rows.map(({ id: actor, name, title: rankTitle, metrics }) => {
+          const end = to?.get(actor) ?? metrics;
+          const before = from?.get(actor);
+          const result = !from ? end : Object.fromEntries(Object.entries(end).map(([field, value]) =>
+            [field, Math.max(0, value - (before?.[field] ?? 0))]));
+          return { id: actor, name, title: rankTitle, world: id, worldName: title, worldTitle: title, mode, season: entry.season,
+            started: entry.started, finished: entry.finished, metrics: result };
+        });
+      });
+  }
+
+  function inspectLobby(actor, acknowledged) {
+    const { state, stamp } = synchronize();
+    const { world } = state;
+    const house = world.houses[actor];
+    const dates = calendar(state, stamp);
+    const details = {
+      id, title, mode, season: world.season, start: state.started, end: dates.end, next: dates.nextSeason,
+      finished: dates.finished, count: Object.keys(world.houses).length, limit: room?.rules.players ?? CAPACITY,
+      speed: HOUR / step, movement: STEP / dates.pulseMilliseconds, ...(room && { rules: room.rules }),
+      accessible: !dates.finished && stamp >= state.started,
+    };
+    if (!house) return details;
+    const cities = ownedCities(world, actor);
+    const units = ownedCompanies(world, actor);
+    const rank = rankingRows(world).sort(publicOrder).findIndex(({ id }) => id === actor) + 1;
+    const events = house.events;
+    const since = acknowledged == null ? [] : events.filter((event) => event.id > acknowledged);
+    const locate = (event) => ({ ...event, canLocate: valid(event.k) && Boolean(house.seen[event.k]) });
+    const preview = around(house.capital, 4).filter((k) => house.seen[k] && matchTile(world.rules, k)).map((k) => ({
+      x: col(k) - col(house.capital) + (row(k) & 1) / 2, y: row(k) - row(house.capital),
+      ground: ground(k, world.seed, world.rules),
+    }));
+    return { ...details, player: { name: world.cities[house.capital]?.name, title: titles[house.title].label,
+      rank, capital: house.capital, stats: houseStats(world, house), preview: { tiles: preview },
+      politics: (world.wars ? Object.keys(world.wars) : []).filter((pair) => pair.split('/').includes(actor)).length,
+      freeUnits: units.filter((unit) => !unit.orders.length && !unit.autoScout).map(({ id, kind, k, name }) => ({ id, kind, k, name })),
+      freeQueues: cities.filter((city) => !city.occupiedBy && !city.queue.length).map(({ k, name }) => ({ k, name })),
+      orders: cities.flatMap((city) => city.queue.slice(0, 1).map((order) => {
+        const blocked = cityProjectHold(world, house, city);
+        return { city: city.k, name: city.name, tab: order.action === 'recruit' ? 'army' : 'construction',
+          label: order.label, blocked, eta: !world.result && !blocked ? dates.nextTickAt + (projectTime(city, order, house) - 1) * step : null };
+      })),
+      newEvents: since.length, recent: since.map(({ id }) => id), events: events.slice(0, 25).map(locate),
+      completions: since.filter((item) => item.kind === 'completion').map(locate),
+      threats: events.filter((item) => ['war', 'battle', 'blocked'].includes(item.kind)).slice(0, 4).map(locate),
+    } };
   }
 
   function leaders() {
@@ -382,5 +516,5 @@ export function kingdomService(db, clock = Date.now, step = HOUR) {
     if (active) atomic(() => saveCheckpoint(active));
   }
 
-  return { enter, state, order, inspect, preview, archive, leaders, maintain, checkpoint };
+  return { enter, state, order, inspect, preview, archive, archives, rankings, inspectLobby, leaders, maintain, checkpoint };
 }

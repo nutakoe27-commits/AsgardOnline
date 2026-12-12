@@ -119,13 +119,13 @@ export class Chart {
       if (this.pointers.size === 2) {
         const others = [...this.pointers.entries()].filter(([id]) => id !== e.pointerId)[0][1];
         const len = (a) => Math.hypot(a[0] - others[0], a[1] - others[1]);
-        if (len(old) > 5) this.zoom(len(p) / len(old));
+        if (this.cameraControl !== 'keyboard' && len(old) > 5) this.zoom(len(p) / len(old));
         this.dragged = true;
       } else {
         const dx = p[0] - old[0],
           dy = p[1] - old[1];
         if (Math.hypot(p[0] - this.dragOrigin[0], p[1] - this.dragOrigin[1]) > 4) this.dragged = true;
-        if (this.dragged) {
+        if (this.dragged && this.cameraControl !== 'keyboard') {
           this.x -= dx / this.z;
           this.y -= dy / this.z;
           this.clamp();
@@ -156,6 +156,7 @@ export class Chart {
       this.dragged = true;
     };
     canvas.onwheel = (e) => {
+      if (this.cameraControl === 'keyboard') return;
       e.preventDefault();
       const [mx, my] = point(e);
       this.zoom(e.deltaY < 0 ? 1.12 : 1 / 1.12, mx, my);
@@ -188,6 +189,16 @@ export class Chart {
   clamp() {
     this.x = Math.max(0, Math.min(SQ * (SIZE - 0.5), this.x));
     this.y = Math.max(0, Math.min(1.5 * (SIZE - 1), this.y));
+    if (this.arena) {
+      const { center: middle, radius } = this.arena;
+      const space = distance(middle, nearest(this.x, this.y));
+      if (space > radius) {
+        const [x, y] = center(middle);
+        const ratio = (radius - 1) / space;
+        this.x = x + (this.x - x) * ratio;
+        this.y = y + (this.y - y) * ratio;
+      }
+    }
   }
   shifted() {
     const k = nearest(this.x, this.y);
@@ -224,6 +235,7 @@ export class Chart {
       (y - this.y) * this.z + this.el.clientHeight / 2];
   }
   go(k) {
+    if (this.arena && distance(this.arena.center, k) > this.arena.radius) return;
     this.focus = k;
     [this.x, this.y] = center(k);
     this.draw();
@@ -493,7 +505,8 @@ export class Chart {
     this.bursts = this.bursts.filter(
       (e) => now - e.born < 1450 && this.data.get(e.from)?.v && this.data.get(e.to)?.v
     );
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduce = document.documentElement.dataset.asgardMotion === 'reduced' ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches;
     const screen = (k) => {
       const [x, y] = center(k);
       return [w / 2 + (x - this.x) * this.z, h / 2 + (y - this.y) * this.z];
@@ -831,6 +844,12 @@ export class Chart {
       a.strokeStyle = this.kingdomAtlas ? '#46574659' : '#122d3b64';
       a.lineWidth = Math.max(0.55, z * 0.018);
       a.stroke();
+      if (t?.objective) {
+        outline(a, sx, sy, z * .86);
+        a.strokeStyle = '#795e32';
+        a.lineWidth = 2;
+        a.stroke();
+      }
       if (t?.v && t.overlay) {
         a.save();
         a.fillStyle = t.overlay;
@@ -1180,6 +1199,9 @@ export class Chart {
       if (this.dutyGoal === t.k) labels.push(['Пост отряда', sx, sy - z * 0.62, t.k]);
       if (t.village) labels.push(['Рудничный посёлок', sx, labelY, t.k]);
     }
+    const style = this.kingdomAtlas ? getComputedStyle(document.documentElement) : null;
+    const bannerTone = style?.getPropertyValue('--asgard-cosmetic-banners').trim();
+    const cityTone = style?.getPropertyValue('--asgard-cosmetic-settlements').trim();
     for (const [name, x, y, k, pop, remembered, labelKind, id] of labels) {
       const fontSize = Math.max(11, z * 0.28);
       a.font = '600 ' + fontSize + 'px system-ui';
@@ -1193,10 +1215,13 @@ export class Chart {
       if (this.kingdomAtlas) {
         a.beginPath();
         a.roundRect(x - size / 2, y - height / 2, size, height, 4);
-        a.fillStyle = labelKind === 'company' ? '#284e4b' : remembered ? '#d9d4b8' : '#f3e7c9';
+        const plot = this.data.get(k);
+        const ownCompany = labelKind === 'company' && plot?.units?.some((unit) => unit.id === id && unit.owner === self);
+        const ownTown = !labelKind && plot?.c?.owner === self;
+        a.fillStyle = labelKind === 'company' ? ownCompany && bannerTone || '#284e4b' : remembered ? '#d9d4b8' : '#f3e7c9';
         a.fill();
-        a.strokeStyle = '#7d79628c';
-        a.lineWidth = 1;
+        a.strokeStyle = ownTown && cityTone || '#7d79628c';
+        a.lineWidth = ownTown && cityTone ? 2 : 1;
         a.stroke();
       } else {
         a.strokeStyle = remembered ? '#e5ddc8' : '#fff4db';

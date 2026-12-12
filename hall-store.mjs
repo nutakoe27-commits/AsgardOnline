@@ -3,11 +3,11 @@ import { leagueArchive } from './crm/league-archive.mjs';
 import { randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { seasonService } from './league-store.mjs';
+import { lobbyStore } from './lobby-store.mjs';
 import { supplies } from './supplies.mjs';
 import { HOUR } from './public/league-map.mjs';
 
 const derive = promisify(scrypt);
-const maxPlayers = 6;
 export function problem(status, message) {
   return Object.assign(new Error(message), { status });
 }
@@ -142,22 +142,14 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
   }
   const acrossPublic = (fn) => Object.fromEntries(Array.from(publicWorlds, ([id, game]) => [id, fn(game)]));
   const privateWorlds = new Map();
-  const members = db.prepare(
-    'SELECT m.player, a.name FROM match_members m JOIN accounts a ON a.player=m.player WHERE m.match=? ORDER BY m.rowid'
-  );
-  const lookup = db.prepare('SELECT * FROM matches WHERE id=?');
-  const belongs = db.prepare('SELECT 1 FROM match_members WHERE match=? AND player=?');
-  function ownedRoom(id, player) {
-    const room = lookup.get(id);
-    if (!room || !belongs.get(id, player)) throw problem(404, 'Матч не найден среди ваших игр.');
-    return room;
-  }
+  const lobbies = lobbyStore(db, clock, releases, problem);
   function realm(id, player) {
     if (publicWorlds.has(id)) return publicWorlds.get(id);
-    return roomRealm(ownedRoom(id, player));
+    return roomRealm(lobbies.ownedRoom(id, player));
   }
   function roomRealm(room) {
     const id = room.id;
+    if (lobbies.settings(id)) throw problem(409, 'Этот матч проходит в Мидгарде. Откройте его из лобби.');
     if (room.started == null) throw problem(409, 'Хозяин ещё не начал матч.');
     let game = privateWorlds.get(id);
     if (!game) {
@@ -166,36 +158,13 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
         privateWorlds.get(first).checkpoint();
         privateWorlds.delete(first);
       }
-      game = service(id, room.title, 720 / room.hours, room.started, room.seed, { roster: members.all(id) });
+      game = service(id, room.title, 720 / room.hours, room.started, room.seed, { roster: lobbies.members(id) });
     }
     privateWorlds.delete(id);
     privateWorlds.set(id, game);
     return game;
   }
-  function describeRoom(room, player) {
-    const end = room.started == null ? null : room.started + room.hours * HOUR;
-    return {
-      id: room.id,
-      title: room.title,
-      hours: room.hours,
-      host: player === room.host,
-      limit: maxPlayers,
-      state: end == null ? 'waiting' : clock() < end ? 'playing' : 'finished',
-      end,
-      invite: end == null ? room.invite : undefined,
-      members: members
-        .all(room.id)
-        .map((m) => ({ name: m.name, host: m.player === room.host, me: m.player === player }))
-    };
-  }
   function directory(player) {
-    const rooms = player
-      ? db
-          .prepare(
-            'SELECT r.* FROM matches r JOIN match_members m ON m.match=r.id WHERE m.player=? ORDER BY r.created DESC, r.rowid DESC'
-          )
-          .all(player)
-      : [];
     const worlds = Array.from(publicWorlds, ([id, game]) => {
       const { season, house } = game.summary(player);
       return {
@@ -216,55 +185,8 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
       now: clock(),
       account: account(player) || null,
       worlds,
-      rooms: rooms.map((r) => describeRoom(r, player))
+      rooms: lobbies.directoryRooms(player)
     };
-  }
-  function lobby(action, player, input) {
-    if (action === 'create') {
-      const title = typeof input.title === 'string' ? input.title.trim() : '';
-      if (!title || title.length > 48 || ![1, 2, 3].includes(input.hours))
-        throw problem(400, 'Укажите название до 48 символов и длительность от 1 до 3 часов.');
-      const id = randomUUID();
-      db.prepare('INSERT INTO matches VALUES(?,?,?,?,?,?,NULL,?)').run(
-        id,
-        randomBytes(16).toString('hex'),
-        player,
-        title,
-        input.hours,
-        clock(),
-        randomInt(10000000)
-      );
-      db.prepare('INSERT INTO match_members VALUES(?,?)').run(id, player);
-      return describeRoom(lookup.get(id), player);
-    }
-    if (action === 'join') {
-      const room = db.prepare('SELECT * FROM matches WHERE invite=?').get(String(input.invite));
-      if (!room) throw problem(404, 'Приглашение не найдено.');
-      if (!belongs.get(room.id, player)) {
-        if (room.started != null) throw problem(409, 'Матч уже начался.');
-        if (members.all(room.id).length >= maxPlayers) throw problem(409, 'Все места в лобби заняты.');
-        db.prepare('INSERT INTO match_members VALUES(?,?)').run(room.id, player);
-      }
-      return describeRoom(room, player);
-    }
-    const room = ownedRoom(String(input.id), player);
-    if (action === 'leave') {
-      if (room.started != null) throw problem(409, 'Состав начавшегося матча уже закреплён.');
-      db.prepare('DELETE FROM match_members WHERE match=? AND player=?').run(room.id, player);
-      if (room.host === player) {
-        const nextHost = members.get(room.id);
-        if (nextHost) db.prepare('UPDATE matches SET host=? WHERE id=?').run(nextHost.player, room.id);
-        else db.prepare('DELETE FROM matches WHERE id=?').run(room.id);
-      }
-      return { ok: true };
-    }
-    if (room.host !== player) throw problem(403, 'Начать матч может хозяин лобби.');
-    if (members.all(room.id).length < 2) throw problem(409, 'Пригласите хотя бы одного друга.');
-    if (room.started == null) {
-      releases?.pinWorld(room.id, 1, player);
-      db.prepare('UPDATE matches SET started=? WHERE id=?').run(clock(), room.id);
-    }
-    return describeRoom(lookup.get(room.id), player);
   }
   return {
     archive,
@@ -292,7 +214,7 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
       };
     },
     lifecycle({ world, season, type, speed, before, value }, record) {
-      const room = lookup.get(world);
+      const room = lobbies.getRoom(world);
       const game = publicWorlds.get(world) || (room?.started != null && roomRealm(room));
       if (!game && !room) throw problem(404, 'Игра не найдена.');
       const state = game ? game.summary(null).season : null;
@@ -336,8 +258,7 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
             db.prepare('DELETE FROM season_dates WHERE world=?').run(world);
           }
           db.prepare('DELETE FROM managed_worlds WHERE id=?').run(world);
-          db.prepare('DELETE FROM match_members WHERE match=?').run(world);
-          db.prepare('DELETE FROM matches WHERE id=?').run(world);
+          lobbies.removeRoom(world);
           record(title);
           db.exec('RELEASE retire_world');
         } catch (e) {
@@ -375,7 +296,7 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
     isPublic: id => publicWorlds.has(id),
     crmRealm(id) {
       if (publicWorlds.has(id)) return publicWorlds.get(id);
-      const room = lookup.get(id);
+      const room = lobbies.getRoom(id);
       if (!room) throw problem(404, 'Мир не найден.');
       return roomRealm(room);
     },
@@ -417,6 +338,7 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
         .prepare(
           `SELECT r.id,r.title,r.hours,r.started,m.rowid AS joined FROM matches r
         JOIN match_members m ON m.match=r.id WHERE m.player=? AND r.started+r.hours*3600000<=?
+        AND NOT EXISTS (SELECT 1 FROM match_options o WHERE o.match=r.id)
         ORDER BY r.started+r.hours*3600000 DESC LIMIT 10`
         )
         .all(player, clock());
@@ -429,7 +351,8 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
           .prepare('SELECT count(*) n FROM match_members WHERE match=? AND rowid<=?')
           .get(room.id, room.joined).n;
         const row = standings.find((r) => r.seat === seat);
-        return { title: room.title, hours: room.hours, rank: row?.rank, total: row?.total };
+        return { id: room.id, title: room.title, hours: room.hours, started: room.started,
+          finished: room.started + room.hours * HOUR, rank: row?.rank, total: row?.total };
       });
       return {
         worlds: acrossPublic(game => game.profile(player)),
@@ -443,7 +366,12 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
     account,
     register,
     directory,
-    lobby,
+    lobby: lobbies.lobby,
+    roomDirectory: lobbies.roomDirectory,
+    roomDetails: lobbies.roomDetails,
+    lobbyPresets: lobbies.lobbyPresets,
+    kingdomRoom: lobbies.kingdomRoom,
+    kingdomRooms: lobbies.kingdomRooms,
     realm,
     maintain() {
       for (const game of publicWorlds.values()) game.maintain();

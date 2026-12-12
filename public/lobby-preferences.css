@@ -1,0 +1,30 @@
+:root[data-asgard-contrast="high"] {
+  --ink: #0e232d;
+  --text: #0e232d;
+  --muted: #344247;
+  --line: #726449;
+  --rule: #817456;
+  --teal: #244b4a;
+  --action: #244b4a;
+  --focus: #1b5350;
+}
+:root[data-asgard-contrast="high"] :is(button, input, select, textarea) {
+  border-color: #726449;
+}
+:root[data-asgard-motion="reduced"] *, :root[data-asgard-motion="reduced"] *::before,
+:root[data-asgard-motion="reduced"] *::after { animation: none !important; scroll-behavior: auto !important; transition: none !important; }
+:root.asgard-silver-theme {
+  --paper: #f0eee3;
+  --panel: #e8ebdf;
+  --raised: #e0e5df;
+  --teal: #395870;
+  --active: #e0e5df;
+}
+:root[data-asgard-density="expanded"] .kingdom-desk { padding: 18px; }
+:root[data-asgard-density="expanded"] #selection { gap: 14px; }
+.kingdom-brand .kingdom-pennant, .brand-mark {
+  background: var(--asgard-cosmetic-emblems, linear-gradient(90deg, #224947, #376c67 40%, #214440));
+}
+.unit-heading .kingdom-pennant {
+  background: var(--asgard-cosmetic-banners, linear-gradient(90deg, #224947, #376c67 40%, #214440));
+}

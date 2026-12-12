@@ -263,6 +263,7 @@ function controlHint(element, context) {
 export function installKingdomHints(context) {
   const refresh = installHelp((element, point) => {
     const state = context();
+    if (state.disabled) return null;
     if (element.id === 'map') {
       if (state.targeting) return null;
       const bounds = element.getBoundingClientRect();

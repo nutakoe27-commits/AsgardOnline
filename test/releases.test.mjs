@@ -141,7 +141,7 @@ test('two releases deliver complete separate clients, stable cohorts and durable
     writeFileSync(dest, value.replace(find, replace));
   };
   edit('menu.html', '<title>', '<title>TEST RELEASE ');
-  edit('menu.mjs', 'async function api', '// candidate javascript\nasync function api');
+  edit('live-lobby.mjs', 'export async function api', '// candidate javascript\nexport async function api');
   edit(
     'league-engine.mjs',
     'export function overview(w) {\n  return {',
@@ -225,7 +225,7 @@ test('two releases deliver complete separate clients, stable cohorts and durable
   assert.match(page.body, /<title>TEST RELEASE/);
   assert.equal(page.headers['vary'], 'Cookie');
   assert.equal(page.headers['x-asgard-release'], candidate);
-  const asset = page.body.match(/src="([^"]+\/menu.mjs)"/)[1];
+  const asset = page.body.match(/src="([^"]+\/live-lobby\.mjs)"/)[1];
   assert.ok(asset.includes(candidate));
   assert.match(
     (await game('/_build/' + candidate + '/menu.css')).body,

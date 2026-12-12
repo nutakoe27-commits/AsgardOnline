@@ -95,9 +95,8 @@ def shared_journey(page, context, origin, name, zoom):
     registered = context.request.post(origin + "/api/account/register",
                                       data={"name": name, "password": "test-asgard-local-only"})
     assert registered.ok, registered.text()
-    page.goto(origin + "/#home")
-    page.wait_for_load_state("networkidle")
-    page.get_by_role("link", name="В Мидгард").click()
+    page.goto(origin + "/#worlds/open")
+    page.locator('#surface a[href$="world=kingdom-midgard"].primary').click()
     expect(page.get_by_role("heading", name=name)).to_be_visible()
     choose_offset(page, zoom, 1, 0)
     expect(page.get_by_role("heading", name="Железное месторождение")).to_be_visible()
@@ -108,8 +107,8 @@ def shared_journey(page, context, origin, name, zoom):
     page.reload()
     expect(page.get_by_text("В очереди · Железная шахта")).to_be_visible()
     page.wait_for_load_state("networkidle")
-    page.goto(origin + "/#profile")
-    expect(page.get_by_role("heading", name="Саги Мидгарда")).to_be_visible()
+    page.goto(origin + "/#sagas/chronicle")
+    expect(page.get_by_role("heading", name="Завершённые сезоны")).to_be_visible()
 
 
 @contextmanager

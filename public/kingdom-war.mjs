@@ -1,5 +1,5 @@
-import { hash, river } from './league-map.mjs';
-import { ground } from './kingdom-map.mjs';
+import { hash } from './league-map.mjs';
+import { ground, river } from './kingdom-map.mjs';
 import { blessing } from './kingdom-season.mjs';
 import { heroFrom } from './kingdom-heroes.mjs';
 import { follows } from './kingdom-progress.mjs';
@@ -94,9 +94,9 @@ function strength(world, attacker, defender, ranged) {
     const prepared = !fort.occupiedBy && fort.supply > 25 && fort.specialty === 'rampart';
     adjust('defence', prepared ? 1.48 : 1.28, prepared ? 'Укреплённый форт' : 'Пограничный форт');
   }
-  const to = ground(defender.k, world.seed);
+  const to = ground(defender.k, world.seed, world.rules);
   if (to === 'Hill' || to === 'Forest') adjust('defence', 1.16, to === 'Hill' ? 'Позиция на холме' : 'Укрытие в лесу');
-  if (!ranged && river(defender.k, world.seed) && !river(attacker.k, world.seed))
+  if (!ranged && river(defender.k, world.seed, world.rules) && !river(attacker.k, world.seed, world.rules))
     adjust('attack', 0.82, 'Пересечение реки');
   if (attacker.people !== defender.people) factors.push({
     side: attacker.people > defender.people ? 'attack' : 'defence', label: 'Численное превосходство',

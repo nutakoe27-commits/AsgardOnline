@@ -3,6 +3,7 @@ import { canPay, operating, payMaterials } from './kingdom-economy.mjs';
 import { commemorate, follows, practise, titles } from './kingdom-progress.mjs';
 import { around, distance, hash, neighbours, valid, water } from './league-map.mjs';
 import { ground } from './kingdom-map.mjs';
+import { matchPolicy, matchScore, matchSide, matchTile } from './kingdom-match.mjs';
 import { updateScoutFrontier } from './kingdom-scout.mjs';
 
 export const gods = {
@@ -29,8 +30,8 @@ const sites = [
 ];
 
 function siteAt(world, k) {
-  if (!valid(k)) return null;
-  const terrain = ground(k, world.seed);
+  if (!matchPolicy(world, 'mythology') || !matchTile(world.rules, k)) return null;
+  const terrain = ground(k, world.seed, world.rules);
   if (water(terrain) || terrain === 'Mountain') return null;
   const value = hash(k, world.seed, 816);
   return value % 47 === 0 ? sites[Math.floor(value / 47) % sites.length] : null;
@@ -54,6 +55,7 @@ export function ritualDuration(house, kind) {
 }
 
 export function blessing(world, house, kind) {
+  if (!matchPolicy(world, 'mythology')) return null;
   const active = house?.pantheon?.active[kind];
   return active && active.until > world.tick ? active : null;
 }
@@ -67,6 +69,7 @@ const sanctuary = (world, house) => ownedCities(world, house.id).some((city) => 
   ownedOutposts(world, house.id).some((post) => !post.occupiedBy && post.kind === 'shrine' && post.supply > 25);
 
 export function ritualStatus(world, house, kind) {
+  if (!matchPolicy(world, 'mythology')) return 'Мифология выключена правилами матча.';
   const god = typeof kind === 'string' && Object.hasOwn(gods, kind) ? gods[kind] : null;
   if (!god) return 'Неизвестный ритуал.';
   if (!sanctuary(world, house)) return 'Постройте святилище.';
@@ -88,6 +91,7 @@ function sacredCompany(world, house, k) {
 }
 
 export function questStatus(world, house, k) {
+  if (!matchPolicy(world, 'mythology')) return 'Мифология выключена правилами матча.';
   const site = siteAt(world, k);
   if (!site || !house.seen[k]) return 'Сначала разведайте священную землю.';
   if (house.progress?.deeds.some((item) => item.deed === 'sacred-' + k)) return 'Испытание уже пройдено.';
@@ -103,7 +107,7 @@ export function questStatus(world, house, k) {
 
 function wakeBarrow(world, k) {
   const plot = neighbours(k).find((key) => {
-    const terrain = ground(key, world.seed);
+    const terrain = ground(key, world.seed, world.rules);
     return !water(terrain) && terrain !== 'Mountain' && !world.cities[key] && !world.outposts[key] && !companiesAt(world, key).length;
   });
   need(plot !== undefined, 'У кургана нужна свободная соседняя земля.');
@@ -127,7 +131,7 @@ function quest(world, house, k) {
   if (site.god === 'odin') house.accounts.knowledge += 8;
   if (site.god === 'thor') company.morale = Math.min(100, company.morale + 25);
   if (site.god === 'njord') for (const plot of around(k, 4)) {
-    if (house.seen[plot]) continue;
+    if (house.seen[plot] || !matchTile(world.rules, plot)) continue;
     house.seen[plot] = true;
     updateScoutFrontier(house.seen, plot);
     house.surveyed++;
@@ -142,7 +146,15 @@ function quest(world, house, k) {
 }
 
 export function seasonalOrder(world, house, command) {
+  need(matchPolicy(world, 'mythology'), 'Мифология выключена правилами матча.');
   if (command.action === 'sacred-quest') return quest(world, house, command.k);
+  if (command.action === 'plan-blessings') {
+    const plan = command.kinds;
+    need(Array.isArray(plan) && plan.length <= 3 && new Set(plan).size === plan.length &&
+      plan.every((kind) => typeof kind === 'string' && Object.hasOwn(gods, kind)), 'Выберите до трёх разных благословений.');
+    pantheonOf(house).plan = [...plan];
+    return plan.length ? 'План благословений сохранён.' : 'План благословений очищен.';
+  }
   const kind = command.kind, reason = ritualStatus(world, house, kind);
   need(!reason, reason);
   const god = gods[kind];
@@ -195,8 +207,9 @@ export function seasonalForecast(world, house, production) {
 export function seasonalTick(world, event) {
   const phase = chapter(world);
   const began = phase !== world.chapter;
+  const sacred = matchPolicy(world, 'mythology');
   for (const house of Object.values(world.houses)) {
-    if (sanctuary(world, house)) {
+    if (sacred && sanctuary(world, house)) {
       house.accounts.favour += follows(house, 'ancestors') ? 1 : 2;
       if (follows(house, 'runes') && canPay(house.stock, { silver: 2 })) {
         payMaterials(house.stock, { silver: 2 });
@@ -205,7 +218,7 @@ export function seasonalTick(world, event) {
       if (world.cities[house.capital]?.buildings.includes('greatTemple') && !world.cities[house.capital].occupiedBy)
         house.accounts.favour += 2;
     }
-    for (const post of ownedOutposts(world, house.id)) {
+    for (const post of sacred ? ownedOutposts(world, house.id) : []) {
       if (post.kind === 'shrine' && Object.hasOwn(gods, post.specialty) && operating(post)) gainRegard(house, post.specialty, 1);
     }
     if (began) {
@@ -213,9 +226,9 @@ export function seasonalTick(world, event) {
       if (phase === 'Рагнарёк' && house.stock.provisions >= 150) {
         commemorate(house, world.tick, 'winter-stores', 'Клан сохранил достаточные запасы к Рагнарёку', 10, house.capital);
       }
-      if (phase === 'Рагнарёк') {
+      if (phase === 'Рагнарёк' && sacred && world.rules?.events !== 'off') {
         const k = around(house.capital, 2).find((key) => distance(key, house.capital) === 2 &&
-          house.seen[key] && !water(ground(key, world.seed)) && ground(key, world.seed) !== 'Mountain' &&
+          house.seen[key] && !water(ground(key, world.seed, world.rules)) && ground(key, world.seed, world.rules) !== 'Mountain' &&
           !world.cities[key] && !world.outposts[key] && !companiesAt(world, key).length);
         if (k !== undefined) {
           const id = 'draugr-' + ++world.serial;
@@ -225,13 +238,42 @@ export function seasonalTick(world, event) {
         }
       }
     }
+    seasonalIncident(world, house, event);
   }
   world.chapter = chapter(world);
-  if (world.tick < finalTick(world) || world.result) return;
+  if (!world.rules?.mapType) finishKingdom(world, false, event);
+}
+
+function seasonalIncident(world, house, event) {
+  const cadence = { rare: 10, normal: 4 }[world.rules?.events];
+  if (!cadence || world.tick < cadence || (world.tick - hash(house.capital, 0, world.seed) % cadence) % cadence) return;
+  if (hash(house.capital, world.tick, world.seed) % 2 === 0) {
+    const loss = Math.min(5, Math.floor(house.stock.provisions));
+    if (!loss) return;
+    house.stock.provisions -= loss;
+    event(world, house, 'incident', 'Непогода испортила запасы · −' + loss + ' провизии.', house.capital);
+    return;
+  }
+  const patrol = Object.values(world.companies).find((unit) => unit.house === house.id && unit.morale < 100);
+  if (!patrol) return;
+  const reward = Math.min(5, 100 - patrol.morale);
+  patrol.morale += reward;
+  event(world, house, 'incident', 'Хорошие вести подняли боевой дух дружины · +' + reward + '%.', patrol.k);
+}
+
+export function finishKingdom(world, forced = false, notify) {
+  if ((!forced && world.tick < finalTick(world)) || world.result) return;
+  const match = matchScore(world);
+  const sideOrder = (a, b) => {
+    if (!match) return 0;
+    const left = matchSide(world, a.id), right = matchSide(world, b.id);
+    return match.rank[left] - match.rank[right];
+  };
   const ranking = Object.values(world.houses).filter((house) => house.id !== world.trainingTrader).map((house) => ({
     id: house.id, name: world.cities[house.capital]?.name ?? house.id, glory: house.accounts.glory,
     title: titles[house.title].label, deeds: house.progress?.deeds.length ?? 0,
-  })).sort((a, b) => b.glory - a.glory || b.deeds - a.deeds || a.id.localeCompare(b.id));
+    ...(match && { matchScore: match.score[matchSide(world, house.id)], rank: match.rank[matchSide(world, house.id)] }),
+  })).sort((a, b) => sideOrder(a, b) || b.glory - a.glory || b.deeds - a.deeds || a.id.localeCompare(b.id));
   const awards = [
     ['Завоеватель', 'battles'], ['Великий торговец', 'tradeContracts'], ['Первооткрыватель', 'explored'],
     ['Избранник богов', 'honours'], ['Союзник Севера', 'fellowship'], ['Великий строитель', 'sites'],
@@ -242,9 +284,13 @@ export function seasonalTick(world, event) {
     if (!scored[0]?.score) return [];
     return [{ title, names: scored.filter(({ score }) => score === scored[0].score).map(({ name }) => name), score: scored[0].score }];
   });
-  world.result = { tick: world.tick, ranking, awards };
-  for (const house of Object.values(world.houses))
-    event(world, house, 'season', 'Сезон завершён. Итоги и сага доступны в разделе развития.', house.capital);
+  world.result = { tick: world.tick, ranking, awards, ...(match && { match }) };
+  for (const house of Object.values(world.houses)) {
+    const text = match ? 'Матч завершён. Итоги и сага доступны в разделе развития.' :
+      'Сезон завершён. Итоги и сага доступны в разделе развития.';
+    if (notify) notify(world, house, 'season', text, house.capital);
+    else house.events.unshift({ id: ++world.serial, tick: world.tick, kind: 'season', text, k: house.capital });
+  }
 }
 
 export const questAvailable = (world, house, k) => !questStatus(world, house, k);

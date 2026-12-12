@@ -1,0 +1,182 @@
+import { problem } from './hall-store.mjs';
+import { kingdomService } from './kingdom-store.mjs';
+import { HOUR } from './public/league-map.mjs';
+
+export const MIDGARD = 'kingdom-midgard';
+const publicWorlds = [
+  { id: MIDGARD, title: 'Мидгард', mode: 'classic', step: HOUR },
+  { id: 'kingdom-north', title: 'Северный поход', mode: 'swift', step: HOUR / 10 },
+];
+const mapLink = (id) => '/kingdom?mode=shared&world=' + encodeURIComponent(id);
+const leagueLink = (id) => '/play?world=' + encodeURIComponent(id);
+const initialEpoch = (value) => {
+  const ms = typeof value === 'string' && value.trim() ? Date.parse(value) : NaN;
+  return Number.isFinite(ms) ? ms : undefined;
+};
+
+export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS lobby_world_visits (
+      actor TEXT NOT NULL, world TEXT NOT NULL, season INTEGER NOT NULL,
+      visited INTEGER NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY(actor,world,season)
+    );
+    CREATE TABLE IF NOT EXISTS lobby_preorders (
+      actor TEXT NOT NULL, world TEXT NOT NULL, season INTEGER NOT NULL, at INTEGER NOT NULL,
+      PRIMARY KEY(actor,world,season)
+    );
+    CREATE INDEX IF NOT EXISTS lobby_preorders_season ON lobby_preorders(world,season);
+  `);
+  const visits = db.prepare('SELECT world,season,visited,seen FROM lobby_world_visits WHERE actor=? ORDER BY visited DESC,rowid DESC');
+  const visit = db.prepare(`INSERT INTO lobby_world_visits(actor,world,season,visited,seen) VALUES(?,?,?,?,?)
+    ON CONFLICT(actor,world,season) DO UPDATE SET
+      visited=CASE WHEN ? THEN excluded.visited ELSE visited END, seen=max(seen,excluded.seen)`);
+  const ownBooking = db.prepare('SELECT 1 FROM lobby_preorders WHERE actor=? AND world=? AND season=?');
+  const reserved = db.prepare('SELECT actor FROM lobby_preorders WHERE world=? AND season=?');
+  const book = db.prepare('INSERT OR IGNORE INTO lobby_preorders(actor,world,season,at) VALUES(?,?,?,?)');
+  const unbook = db.prepare('DELETE FROM lobby_preorders WHERE actor=? AND world=? AND season=?');
+  const services = new Map(publicWorlds.map((options) => [options.id, kingdomService(db, clock, options.step,
+    { ...options, startsAt: initialEpoch(origins[options.id]) })]));
+  const matches = new Map();
+  const archived = db.prepare('SELECT 1 FROM kingdom_world_history WHERE world=? AND season=1');
+
+  function matchService(room) {
+    if (!room?.started && room?.started !== 0) throw problem(409, 'Хозяин ещё не начал матч.');
+    if (matches.has(room.id)) return matches.get(room.id);
+    const game = kingdomService(db, clock, HOUR / room.rules.economy, { id: room.id, title: room.title, mode: 'private', room });
+    matches.set(room.id, game);
+    if (matches.size > 24) {
+      const oldest = matches.keys().next().value;
+      matches.get(oldest).checkpoint();
+      matches.delete(oldest);
+    }
+    return game;
+  }
+
+  function realm(id, actor) {
+    if (services.has(id)) return services.get(id);
+    const room = hall.kingdomRoom?.(id);
+    if (!room?.memberIds.includes(actor)) throw problem(404, 'Матч не найден среди ваших игр.');
+    return matchService(room);
+  }
+
+  function record(actor, id, season, seen = 0, entered = true) {
+    if (actor && id && Number.isSafeInteger(season)) visit.run(actor, id, season, clock(), seen, Number(entered));
+  }
+
+  function describe(game, actor, saved) {
+    let details = game.inspectLobby(actor);
+    const entry = saved.find((item) => item.world === details.id && item.season === details.season);
+    if (entry?.seen != null && details.player) details = game.inspectLobby(actor, entry.seen);
+    return { ...details, engine: 'kingdom', play: mapLink(details.id), visited: entry?.visited };
+  }
+
+  function catalogue(actor) {
+    const directory = hall.directory(actor);
+    const saved = actor ? visits.all(actor) : [];
+    const maps = [...services.values()].map((game) => describe(game, actor, saved));
+    const legacy = directory.worlds.map((row) => ({
+      ...row, engine: 'league', mode: row.speed > 1 ? 'swift' : 'classic', season: row.number, movement: row.speed,
+      player: row.house ? { name: row.house } : null,
+      play: leagueLink(row.id), accessible: row.rules?.admissions !== 0 && clock() >= row.start && clock() < row.end,
+      visited: saved.find((entry) => entry.world === row.id && entry.season === row.number)?.visited,
+    }));
+    const playing = [];
+    for (const room of directory.rooms.filter(({ state }) => state === 'playing')) {
+      if (room.engine === 'kingdom') playing.push(describe(realm(room.id, actor), actor, saved));
+      else playing.push({ id: room.id, title: room.title, mode: 'private', engine: 'league', season: 1,
+        player: { name: directory.account?.name }, speed: 720 / room.hours, movement: 720 / room.hours,
+        start: room.end - room.hours * HOUR, end: room.end, count: room.members.length, limit: room.limit,
+        play: leagueLink(room.id), visited: saved.find((entry) => entry.world === room.id)?.visited });
+    }
+    const worlds = [...maps, ...legacy, ...playing];
+    const active = worlds.filter((row) => row.player && !row.finished && row.end > clock());
+    active.sort((a, b) => (b.visited ?? 0) - (a.visited ?? 0));
+    const upcoming = maps.flatMap((row) => {
+      const season = row.start > clock() ? row.season : row.season + 1;
+      const start = row.start > clock() ? row.start : row.next;
+      if (!start) return [];
+      return [{ id: row.id, title: row.title, season, mode: row.mode, start, end: start + row.end - row.start,
+        speed: row.speed, movement: row.movement, count: reserved.all(row.id, season).length,
+        booked: Boolean(actor && ownBooking.get(actor, row.id, season)), limit: row.limit }];
+    });
+    const completed = [...services.values(), ...publicMatches()].flatMap((game) => game.archives());
+    const old = hall.archive.browse(null, 0).rows.map(({ world, season, title, opened, closed, count }) =>
+      ({ world, season, title, started: opened, finished: closed, count, engine: 'league' }));
+    const archive = [...completed, ...old].sort((a, b) => b.finished - a.finished);
+    return { account: directory.account, now: directory.now, active, worlds, upcoming, archive,
+      resume: active[0] ?? null, rooms: directory.rooms };
+  }
+
+  function preregister(actor, { world, season, cancel }) {
+    const game = typeof world === 'string' && services.get(world);
+    if (!game) throw problem(404, 'Мир не найден.');
+    const dates = game.inspectLobby(actor);
+    const next = dates.start > clock() ? dates.season : dates.season + 1;
+    if (Number(season) !== next) throw problem(409, 'Выберите предстоящий сезон.');
+    if (cancel === true || cancel === 'true') unbook.run(actor, world, next);
+    else {
+      if (!ownBooking.get(actor, world, next) && reserved.all(world, next).length >= dates.limit)
+        throw problem(409, 'Все места на открытие уже заняты.');
+      book.run(actor, world, next, clock());
+    }
+    return { world, season: next, booked: Boolean(ownBooking.get(actor, world, next)) };
+  }
+
+  function enter(game, id, actor, name, viewport) {
+    if (services.has(id)) {
+      const current = game.inspectLobby(actor);
+      if (!current.player && !ownBooking.get(actor, id, current.season) &&
+          clock() < current.start + Math.min(24 * HOUR, (current.end - current.start) / 30)) {
+        const holders = reserved.all(id, current.season).length;
+        if (current.count + holders >= current.limit)
+          throw problem(409, 'Свободные места первого дня зарезервированы.');
+      }
+      const result = game.enter(actor, name, viewport);
+      unbook.run(actor, id, current.season);
+      return result;
+    }
+    return game.enter(actor, name, viewport);
+  }
+
+  function joinedMatches(actor) {
+    return hall.directory(actor).rooms.filter((room) => room.engine === 'kingdom' && room.state !== 'waiting')
+      .map((room) => realm(room.id, actor));
+  }
+
+  function archive(actor) {
+    return [...services.values(), ...joinedMatches(actor)].flatMap((game) => game.archive(actor))
+      .sort((a, b) => b.finished - a.finished);
+  }
+
+  function publicMatches() {
+    return (hall.kingdomRooms?.() ?? []).map((id) => hall.kingdomRoom(id))
+      .filter((room) => room?.visibility === 'public').map(matchService);
+  }
+
+  function rankings(query = {}) {
+    return [...services.values(), ...(query.mode && query.mode !== 'private' ? [] : publicMatches())]
+      .flatMap((game) => game.rankings(query)).filter((row) =>
+        (!query.world || row.world === query.world) && (!query.mode || row.mode === query.mode));
+  }
+
+  function progress(actor) {
+    return [...services.values(), ...joinedMatches(actor)].flatMap((game) => {
+      const row = game.inspectLobby(actor);
+      return row.player ? [{ world: row.id, name: row.title, season: row.season, stats: row.player.stats }] : [];
+    });
+  }
+
+  function maintain() {
+    for (const service of services.values()) service.maintain();
+    for (const id of hall.kingdomRooms?.() ?? []) {
+      const room = hall.kingdomRoom(id);
+      if (room && !archived.get(id)) matchService(room).maintain();
+    }
+  }
+
+  function checkpoint() {
+    for (const game of [...services.values(), ...matches.values()]) game.checkpoint();
+  }
+
+  return { realm, catalogue, enter, record, preregister, archive, rankings, progress, maintain, checkpoint };
+}

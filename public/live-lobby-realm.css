@@ -1,0 +1,191 @@
+.realm-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(248px, 30%);
+  align-items: start;
+  gap: 18px;
+}
+.realm-columns > * { min-width: 0; }
+.realm-panel { min-width: 0; }
+.realm-panel > h2 { margin-block-end: 8px; }
+.realm-panel > :is(p, .facts, .toolbar, .realm-chart, .realm-options, .realm-flat, .realm-meter) {
+  margin-block: 0 12px;
+}
+.realm-panel > p + p { margin-block-start: 0; }
+.realm-panel > :is(a, button, .toolbar) { margin-block-start: 4px; }
+.realm-panel > :is(a, button) + :is(a, button) { margin-inline-start: 8px; }
+.realm-panel > :last-child { margin-block-end: 0; }
+.realm-sub { display: block; color: var(--muted, #485a56); font-size: .86rem; line-height: 1.4; }
+.realm-summary, .realm-flat { list-style: none; padding: 0; margin: 0; }
+.realm-summary li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  min-height: 62px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line, #b8b4a0);
+}
+.realm-summary li:last-child, .realm-flat li:last-child { border-bottom: 0; }
+.realm-flat li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding-block: 9px;
+  border-bottom: 1px solid var(--line, #b8b4a0);
+}
+.realm-flat li span, .realm-meter strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.realm-meter label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 8px; }
+.realm-meter progress {
+  appearance: none;
+  flex: 0 0 100%;
+  height: 7px;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  color: #315e5c;
+  background: #e6decb;
+}
+.realm-meter progress::-webkit-progress-bar { background: #e6decb; }
+.realm-meter progress::-webkit-progress-value { background: #315e5c; }
+.realm-meter progress::-moz-progress-bar { background: #315e5c; }
+.realm-columns .facts { grid-template-columns: repeat(auto-fit, minmax(78px, 1fr)); }
+.realm-roster, .realm-rites { display: grid; gap: 12px; }
+.realm-roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.realm-rites { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.realm-roster > article, .realm-rites > article {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid var(--line, #b8b4a0);
+  border-radius: 6px;
+  background: #f9f2e5;
+}
+.realm-roster-title, .realm-rite-head {
+  min-width: 0;
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+}
+.realm-roster-title > :last-child, .realm-rite-head > :last-child { justify-self: end; }
+.realm-roster .facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.realm-roster .facts dt { font-size: .72rem; }
+.realm-roster .facts dd { font-size: 1rem; }
+.realm-rites article > :is(button, a) { justify-self: start; align-self: end; }
+.realm-rites article > p { margin: 0; }
+.realm-panel .toolbar .selected { background: #eddcb7; border-color: #927446; }
+.realm-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 6px; }
+.realm-options label { min-height: 44px; display: flex; align-items: center; gap: 7px; }
+.realm-chart {
+  margin-inline: 0;
+  overflow: auto;
+  padding: 10px 12px 8px;
+  border: 1px solid var(--line, #b8b4a0);
+  border-radius: 6px;
+  background: #f9f2e5;
+}
+.realm-chart figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
+.realm-chart figcaption > span { color: var(--muted, #485a56); font-size: .84rem; }
+.realm-chart ol {
+  margin: 8px 0 0;
+  padding: 0;
+  height: 148px;
+  display: grid;
+  grid-template-columns: repeat(var(--columns, 7), minmax(28px, 1fr));
+  gap: clamp(4px, 1.3vw, 18px);
+  list-style: none;
+  background: repeating-linear-gradient(to top, transparent 0 35px, #dcd5c6 35px 36px);
+}
+.realm-chart li {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 22px;
+  place-items: end stretch;
+  min-width: 0;
+  text-align: center;
+}
+.realm-chart li small { background: #f9f2e5; }
+.realm-bar {
+  display: grid;
+  align-items: start;
+  min-width: 0;
+  height: var(--level);
+  min-height: 30px;
+  border-radius: 4px 4px 0 0;
+  color: #f8f1e2;
+  background: #315e5c;
+  font-size: .81rem;
+  font-variant-numeric: tabular-nums;
+}
+.realm-bar > strong { padding-block-start: 4px; overflow-wrap: anywhere; }
+.realm-chart li:last-child .realm-bar { background: #7b5933; }
+.realm-disciplines {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.realm-disciplines a {
+  display: grid;
+  grid-template-columns: 27px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  min-height: 68px;
+  padding: 10px;
+  border: 1px solid var(--line, #b8b4a0);
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+  background: #f9f2e5;
+}
+.realm-disciplines a:is(:hover, [aria-current='true']) {
+  background: #eddcb7;
+  border-color: #927446;
+}
+.realm-disciplines a small:last-child { white-space: nowrap; }
+@media (max-width: 1040px) {
+  .realm-roster { grid-template-columns: 1fr; }
+  .realm-rite-head { grid-template-columns: 26px minmax(0, 1fr); }
+  .realm-rite-head > :last-child { grid-column: 2; justify-self: start; }
+}
+@media (max-width: 880px) {
+  .realm-columns { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .realm-roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 570px) {
+  .realm-roster, .realm-rites, .realm-disciplines { grid-template-columns: minmax(0, 1fr); }
+  .realm-summary li { grid-template-columns: 25px minmax(0, 1fr); }
+  .realm-summary li a { grid-column: 2; justify-self: start; }
+  .realm-panel > :is(a, button) + :is(a, button) { margin-inline-start: 3px; }
+}
+
+.realm-inline-order { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 5px; max-width: 100%; }
+.realm-order-fields { display: grid; align-content: start; gap: 10px; min-width: 0; }
+.realm-order-fields > label { display: grid; gap: 4px; min-width: 0; }
+.realm-order-fields > label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 6px; }
+.realm-order-fields :is(input, select) { max-width: 100%; }
+.realm-order-fields > button { justify-self: start; }
+.realm-order-fields + .realm-order-fields, .realm-study + .realm-study { padding-top: 12px; border-top: 1px solid var(--fine, #d7cbb1); }
+.realm-study { display: grid; gap: 7px; padding-block: 9px; }
+.realm-study .toolbar { align-items: flex-start; }
+.realm-order-fields:has(button:disabled) select { opacity: .8; }
+.realm-panel details + details { margin-top: 7px; }
+.realm-panel details summary { min-height: 44px; padding: 8px; border-bottom: 1px solid var(--fine, #d7cbb1); cursor: pointer; }
+.realm-panel details form { padding: 8px; }
+.realm-panel table .realm-inline-order .realm-sub { max-width: 17ch; }
+.realm-panel td .toolbar { flex-wrap: wrap; }
+.realm-mobile-key { display: none; }
+@media (max-width: 650px) {
+  .realm-table, .realm-table caption, .realm-table tbody { display: block; width: 100%; }
+  .realm-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .realm-table tbody tr { display: grid; border-top: 1px solid var(--fine, #d7cbb1); padding-block: 5px; }
+  .realm-table tbody :is(th, td) {
+    display: grid; grid-template-columns: minmax(75px, 38%) minmax(0, 1fr); gap: 7px;
+    align-items: start; padding: 5px 7px; border: 0;
+  }
+  .realm-table .realm-mobile-key { display: block; color: var(--muted, #485a56); font-size: .87rem; font-weight: 550; }
+  .realm-cell-data { min-width: 0; overflow-wrap: break-word; }
+  .realm-cell-data :is(.button, button) { max-width: 100%; overflow-wrap: normal; }
+}

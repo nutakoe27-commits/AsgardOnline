@@ -2,6 +2,7 @@ import { companiesAt, ownedCities, ownedOutposts, transferOutpost } from './king
 import { distance, valid } from './league-map.mjs';
 import { canPay, payMaterials } from './kingdom-economy.mjs';
 import { commemorate, practise, titles } from './kingdom-progress.mjs';
+import { matchSide } from './kingdom-match.mjs';
 
 const keyOf = (a, b) => [a, b].sort().join('/');
 const need = (condition, message) => { if (!condition) throw Error(message); };
@@ -19,6 +20,8 @@ function cityName(world, house) {
 }
 
 export function pactWith(world, a, b) {
+  if (a !== b && world.rules?.diplomacy === 'teams' && matchSide(world, a) && matchSide(world, a) === matchSide(world, b))
+    return { from: a, to: b, type: 'alliance', accepted: true, locked: true };
   return world.pacts?.[keyOf(a, b)] ?? null;
 }
 

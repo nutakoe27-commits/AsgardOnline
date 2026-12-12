@@ -1,0 +1,79 @@
+.account-symbol, .account-crest {
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: #e8dfc7;
+  border: 1px solid #c9bea3;
+  border-radius: 6px;
+}
+.account-symbol { width: 40px; height: 40px; }
+.account-symbol > .icon { width: 28px; height: 28px; }
+.account-crest { width: 78px; height: 86px; background: #edddb7; border-color: #b6a57b; }
+.account-crest > .icon { width: 46px; height: 46px; }
+.account-profile { display: flex; align-items: center; gap: 20px; }
+.account-profile .stack { gap: 5px; }
+.account-profile h2 { font-size: clamp(24px, 3vw, 28px); }
+.account-tile { align-items: start; justify-items: start; }
+.account-tile > div { align-self: stretch; }
+.account-tile button { align-self: end; }
+.account-rows { list-style: none; margin: 0; padding: 0; min-width: 0; }
+.account-rows li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 12px 0;
+  border-top: 1px solid #d5c9b0;
+}
+.account-rows li:first-child { padding-top: 0; border-top: 0; }
+.account-rows li:last-child { padding-bottom: 0; }
+.account-rows li :is(h3, p), .cosmetic-tile h3 { margin: 0; }
+.account-rows li .muted, .cosmetic-tile .muted { margin-top: 3px; }
+.account-leader { display: inline-flex; gap: 6px; align-items: center; text-align: left; }
+.account-leader > .button { border: 0; padding-inline: 5px; text-align: left; background: transparent; }
+.account-leader > .button:hover { background: #eddfc0; }
+.account-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; }
+.account-input { display: grid; gap: 5px; font-size: .94rem; font-weight: 650; }
+.account-input :is(input, select) { appearance: auto; min-width: 0; width: 100%; }
+.account-input input[type="range"] { accent-color: #315e5c; }
+.book-search, .settings-panel { max-width: 42rem; }
+.book-layout { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); align-items: start; }
+.saga-map { min-height: 170px; }
+.lesson-art { min-height: 190px; }
+.saga-share { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 18px; max-width: 740px; }
+.saga-share .world-art { min-height: 218px; }
+.saga-share .stack { align-content: center; }
+.cosmetic-illustration {
+  min-height: 118px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: #f0e2c6;
+  border: 1px solid #e0d1b3;
+}
+.cosmetic-illustration > .icon { width: 69px; height: 69px; }
+.cosmetic-tile > p.eyebrow { margin-bottom: -5px; }
+.cosmetic-tile > .split { align-self: end; gap: 6px; }
+.account-toggle { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 52px; border-block-end: 1px solid #d5c9b0; }
+.account-toggle span { display: grid; gap: 2px; padding: 5px 0; }
+.account-toggle small { color: #4a615e; }
+.account-toggle input { flex: 0 0 24px; width: 24px; height: 24px; accent-color: #315e5c; cursor: pointer; }
+.settings-panel .account-rows > div { min-height: 58px; border-block-end: 1px solid #d5c9b0; }
+@media (max-width: 720px) {
+  .book-layout, .saga-share { grid-template-columns: minmax(0, 1fr); }
+  .saga-share .world-art { min-height: 150px; }
+}
+@media (max-width: 450px) {
+  .account-profile { gap: 12px; }
+  .account-crest { width: 60px; height: 68px; }
+  .account-rows li { grid-template-columns: auto minmax(0, 1fr); gap: 7px 10px; }
+  .account-rows li > .button, .account-rows li > .badge { grid-column: 2; justify-self: start; }
+  .account-filters { grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr)); }
+}
+.account-crest { background: var(--crest-tint, #edddb7); }
+.account-crest .icon { filter: drop-shadow(0 0 1px #fff4d9); }
+.cosmetic-illustration { border-bottom-color: var(--cosmetic, #e0d1b3); border-bottom-width: 4px; }
+.account-preview .account-crest { background: var(--preview-tint, #edddb7); }
+.saga-map { display: block; min-height: 0; width: 100%; max-height: 26rem; object-fit: contain; border-radius: 6px; border: 1px solid var(--line); }
+.account-input output { padding-inline-start: .45rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+[data-device-result] { color: var(--teal); }

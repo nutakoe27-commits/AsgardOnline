@@ -9,7 +9,11 @@
 !public/**
 !league-store.mjs
 !kingdom-store.mjs
+!kingdom-persistence.mjs
 !hall-store.mjs
+!lobby-worlds.mjs
+!lobby-account.mjs
+!lobby-store.mjs
 !reference/
 !reference/MPL-2.0.txt
 !reference/NOTICE.txt

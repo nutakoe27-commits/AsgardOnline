@@ -2,19 +2,24 @@ import { strike } from './action-sounds.mjs';
 
 const prefKey = 'asgard.sound.1';
 const layers = [
-  { url: '/audio/urd.flac', position: 'asgard.urd.position' },
-  { url: '/audio/fenrir.flac', position: 'asgard.fenrir.position' }
+  { url: '/audio/urd.flac', position: 'asgard.urd.position', bus: 'music' },
+  { url: '/audio/fenrir.flac', position: 'asgard.fenrir.position', bus: 'music' },
+  { url: '/audio/fjord-watch.flac', position: 'asgard.ambient.position', bus: 'ambient' },
 ];
-const defaults = { music: 42, effects: 66 };
+const defaults = { music: 42, effects: 66, ambient: 0, combat: 66, alerts: 66 };
+const separate = ['combat', 'alerts'];
+const acceptable = (value) => Number.isInteger(value) && value >= 0 && value <= 100;
+let independent = false;
 function readLevels() {
   let saved;
   try { saved = JSON.parse(localStorage.getItem(prefKey)); } catch {}
+  independent = separate.some((key) => acceptable(saved?.[key]));
   return Object.fromEntries(Object.entries(defaults).map(([key, fallback]) => [
-    key, Number.isInteger(saved?.[key]) && saved[key] >= 0 && saved[key] <= 100 ? saved[key] : fallback
+    key, acceptable(saved?.[key]) ? saved[key] : separate.includes(key) && acceptable(saved?.effects) ? saved.effects : fallback
   ]));
 }
 let levels = readLevels();
-let context, music, effects, enemyVisible = false, danger = false, transitionTimer;
+let context, buses, enemyVisible = false, danger = false, transitionTimer;
 let actionCount = 0, lastCue = '', lastAt = -Infinity, awake = false;
 for (const layer of layers) {
   layer.offset = 0;
@@ -38,21 +43,20 @@ export function setEnemyInView(visible) {
 
 function updateGains() {
   if (!context) return;
-  for (const [key, bus] of [['music', music], ['effects', effects]]) {
-    bus.gain.setTargetAtTime((levels[key] / 100) ** 1.6 * (key === 'effects' ? .64 : .83), context.currentTime, .018);
+  for (const [key, bus] of Object.entries(buses)) {
+    bus.gain.setTargetAtTime((levels[key] / 100) ** 1.6 * (key === 'music' ? .83 : .64), context.currentTime, .018);
   }
 }
-function stopTheme() {
-  for (const layer of layers) {
-    if (!layer.source) continue;
-    layer.offset = (context.currentTime - layer.startedAt) % layer.buffer.duration;
-    try { sessionStorage.setItem(layer.position, String(layer.offset)); } catch {}
-    layer.source.stop();
-    layer.source.disconnect();
-    layer.gain.disconnect();
-    layer.source = null;
-  }
+function stopLayer(layer) {
+  if (!layer.source) return;
+  layer.offset = (context.currentTime - layer.startedAt) % layer.buffer.duration;
+  try { sessionStorage.setItem(layer.position, String(layer.offset)); } catch {}
+  layer.source.stop();
+  layer.source.disconnect();
+  layer.gain.disconnect();
+  layer.source = null;
 }
+const stopTheme = () => layers.forEach(stopLayer);
 function startLayer(layer) {
   if (layer.source) return;
   if (!layer.buffer) {
@@ -72,7 +76,7 @@ function startLayer(layer) {
   }
   layer.gain = context.createGain();
   layer.gain.gain.value = 0;
-  layer.gain.connect(music);
+  layer.gain.connect(buses[layer.bus]);
   layer.source = context.createBufferSource();
   layer.source.buffer = layer.buffer;
   layer.source.loop = true;
@@ -95,11 +99,14 @@ function fade(layer, to, seconds) {
   Object.assign(layer, {from, to, when:now, seconds});
 }
 function syncTheme() {
-  if (!context || context.state !== 'running' || document.hidden || !levels.music || !awake) {
+  if (!context || context.state !== 'running' || document.hidden || !awake) {
     stopTheme();
     return;
   }
-  const [main, threat] = layers;
+  const [main, threat, ambient] = layers;
+  if (levels.ambient) { startLayer(ambient); fade(ambient, 1, .6); }
+  else stopLayer(ambient);
+  if (!levels.music) { stopLayer(main); stopLayer(threat); return; }
   startLayer(main);
   if (danger) startLayer(threat);
   // Keep the main theme audible until the threat track has actually decoded.
@@ -108,17 +115,18 @@ function syncTheme() {
   fade(threat, alert ? 1 : 0, 3);
 }
 function wake() {
-  if (document.hidden || (!levels.music && !levels.effects)) return;
+  if (document.hidden || !Object.values(levels).some(Boolean)) return;
   try {
     const Audio = window.AudioContext || window.webkitAudioContext;
     if (!Audio) return;
     if (!context) {
       context = new Audio();
-      music = context.createGain();
-      effects = context.createGain();
-      music.gain.value = effects.gain.value = 0;
-      music.connect(context.destination);
-      effects.connect(context.destination);
+      buses = Object.fromEntries(Object.keys(defaults).map((key) => {
+        const bus = context.createGain();
+        bus.gain.value = 0;
+        bus.connect(context.destination);
+        return [key, bus];
+      }));
       updateGains();
       context.addEventListener('statechange', syncTheme);
     }
@@ -133,14 +141,18 @@ function sleep() {
   if (context && context.state !== 'closed') context.suspend().catch(() => {});
 }
 export function beginSoundAction() { actionCount++; }
-export function sound(cue) {
-  if (!context || !awake || document.hidden || !levels.effects) return;
+export function sound(cue, bus = ['fight', 'shot', 'siege'].includes(cue) ? 'combat' : cue === 'alarm' ? 'alerts' : 'effects') {
+  if (!context || !awake || document.hidden || !levels[bus]) return;
   if (context.state !== 'running' && !navigator.userActivation?.isActive) return;
   const now = performance.now();
   if (cue === lastCue && now - lastAt < (cue === 'tap' ? 70 : 100)) return;
   lastCue = cue;
   lastAt = now;
-  strike(context, effects, cue);
+  strike(context, buses[bus], cue);
+}
+export function refreshAudioSettings() {
+  levels = readLevels();
+  if (typeof document !== 'undefined') applyLevels();
 }
 
 export function audioPanel() {
@@ -154,7 +166,7 @@ export function audioPanel() {
 function applyLevels(interactive = false) {
   syncControls();
   updateGains();
-  if (!levels.music && !levels.effects) {
+  if (!Object.values(levels).some(Boolean)) {
     sleep();
     return;
   }
@@ -169,6 +181,15 @@ function controlCue(button) {
   return 'tap';
 }
 
+function wakeFromInput(event) {
+  const link = event.target?.closest?.('a[href]');
+  if (link && (event.type !== 'keydown' || event.key === 'Enter')) {
+    const target = new URL(link.href, location.href);
+    if (target.origin !== location.origin || target.pathname !== location.pathname || target.search !== location.search) return;
+  }
+  wake();
+}
+
 function syncControls() {
   for (const input of document.querySelectorAll('input[data-volume]')) {
     const level = levels[input.dataset.volume];
@@ -180,21 +201,25 @@ function syncControls() {
 if (typeof window !== 'undefined') {
   const archivePanel = document.querySelector('[data-archive-audio]');
   if (archivePanel) archivePanel.outerHTML = audioPanel();
-  for (const event of ['pointerup','click','keydown']) window.addEventListener(event, wake, {capture:true});
+  for (const event of ['pointerup','click','keydown']) window.addEventListener(event, wakeFromInput, {capture:true});
   window.addEventListener('pagehide', sleep);
   const restore = () => { if (context || layers.some(layer => layer.offset > 0) || navigator.userActivation?.hasBeenActive) wake(); };
   window.addEventListener('pageshow', restore);
   document.addEventListener('visibilitychange', () => document.hidden ? sleep() : restore());
   window.addEventListener('storage', event => {
     if (event.key !== prefKey && event.key !== null) return;
-    levels = readLevels();
-    applyLevels();
+    refreshAudioSettings();
   });
   document.addEventListener('input', event => {
     const key = event.target.dataset?.volume;
     if (!Object.hasOwn(defaults, key)) return;
     levels[key] = event.target.valueAsNumber;
-    try { localStorage.setItem(prefKey, JSON.stringify(levels)); } catch {}
+    if (key === 'effects' && !independent) {
+      levels.combat = levels.effects;
+      levels.alerts = levels.effects;
+    }
+    const saved = independent ? levels : { music: levels.music, effects: levels.effects };
+    try { localStorage.setItem(prefKey, JSON.stringify(saved)); } catch {}
     applyLevels(true);
   });
   document.addEventListener('change', event => {

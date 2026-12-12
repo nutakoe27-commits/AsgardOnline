@@ -19,11 +19,12 @@ const corners = Array.from({ length: 6 }, (_, i) => {
   return [Math.cos(angle), Math.sin(angle)];
 });
 export function houseInk(owner, self) {
+  const contrast = globalThis.document?.documentElement.dataset.asgardRelations === 'contrast';
   if (!owner) return '#c9ba99';
-  if (owner === self) return '#438676';
+  if (owner === self) return contrast ? '#174a78' : '#438676';
   // Keep the sea-green home colour distinct from surrounding standards.
   const hue = (Math.imul(owner, 137) >>> 0) % 235;
-  return 'hsl(' + ((hue + 222) % 360) + ' 49% 49%)';
+  return contrast ? 'hsl(' + (5 + hue % 55) + ' 78% 39%)' : 'hsl(' + ((hue + 222) % 360) + ' 49% 49%)';
 }
 function appendHex(ctx, x, y, r) {
   corners.forEach(([dx, dy], i) =>
@@ -578,7 +579,7 @@ export class Atmosphere {
     a.setTransform(ratio, 0, 0, ratio, 0, 0);
     a.clearRect(0, 0, w, h);
     if (document.hidden || (!this.points.length && !this.habitat.size)) return;
-    const still = this.motion.matches;
+    const still = this.motion.matches || document.documentElement.dataset.asgardMotion === 'reduced';
     a.save();
     if (!still && this.habitat.size) {
       if (!this.wildlifeClip) {

@@ -94,10 +94,10 @@ function routeToGap(from, gap, range, enter) {
   return null;
 }
 
-export function planScoutRoute(house, unit, companions, range, passable) {
+export function planScoutRoute(house, unit, companions, range, passable, inWorld = () => true) {
   const traffic = scoutTraffic(unit, companions, range);
   const sight = range(unit);
-  const newLand = (k) => !house.seen[k] && !traffic.coverage.has(k);
+  const newLand = (k) => !house.seen[k] && !traffic.coverage.has(k) && inWorld(k);
   const passability = new Map();
   const enter = (k) => {
     if (!passability.has(k))

@@ -25,11 +25,32 @@ import { laws, pactWith, warAim } from './kingdom-pacts.mjs';
 import { KingdomClient } from './kingdom-client.mjs';
 import { marchOptions, marchPulses } from './kingdom-route.mjs';
 import { installKingdomHints } from './kingdom-hints.mjs';
+import { matchPolicy, matchTile } from './kingdom-match.mjs';
+import { lobbyOptions } from './lobby-rules.mjs';
+import { lessonFrom, lessonObjective, newKingdomLesson } from './live-lobby-training.mjs';
+import { accountPreferences, applyCosmetics, deviceChanges, deviceSettings, mapShortcuts, permittedNotification, supportedLocale } from './lobby-preferences.mjs';
+import { beginSoundAction, sound } from './game-audio.mjs';
 
 const $ = (id) => document.getElementById(id);
-const storageKey = 'asgard.kingdom.training.1';
-const shared = location.protocol !== 'file:' && new URLSearchParams(location.search).get('mode') === 'shared';
-const client = shared ? new KingdomClient() : null;
+const navigation = new URLSearchParams(location.search);
+const shared = location.protocol !== 'file:' && navigation.get('mode') === 'shared';
+const worldId = navigation.get('world') || 'kingdom-midgard';
+const trainingLesson = shared ? null : lessonFrom(navigation.get('lesson'));
+const storageKey = 'asgard.kingdom.training.1' + (trainingLesson ? '.' + trainingLesson : '');
+const client = shared ? new KingdomClient({ world: worldId, visit: '1' }) : null;
+function navigationTile(key) {
+  const value = navigation.get(key);
+  return /^\d+$/.test(value ?? '') && valid(Number(value)) ? Number(value) : undefined;
+}
+const linkedCity = navigationTile('city');
+const linkedTile = navigationTile('tile');
+const linkedUnit = navigation.get('unit');
+function rulebook(article, place) {
+  const query = new URLSearchParams(shared ? { world: worldId, ...place } : {});
+  return '/lobby#' + (shared ? 'guide' : 'book') + '/' + article + (query.size ? '?' + query : '');
+}
+let device = deviceSettings();
+let shortcuts = mapShortcuts(device);
 const trainingSpeed = 60;
 const trainingPulse = STEP / trainingSpeed;
 const pulsesPerHour = HOUR / STEP;
@@ -50,7 +71,7 @@ const terrainNames = {
 const rightsNames = { influence: 'Зона влияния', owned: 'Освоенная земля', foreign: 'Чужая земля',
   contested: 'Спорная земля', wild: 'Дикие земли', occupied: 'Оккупированная земля' };
 const usefulDeposits = new Set(['Iron', 'Stone', 'Wheat', 'Cattle', 'Sheep', 'Fish']);
-const number = new Intl.NumberFormat('ru', { maximumFractionDigits: 2 });
+let number = new Intl.NumberFormat('ru', { maximumFractionDigits: 2 });
 const display = (amount) => number.format(amount);
 let world;
 let house;
@@ -75,6 +96,7 @@ if (shared) {
   $('kingdom-mode').textContent = 'Тренировка';
   $('kingdom-mode').href = '/kingdom';
   try {
+    if (linkedCity !== undefined || linkedTile !== undefined) client.setViewport(linkedCity ?? linkedTile);
     loadShared(await client.enter());
     selected = house.capital;
   } catch (error) {
@@ -86,7 +108,7 @@ if (shared) {
   $('kingdom-mode').hidden = location.protocol === 'file:';
   try { world = JSON.parse(localStorage.getItem(storageKey)); } catch {}
   if (world?.version !== 1 || !world.houses?.[actor]) {
-    world = newKingdomTraining();
+    world = trainingLesson ? newKingdomLesson(trainingLesson) : newKingdomTraining();
   }
   world.pulse ??= world.tick * pulsesPerHour;
   house = world.houses[actor];
@@ -97,7 +119,8 @@ const ownUnits = () => Object.values(world.companies).filter((unit) => unit.hous
 const tileUnits = (k) => Object.values(world.companies).filter((unit) => unit.k === k);
 const tileUnit = (k) => tileUnits(k)[0];
 const currentUnit = () => world.companies[selectedUnit]?.k === selected ? world.companies[selectedUnit] : tileUnit(selected);
-const sessionKey = () => 'asgard.kingdom.session.' + (shared ? actor + '.' + sharedSnapshot.season : 'training');
+const sessionKey = () => 'asgard.kingdom.session.' + (shared ?
+  actor + '.' + (worldId === 'kingdom-midgard' ? '' : worldId + '.') + sharedSnapshot.season : (trainingLesson || 'training'));
 let savedSession = {};
 if (world) {
   try { savedSession = JSON.parse(localStorage.getItem(sessionKey())) || {}; } catch {}
@@ -110,7 +133,7 @@ let view = paneNames.includes(savedSession.view) ? savedSession.view : 'city';
 let mapView = ['city', 'land', 'unit'].includes(savedSession.mapView) ? savedSession.mapView : 'city';
 let visitCutoff = Number.isSafeInteger(savedSession.latestEvent) ? savedSession.latestEvent : null;
 lastReadEvent = Number.isSafeInteger(savedSession.lastReadEvent) ? savedSession.lastReadEvent : undefined;
-if (valid(savedSession.selected)) {
+if (matchTile(world?.rules, savedSession.selected)) {
   const remembered = world?.companies[savedSession.selectedUnit];
   if (remembered?.house === actor) selectedUnit = remembered.id;
   selected = mapView === 'unit' && selectedUnit ? remembered.k : savedSession.selected;
@@ -139,7 +162,9 @@ const chart = world ? new Chart($('map'), pick, (k) => {
 if (chart) {
   chart.showPlotYields = false;
   chart.kingdomAtlas = true;
-  chart.z = matchMedia('(max-width:700px)').matches ? 31 : 35;
+  chart.cameraControl = device.camera;
+  chart.arena = sharedSnapshot?.match;
+  chart.z = Math.max(16, (matchMedia('(max-width:700px)').matches ? 31 : 35) * device.zoom / 100);
   chart.go(selected);
   if (Number.isFinite(savedSession.x) && Number.isFinite(savedSession.y) && selected === savedSession.selected) {
     chart.x = savedSession.x;
@@ -172,6 +197,7 @@ function loadShared(snapshot) {
   house = snapshot.house;
   actor = house.id;
   world = { tick: snapshot.tick, ticksPerSeason: snapshot.ticksPerSeason, weather: snapshot.weather, houses: { [actor]: house },
+    rules: snapshot.rules,
     result: snapshot.result, chapter: snapshot.chapter, roads: snapshot.roads,
     cities: objects(snapshot.cities, 'k'), companies: objects(snapshot.companies, 'id'), outposts: objects(snapshot.outposts, 'k') };
 }
@@ -233,11 +259,12 @@ function mapSnapshot() {
   const horizon = shared ? around(region?.center ?? house.capital, region?.radius ?? 12) :
     new Set([...explored].flatMap((k) => around(k)).concat(around(chart.hit(chart.el.clientWidth / 2, chart.el.clientHeight / 2), 14)));
   const caravans = new Map(tradeState().caravans.map((caravan) => [caravan.k, caravan]));
-  const tiles = [...horizon].map((k) => {
+  const objectives = new Map((sharedSnapshot?.match?.objectives ?? []).map((objective) => [objective.k, objective]));
+  const tiles = [...horizon].filter((k) => matchTile(world.rules, k)).map((k) => {
     const known = explored.has(k);
     const terrain = known ? terrainAt(k) : null;
     const bare = !known && !shared && neighbours(k).some((n) => explored.has(n));
-    const tile = { k, g: terrain?.ground ?? (bare ? ground(k, world.seed) : 'Fog'), v: known };
+    const tile = { k, g: terrain?.ground ?? (bare ? ground(k, world.seed) : 'Fog'), v: known, objective: objectives.has(k) };
     if (!known) return tile;
     tile.rememberedOnly = !visible.has(k);
     const mapped = world.cities[k];
@@ -309,7 +336,7 @@ function availableRoutes(unit) {
   const known = (k) => Object.hasOwn(house.seen, k) && !!terrainAt(k);
   const paths = canAppend(plan) ? marchOptions(from, MAX_WAYPOINTS - plan.length, known, (k) => {
     const occupant = tileUnit(k);
-    return (!known(k) || traversable(unit, k)) && (!occupant || occupant.id === unit.id && from !== unit.k);
+    return matchTile(world.rules, k) && (!known(k) || traversable(unit, k)) && (!occupant || occupant.id === unit.id && from !== unit.k);
   }) : new Map();
   return { from, paths };
 }
@@ -359,7 +386,7 @@ function landingTargets(unit) {
 }
 
 async function pick(k, piece, city = false) {
-  if (!valid(k)) return;
+  if (!matchTile(world.rules, k)) return;
   const unit = tileUnits(k).find((candidate) => candidate.id === piece?.lead?.id) ?? tileUnit(k);
   if (expedition) {
     const ship = world.companies[expedition];
@@ -418,6 +445,7 @@ async function pick(k, piece, city = false) {
 }
 
 function go(k, object, company) {
+  if (!matchTile(world.rules, k)) return;
   chart.go(k);
   document.querySelector('.kingdom-desk').hidden = false;
   clearTargeting();
@@ -444,6 +472,9 @@ function changeLayer(next) {
 
 async function order(command) {
   if (pending) return false;
+  if (device.confirmOrders && ['demobilize', 'war', 'cancel-deal'].includes(command.action) &&
+      !confirm('Подтвердите приказ. Его результат применится сразу после принятия.')) return false;
+  beginSoundAction();
   pending = true;
   try {
     if (shared) {
@@ -453,10 +484,12 @@ async function order(command) {
       save();
     }
     announce();
+    sound(command.action === 'attack' ? 'fight' : 'accept');
     render();
     return true;
   } catch (error) {
     announce(error.message);
+    sound('error');
     return false;
   } finally {
     pending = false;
@@ -569,7 +602,7 @@ function cityQueue(city, recruitOnly = false) {
 }
 
 function buildingIssue(city, kind) {
-  const prerequisite = buildingPrerequisite(house, kind);
+  const prerequisite = buildingPrerequisite(house, kind, world);
   if (prerequisite?.knowledge) return { ...prerequisite, text: 'Нужно знание «' + knowledge[prerequisite.knowledge].label + '».' };
   const slots = citySlots(city, house);
   return prerequisite || (buildings[kind].specialty && slots.used >= slots.max ?
@@ -654,8 +687,10 @@ function cityCard(city) {
     army: ['Набор', recruitment], automation: ['Приоритет', automationCard] };
   const slots = citySlots(city, house);
   const profile = specialization(city);
-  const capitalChoice = city.kind === 'city' && world.cities[house.capital]?.occupiedBy
-    ? '<button data-action="move-capital">Перенести столицу сюда · серебро 60 · древесина 35</button>' : '';
+  const occupiedCapital = city.kind === 'city' && world.cities[house.capital]?.occupiedBy;
+  const capitalChoice = !occupiedCapital ? '' : world.rules?.victory === 'capitals' ?
+    '<p class="description">Места столиц закреплены правилами матча.</p>' :
+    '<button data-action="move-capital">Перенести столицу сюда · серебро 60 · древесина 35</button>';
   return `<p class="description">${settlementTypes[city.kind].label}${profile ? ' · ' + profile : ''}</p><h2>${esc(city.name)}</h2>` +
     facts([['Жители', city.population], ['Свободны', freeWorkers(city)], ['Слоты', slots.used + ' / ' + slots.max]]) +
     capitalChoice +
@@ -823,7 +858,9 @@ function unitCard(unit) {
   const paths = unit.path ? '<p class="description">Специализация · ' + companyPaths[unit.path].label + '</p>' :
     unit.experience >= 4 ? '<h3>Специализация</h3>' + Object.entries(companyPaths).map(([kind, option]) =>
       `<button data-action="company-path" data-kind="${kind}">${option.label}</button><p class="description">${option.detail}</p>`).join('') : '';
-  return overview + cargo + scoutControls(unit) + actions + queue + '<details id="unit-detail"><summary>Подробности и построение</summary>' +
+  const help = shared && type.canAutoScout ? '<a class="kingdom-guide" href="' +
+    esc(rulebook('scout', { unit: unit.id })) + '">Справка о разведчиках</a>' : '';
+  return overview + cargo + scoutControls(unit) + actions + help + queue + '<details id="unit-detail"><summary>Подробности и построение</summary>' +
     facts([['Атака', type.attack], ['Защита', type.defence], ['Опыт', unit.experience], ['Содержание', type.upkeep],
       ['Строй', formations[unit.formation].label], ['Командир', house.heroes?.[unit.commander]?.name || 'Свободно']]) +
     '<div class="actions">' + Object.entries(formations).map(([kind, form]) =>
@@ -833,8 +870,13 @@ function unitCard(unit) {
 }
 
 let showPlotBuilding = false;
+const objectiveState = { own: 'Под вашим контролем', opponent: 'Занят противником', contested: 'Оспаривается',
+  unknown: 'Вне обзора', neutral: 'Свободен' };
 function landCard(k) {
-  if (!house.seen[k]) return '<h2>Неизведанная земля</h2><p class="description">Подведите разведчиков, чтобы открыть местность.</p>';
+  const objective = sharedSnapshot?.match?.objectives?.find((item) => item.k === k);
+  const label = objective ? '<p class="description">' + esc(objective.name) + ' · ' + objectiveState[objective.control] + '</p>' : '';
+  if (!house.seen[k]) return '<h2>' + (objective ? esc(objective.name) : 'Неизведанная земля') + '</h2>' +
+    '<p class="description">Подведите разведчиков, чтобы открыть местность.</p>';
   const localTerrain = terrainAt(k);
   if (!localTerrain) return '<h2>Земля</h2><p class="description">Загружается участок карты.</p>';
   const { resource: deposit, ground: terrain, sacred: site } = localTerrain;
@@ -869,7 +911,10 @@ function landCard(k) {
   const claimButton = territorialClaim ? '<details><summary>Пограничный спор</summary>' +
     '<p class="description">Объявите войну за этот аванпост. Удерживайте его снабжённой дружиной шесть игровых часов для присоединения и заключения мира.</p>' +
     '<button data-action="war" data-goal="' + k + '" data-target="' + esc(post.house) + '">Объявить пограничную войну</button></details>' : '';
-  return `<p class="description">${rights} · ${col(k)} / ${row(k)}</p><h2>${esc(heading)}</h2>` +
+  const help = shared && (deposit === 'Iron' || post?.kind === 'mine') ?
+    '<a class="kingdom-guide" href="' + esc(rulebook('iron', { tile: k })) + '">Справка о железной шахте</a>' : '';
+  const secondaryDeposit = deposit === 'Iron' && site && !project ? '<h3>Железное месторождение</h3>' : '';
+  return `<p class="description">${rights} · ${col(k)} / ${row(k)}</p><h2>${esc(heading)}</h2>` + label + secondaryDeposit + help +
     income + (post?.supply !== undefined ? facts([['Снабжение', post.supply + '%']]) : '') +
     (post?.damaged && post.house === actor && !post.occupiedBy ? '<p class="description">Повреждён · добыча вдвое меньше</p>' +
       `<button data-action="repair-post" ${canPay(house.stock, repairQuote()) ? '' : 'disabled'}>
@@ -969,8 +1014,14 @@ function seasonResult() {
   const ranking = world.result?.ranking;
   if (!ranking?.length) return '';
   const awards = world.result.awards ?? [];
-  return '<h3>Итоги сезона</h3><ol class="saga">' + ranking.map((item) =>
-    `<li><strong>${esc(item.name)}</strong> · ${item.glory} славы · ${esc(item.title)}</li>`).join('') + '</ol>' +
+  const match = world.result.match;
+  const winners = match && ranking.filter(({ id }) => match.players.includes(id)).map(({ name }) => name).join(', ');
+  const merit = match?.mode === 'straits' ? 'проливы' : match?.mode === 'capitals' ? 'столицы' : 'слава';
+  return '<h3>' + (match ? 'Итоги матча' : 'Итоги сезона') + '</h3>' +
+    (winners ? '<p class="description">' + (match.winners?.length > 1 ? 'Первое место разделили' : 'Победа') + ' · ' +
+      esc(winners) + '. ' + esc(lobbyOptions.victory[match.mode]) + '.</p>' : '') +
+    '<ol class="saga">' + ranking.map((item) =>
+    `<li${item.rank ? ' value="' + item.rank + '"' : ''}><strong>${esc(item.name)}</strong> · ${match ? merit + ' ' + item.matchScore : item.glory + ' славы'} · ${esc(item.title)}</li>`).join('') + '</ol>' +
     (awards.length ? '<h3>Отличия сезона</h3><ul class="saga">' + awards.map((item) =>
       `<li><strong>${esc(item.title)}</strong> · ${esc(item.names.join(', '))}</li>`).join('') + '</ul>' : '');
 }
@@ -1063,6 +1114,11 @@ function contractsCard(trade) {
 
 function diplomacyCard() {
   const known = contacts();
+  if (!matchPolicy(world, 'diplomacy')) return '<p class="description">' + (world.rules.diplomacy === 'teams' ?
+    'Альянсы закреплены на весь матч. Члены одного альянса помогают друг другу и сражаются с другим альянсом.' :
+    'Договоры и перемирия отключены. Остальные участники — противники.') + '</p>' +
+    (known.length ? '<ul class="trade-list">' + known.map((contact) =>
+      '<li><strong>' + esc(contact.name) + '</strong> · ' + (contact.pact?.accepted ? 'Союзник' : 'Противник') + '</li>').join('') + '</ul>' : '');
   if (!known.length) return '<p class="description">Разведайте чужие земли, чтобы познакомиться с соседями.</p>';
   return '<ul class="trade-list">' + known.map((contact) => {
     const action = !contact.atWar ? 'war' : contact.truce && contact.truce !== actor ? 'accept-truce' : 'offer-truce';
@@ -1095,6 +1151,7 @@ function commerceCard() {
 }
 
 function pantheonCard() {
+  if (!matchPolicy(world, 'mythology')) return '<h2>Пантеон</h2><p class="description">Мифология выключена правилами матча.</p>';
   const pantheon = pantheonOf(house);
   const active = Object.keys(gods).filter((kind) => blessing(world, house, kind)).length;
   const offer = (kind, god) => {
@@ -1115,6 +1172,18 @@ function pantheonCard() {
     Object.entries(gods).map(([key, god]) => offer(key, god)).join('') +
     (relics.length ? '<h3>Реликвии</h3>' + relics.map((relic) =>
       `<section class="study"><strong>${esc(relic.name)}</strong><p class="description">${esc(relic.description)}</p></section>`).join('') : '');
+}
+
+function matchBriefing() {
+  if (!world.rules?.mapType) return '';
+  const mode = world.rules.victory, control = sharedSnapshot?.match;
+  const task = { straits: 'Удерживайте два пролива снабжёнными дружинами 20 минут.',
+    capitals: 'Захватите все исходные столицы противников.', fame: 'Наберите больше славы к завершению матча.' }[mode];
+  const held = control?.heldSeconds ? '<p class="description">Удержание · ' + duration(control.heldSeconds * 1000) + ' / 20 мин.</p>' : '';
+  const targets = control?.objectives?.length ? '<ul class="trade-list daily-list">' + control.objectives.map((objective) =>
+    '<li><strong>' + esc(objective.name) + '</strong><p class="description">' + objectiveState[objective.control] + '</p>' +
+    '<button data-locate="' + objective.k + '" data-object="land">К проливу</button></li>').join('') + '</ul>' : '';
+  return '<section class="study"><h3>' + esc(lobbyOptions.victory[mode]) + '</h3><p class="description">' + task + '</p>' + held + targets + '</section>';
 }
 
 function kingdomCard() {
@@ -1144,7 +1213,7 @@ function kingdomCard() {
     ...scouts.slice(0, 3).map((unit) => '<li><strong>' + esc(unit.name || companies[unit.kind].label) +
       '</strong><p class="description">' + esc(unit.autoScout.reason) + '</p>' + unitLink(unit) + '</li>'),
   ];
-  return '<h2>Королевство</h2>' + (newEvents.length ? '<button data-action="visit-events">С прошлого визита · ' + newEvents.length + '</button>' : '') +
+  return '<h2>Королевство</h2>' + matchBriefing() + (newEvents.length ? '<button data-action="visit-events">С прошлого визита · ' + newEvents.length + '</button>' : '') +
     '<h3>Требуют решения</h3>' + (decisions.length ? '<ul class="trade-list daily-list">' + decisions.join('') + '</ul>' :
       '<p class="description">Срочных дел нет.</p>') +
     '<h3>Ближайшие завершения</h3>' + (next.length ? '<ul class="trade-list daily-list">' + next.slice(0, 5).map((row) =>
@@ -1221,9 +1290,15 @@ function render() {
   forecast = shared ? sharedSnapshot.forecast : resourceForecast(world, house);
   bookResources();
   const season = world.weather ?? forecast.season.label;
-  const day = shared ? 'День ' + (Math.floor(world.tick / 24) + 1) + ' / 30' : 'Час ' + (world.tick + 1) + ' · ×' + trainingSpeed;
+  const match = Boolean(world.rules?.mapType);
+  const entry = sharedSnapshot;
+  const days = Number.isFinite(entry?.end) ? Math.ceil((entry.end - entry.started) / (24 * HOUR)) : 30;
+  const today = Number.isFinite(entry?.started) ? Math.floor((clockNow() - entry.started) / (24 * HOUR)) + 1 :
+    Math.floor(world.tick / 24) + 1;
+  const running = match && !world.result ? 'До конца <span data-eta="' + entry.end + '">' + duration(entry.end - clockNow()) + '</span>' :
+    shared ? 'День ' + Math.max(1, Math.min(days, today)) + ' / ' + days : 'Час ' + (world.tick + 1) + ' · ×' + trainingSpeed;
   $('season').innerHTML = `<i aria-hidden="true">${seasonMarks[season] ?? '◈'}</i><span><b>${esc(season)}</b>
-    <small>${world.result ? 'Сезон завершён' : day}</small></span>`;
+    <small>${world.result ? match ? 'Матч завершён' : 'Сезон завершён' : running}</small></span>`;
   $('season').title = world.chapter ?? '';
   const currentNav = { kingdom: 'kingdom-nav', commerce: commerceTab === 'diplomacy' ? 'diplomacy-nav' : 'commerce',
     army: 'army-nav', development: 'development', pantheon: 'pantheon' }[view] ?? 'map-nav';
@@ -1233,13 +1308,16 @@ function render() {
   const returnUnit = $('return-unit');
   returnUnit.hidden = previousUnit?.house !== actor;
   returnUnit.disabled = view === 'unit' && currentUnit()?.id === lastUnit;
-  if (previousUnit) returnUnit.title = 'Вернуться · ' + (previousUnit.name || companies[previousUnit.kind].label) + ' · F';
-  const latest = house.events[0];
+  if (previousUnit) returnUnit.title = 'Вернуться · ' + (previousUnit.name || companies[previousUnit.kind].label) +
+    ' · ' + device.keys['return-unit'];
+  const latest = house.events.find((event) => permittedNotification(event.kind));
   const eventTitles = { founding: 'Новости королевства', war: 'Военные события', battle: 'Бой на границе',
-    season: 'Новое время года', myth: 'Священные события', trade: 'Торговля', diplomacy: 'Дипломатия' };
+    season: world.result ? (match ? 'Итоги матча' : 'Итоги сезона') : 'Новое время года',
+    incident: 'События королевства', myth: 'Священные события', trade: 'Торговля', diplomacy: 'Дипломатия' };
   $('event-heading').textContent = eventTitles[latest?.kind] ?? 'События';
-  $('event-teaser').textContent = latest?.text ?? '';
-  $('open-journal').toggleAttribute('data-unread', !!house.events[0] && house.events[0].id !== lastReadEvent);
+  $('event-teaser').textContent = device.textAlerts ? latest?.text ?? '' : '';
+  $('events').hidden = !latest;
+  $('open-journal').toggleAttribute('data-unread', !!latest && latest.id !== lastReadEvent);
   const panel = $('selection');
   const detail = $('unit-detail')?.open;
   const current = document.activeElement;
@@ -1261,6 +1339,32 @@ function render() {
 
 function renderPractice() {
   const guide = $('practice-guide');
+  if (trainingLesson) {
+    const lesson = lessonObjective(world, house);
+    if (!lesson) return;
+    guide.hidden = practiceHidden;
+    $('practice-task').textContent = lesson.title + ' · ' + (lesson.done ? 'Выполнено.' :
+      world.result ? 'Учебное время истекло.' : lesson.detail);
+    $('practice-action').textContent = lesson.done ? 'К книге знаний' : world.result ? 'Начать заново' : lesson.next.label;
+    if (lesson.done) {
+      try { localStorage.setItem('asgard.lobby.lesson.' + trainingLesson, 'done'); } catch {}
+      practiceAction = () => { location.href = '/#book/lessons'; };
+    } else if (world.result) {
+      practiceAction = () => {
+        try { localStorage.removeItem(storageKey); localStorage.removeItem(sessionKey()); } catch {}
+        location.reload();
+      };
+    } else {
+      practiceAction = () => {
+        const { next } = lesson;
+        if (next.pane) { openPane(next.pane, next.tab); return; }
+        if (next.city) cityTab = next.city;
+        go(next.tile, next.city ? 'city' : next.unit ? 'unit' : 'land', next.unit);
+      };
+    }
+    $('practice-action').hidden = false;
+    return;
+  }
   const firstBattle = progressOf(house).deeds.some((item) => item.deed.startsWith('victory-'));
   guide.hidden = practiceHidden || !!world.result || (shared && firstBattle);
   if (guide.hidden) return;
@@ -1625,10 +1729,8 @@ $('close-desk').onclick = () => {
 document.addEventListener('keydown', (event) => {
   if (!chart || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target.closest('input, select, textarea, [contenteditable]') ||
       document.querySelector('dialog[open]')) return;
-  const shortcuts = { KeyM: 'map-nav', KeyC: 'kingdom-nav', KeyE: 'commerce', KeyA: 'army-nav',
-    KeyD: 'diplomacy-nav', KeyK: 'development', KeyG: 'pantheon', KeyF: 'return-unit' };
   const item = shortcuts[event.code];
-  if (item) { event.preventDefault(); $(item).click(); }
+  if (item && $(item)) { event.preventDefault(); $(item).click(); }
   if (event.key === 'Escape' && (marching || attacking || expedition)) {
     clearTargeting();
     announce();
@@ -1730,11 +1832,39 @@ if (chart) {
     showMarchPreview(null);
     chart.draw();
   });
-  refreshHints = installKingdomHints(() => ({ chart, world, house, forecast, actor, terrainAt, rightsAt, selected, currentUnit,
+  refreshHints = installKingdomHints(() => ({ disabled: !device.hints, chart, world, house, forecast, actor, terrainAt, rightsAt, selected, currentUnit,
     attackTargets, targeting: Boolean(marching || attacking || expedition) }));
   if (matchMedia('(max-width: 700px)').matches)
-    setDeskSize(deskSizes.includes(savedSession.deskSize) ? savedSession.deskSize : 'compact');
-  if (!shared) {
+    setDeskSize(deskSizes.includes(savedSession.deskSize) ? savedSession.deskSize : device.density === 'expanded' ? 'half' : 'compact');
+  deviceChanges.addEventListener('change', ({ detail }) => {
+    device = detail;
+    shortcuts = mapShortcuts(device);
+    chart.cameraControl = device.camera;
+    if (matchMedia('(max-width: 700px)').matches) setDeskSize(device.density === 'expanded' ? 'half' : 'compact');
+    render();
+  });
+  if (client) fetch('/api/lobby-account/settings', { credentials: 'same-origin', cache: 'no-store' }).then(async (reply) => {
+    if (!reply.ok) return;
+    const preferences = await reply.json();
+    accountPreferences(preferences);
+    applyCosmetics(preferences.cosmetics);
+    number = new Intl.NumberFormat(supportedLocale(preferences.locale), { maximumFractionDigits: 2 });
+    render();
+  }).catch(() => {});
+  if (shared) {
+    const scope = '?world=' + encodeURIComponent(worldId);
+    $('lobby-management').href = '/lobby#realm/overview' + scope;
+    $('lobby-management').hidden = false;
+    $('open-encyclopedia').href = '/lobby#guide/encyclopedia' + scope;
+    const company = linkedUnit && world.companies[linkedUnit];
+    if (company?.house === actor) go(company.k, 'unit', company.id);
+    else if (linkedCity !== undefined && world.cities[linkedCity]?.house === actor) {
+      if (cityTabs.includes(navigation.get('tab'))) cityTab = navigation.get('tab');
+      go(linkedCity, 'city');
+    } else if (linkedTile !== undefined) go(linkedTile, 'land');
+    if (navigation.get('pane') === 'pantheon') openPane('pantheon');
+    if (navigation.get('pane') === 'saga' || world.result?.match) { developmentTab = 'saga'; openPane('development'); }
+  } else {
     setInterval(runTrainingClock, 1000);
     document.addEventListener('visibilitychange', runTrainingClock);
   }
@@ -1747,10 +1877,18 @@ if (client && chart) {
     if (document.hidden || (formActive && !pending)) { deferredSnapshot = snapshot; return; }
     deferredSnapshot = undefined;
     const newSeason = snapshot.season !== sharedSnapshot.season;
+    const newest = house.events[0]?.id ?? 0;
+    const notificationCues = { war: 'alarm', battle: 'alarm', completion: 'build', construction: 'build', trade: 'trade' };
+    const matchFinished = !sharedSnapshot.result && Boolean(snapshot.result?.match);
     const followed = view === 'unit' ? currentUnit()?.id : null;
     const changed = snapshot.revision !== sharedSnapshot.revision ||
       snapshot.region?.center !== sharedSnapshot.region?.center;
     loadShared(snapshot);
+    if (!newSeason) {
+      const recent = house.events.find((event) => event.id > newest && Object.hasOwn(notificationCues, event.kind) &&
+        permittedNotification(event.kind));
+      if (recent) sound(notificationCues[recent.kind], 'alerts');
+    }
     if (changed) inspection = undefined;
     if (newSeason) {
       view = 'city';
@@ -1767,7 +1905,8 @@ if (client && chart) {
       selectedUnit = undefined;
       clearTargeting();
     }
-    render();
+    if (matchFinished) { developmentTab = 'saga'; openPane('development'); }
+    else render();
   };
   const resume = () => {
     if (deferredSnapshot) updateSnapshot(deferredSnapshot);

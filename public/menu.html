@@ -1,71 +1,47 @@
 <!doctype html>
-<html lang="ru" data-interface="hall">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#f7eedc" />
-    <meta name="asgard-edition" content="hall" />
-    <meta name="referrer" content="same-origin" />
-    <title>Асгард Онлайн — Главное меню</title>
-    <link rel="icon" href="/favicon.svg" />
-    <link rel="stylesheet" href="/menu.css" />
-    <link rel="stylesheet" href="/settings.css" />
-    <link rel="stylesheet" href="/actions.css" />
-    <link rel="stylesheet" href="/interface.css" />
-    <link rel="stylesheet" href="/parchment.css" />
-    <script type="module" src="/visit.mjs"></script>
-  </head>
-  <body class="at-gate">
-    <main>
-      <div id="hall-home">
-        <div class="chart-print" aria-hidden="true">
-          <div class="chart-frame"></div>
-          <div class="wind-rose"><span>С</span><i></i></div>
-        </div>
-        <h1 class="atlas-brand" aria-label="Асгард Онлайн">
-          <span class="house-standard" aria-hidden="true"></span>
-          <span class="brand-type"><span>Асгард</span><small>Онлайн</small></span>
-        </h1>
-        <nav id="sections" aria-label="Главное меню">
-          <a id="gate-resume" class="atlas-entry" hidden><span class="house-seal seal-house" aria-hidden="true"></span>
-            <span class="entry-copy"><strong>Продолжить игру</strong><small></small></span></a>
-          <a class="atlas-entry" href="/kingdom" aria-labelledby="gate-learn" aria-describedby="hint-learn">
-            <span class="house-seal seal-book" aria-hidden="true"></span>
-            <span class="entry-copy"><strong id="gate-learn">Тренировка</strong><small id="hint-learn">Освой земли, собери дружину и пройди сезон</small></span>
-          </a>
-          <a class="atlas-entry" href="/#worlds" aria-labelledby="gate-worlds" aria-describedby="hint-worlds">
-            <span class="house-seal seal-ship" aria-hidden="true"></span>
-            <span class="entry-copy"><strong id="gate-worlds">Миры</strong><small id="hint-worlds">Мидгард и классические сезоны</small></span>
-          </a>
-          <a class="atlas-entry honour-entry" href="/#honour" aria-labelledby="gate-honour" aria-describedby="hint-honour">
-            <span class="house-seal seal-crown" aria-hidden="true"></span>
-            <span class="entry-copy"><strong id="gate-honour">Зал славы</strong><small id="hint-honour">Десять лучших домов каждой лиги</small></span>
-          </a>
-          <a class="atlas-entry" href="/#profile" aria-labelledby="gate-profile" aria-describedby="hint-profile">
-            <span class="house-seal seal-house" aria-hidden="true"></span>
-            <span class="entry-copy"><strong id="gate-profile">Мой профиль</strong><small id="hint-profile">Владения и результаты дома</small></span>
-          </a>
-          <a class="atlas-entry" href="/#settings" aria-labelledby="gate-settings" aria-describedby="hint-settings">
-            <span class="house-seal seal-settings" aria-hidden="true"></span>
-            <span class="entry-copy"><strong id="gate-settings">Настройки</strong><small id="hint-settings">Оформление карты</small></span>
-          </a>
-        </nav>
-      </div>
-      <div id="section-view" hidden>
-        <header class="mast">
-          <a class="atlas-action action-back" href="/#home">Главное меню</a>
-          <span id="identity"></span>
-        </header>
-        <nav id="hall-sections" aria-label="Разделы главного меню">
-          <a href="/#worlds">Миры</a><a href="/#honour">Зал славы</a><a href="/#profile">Профиль</a><a href="/#settings">Настройки</a>
-        </nav>
-        <div class="landscape">
-          <div><h1 id="page-title" tabindex="-1"></h1><p id="world-intro"></p></div>
-        </div>
-        <section id="content" aria-labelledby="page-title"></section>
-      </div>
-      <p id="feedback" role="status" hidden></p>
-    </main>
-    <script type="module" src="/menu.mjs"></script>
-  </body>
+<html lang="ru" data-scope="lobby">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F8F1E2">
+  <title>Асгард Онлайн — Главное меню</title>
+  <meta name="asgard-edition" content="hall">
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/live-lobby.css">
+  <link rel="stylesheet" href="/live-lobby-account.css">
+  <link rel="stylesheet" href="/live-lobby-realm.css">
+  <link rel="stylesheet" href="/lobby-preferences.css">
+</head>
+<body>
+  <a class="skip" href="#main">К содержанию</a>
+  <div class="shell">
+    <aside class="rail" aria-label="Навигация">
+      <a href="#continue" class="brand" aria-label="Асгард Онлайн · Лобби">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span><b>Асгард</b><small>Онлайн</small></span>
+      </a>
+      <nav id="rail-nav" aria-label="Разделы"></nav>
+      <div class="rail-foot" id="rail-foot"></div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <div class="top-context" id="context"></div>
+        <a href="#sagas/profile" class="account-chip" id="account-chip"></a>
+      </header>
+      <main id="main" tabindex="-1">
+        <header class="heading" id="heading"></header>
+        <div id="surface"></div>
+      </main>
+    </div>
+  </div>
+  <nav class="phone-nav" id="phone-nav" aria-label="Основные разделы"></nav>
+  <dialog id="navigation" aria-labelledby="navigation-title">
+    <div class="split"><h2 id="navigation-title">Разделы</h2><form method="dialog"><button class="dismiss" aria-label="Закрыть разделы">×</button></form></div>
+    <nav id="navigation-links" aria-label="Все разделы"></nav>
+    <div id="navigation-footer"></div>
+  </dialog>
+  <div class="notice" role="status" id="notice"></div>
+  <noscript>Для входа в Асгард включите JavaScript в браузере.</noscript>
+  <script type="module" src="/live-lobby.mjs"></script>
+</body>
 </html>

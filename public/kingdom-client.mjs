@@ -6,10 +6,12 @@ const randomRequest = () => Array.from(globalThis.crypto.getRandomValues(new Uin
   (byte) => byte.toString(16).padStart(2, '0')).join('');
 
 export class KingdomClient {
-  constructor({ fetch = globalThis.fetch.bind(globalThis), clock = Date.now, requestId = randomRequest } = {}) {
+  constructor({ fetch = globalThis.fetch.bind(globalThis), clock = Date.now, requestId = randomRequest, world, visit } = {}) {
     this.fetch = fetch;
     this.clock = clock;
     this.requestId = requestId;
+    this.world = world;
+    this.visit = visit;
     this.viewport = { center: undefined, radius: defaultRadius };
     this.generation = 0;
     this.offset = 0;
@@ -17,7 +19,9 @@ export class KingdomClient {
   }
 
   async request(kind, { query = {}, body } = {}) {
-    const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined));
+    const visit = globalThis.document?.hidden ? undefined : this.visit;
+    const params = new URLSearchParams(Object.entries({ world: this.world, visit, ...query })
+      .filter(([, value]) => value !== undefined));
     const response = await this.fetch(prefix + kind + (params.size ? '?' + params : ''), {
       signal: AbortSignal.timeout(timeout), credentials: 'same-origin', cache: 'no-store',
       ...(body === undefined ? {} : {

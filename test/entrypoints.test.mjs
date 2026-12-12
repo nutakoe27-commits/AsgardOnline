@@ -28,7 +28,11 @@ test('the hall opens the kingdom client and classic bookmarks keep their own URL
   const port = line.match(/^Asgard Online on port (\d+)$/)?.[1];
   assert.ok(port);
   const origin = 'http://127.0.0.1:' + port;
-  const menu = await (await fetch(origin + '/')).text();
+  const lobby = await (await fetch(origin + '/')).text();
+  assert.match(lobby, /id="rail-nav"/);
+  assert.match(lobby, /src="[^"]+\/live-lobby\.mjs"/);
+  assert.match(await (await fetch(origin + '/lobby')).text(), /id="rail-nav"/);
+  const menu = await (await fetch(origin + '/?legacy=1')).text();
   const launchers = menu.match(/<nav id="sections"[^>]*>([\s\S]*?)<\/nav>/)[1];
   assert.deepEqual([...launchers.matchAll(/href="([^"]+)"/g)].map(match => match[1]),
     ['/kingdom', '/#worlds', '/#honour', '/#profile', '/#settings']);
