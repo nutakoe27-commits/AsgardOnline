@@ -38,6 +38,11 @@ function landscape(world) {
     '</div><span>' + esc(world.player.name) + '</span></div>';
 }
 
+function arrivalBadge(arrival) {
+  if (!arrival || !arrival.protectedUntil && !arrival.boostPercent && !arrival.finale) return '';
+  return badge(arrival.finale ? 'Участник финала' : arrival.protectedUntil ? 'Прибывший клан' : 'Догоняющее развитие', 'good');
+}
+
 function renderContinue(tab, { catalogue: data }, context) {
   const world = data.resume;
   if (!data.account) return '<section class="panel stack welcome"><h2>Войдите в Асгард</h2><p>Здесь появятся ваши миры, приказы и события с последнего визита.</p>' +
@@ -75,7 +80,8 @@ function renderContinue(tab, { catalogue: data }, context) {
     '<div class="resume-info"><p class="eyebrow">' + (world.visited ? 'Последний посещённый мир' : 'Активный мир') + '</p><h2>' +
     esc(player.name) + '</h2><p class="muted">' + esc(world.title) + ' · сезон ' + world.season +
     '<span class="phone-season">' + esc(title + ' · ' + remaining(world.end - data.now)) + '</span></p>' +
-    (player.title ? facts([['Титул', esc(player.title)], ['Место в рейтинге', player.rank + ' из ' + world.count]]) : '') +
+    arrivalBadge(player.arrival) +
+    (player.title ? facts([['Титул', esc(player.title)], ...(player.rank ? [['Место в рейтинге', player.rank]] : [])]) : '') +
     '<div class="toolbar">' + open(world) + link('Выбрать мир', 'worlds/mine') + '</div></div></section>' +
     '<section class="panel stack season-card"><h2>Сезон в мире «' + esc(world.title) + '»</h2><p>' + esc(title) + ' ' +
     remaining(world.end - data.now) + '</p>' + (world.mode !== 'private' ?
@@ -91,21 +97,42 @@ function preregister(world, account) {
     (world.booked ? 'Отменить запись' : 'Записаться') + '</button></form>' : link('Войти для записи', 'account/login', 'primary');
 }
 
-function worldCard(world, data, kind) {
+function entryTerms(entry) {
+  if (!entry.eligible) return '<p>' + esc(entry.reason) + '</p>';
+  const packageDetails = [
+    ['Поселения', entry.settlements], ['Жители', entry.population], ['Дружины', entry.companies],
+    ...(entry.buildings.length ? [['Постройки в столице', esc(entry.buildings.join(', '))]] : []),
+    ...(entry.outposts.length ? [['Аванпосты', esc(entry.outposts.join(', '))]] : []),
+    ...(entry.knowledge.length ? [['Открытые знания', esc(entry.knowledge.join(', '))]] : []),
+    ['Запасы', esc(entry.supply)],
+    ['Защита', entry.phase === 'finale' ? 'До конца сезона' : Math.ceil(entry.protectionHours) + ' ч'],
+  ];
+  return '<div class="entry-package">' + facts(packageDetails) + '</div>' + (entry.boostMaxPercent ?
+    '<p>Базовое хозяйство и знания развиваются быстрее до 72 часов. Размер поддержки зависит от развития клана и других участников.</p>' : '') +
+    (entry.phase === 'finale' ? '<p>Откроются финальные испытания и PvE. Клан участвует вне общего рейтинга.</p>' : '');
+}
+
+function worldCard(world, data, kind, details = false) {
   const upcoming = kind === 'upcoming';
   const fragment = 'worlds/' + (upcoming ? 'next-' : 'world-') + world.id;
   const canPlay = data.account && (world.accessible || world.player && !world.finished);
+  const entry = !upcoming && world.entry;
+  const actions = (upcoming ? preregister(world, data.account) : entry?.eligible && !world.player ?
+    link('Условия высадки', fragment, 'primary') : canPlay ? open(world) :
+      entry?.phase === 'registration' && !world.finished ? link('Следующий сезон', 'worlds/next-' + world.id, 'primary') : '') +
+    (!upcoming && canPlay && world.engine === 'kingdom' && world.player ?
+      link('Управление', scoped('realm/overview', world.id)) : '');
+  const more = entry?.eligible && !world.player ? '' : link('Подробнее', fragment);
   return '<article class="panel stack"><div class="world-art ' + (art[world.mode] || art.classic) + '" aria-hidden="true"></div>' +
     '<div class="split"><h2>' + esc(world.title) + '</h2>' +
     (world.booked ? badge('Вы записаны', 'good') : world.player ? badge('Ваш мир', 'good') : '') + '</div>' +
     '<p class="muted">' + esc(format(world)) + ' · сезон ' + world.season + '</p>' +
+    (entry ? '<div class="entry-phase"><strong>' + esc(entry.label) + '</strong><span>День ' + entry.day + ' / ' +
+      entry.totalDays + '</span><progress aria-label="День сезона" value="' + entry.day + '" max="' + entry.totalDays + '"></progress></div>' : '') +
     facts([['Участники', world.count + ' / ' + world.limit], ['Экономика', '×' + world.speed], ['Движение', '×' + world.movement],
       ['Длительность', remaining(world.end - world.start)]]) +
     '<div class="split"><p>' + (upcoming ? 'Открытие ' + date(world.start) : 'До конца ' + remaining(world.end - data.now)) + '</p>' +
-    '<div class="toolbar">' + link('Подробнее', fragment) + (upcoming ? preregister(world, data.account) : canPlay ? open(world) : '') +
-    (!upcoming && canPlay && world.engine === 'kingdom' && world.player ?
-      link('Управление', scoped('realm/overview', world.id)) : '') +
-    '</div></div></article>';
+    (details ? '' : '<div class="toolbar">' + more + actions + '</div>') + '</div></article>';
 }
 
 function worldDetails(world, data, upcoming) {
@@ -114,14 +141,29 @@ function worldDetails(world, data, upcoming) {
   const victory = ruleValues[rules?.victory] || 'Место по славе в конце сезона';
   const fields = [['Карта', ruleValues[rules?.mapType] || 'Северный атлас'], ['Размер', ruleValues[rules?.size] || 'Общий мир'],
     ['Условия победы', victory], ['Дипломатия', ruleValues[rules?.diplomacy] || 'По правилам сезона']];
-  const entry = upcoming ? preregister(world, data.account) : !data.account ? link('Войти', 'account/login', 'primary') :
-    world.accessible || world.player && !world.finished ? open(world) : '<p>Высадка сейчас закрыта. Проверьте раздел «Скоро открытие».</p>';
+  const entry = upcoming ? preregister(world, data.account) :
+    world.accessible || world.player && !world.finished ?
+      (data.account ? open(world) : link('Войти', 'account/login', 'primary')) :
+      data.upcoming.some(({ id }) => id === world.id) ?
+        link('Запись на следующий сезон', 'worlds/next-' + world.id, 'primary') : '<p>Высадка сейчас закрыта.</p>';
   return '<div class="stack"><div>' + link('К списку миров', upcoming ? 'worlds/upcoming' : 'worlds/open') +
-    '</div><div class="grid-2">' + worldCard(world, data, upcoming ? 'upcoming' : '') +
-    '<section class="panel stack"><h2>Правила · ' + esc(world.title) + '</h2>' + facts(fields.map(([label, value]) => [label, esc(value)])) +
+    '</div><div class="grid-2 world-details">' + worldCard(world, data, upcoming ? 'upcoming' : '', true) +
+    '<section class="panel stack"><h2>Правила · ' + esc(world.title) + '</h2>' +
+    (!upcoming && world.entry && !world.player ? '<h3>Условия высадки</h3>' + entryTerms(world.entry) : '') +
+    '<div class="toolbar">' + entry + (!upcoming && world.entry ?
+      link('Текущий рейтинг', 'worlds/observe-' + world.id) : '') + '</div>' +
+    facts(fields.map(([label, value]) => [label, esc(value)])) +
     (world.player?.politics != null ? '<p>Текущие войны вашего дома · ' + world.player.politics + '</p>' :
       '<p class="muted">Политические сведения открываются в пределах разведанной карты после высадки.</p>') +
-    '<div>' + entry + '</div></section></div></div>';
+    '</section></div></div>';
+}
+
+function watchSeason(world, ranking) {
+  return '<section class="panel stack"><h2>' + esc(world.title) + ' · сезон ' + ranking.season + '</h2>' +
+    link('Условия вступления', 'worlds/world-' + world.id) +
+    (ranking.rows.length ? table(['Дом', 'Титул', 'Слава'], ranking.rows.map((row) =>
+      [esc(row.name), esc(row.title), esc(row.glory)]), 'Текущий рейтинг') : '<p>В этом сезоне пока нет участников рейтинга.</p>') +
+    '</section>';
 }
 
 function archiveView(data, tab) {
@@ -138,12 +180,14 @@ function archiveView(data, tab) {
     link('Итоги сезона', 'worlds/archive-' + item.world + '-' + item.season) + '</div></section>').join('') + '</div>';
 }
 
-function renderWorlds(tab, { catalogue: data }) {
+function renderWorlds(tab, { catalogue: data, ranking, observed }) {
+  if (ranking && observed) return watchSeason(observed, ranking);
   if (tab === 'archive' || tab.startsWith('archive-')) return archiveView(data, tab);
   if (tab.startsWith('world-')) return worldDetails(data.worlds.find(({ id }) => id === tab.slice(6)), data, false);
   if (tab.startsWith('next-')) return worldDetails(data.upcoming.find(({ id }) => id === tab.slice(5)), data, true);
   const items = tab === 'upcoming' ? data.upcoming : tab === 'mine' ? data.worlds.filter((world) => world.player) :
-    data.worlds.filter((world) => world.accessible && world.mode !== 'private');
+    data.worlds.filter((world) => world.mode !== 'private' && (world.accessible ||
+      world.entry?.phase === 'registration' && !world.finished));
   return items.length ? '<div class="grid-2">' + items.map((item) => worldCard(item, data, tab)).join('') + '</div>' :
     '<section class="panel stack"><h2>' + (tab === 'mine' ? 'У вас пока нет миров' : 'Миров в этом списке пока нет') + '</h2>' +
     link('Открытые миры', 'worlds/open') + '</section>';
@@ -152,6 +196,12 @@ function renderWorlds(tab, { catalogue: data }) {
 export function worldPages() {
   return {
     continue: { title: 'Продолжить игру', render: renderContinue },
-    worlds: { title: 'Миры', tabs: [['mine','Мои миры'],['open','Открытые миры'],['upcoming','Скоро открытие'],['archive','Архив']], render: renderWorlds },
+    worlds: { title: 'Миры', tabs: [['mine','Мои миры'],['open','Открытые миры'],['upcoming','Скоро открытие'],['archive','Архив']],
+      async load(api, tab, { catalogue }) {
+        const observed = tab.startsWith('observe-') && catalogue.worlds.find((world) =>
+          world.id === tab.slice(8) && world.entry);
+        const ranking = observed && await api('/api/kingdom/leaders?world=' + encodeURIComponent(observed.id));
+        return { catalogue, ranking, observed };
+      }, render: renderWorlds },
   };
 }

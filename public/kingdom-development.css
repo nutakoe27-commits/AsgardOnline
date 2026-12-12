@@ -1,0 +1,33 @@
+.title-ladder { list-style: none; display: grid; gap: 8px; padding: 0; }
+.title-ladder > li { margin: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 5px;
+  border-inline-start: 4px solid var(--line); min-width: 0; }
+.title-ladder > li[aria-current="step"], .tradition-options [data-tradition-active] {
+  border-color: var(--teal, var(--focus)); background: #e4ecdf;
+}
+.title-ladder-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; }
+.title-ladder-heading span, .development-note { color: var(--muted); font-size: .86rem; }
+.title-ladder details { border: 0; padding: 0; }
+.title-ladder details[open] { display: grid; gap: 5px; }
+.title-ladder summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
+.title-ladder summary:focus-visible { outline: 2px solid var(--teal, var(--focus)); outline-offset: -2px; }
+.title-ladder details button { margin-top: 4px; }
+.development-checks { display: grid; gap: 3px; list-style: none; padding: 0; }
+.development-checks li { margin: 0; display: flex; justify-content: space-between; gap: 6px; }
+.development-checks strong { white-space: nowrap; }
+.development-check { color: var(--teal, var(--focus)); }
+.tradition-groups, .tradition-groups > section, .tradition-footer { display: grid; gap: 6px; }
+.tradition-groups { gap: 12px; }
+.tradition-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.tradition-options > article { display: flex; flex-direction: column; gap: 6px; padding: 9px;
+  border: 1px solid var(--line); border-radius: 5px; min-width: 0; overflow-wrap: anywhere; }
+.tradition-options h4 { margin: 0; font-size: .94rem; line-height: 1.18; }
+.tradition-footer { margin-top: auto; }
+.tradition-footer button { justify-self: start; max-width: 100%; }
+.tradition-active-label { color: var(--teal, var(--focus)); font-weight: 650; }
+.development-accounts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.development-accounts > div { display: grid; align-content: start; gap: 2px; padding: 5px 3px;
+  border-bottom: 1px solid var(--line); text-align: center; min-width: 0; }
+.development-accounts dt { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; }
+.development-accounts dd { text-align: inherit; margin: 0; font-weight: 650; }
+.development-accounts i { flex: 0 0 22px; width: 22px; height: 22px; }
+.development-accounts .account-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

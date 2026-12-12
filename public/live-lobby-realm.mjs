@@ -3,9 +3,11 @@ import { automationOf, priorities } from './kingdom-automation.mjs';
 import { buildings, freeWorkers, materials, operating, outposts } from './kingdom-economy.mjs';
 import { projectTime, recruitmentIssue, recruitmentProject, settlementTypes } from './kingdom-engine.mjs';
 import { heroCandidates } from './kingdom-heroes.mjs';
+import { titleLadder, traditionChoices } from './kingdom-development.mjs';
+import { bindKnowledge, chooseKnowledge, newKnowledgeView, renderKnowledge } from './kingdom-knowledge.mjs';
 import {
-  canSignTradeRoutes, disciplines, exploits, knowledge, knowledgeStatus, masteryLimit, masterySpecializations,
-  masteryStatus, nextTitle, progressOf, titles, traditionGroups, traditions, traditionStatus,
+  canSignTradeRoutes, disciplines, knowledge, knowledgeCost, knowledgeLimits, knowledgeStatus, masteryLimit,
+  masterySpecializations, masteryStatus, progressOf, titles,
 } from './kingdom-progress.mjs';
 import { gods, ritualDuration } from './kingdom-season.mjs';
 import { companies } from './kingdom-war.mjs';
@@ -67,6 +69,22 @@ function order(label, command, options = {}) {
 
 function locked(data, reason) {
   return active(data) ? reason : 'Сезон завершён.';
+}
+
+function arrivalPanel(data) {
+  const arrival = data.arrival;
+  if (!arrival || !active(data) || !arrival.protectedUntil && !arrival.boostPercent && !arrival.finale) return '';
+  return panel(arrival.finale ? 'Участие в финале' : 'Новая высадка',
+    '<div class="stack">' +
+    (arrival.protectedUntil ? '<p>Защита от нападений · ' + (arrival.finale ? 'до конца сезона' :
+      'ещё ' + atTime(arrival.protectedUntil, data)) +
+      '. Защищённый клан может развиваться, разведывать и сражаться с нейтральными противниками.</p>' : '') +
+    (arrival.boostPercent ? '<p>Догоняющее развитие · +' + arrival.boostPercent +
+      '% к базовому хозяйству, ещё до ' + atTime(arrival.boostUntil, data) + '.</p>' : '') +
+    (arrival.finale ? '<p>Результаты финальных испытаний не входят в общий рейтинг.</p>' : arrival.protectedUntil ?
+      order('Отказаться от защиты', { action: 'renounce-protection' },
+        { confirm: 'Отказаться от защиты? Другие кланы смогут атаковать вас. Восстановить защиту нельзя.' }) : '') +
+    '</div>');
 }
 
 function meter(label, amount, max) {
@@ -170,7 +188,7 @@ function kingdom(tab, data, context) {
   const urgent = data.house.events.filter((event) => ['battle', 'war', 'raid', 'siege', 'blocked'].includes(event.kind)).slice(0, 3);
   const issues = projects.filter(({ city: place, index }) => index === 0 && (place.productionHold || place.occupiedBy));
   const next = projects.filter(({ due }) => due !== null).sort((a, b) => a.due - b.due).slice(0, 4);
-  return '<div class="stack">' + facts([['Города', city.length], ['Деревни', villages.length], ['Аванпосты', posts.length],
+  return '<div class="stack">' + arrivalPanel(data) + facts([['Города', city.length], ['Деревни', villages.length], ['Аванпосты', posts.length],
     ['Жители', value(population)], ['Управление', value(admin.used) + ' / ' + value(admin.capacity)]]) +
     columns(panel('Требуют решения', (urgent.length ? eventRows(context, urgent, 'alert') : '') +
       (issues.length ? table(['Заказ', 'Причина', 'Карта'], issues.map(({ city: place, item, state }) =>
@@ -285,15 +303,17 @@ function armies(tab, data, context) {
 
 const dealLabels = { offered: 'Предложение', waiting: 'Ожидает ресурсов или доставки', travel: 'Караван в пути',
   blocked: 'Маршрут заблокирован', intercepted: 'Караван перехвачен', 'sea-danger': 'Морское чудовище',
-  'awaiting-toll': 'Ожидает серебра для пошлины' };
+  'awaiting-toll': 'Ожидает серебра для пошлины', 'awaiting-arrival': 'Ждёт окончания стартовой поддержки' };
 const gatherable = Object.entries(materials).filter(([key]) => key !== 'silver');
 
 function tradeRules(data) {
-  return panel(data.trade.open ? 'Казна и заявки' : 'Доступ к рынку', data.trade.open ? facts([['Серебро', value(data.house.stock.silver)],
+  const restriction = data.trade.arrivalTradeRestriction;
+  return panel(data.trade.open ? 'Казна и заявки' : 'Доступ к рынку', (restriction ? '<p>' + esc(restriction) + '</p>' : '') +
+    (data.trade.open ? facts([['Серебро', value(data.house.stock.silver)],
     ['Открытые заявки', data.trade.offers.filter((offer) => offer.own).length + (data.trade.bids ?? []).filter((bid) => bid.own).length],
     ['Караваны в пути', data.trade.contracts.filter((deal) => deal.cargo).length]]) :
     '<p>Для заявки нужен работающий рынок. Рынок открывает «Купеческое дело».</p><div class="toolbar">' +
-    link('К знаниям', 'development/commerce') + link('К стройке', 'realm/construction') + '</div>');
+    link('К знаниям', 'development/commerce') + link('К стройке', 'realm/construction') + '</div>'));
 }
 
 function priceChart(history, material) {
@@ -317,9 +337,9 @@ function listingTable(data, mineOnly = false) {
     const needsRoom = item.want ? silverRoom < item.price : materialRoom < item.amount;
     const noRoom = item.want ? 'В казне нет места для серебра.' : 'В хранилище нет места для этого объёма.';
     const reason = item.own ? needsRoom ? noRoom : '' :
-      !data.trade.open ? 'Требуется работающий рынок.' : item.hostile ? 'Торговля с враждебным домом недоступна.' :
+      data.trade.arrivalTradeRestriction || (!data.trade.open ? 'Требуется работающий рынок.' : item.hostile ? 'Торговля с враждебным домом недоступна.' :
         needsRoom ? noRoom : item.want && data.house.stock[item.material] < item.amount ? 'Не хватает ресурсов для продажи.' :
-          !item.want && data.house.stock.silver < item.price ? 'Не хватает серебра.' : '';
+          !item.want && data.house.stock.silver < item.price ? 'Не хватает серебра.' : '');
     return [title(materials[item.material], (item.want ? 'Покупка' : 'Продажа') + ' · ' + (item.party ?? 'Дом')),
       value(item.amount), value(item.price / item.amount), value(item.price),
       order(label, { action, id: item.id }, { locked: locked(data, reason), confirm: !item.own ?
@@ -381,7 +401,7 @@ function trade(tab, data, context) {
     return columns(panel('Мои заявки', listingTable(data, true)), tradeRules(data) +
       (data.trade.open ? panel('Новая заявка', order('Разместить заявку', {}, { fields:
         selected('Тип заявки', 'action', [['sell', 'Продать ресурсы'], ['bid', 'Купить ресурсы']]) + fields,
-        primary: true, locked: locked(data) })) : ''));
+        primary: true, locked: locked(data, data.trade.arrivalTradeRestriction) })) : ''));
   }
   if (tab === 'routes') return columns(panel('Торговые маршруты', dealPanel(data, context, true)),
     panel('Создать маршрут', '<p>Регулярный караван отправляется по принятому договору.</p>' + link('К договорам', 'trade/contracts', 'primary')));
@@ -389,7 +409,7 @@ function trade(tab, data, context) {
     const partners = data.contacts.filter((house) => !house.atWar);
     return columns(panel('Договоры', dealPanel(data, context, false)), tradeRules(data) +
       panel('Новое предложение', data.trade.open && partners.length ? order('Предложить обмен', { action: 'offer-deal' },
-        { primary: true, locked: locked(data), fields: selected('Партнёр', 'buyer', partners.map((house) => [house.id, house.name])) +
+        { primary: true, locked: locked(data, data.trade.arrivalTradeRestriction), fields: selected('Партнёр', 'buyer', partners.map((house) => [house.id, house.name])) +
           selected('Предлагаем', 'material', gatherable) + numeric('Количество для отправки', 'amount', 1, 500, 10) +
           selected('Получаем', 'wanted', Object.entries(materials), 'silver') + numeric('Количество для получения', 'receiving', 1, 500, 20) +
           (canSignTradeRoutes(data.house) ? choice('Регулярная поставка', 'recurring', '1') :
@@ -428,48 +448,49 @@ function trade(tab, data, context) {
       link('Смотреть склады', 'trade/storage') + link('К маршрутам', 'trade/routes') + '</div>'));
 }
 
-const disciplineIcons = { warfare: 'army', sailing: 'ship', commerce: 'commerce', government: 'crown',
-  husbandry: 'resource', craft: 'building' };
+const knowledgeViews = new Map();
+const knowledgeOptions = (data) => ({ order, enabled: active(data) });
 
-function development(tab, data) {
+function knowledgeView(data, context) {
+  const { world, season, tab } = context;
+  const key = [world, season, data.house.id].join('/');
+  if (!knowledgeViews.has(key)) knowledgeViews.set(key, newKnowledgeView());
+  const view = knowledgeViews.get(key);
+  if (tab !== view.tab && Object.hasOwn(disciplines, tab)) {
+    const first = Object.keys(knowledge).find((kind) => knowledge[kind].path === tab);
+    chooseKnowledge(view, first);
+  }
+  view.tab = tab;
+  return view;
+}
+
+export function bindRealmKnowledge(host, data, context) {
+  if (context.id !== 'development' || !data?.house || !host.querySelector('[data-knowledge-ui]')) return;
+  bindKnowledge(host, data.house, knowledgeView(data, context), knowledgeOptions(data));
+}
+
+function development(tab, data, context) {
   const { house } = data;
   const progress = progressOf(house);
   const queued = progress.studies ?? [];
-  const paths = Object.entries(disciplines);
-  const next = nextTitle(house);
   const stock = panel('Прогресс сезона', facts([['Очки знаний', value(house.accounts.knowledge)],
-    ['Открыто знаний', progress.learned.length + ' / 8'], ['Очередь', queued.length + ' / 5']]) +
-    link('К очереди изучения', 'development/queue'));
-  if (tab === 'titles') return columns(panel('Титулы правителя', table(['Титул', 'Управление', 'Возможности', 'Статус'],
-    Object.entries(titles).map(([kind, item]) => [esc(item.label), value(item.capacity), esc(item.privilege),
-      kind === house.title ? badge('Текущий', 'good') : kind === next?.key ? 'Следующий' :
-        item.capacity < titles[house.title].capacity ? 'Пройден' : 'Закрыт']), 'Цепочка титулов')),
-    next ? panel(next.label, meter('Слава', house.accounts.glory, next.glory) +
-      '<p>Кроме славы, выполните один из путей.</p><ul>' + next.paths.map(({ kind, count, target }) =>
-        '<li>' + esc(exploits[kind]) + ' · ' + count + ' / ' + target + '</li>').join('') + '</ul>' +
-      order('Принять титул', { action: 'title' }, { primary: true,
-        locked: locked(data, next.available ? '' : 'Требования к титулу ещё не выполнены.') })) :
-      panel('Высший титул', '<p>Ваш правитель достиг высшего титула.</p>'));
+    ['Открыто знаний', progress.learned.length + ' / ' + knowledgeLimits.studied], ['Очередь', queued.length + ' / ' + knowledgeLimits.queued]]) +
+    link('К древу знаний', 'development/knowledge'));
+  if (tab === 'titles') return panel('Титулы правителя', titleLadder(house, (next) =>
+    order('Принять титул', { action: 'title' }, { primary: true,
+      locked: locked(data, next.available ? '' : 'Требования к титулу ещё не выполнены.') })));
   if (tab === 'queue') return columns(panel('Очередь изучения', records(['Знание', 'Стоимость', 'Следующий шаг', 'Действие'],
     queued.map((kind, index) => {
       const item = knowledge[kind];
       if (!item) return null;
       const status = knowledgeStatus(house, kind);
-      return [esc(item.label), value(item.points), index ? 'Ждёт предыдущего знания' :
+      return [esc(item.label), value(knowledgeCost(house, kind)), index ? 'Ждёт предыдущего знания' :
         status.available ? 'Проверка в следующий игровой час' : esc(status.reason),
       order('Снять', { action: 'cancel-study', kind }, { locked: locked(data) })];
     }).filter(Boolean), 'Очередь открытий', 'Очередь пуста. Добавьте знание из выбранного направления.')), stock);
-  if (tab === 'traditions') return columns(panel('Традиции клана', '<div class="realm-roster">' +
-    Object.entries(traditionGroups).map(([slot, name]) => '<article><h3>' + esc(name) + '</h3>' +
-      (progress.traditions[slot] ? badge('Выбрана · ' + traditions[progress.traditions[slot]].label, 'good') : badge('Свободно')) +
-      Object.entries(traditions).filter(([, item]) => item.slot === slot).map(([kind, item]) => {
-        const status = traditionStatus(house, kind);
-        return '<div class="realm-study">' + title(item.label, item.effect) +
-          '<p>Нужно знание «' + esc(knowledge[item.after].label) + '» · ' + item.cost + ' влияния.</p>' +
-          (progress.traditions[slot] === kind ? '' : order('Принять традицию', { action: 'tradition', kind },
-            { locked: locked(data, status.reason) })) + '</div>';
-      }).join('') + '</article>').join('') + '</div>'),
-    panel('Запас влияния', facts([['Влияние', value(house.accounts.influence)]])));
+  if (tab === 'traditions') return panel('Традиции клана',
+    '<p>Влияние · ' + value(house.accounts.influence) + '</p>' + traditionChoices(house, (kind, status) =>
+      order('Принять традицию', { action: 'tradition', kind }, { locked: locked(data, status.reason) })));
   if (tab === 'mastery') return columns(panel('Мастерство', table(['Направление', 'Опыт', 'Специализация', 'Действие'],
     Object.entries(masterySpecializations).map(([kind, item]) => {
       const status = masteryStatus(house, kind);
@@ -479,27 +500,9 @@ function development(tab, data) {
     }), 'Мастерство по направлениям')),
     panel('Слоты сезона', meter('Использовано', (progress.specializations ?? []).length, masteryLimit) +
       '<p>Опыт растёт от практики в соответствующем направлении.</p>'));
-  const [picked, current] = paths.find(([key]) => key === tab) ?? paths[0];
-  const tiles = '<nav class="realm-disciplines" aria-label="Направления знаний">' + paths.map(([key, name]) =>
-    '<a href="#development/' + key + '"' + (key === picked ? ' aria-current="true"' : '') + '>' +
-    icon(disciplineIcons[key]) + '<span>' + title(name, (progress.mastery[key] ?? 0) + ' / 20 опыта') + '</span></a>').join('') + '</nav>';
-  const list = Object.entries(knowledge).filter(([, item]) => item.path === picked).map(([kind, item]) => {
-    const status = knowledgeStatus(house, kind);
-    const met = progress.learned.includes(kind);
-    const requirements = [item.after && 'Знание «' + knowledge[item.after].label + '»',
-      item.practice && exploits[item.practice[0]] + ' · ' + (progress.practice[item.practice[0]] ?? 0) + ' / ' + item.practice[1]]
-      .filter(Boolean).join(' · ');
-    const research = order('Изучить', { action: 'learn', kind }, { locked: locked(data, status.reason), primary: true });
-    const add = queued.includes(kind) ? link('В очереди', 'development/queue') :
-      order('В очередь', { action: 'queue-study', kind }, { locked: locked(data,
-        queued.length >= 5 || queued.length + progress.learned.length >= 8 ? 'Очередь заполнена.' : '') });
-    return '<article class="realm-study"><h3>' + esc(item.label) + '</h3><p>' + esc(item.unlock) + '</p><p>' + item.points +
-      ' очков знаний · изучается сразу после выполнения условий.</p>' +
-      (requirements ? '<p class="realm-sub">Требования · ' + esc(requirements) + '</p>' : '') +
-      (met ? badge('Изучено', 'good') : '<div class="toolbar">' + research + add + '</div>') + '</article>';
-  }).join('');
-  return columns(panel('Шесть направлений', tiles) + panel(current, list), stock +
-    panel('Справочник', link('Книга знаний', 'book/encyclopedia')));
+  const selected = knowledgeView(data, { ...context, tab });
+  return panel('Древо знаний', renderKnowledge(house, selected, knowledgeOptions(data)) +
+    '<div class="toolbar">' + link('Книга знаний', 'book/encyclopedia') + '</div>');
 }
 
 function ritualReason(data, kind) {

@@ -118,7 +118,7 @@ def markets(seller, buyer, page, buyer_page, origin, clock, output, width):
         if "logistics" not in before["house"]["progress"]["learned"]:
             command(context, origin, action="learn", kind="logistics")
         command(context, origin, action="build", city=before["house"]["capital"], kind="market")
-    advance(clock, 12 * HOUR)
+    advance(clock, 48 * HOUR)
     seller_before, buyer_before = [state(context, origin) for context in (seller, buyer)]
     assert seller_before["trade"]["open"] and buyer_before["trade"]["open"]
     page_at(page, origin, "trade/orders")

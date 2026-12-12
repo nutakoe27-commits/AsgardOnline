@@ -2,7 +2,7 @@ import { esc, externalLink, icon, link, scoped } from './live-lobby-view.mjs';
 import { worldPages } from './live-lobby-worlds.mjs';
 import { friendsPage } from './live-lobby-friends.mjs';
 import { accountPages } from './live-lobby-account.mjs';
-import { realmPages } from './live-lobby-realm.mjs';
+import { bindRealmKnowledge, realmPages } from './live-lobby-realm.mjs';
 import { applyCosmetics } from './lobby-preferences.mjs';
 
 const lobbyNav = [
@@ -178,6 +178,7 @@ async function view({ refresh = false, focus = false, quiet = false } = {}) {
       link('К мирам','worlds/open','primary') + '</section>' :
       route.page.render(route.tab, data ?? { catalogue }, context);
     $('surface').innerHTML = html;
+    bindRealmKnowledge($('surface'), data, context);
     if (context.isRealm) for (const anchor of $('surface').querySelectorAll('a[href^="#"]')) {
       const fragment = anchor.getAttribute('href').slice(1);
       if (!/^(realm|armies|trade|development|pantheon|guide|book)(?:\/|\?|$)/.test(fragment)) continue;

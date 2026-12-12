@@ -39,6 +39,11 @@ ul, ol { padding-inline-start: 1.35em; }
 ul li + li, ol li + li { margin-top: 5px; }
 .skip { position: fixed; top: 8px; left: 8px; z-index: 20; padding: 10px 15px; background: var(--panel); transform: translateY(-130%); }
 .skip:focus { transform: none; }
+.entry-phase { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
+.entry-phase span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.entry-phase progress { width: 100%; height: 7px; accent-color: var(--teal); }
+.world-details { align-items: start; }
+.entry-package .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 :focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
 h1:focus, main:focus { outline: none; }
 button, .button, input, select, textarea { font: inherit; color: inherit; }

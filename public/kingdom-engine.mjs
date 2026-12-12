@@ -7,7 +7,7 @@ import {
 } from './kingdom-economy.mjs';
 import {
   chooseMastery, commemorate, enact, follows, hasMastery, knowledge, knows, learn, practise, progressOf, promoteRuler, queuedStudy,
-  queueKnowledge, titles,
+  queueKnowledge, queueKnowledgePath, titles,
 } from './kingdom-progress.mjs';
 import { battlePreview, battleResult, companies, companyPaths, formations } from './kingdom-war.mjs';
 import { commerceActions, commerceOrder, raid, tickTrade, unloadSpoils } from './kingdom-trade.mjs';
@@ -16,6 +16,8 @@ import { allocateFreeWorkers, automateCity, automationOf, priorities, repairPost
 import { heroExperience, heroFrom, heroOrder } from './kingdom-heroes.mjs';
 import { collectTribute, declareClaim, diplomaticOrder, endWar, pactWith, politics, resolveWarAims } from './kingdom-pacts.mjs';
 import { planScoutRoute, updateScoutFrontier } from './kingdom-scout.mjs';
+import { advanceArrivalStudy, expireArrivalEconomy, projectArrivalFactor, updateArrivalEconomy } from './kingdom-arrival.mjs';
+import { pvpProtection, renounceArrivalProtection, requireUnprotectedPvP } from './kingdom-protection.mjs';
 import {
   changeCityKind, cityClaims, clearCity, clearCompany, clearOutpost, companiesAt, moveCompany, outpostsFor, ownedCities,
   ownedCompanies, ownedOutposts, pendingCompanies, placeCity, placeCompany, placeOutpost, scoutingCompanies, terrainProfile, trackCompanyOrders,
@@ -53,6 +55,7 @@ const relationship = (a, b) => [a, b].sort().join('/');
 export function enemyOf(world, a, b) {
   if (a === b) return false;
   if (a === 'raiders' || b === 'raiders') return true;
+  if (pvpProtection(world, a, b)) return false;
   return matchHostile(world, a, b) ?? world.wars?.[relationship(a, b)] === true;
 }
 function capacityOf(world, house, cities = citiesOf(world, house)) {
@@ -101,7 +104,40 @@ function addCompany(world, house, city, kind, reserve, k = city.k) {
   return world.companies[id];
 }
 
-export function foundHouse(world, id, seat, name) {
+export function eligibleArrivalSeat(world, seat) {
+  const k = startHex(seat);
+  return land(world, k) && !holds(world, k) && !companyAt(world, k) &&
+    !cityClaims(world, k, cityInfluence, distance).length &&
+    !Object.values(world.cities).some((city) => city.queue?.some((project) => project.plot === k ||
+      (project.kind === 'settlement' && distance(project.plot, k) <= settlementTypes.settlement.influence)));
+}
+
+export function arrivalLanding(world, seat, pack) {
+  const k = startHex(seat);
+  const reserved = new Set([k, ...Object.values(world.cities).flatMap((city) =>
+    city.queue.flatMap((project) => project.kind === 'settlement' ? around(project.plot, 1) :
+      valid(project.plot) ? [project.plot] : []))]);
+  const open = (tile) => !reserved.has(tile) && !holds(world, tile) && !companyAt(world, tile) &&
+    !cityClaims(world, tile, cityInfluence, distance).length;
+  const nearby = around(k, 3).filter(open);
+  const satellite = pack.settlement && nearby.find((tile) => distance(k, tile) === 3 && land(world, tile) &&
+    around(tile, 1).every((neighbour) => neighbour === k || open(neighbour)) &&
+    !Object.values(world.cities).some((city) => distance(city.k, tile) < 3));
+  if (satellite) reserved.add(satellite);
+  const posts = [];
+  for (const kind of pack.outposts) {
+    const tile = nearby.find((plot) => open(plot) &&
+      terrainWork(ground(plot, world.seed, world.rules), resource(plot, world.seed, world.rules))?.project === kind);
+    if (tile === undefined) continue;
+    posts.push({ k: tile, kind });
+    reserved.add(tile);
+  }
+  const scouts = nearby.filter((tile) => open(tile) && land(world, tile) && distance(k, tile) === 1).slice(0, pack.companies - 1);
+  return { population: pack.population, buildings: pack.buildings, knowledge: pack.knowledge, posts, scouts,
+    ...(satellite && { satellite: { k: satellite, population: pack.settlement } }) };
+}
+
+export function foundHouse(world, id, seat, name, arrival) {
   requireOrder(typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/i.test(id) && id !== 'raiders' && !Object.hasOwn(world.houses, id),
     'Дом уже существует или имеет недопустимое имя.');
   requireOrder(Number.isInteger(seat) && seat >= 1 && seat <= 1024, 'Нет свободного места для высадки.');
@@ -114,13 +150,29 @@ export function foundHouse(world, id, seat, name) {
     accounts: Object.fromEntries(Object.keys(accounts).map((key) => [key, 0])), events: [],
     ...(world.rules?.mapType && { matchSeat: seat }) };
   progressOf(house);
-  const capital = settlement(house, k, name.trim().slice(0, 40), 'capital', 18);
+  const landing = arrival?.landing;
+  const capital = settlement(house, k, name.trim().slice(0, 40), 'capital', landing?.population ?? 18);
   capital.workers = { farming: 5, logging: 2, mining: 2, craft: 0, trade: 1, building: 1 };
   capital.buildings.push('longhouse');
   world.houses[id] = house;
   placeCity(world, capital);
   addCompany(world, house, capital, 'scout', true);
   reveal(world, house, k, 3);
+  if (landing) {
+    const { phase, day, protectedUntil, boostUntil } = arrival;
+    house.arrival = { phase, day, protectedUntil, boostUntil, tradeUntil: protectedUntil, peak: 0, boostPercent: 0 };
+    capital.buildings.push(...landing.buildings);
+    progressOf(house).learned.push(...landing.knowledge);
+    for (const post of landing.posts) placeOutpost(world, { ...post, house: id, city: k, supply: 100 });
+    for (const scout of landing.scouts) addCompany(world, house, capital, 'scout', true, scout);
+    if (landing.satellite) {
+      const { k: satellite, population } = landing.satellite;
+      placeCity(world, settlement(house, satellite, 'Новая пристань', 'settlement', population));
+      reveal(world, house, satellite, 2);
+    }
+    event(world, house, 'arrival', phase === 'finale' ? 'Клан прибыл для участия в финале.' :
+      'Действует защита «Прибывший клан».', k);
+  }
   event(world, house, 'founding', 'Основана столица ' + capital.name, k);
   commemorate(house, world.tick, 'founding', 'Основана столица ' + capital.name, 0, k);
   return house;
@@ -446,7 +498,7 @@ export function projectTime(city, project, house) {
   let power = constructionPower(city);
   if (project.stonework && knows(house, 'masonry')) power++;
   if (house.heroes?.[city.governor]?.specialty === 'building') power++;
-  return Math.ceil(project.left / power);
+  return Math.max(0, Math.ceil(project.left / (power * projectArrivalFactor(house, project)) - 1e-9));
 }
 
 const buildingKnowledge = { smithy: 'smithcraft', shipyard: 'navigation', market: 'logistics', greatTemple: 'assembly', royalMint: 'treaties' };
@@ -640,6 +692,15 @@ export function kingdomOrder(world, actor, order) {
   const house = entry(world.houses, actor);
   requireOrder(house && order && typeof order === 'object', 'Укажите дом и приказ.');
   requireOrder(!world.result, 'Сезон завершён.');
+  if (order.action === 'renounce-protection') {
+    const text = renounceArrivalProtection(world, house);
+    event(world, house, 'arrival', text, house.capital);
+    return;
+  }
+  if (order.action === 'queue-study-path') {
+    queueKnowledgePath(house, order.kind);
+    return;
+  }
   if (order.action === 'queue-study' || order.action === 'cancel-study') {
     queueKnowledge(house, order.kind, order.action === 'cancel-study');
     return;
@@ -720,6 +781,7 @@ export function kingdomOrder(world, actor, order) {
     const title = world.cities[opponent.capital].name;
     const activeWar = enemyOf(world, house.id, opponent.id);
     if (order.action === 'war') {
+      requireUnprotectedPvP(world, house.id, opponent.id);
       requireOrder(!activeWar, 'Война уже объявлена.');
       requireOrder(!pactWith(world, house.id, opponent.id)?.accepted, 'Сначала прекратите действующее соглашение.');
       if (order.goal !== undefined) {
@@ -776,6 +838,7 @@ export function kingdomOrder(world, actor, order) {
       unit.orders = [...tasks, queuedTask(world, { action: kind, ...(pulses !== undefined && { left: pulses }) })];
     } else if (order.action === 'attack') {
       const defender = entry(world.companies, order.target);
+      if (defender && visibleTo(world, house, defender.k)) requireUnprotectedPvP(world, house.id, defender.house);
       const preview = previewBattle(world, house.id, unit.id, defender?.id);
       const waiting = isHold(unit.orders[0]) && unit.orders[0].started;
       requireOrder(preview && (!unit.orders.length || waiting), 'Эту дружину сейчас нельзя атаковать.');
@@ -849,12 +912,15 @@ export function kingdomOrder(world, actor, order) {
       raid(world, house, unit, (owner) => capacityOf(world, owner));
     } else if (order.action === 'siege') {
       const target = world.cities[unit.k];
+      if (target) requireUnprotectedPvP(world, house.id, target.house);
       requireOrder(target && !target.occupiedBy && enemyOf(world, house.id, target.house) &&
         unit.supply && unit.people >= 3 && !unit.orders.length && !companies[unit.kind].naval,
       'Для осады нужна снабжённая дружина в городе противника.');
       const required = 2 + Number(target.kind === 'capital') + Number(target.buildings.includes('palisade'));
       unit.orders.push(queuedTask(world, { action: 'siege', k: target.k, left: required }));
     } else if (order.action === 'raze-city') {
+      const cityAtUnit = world.cities[unit.k];
+      if (cityAtUnit) requireUnprotectedPvP(world, house.id, cityAtUnit.house);
       const target = razingTarget(world, house, unit);
       requireOrder(target && !unit.orders.length,
         'Нужны пять воинов со снабжением, оккупированный город и другое свободное поселение у его владельца.');
@@ -867,6 +933,7 @@ export function kingdomOrder(world, actor, order) {
       event(world, world.houses[city.house], 'war', 'Противник начал разрушать поселение «' + city.name + '».', city.k);
     } else if (order.action === 'raze-outpost') {
       const post = world.outposts[unit.k];
+      if (post) requireUnprotectedPvP(world, house.id, post.house);
       requireOrder(post?.occupiedBy === house.id && !unit.orders.length, 'Сначала займите аванпост.');
       payMaterials(house.stock, { timber: 20, silver: 20 });
       clearOutpost(world, post);
@@ -880,6 +947,7 @@ export function kingdomOrder(world, actor, order) {
         event(world, house, 'war', 'Свой аванпост освобождён.', unit.k);
         return;
       }
+      if (post) requireUnprotectedPvP(world, house.id, post.house);
       requireOrder(post && enemyOf(world, post.house, house.id) && !post.occupiedBy && !unit.orders.length,
         'Оккупация возможна на свободном вражеском аванпосте.');
       post.occupiedBy = house.id;
@@ -945,6 +1013,11 @@ function takeLoss(world, unit, count) {
 
 function resolveAttack(world, house, unit, order) {
   const defender = world.companies[order.target];
+  const protection = defender?.k === order.k && visibleTo(world, house, defender.k) && pvpProtection(world, house.id, defender.house);
+  if (protection) {
+    event(world, house, 'blocked', protection, unit.k);
+    return;
+  }
   if (defender?.k !== order.k || !previewBattle(world, house.id, unit.id, order.target)) {
     event(world, house, 'blocked', 'Атака отменена: цель ушла или вне досягаемости.', unit.k);
     return;
@@ -1024,7 +1097,8 @@ function advanceProject(world, house, city) {
   const project = city.queue[0];
   if (!project) return;
   const bonus = Number(project.stonework && knows(house, 'masonry')) + Number(heroFrom(world, city)?.specialty === 'building');
-  project.left = Math.max(0, project.left - constructionPower(city) - bonus);
+  const work = (constructionPower(city) + bonus) * projectArrivalFactor(house, project);
+  project.left = Math.max(0, Math.round((project.left - work) * 100) / 100);
   if (project.left) return;
   const recruitAt = recruitmentSite(world, city, project);
   if (completedProjectHold(world, house, project, recruitAt)) return;
@@ -1077,11 +1151,12 @@ function advanceProject(world, house, city) {
   event(world, house, 'completion', 'Готово: ' + project.label, project.plot ?? city.k);
 }
 
-function growCity(city, plentiful, blessed, spring) {
+function growCity(city, plentiful, blessed, spring, boostPercent = 0) {
   if (!plentiful) return;
   const housing = settlementTypes[city.kind].housing + (city.buildings.includes('longhouse') ? buildings.longhouse.housing : 0);
   if (city.population >= housing) return;
-  city.growth += 1 + (city.buildings.includes('well') ? buildings.well.growth : 0) + Number(blessed) + Number(spring) * .5;
+  const growth = 1 + (city.buildings.includes('well') ? buildings.well.growth : 0) + Number(blessed) + Number(spring) * .5;
+  city.growth = Math.round((city.growth + growth * (1 + boostPercent / 100)) * 100) / 100;
   if (city.growth < 6) return;
   city.growth -= 6;
   city.population++;
@@ -1234,7 +1309,7 @@ export function kingdomMarch(world) {
     if (order.action === 'siege') {
       const city = world.cities[order.k];
       if (!city || unit.k !== order.k || city.occupiedBy || !unit.supply || !enemyOf(world, house.id, city.house)) {
-        event(world, house, 'blocked', 'Осада прервана.', unit.k);
+        event(world, house, 'blocked', city && pvpProtection(world, house.id, city.house) || 'Осада прервана.', unit.k);
         continue;
       }
       if (--order.left > 0) {
@@ -1268,7 +1343,9 @@ export function kingdomTick(world, moveCompanies = true) {
   if (moveCompanies) kingdomMarch(world);
   wakeDraugr(world);
   updateSupply(world);
+  updateArrivalEconomy(world);
   for (const house of Object.values(world.houses)) {
+    expireArrivalEconomy(world, house);
     const cities = citiesOf(world, house);
     for (const city of cities) {
       if (!city.automation?.workers) continue;
@@ -1292,7 +1369,7 @@ export function kingdomTick(world, moveCompanies = true) {
     const plentiful = house.stock.provisions >= forecast.consumption.provisions;
     for (const city of cities) {
       if (city.occupiedBy) continue;
-      growCity(city, plentiful, Boolean(blessing(world, house, 'freyja')), forecast.season.id === 'spring');
+      growCity(city, plentiful, Boolean(blessing(world, house, 'freyja')), forecast.season.id === 'spring', house.arrival?.boostPercent);
       advanceProject(world, house, city);
       house.accounts.knowledge += city.workers.craft;
       if (heroFrom(world, city)?.specialty === 'lore') house.accounts.knowledge++;
@@ -1303,6 +1380,7 @@ export function kingdomTick(world, moveCompanies = true) {
       house.accounts.knowledge++;
       if (world.tick % (follows(house, 'chieftainRule') ? 3 : follows(house, 'assemblyRule') ? 1 : 2) === 0) house.accounts.influence++;
     }
+    advanceArrivalStudy(house, knowledge);
     const discovered = queuedStudy(house);
     if (discovered) {
       const text = 'Изучено из очереди: ' + discovered;

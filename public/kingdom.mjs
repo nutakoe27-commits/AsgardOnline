@@ -13,9 +13,9 @@ import {
   settlementTypes, supplyReserve, visibleTo,
 } from './kingdom-engine.mjs';
 import {
-  canSignTradeRoutes, disciplines, exploits, knowledge, knowledgeStatus, knows, masterySpecializations, masteryStatus, nextTitle, progressOf, titles,
-  traditionGroups, traditions, traditionStatus,
+  canSignTradeRoutes, knowledge, knows, masterySpecializations, masteryStatus, progressOf, titles,
 } from './kingdom-progress.mjs';
+import { titleLadder, traditionChoices } from './kingdom-development.mjs';
 import { companyPaths, formations } from './kingdom-war.mjs';
 import { marketView } from './kingdom-trade.mjs';
 import { blessing, divineSight, gods, pantheonOf, questAvailable, questStatus, ritualStatus, sacredPlace } from './kingdom-season.mjs';
@@ -25,6 +25,7 @@ import { laws, pactWith, warAim } from './kingdom-pacts.mjs';
 import { KingdomClient } from './kingdom-client.mjs';
 import { marchOptions, marchPulses } from './kingdom-route.mjs';
 import { installKingdomHints } from './kingdom-hints.mjs';
+import { bindKnowledge, chooseKnowledge, newKnowledgeView, renderKnowledge } from './kingdom-knowledge.mjs';
 import { matchPolicy, matchTile } from './kingdom-match.mjs';
 import { lobbyOptions } from './lobby-rules.mjs';
 import { lessonFrom, lessonObjective, newKingdomLesson } from './live-lobby-training.mjs';
@@ -678,9 +679,11 @@ function specialization(city) {
 function cityCard(city) {
   if (city.house !== actor) {
     const contact = contacts().find((item) => item.id === city.house);
+    const protection = city.pvpProtection || contact?.pvpProtection;
     return '<p class="description">' + (city.occupiedBy === actor ? 'Занят вашей дружиной' : 'Чужое поселение') + '</p><h2>' + esc(city.name) + '</h2>' +
-      (contact ? contact.atWar ? '<p>Идёт война</p>' :
-        '<button data-action="war" data-target="' + esc(contact.id) + '">Объявить войну</button>' : '');
+      (protection ? '<p class="description">' + esc(protection) + '</p>' :
+        contact?.atWar ? '<p>Идёт война</p>' :
+          contact ? '<button data-action="war" data-target="' + esc(contact.id) + '">Объявить войну</button>' : '');
   }
   if (city.occupiedBy) return '<h2>' + esc(city.name) + '</h2><p class="description">Город оккупирован.</p>' + cityQueue(city);
   const tabs = { construction: ['Стройка', construction], economy: ['Экономика', economy],
@@ -794,7 +797,8 @@ function unitQueue(unit) {
 function unitCard(unit) {
   const type = companies[unit.kind];
   if (unit.house !== actor) return '<p class="description">' + (hostile(unit) ? 'Противник' : 'Чужая дружина') + '</p><h2>' +
-    type.label + '</h2>' + facts([['Численность', unit.people]]);
+    type.label + '</h2>' + facts([['Численность', unit.people]]) +
+    (unit.pvpProtection ? '<p class="description">' + esc(unit.pvpProtection) + '</p>' : '');
   const reserve = supplyReserve(world, house, unit);
   const supply = shared ? unit.supply + ' ч' : unit.supply + ' / ' + reserve;
   const overview = `<header class="unit-heading"><span class="kingdom-pennant" aria-hidden="true">ᛟ</span><div>
@@ -906,8 +910,10 @@ function landCard(k) {
   const rights = rightsNames[detail?.rights ?? rightsAt(k)] ?? 'Разведанная земля';
   const quest = site && (shared ? detail?.questReason : questStatus(world, house, k));
   const rival = post && contacts().find((contact) => contact.id === post.house);
+  const protection = post?.pvpProtection;
   const territorialClaim = post && post.house !== actor && !post.hostile && !post.occupiedBy &&
-    !rival?.atWar && !rival?.pact?.accepted && ownCities().some((town) => !town.occupiedBy && distance(town.k, k) <= 7);
+    !protection && !rival?.atWar && !rival?.pact?.accepted &&
+    ownCities().some((town) => !town.occupiedBy && distance(town.k, k) <= 7);
   const claimButton = territorialClaim ? '<details><summary>Пограничный спор</summary>' +
     '<p class="description">Объявите войну за этот аванпост. Удерживайте его снабжённой дружиной шесть игровых часов для присоединения и заключения мира.</p>' +
     '<button data-action="war" data-goal="' + k + '" data-target="' + esc(post.house) + '">Объявить пограничную войну</button></details>' : '';
@@ -915,7 +921,8 @@ function landCard(k) {
     '<a class="kingdom-guide" href="' + esc(rulebook('iron', { tile: k })) + '">Справка о железной шахте</a>' : '';
   const secondaryDeposit = deposit === 'Iron' && site && !project ? '<h3>Железное месторождение</h3>' : '';
   return `<p class="description">${rights} · ${col(k)} / ${row(k)}</p><h2>${esc(heading)}</h2>` + label + secondaryDeposit + help +
-    income + (post?.supply !== undefined ? facts([['Снабжение', post.supply + '%']]) : '') +
+    income + (protection ? '<p class="description">' + esc(protection) + '</p>' : '') +
+    (post?.supply !== undefined ? facts([['Снабжение', post.supply + '%']]) : '') +
     (post?.damaged && post.house === actor && !post.occupiedBy ? '<p class="description">Повреждён · добыча вдвое меньше</p>' +
       `<button data-action="repair-post" ${canPay(house.stock, repairQuote()) ? '' : 'disabled'}>
       Отремонтировать · ${costLabel(repairQuote())}</button>` : '') +
@@ -935,55 +942,44 @@ function landCard(k) {
 
 const developmentTabs = { studies: 'Знания', traditions: 'Традиции', title: 'Титул', heroes: 'Герои', saga: 'Сага' };
 let developmentTab = 'studies';
+const knowledgeView = newKnowledgeView();
+const knowledgeOptions = () => ({ order: knowledgeOrder, enabled: !world.result, extra: knowledgeSpecialties, showPoints: false });
+
+function knowledgeOrder(label, { action, kind }, { primary, locked }) {
+  return `<div><button type="button" data-progress="${action}" data-kind="${kind}"
+    ${primary ? 'class="primary"' : ''} ${locked ? 'disabled' : ''}>${esc(label)}</button>
+    ${locked ? '<p class="description">' + esc(locked) + '</p>' : ''}</div>`;
+}
+
+function knowledgeSpecialties(path) {
+  const progress = progressOf(house);
+  const specialties = Object.entries(masterySpecializations).filter(([, item]) => item.path === path);
+  if (!specialties.length) return '';
+  return `<details class="study"><summary>Специализации · ${progress.mastery[path] || 0} / 20</summary>` +
+    specialties.map(([kind, item]) => {
+      const { available, reason } = masteryStatus(house, kind);
+      const chosen = progress.specializations?.includes(kind);
+      return `<div class="study"><strong>${item.label}</strong><p class="description">${item.effect}</p>
+        <button data-progress="mastery" data-kind="${kind}" ${available && !world.result ? '' : 'disabled'}>${chosen ? 'Действует' : 'Выбрать'}</button>
+        ${!chosen && reason ? '<p class="description">' + esc(reason) + '</p>' : ''}</div>`;
+    }).join('') + '</details>';
+}
 
 function knowledgeList() {
-  const progress = progressOf(house);
-  return Object.entries(disciplines).map(([path, label]) => {
-    const items = Object.entries(knowledge).filter(([, item]) => item.path === path);
-    const specialties = Object.entries(masterySpecializations).filter(([, item]) => item.path === path);
-    return `<section class="study"><h3>${label} <small>${progress.mastery[path] || 0} / 20</small></h3>` +
-      (specialties.length ? '<details><summary>Специализации</summary>' + specialties.map(([kind, item]) => {
-        const status = masteryStatus(house, kind);
-        const chosen = progress.specializations?.includes(kind);
-        return `<div class="study"><strong>${item.label}</strong><p class="description">${item.effect}</p>
-          <button data-progress="mastery" data-kind="${kind}" ${status.available ? '' : 'disabled'}>${chosen ? 'Действует' : 'Выбрать'}</button>
-          ${!chosen && status.reason ? '<p class="description">' + esc(status.reason) + '</p>' : ''}</div>`;
-      }).join('') + '</details>' : '') +
-      items.map(([kind, item]) => {
-        const status = knowledgeStatus(house, kind);
-        const queued = progress.studies?.includes(kind);
-        const queue = queued ? `<button data-progress="cancel-study" data-kind="${kind}">Снять с очереди</button>` :
-          !progress.learned.includes(kind) && !status.available
-            ? `<button data-progress="queue-study" data-kind="${kind}" ${(progress.studies?.length ?? 0) >= 5 ||
-              progress.learned.length + (progress.studies?.length ?? 0) >= 8 ? 'disabled' : ''}>В очередь</button>` : '';
-        return `<div><strong>${item.label}</strong><p class="description">${item.unlock}</p><button data-progress="learn"
-          data-kind="${kind}" ${status.available ? '' : 'disabled'}>Изучить · ${item.points}</button>
-          ${queue}${status.reason ? '<p class="description">' + esc(status.reason) + '</p>' : ''}</div>`;
-      }).join('') + '</section>';
-  }).join('');
+  return renderKnowledge(house, knowledgeView, knowledgeOptions());
 }
 
 function traditionList() {
-  const progress = progressOf(house);
-  return Object.entries(traditions).map(([kind, item]) => {
-    const chosen = progress.traditions[item.slot] === kind;
-    const status = traditionStatus(house, kind);
-    return `<section class="study"><h3>${item.label} · ${traditionGroups[item.slot]}</h3>
-      <p class="description">${item.effect}</p><button data-progress="tradition" data-kind="${kind}"
-      ${status.available ? '' : 'disabled'}>${chosen ? 'Принята' : 'Принять · ' + item.cost}</button>
-      ${status.reason && !chosen ? '<p class="description">' + esc(status.reason) + '</p>' : ''}</section>`;
-  }).join('');
+  return traditionChoices(house, (kind, status) =>
+    `<button data-progress="tradition" data-kind="${kind}" ${status.available ? '' : 'disabled'}>Принять</button>` +
+    (status.reason ? '<p class="description">' + esc(status.reason) + '</p>' : ''));
 }
 
 function titleCard() {
-  const next = nextTitle(house);
-  return `<h3>${titles[house.title].label}</h3><p class="description">${titles[house.title].privilege}</p>` +
+  return '<h3>Титулы правителя</h3>' +
     facts([['Ёмкость', forecast.admin.used + ' / ' + forecast.admin.capacity], ['Эффективность', forecast.admin.efficiency + '%']]) +
-    (next ? '<h3>Следующий титул · ' + next.label + '</h3>' +
-      facts([['Слава', house.accounts.glory + ' / ' + next.glory], ...next.paths.map(({ kind, count, target }) =>
-        [exploits[kind], count + ' / ' + target])]) +
-      '<p class="description">Нужны слава и любой из указанных путей.</p><button data-progress="title" ' +
-      (next.available ? '' : 'disabled') + '>Принять титул</button>' : '') +
+    titleLadder(house, (next) => '<button data-progress="title" ' +
+      (next.available ? '' : 'disabled') + '>Принять титул</button>') +
     (titles[house.title].capacity >= 48 ? '<h3>Законы</h3>' + Object.entries(laws).map(([key, law]) =>
       `<section class="study"><strong>${law.label}</strong><p class="description">${law.effect}</p>
         <button data-progress="law" data-kind="${key}" ${house.law === key || house.accounts.influence < 10 ? 'disabled' : ''}>
@@ -1028,12 +1024,19 @@ function seasonResult() {
 
 function development() {
   const tabs = { studies: knowledgeList, traditions: traditionList, title: titleCard, heroes: heroCard, saga };
-  return '<h2>Развитие клана</h2>' + seasonResult() + facts(Object.entries(accounts).map(([key, label]) => [label, display(house.accounts[key])])) +
+  const accountIcons = { knowledge: 'knowledge', influence: 'diplomacy', favour: 'gods', glory: 'bell' };
+  const reserve = '<dl class="development-accounts" aria-label="Ресурсы развития">' + Object.entries(accounts).map(([key, label]) =>
+    '<div title="' + label + '"><dt><i class="' + icon(accountIcons[key]) +
+    '" aria-hidden="true"></i><span class="account-label">' + label + '</span></dt><dd>' +
+    display(house.accounts[key]) + '</dd></div>').join('') + '</dl>';
+  return '<h2>Развитие клана</h2>' + seasonResult() + reserve +
     '<nav class="objects" aria-label="Развитие клана">' + Object.entries(developmentTabs).map(([key, label]) =>
       `<button data-development-tab="${key}" aria-pressed="${developmentTab === key}">${label}</button>`).join('') + '</nav>' +
+    tabs[developmentTab]() +
     (developmentTab === 'studies' && progressOf(house).studies?.length ?
-      '<h3>Очередь знаний</h3><ol class="saga">' + progressOf(house).studies.map((key) => '<li>' + esc(knowledge[key].label) + '</li>').join('') + '</ol>' : '') +
-    tabs[developmentTab]();
+      '<details class="study"><summary>Очередь знаний</summary><ol class="saga">' + progressOf(house).studies.map((key) =>
+        `<li><button type="button" data-action="needed-knowledge" data-kind="${key}">${esc(knowledge[key].label)}</button></li>`).join('') +
+      '</ol></details>' : '');
 }
 
 let commerceTab = 'market';
@@ -1079,7 +1082,7 @@ function marketCard(trade) {
     <button data-market="buy-fair" data-day="${fair.day}" ${fair.bought || house.stock.silver < fair.price ? 'disabled' : ''}>
     ${fair.bought ? 'Куплено' : 'Купить припасы'}</button></section>` : '') +
     (prices.length ? '<h3>Последние цены за единицу</h3>' + facts(prices) : '') + offers +
-    (trade.open ? '<h3>Продать ресурсы</h3><form class="trade-form" data-market-form="sell">' +
+    (trade.open && !trade.arrivalTradeRestriction ? '<h3>Продать ресурсы</h3><form class="trade-form" data-market-form="sell">' +
       '<label>Ресурс<select name="material">' + materialOptions(offerMaterials) + '</select></label>' +
       '<label>Количество<input name="amount" type="number" value="10" min="1" max="500" required></label>' +
       '<label>Цена в серебре<input name="price" type="number" value="30" min="1" max="10000" required></label>' +
@@ -1088,7 +1091,7 @@ function marketCard(trade) {
 
 const dealStates = { offered: 'Предложен', waiting: 'Ожидает ресурсов или доставки', travel: 'Караван в пути',
   blocked: 'Маршрут заблокирован', intercepted: 'Караван перехвачен', 'sea-danger': 'Морское чудовище',
-  'awaiting-toll': 'Ожидает серебра для пошлины' };
+  'awaiting-toll': 'Ожидает серебра для пошлины', 'awaiting-arrival': 'Ждёт окончания стартовой поддержки' };
 function contractsCard(trade) {
   const known = contacts();
   const entries = trade.contracts.map((deal) => {
@@ -1101,6 +1104,7 @@ function contractsCard(trade) {
   });
   const potential = known.filter((item) => !item.atWar);
   const list = entries.length ? '<ul class="trade-list">' + entries.join('') + '</ul>' : '<p class="description">Нет текущих договоров.</p>';
+  if (trade.arrivalTradeRestriction) return list;
   if (!trade.open || !potential.length) return list + '<p class="description">Для прямого обмена нужны рынок и контакт с мирным домом.</p>';
   return list + '<form class="trade-form" data-market-form="offer-deal"><label>Партнёр<select name="buyer">' +
     potential.map(({ id, name }) => `<option value="${esc(id)}">${esc(name)}</option>`).join('') + '</select></label>' +
@@ -1136,8 +1140,10 @@ function diplomacyCard() {
     const objective = aim ? '<p>Цель войны · аванпост ' + col(aim.k) + ' / ' + row(aim.k) +
       ' · удержание ' + aim.held + ' / ' + aim.required + ' ч</p>' : '';
     return `<li><strong>${esc(contact.name)}</strong><p class="description">${contact.atWar ? 'Война' : 'Мир'}</p>
-      <button data-action="${action}" data-target="${esc(contact.id)}" ${contact.truce === actor ? 'disabled' : ''}>
-      ${contact.truce === actor ? 'Предложение отправлено' : labels[action]}</button>${objective}${options}${terms}</li>`;
+      <button data-action="${action}" data-target="${esc(contact.id)}"
+        ${contact.truce === actor || action === 'war' && contact.pvpProtection ? 'disabled' : ''}>
+      ${contact.truce === actor ? 'Предложение отправлено' : labels[action]}</button>
+      ${contact.pvpProtection ? '<p class="description">' + esc(contact.pvpProtection) + '</p>' : ''}${objective}${options}${terms}</li>`;
   }).join('') + '</ul>';
 }
 
@@ -1147,6 +1153,8 @@ function commerceCard() {
   return '<h2>Торговля и договоры</h2><nav class="objects" aria-label="Торговля и договоры">' +
     Object.entries(tabs).map(([key, label]) =>
       `<button data-commerce-tab="${key}" aria-pressed="${commerceTab === key}">${label}</button>`).join('') + '</nav>' +
+    (commerceTab !== 'diplomacy' && trade.arrivalTradeRestriction ?
+      '<p class="description">' + esc(trade.arrivalTradeRestriction) + '</p>' : '') +
     (commerceTab === 'market' ? marketCard(trade) : commerceTab === 'contracts' ? contractsCard(trade) : diplomacyCard());
 }
 
@@ -1186,6 +1194,19 @@ function matchBriefing() {
   return '<section class="study"><h3>' + esc(lobbyOptions.victory[mode]) + '</h3><p class="description">' + task + '</p>' + held + targets + '</section>';
 }
 
+function arrivalBriefing() {
+  const arrival = sharedSnapshot?.arrival;
+  if (!arrival || world.result || !arrival.protectedUntil && !arrival.boostPercent && !arrival.finale) return '';
+  const time = (deadline) => '<span data-eta="' + deadline + '">' + duration(deadline - clockNow()) + '</span>';
+  return '<section class="study"><h3>' + (arrival.finale ? 'Участие в финале' : 'Новая высадка') + '</h3>' +
+    (arrival.protectedUntil ? '<p>Защита от нападений · ' + (arrival.finale ? 'до конца сезона' : 'ещё ' +
+      time(arrival.protectedUntil)) + '.</p><p class="description">Разведка, строительство и сражения с нейтральными противниками доступны.</p>' : '') +
+    (arrival.boostPercent ? '<p>Догоняющее развитие · +' + arrival.boostPercent + '% к базовому хозяйству, ещё до ' +
+      time(arrival.boostUntil) + '.</p>' : '') +
+    (arrival.finale ? '<p class="description">Финальные испытания проходят вне общего рейтинга.</p>' : arrival.protectedUntil ?
+      '<button data-action="renounce-protection">Отказаться от защиты</button>' : '') + '</section>';
+}
+
 function kingdomCard() {
   const cities = ownCities();
   const posts = Object.values(world.outposts).filter((post) => post.house === actor);
@@ -1213,7 +1234,8 @@ function kingdomCard() {
     ...scouts.slice(0, 3).map((unit) => '<li><strong>' + esc(unit.name || companies[unit.kind].label) +
       '</strong><p class="description">' + esc(unit.autoScout.reason) + '</p>' + unitLink(unit) + '</li>'),
   ];
-  return '<h2>Королевство</h2>' + matchBriefing() + (newEvents.length ? '<button data-action="visit-events">С прошлого визита · ' + newEvents.length + '</button>' : '') +
+  return '<h2>Королевство</h2>' + matchBriefing() + arrivalBriefing() +
+    (newEvents.length ? '<button data-action="visit-events">С прошлого визита · ' + newEvents.length + '</button>' : '') +
     '<h3>Требуют решения</h3>' + (decisions.length ? '<ul class="trade-list daily-list">' + decisions.join('') + '</ul>' :
       '<p class="description">Срочных дел нет.</p>') +
     '<h3>Ближайшие завершения</h3>' + (next.length ? '<ul class="trade-list daily-list">' + next.slice(0, 5).map((row) =>
@@ -1320,9 +1342,16 @@ function render() {
   $('open-journal').toggleAttribute('data-unread', !!latest && latest.id !== lastReadEvent);
   const panel = $('selection');
   const detail = $('unit-detail')?.open;
+  const openedTitles = new Map([...panel.querySelectorAll('[data-title-requirements]')].map((item) =>
+    [item.dataset.titleRequirements, item.open]));
+  panel.parentElement.dataset.pane = view;
   const current = document.activeElement;
   const focused = panel.contains(current) && current?.matches('button') ? [...Object.entries(current.dataset)] : [];
   panel.innerHTML = selectionCard();
+  if (view === 'development' && developmentTab === 'studies') bindKnowledge(panel, house, knowledgeView, knowledgeOptions());
+  for (const item of panel.querySelectorAll('[data-title-requirements]')) {
+    if (openedTitles.has(item.dataset.titleRequirements)) item.open = openedTitles.get(item.dataset.titleRequirements);
+  }
   if ($('unit-detail') && detail) showUnitDetails(true);
   if (focused.length) {
     const next = [...panel.querySelectorAll('button:not(:disabled)')].find((item) =>
@@ -1424,8 +1453,10 @@ $('selection').onclick = async ({ target }) => {
     market: marketAction, commerceTab: tradeTab, ritual, locate, armyFilter: filter, hero, pact, company, index, to } = button.dataset;
   if (action === 'needed-knowledge') {
     developmentTab = 'studies';
+    chooseKnowledge(knowledgeView, kind);
     openPane('development');
-    const target = $('selection').querySelector(`[data-progress][data-kind="${kind}"]`)?.parentElement;
+    const target = $('selection').querySelector(`[data-progress][data-kind="${kind}"]`)?.parentElement ??
+      $('selection').querySelector('.knowledge-detail');
     if (target) {
       target.tabIndex = -1;
       target.focus();
@@ -1578,6 +1609,10 @@ $('selection').onclick = async ({ target }) => {
     await order({ action, target: button.dataset.target, ...(goal !== undefined && { goal: Number(goal) }) });
     return;
   }
+  if (action === 'renounce-protection') {
+    if (confirm('Отказаться от защиты? Другие кланы смогут атаковать вас. Восстановить защиту нельзя.')) await order({ action });
+    return;
+  }
   if (action === 'sacred-quest') {
     await order({ action, k: selected });
     return;
@@ -1701,26 +1736,46 @@ function setDeskSize(size) {
   const desk = document.querySelector('.kingdom-desk');
   desk.hidden = false;
   desk.dataset.size = size;
-  for (const button of document.querySelectorAll('.desk-sizes button'))
+  for (const button of document.querySelectorAll('.desk-sizes button[data-size]'))
     button.setAttribute('aria-pressed', button.dataset.size === size);
 }
 document.querySelector('.desk-sizes').onclick = ({ target }) => {
-  const next = target.closest('button');
+  const next = target.closest('button[data-size]');
   if (next && chart) { setDeskSize(next.dataset.size); rememberSession(); }
 };
 const grip = document.querySelector('.desk-grip');
 let grabOrigin;
+let swiped = false;
+function resizeDesk(step, cycle = false) {
+  if (!chart) return;
+  const index = deskSizes.indexOf(document.querySelector('.kingdom-desk').dataset.size) + step;
+  setDeskSize(deskSizes[cycle ? (index + deskSizes.length) % deskSizes.length :
+    Math.max(0, Math.min(deskSizes.length - 1, index))]);
+  rememberSession();
+}
 grip.onpointerdown = (event) => {
+  if (!event.isPrimary) return;
+  swiped = false;
   grabOrigin = event.clientY;
   grip.setPointerCapture(event.pointerId);
 };
 grip.onpointerup = (event) => {
+  if (!event.isPrimary || grabOrigin === undefined) return;
   const delta = event.clientY - grabOrigin;
+  grabOrigin = undefined;
   if (Math.abs(delta) < 18) return;
-  const options = ['compact', 'half', 'full'];
-  const index = options.indexOf(document.querySelector('.kingdom-desk').dataset.size);
-  setDeskSize(options[Math.max(0, Math.min(2, index + (delta < 0 ? 1 : -1)))]);
-  if (chart) rememberSession();
+  swiped = true;
+  resizeDesk(delta < 0 ? 1 : -1);
+};
+grip.onpointercancel = () => { grabOrigin = undefined; swiped = false; };
+grip.onclick = (event) => {
+  if (!swiped || event.detail === 0) resizeDesk(1, true);
+  swiped = false;
+};
+grip.onkeydown = (event) => {
+  if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+  event.preventDefault();
+  resizeDesk(event.key === 'ArrowUp' ? 1 : -1);
 };
 $('close-desk').onclick = () => {
   document.querySelector('.kingdom-desk').hidden = true;

@@ -163,7 +163,7 @@ test('real accounts produce, sell, purchase once and pay both sides of the excha
   await Promise.all(sellers.map((cookie) => server.order(cookie, { action: 'learn', kind: 'logistics' })));
   await Promise.all(sellers.map((cookie, index) => server.order(cookie,
     { action: 'build', city: capitals[index].house.capital, kind: 'market' })));
-  await local.advance(HOUR * 12);
+  await local.advance(HOUR * 68); // The first four hours have already elapsed.
   const regional = (capital) => viewport(capital.house.capital);
   const [beforeSale, beforeBuy, beforeRivalBuy] = await Promise.all([
     server.state(seller, regional(first)), server.state(buyer, regional(second)), server.state(rival, regional(third)),
@@ -365,6 +365,12 @@ test('regional fog protects rival movements; simultaneous scouts, mine occupatio
   }
   assert.equal(ownCompany(rivalAfterRace).k, mine);
 
+  const protectedWar = await server.call('/api/kingdom/order', {
+    season: contact.season, request: randomUUID(), command: { action: 'war', target: home.house.id },
+  }, rivalCookie);
+  assert.match(expectHTTP(protectedWar, 400).error, /под защитой/);
+  await server.order(rivalCookie, { action: 'renounce-protection' });
+  await server.order(homeCookie, { action: 'renounce-protection' });
   const wartime = await server.order(rivalCookie, { action: 'war', target: home.house.id });
   assert.ok(wartime.contacts.some(({ id, atWar }) => id === home.house.id && atWar));
   await server.order(rivalCookie, { action: 'occupy', unit: rivalScout.id });

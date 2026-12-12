@@ -66,6 +66,8 @@ export const knowledge = {
   masonry: { label: 'Каменная кладка', path: 'craft', points: 8, practice: ['sites', 2], unlock: 'Ускоряет строительство каменных зданий.' },
 };
 
+export const knowledgeLimits = { studied: 8, queued: 5 };
+
 export const traditionGroups = {
   society: 'Общество', economy: 'Хозяйство', warfare: 'Война', politics: 'Политика', faith: 'Вера', expansion: 'Экспансия',
 };
@@ -157,21 +159,29 @@ export function knowledgeStatus(house, kind) {
   const item = Object.hasOwn(knowledge, kind) ? knowledge[kind] : null;
   if (!item) return { reason: 'Неизвестное знание.' };
   if (knows(house, kind)) return { reason: 'Уже изучено.' };
-  if (progressOf(house).learned.length >= 8) return { reason: 'Открыты все восемь доступных знаний сезона.' };
+  if (progressOf(house).learned.length >= knowledgeLimits.studied) return { reason: 'Открыты все восемь доступных знаний сезона.' };
   if (item.after && !knows(house, item.after)) return { reason: 'Нужно знание «' + knowledge[item.after].label + '».' };
   if (item.practice) {
     const [practice, target] = item.practice;
     const completed = progressOf(house).practice[practice] || 0;
     if (completed < target) return { reason: exploits[practice] + ' · ' + completed + ' / ' + target };
   }
-  if (house.accounts.knowledge < item.points) return { reason: 'Недостаточно очков знаний.' };
+  if (house.accounts.knowledge < knowledgeCost(house, kind)) return { reason: 'Недостаточно очков знаний.' };
   return { available: true };
+}
+
+export function knowledgeCost(house, kind) {
+  const { points } = knowledge[kind];
+  const study = house.arrival?.study;
+  const credit = study?.kind === kind && Number.isFinite(study.credit) ? Math.floor(study.credit) : 0;
+  return points - Math.min(Math.floor(points / 2), Math.max(0, credit));
 }
 
 export function learn(house, kind) {
   const status = knowledgeStatus(house, kind);
   if (!status.available) throw Error(status.reason);
-  house.accounts.knowledge -= knowledge[kind].points;
+  house.accounts.knowledge -= knowledgeCost(house, kind);
+  if (house.arrival?.study?.kind === kind) delete house.arrival.study;
   const progress = progressOf(house);
   progress.learned.push(kind);
   if (progress.studies) progress.studies = progress.studies.filter((pending) => pending !== kind);
@@ -186,9 +196,50 @@ export function queueKnowledge(house, kind, remove = false) {
     progress.studies = list.filter((item) => item !== kind);
     return;
   }
-  if (knows(house, kind) || list.includes(kind) || list.length >= 5 ||
-      progress.learned.length + list.length >= 8) throw Error('Знание уже учтено или очередь заполнена.');
+  if (knows(house, kind) || list.includes(kind) || list.length >= knowledgeLimits.queued ||
+      progress.learned.length + list.length >= knowledgeLimits.studied) throw Error('Знание уже учтено или очередь заполнена.');
   list.push(kind);
+}
+
+export function knowledgePath(kind) {
+  if (typeof kind !== 'string' || !Object.hasOwn(knowledge, kind)) return [];
+  const path = [kind];
+  for (let prerequisite = knowledge[kind].after; prerequisite; prerequisite = knowledge[prerequisite].after)
+    path.unshift(prerequisite);
+  return path;
+}
+
+export function knowledgePlan(house, kind) {
+  const path = knowledgePath(kind);
+  if (!path.length) return null;
+  const progress = progressOf(house);
+  const queue = progress.studies ?? [];
+  const pending = path.filter((key) => !progress.learned.includes(key));
+  const firstRelated = queue.findIndex((key) => knowledgePath(key).some((step) => pending.includes(step)));
+  const before = firstRelated === -1 ? queue.length : firstRelated;
+  const studies = [...queue.slice(0, before), ...pending, ...queue.slice(before).filter((key) => !pending.includes(key))];
+  const steps = pending.map((key) => {
+    const practice = knowledge[key].practice;
+    return { key, cost: knowledgeCost(house, key), queued: queue.includes(key), practice: practice && {
+      kind: practice[0], required: practice[1], count: progress.practice[practice[0]] ?? 0,
+    } };
+  });
+  const total = steps.reduce((sum, step) => sum + step.cost, 0);
+  let reason = '';
+  if (!steps.length) reason = 'Путь уже изучен.';
+  else if (studies.length > knowledgeLimits.queued) reason = 'В очереди мало свободных мест для этого пути.';
+  else if (studies.length + progress.learned.length > knowledgeLimits.studied)
+    reason = 'Путь превышает лимит знаний на сезон.';
+  else if (studies.length === queue.length && studies.every((key, index) => queue[index] === key))
+    reason = 'Этот путь уже в очереди.';
+  return { path, steps, total, shortfall: Math.max(0, total - house.accounts.knowledge), before, studies, reason };
+}
+
+export function queueKnowledgePath(house, kind) {
+  const plan = knowledgePlan(house, kind);
+  if (!plan) throw Error('Неизвестное знание.');
+  if (plan.reason) throw Error(plan.reason);
+  progressOf(house).studies = plan.studies;
 }
 
 export function queuedStudy(house) {

@@ -269,9 +269,12 @@ dialog p + p { margin-top: 8px; }
   .unit-overview { min-height: 90px; }
   .desk-sizes { display: flex; flex-wrap: wrap; position: sticky; top: 0; z-index: 1; gap: 4px; margin-bottom: 5px; padding: 0 0 4px;
     background: var(--paper); }
-  .desk-grip { flex: 0 0 100%; height: 18px; touch-action: none; display: grid; place-items: center; cursor: ns-resize; }
-  .desk-grip::after { content: ''; width: 42px; height: 4px; background: #92866a; border-radius: 3px; }
-  .desk-sizes button { flex: 1; min-height: 44px; font-size: .82rem; padding-inline: 4px; }
+  .desk-sizes .desk-grip { flex: 0 0 100%; min-height: 22px; touch-action: none; display: grid; place-items: center;
+    cursor: ns-resize; padding: 0; border: 0; background: transparent; }
+  .desk-grip::after { content: ''; width: 42px; height: 4px; background: #776b53; border-radius: 3px; }
+  .desk-sizes button[data-size] { flex: 1; min-height: 44px; font-size: .82rem; padding-inline: 4px; }
+  .kingdom-desk[data-pane="development"] .desk-sizes button[data-size] { display: none; }
+  .kingdom-desk[data-pane="development"] .desk-grip { min-height: 44px; }
   .kingdom-desk[data-size='full'] { flex: 1 1 0; }
   main:has(.kingdom-desk[data-size='full']) #map-zone { min-height: 0; flex: 0 0 0; }
   main:has(.kingdom-desk[data-size='full']) .map-tools { display: none; }

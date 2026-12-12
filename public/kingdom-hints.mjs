@@ -93,6 +93,7 @@ const orders = {
   'needed-knowledge': 'Открывает нужное знание в дереве развития.',
   'event-location': 'Перемещает камеру к месту события.',
   'visit-events': 'Открывает события королевства после вашего прошлого визита.',
+  'renounce-protection': 'Досрочно завершает защиту прибывшего клана. Другие кланы смогут атаковать вас.',
 };
 const taskTypes = {
   supply: 'Дружина пополнит снабжение в подходящем месте. Если это невозможно, очередь покажет причину.',
@@ -142,7 +143,7 @@ function companyHint(unit, context) {
     'Снабжение: ' + unit.supply + '.', unit.orders?.length ? 'Приказов в очереди: ' + unit.orders.length + '.' : 'Дружина свободна.',
     'Нажмите на знамя, чтобы открыть приказы.');
   const relation = unit.hostile || enemyOf(world, actor, unit.house) ? 'Вражеская дружина.' : 'Чужая дружина.';
-  return hint(name, relation, count);
+  return hint(name, relation, count, unit.pvpProtection);
 }
 
 export function kingdomMapHint(k, pick, context) {
@@ -165,7 +166,7 @@ export function kingdomMapHint(k, pick, context) {
     const type = settlementTypes[city.kind]?.label || 'Поселение';
     return hint(city.name || type, type + ' · ' + position,
       city.house === actor ? city.population + ' жителей. Заказов в очереди: ' + (city.queue?.length ?? 0) + '.' : 'Чужое поселение.',
-      'Нажмите, чтобы открыть карточку поселения.');
+      city.pvpProtection, 'Нажмите, чтобы открыть карточку поселения.');
   }
   if (post && (post.house === actor || visible)) {
     const project = outposts[post.kind];
@@ -174,7 +175,7 @@ export function kingdomMapHint(k, pick, context) {
       outpostProfiles[post.kind]?.[post.specialty]?.effect,
     ] : [];
     return hint(project?.label || 'Аванпост', position + ' · ' + (post.house === actor ? 'Ваш аванпост' : 'Чужой аванпост'),
-      outpostEffect(post.kind), ...ownLines, 'Нажмите, чтобы открыть карточку земли.');
+      outpostEffect(post.kind), ...ownLines, post.pvpProtection, 'Нажмите, чтобы открыть карточку земли.');
   }
   const work = terrainWork(terrain.ground, terrain.resource);
   const project = work && outposts[work.project];

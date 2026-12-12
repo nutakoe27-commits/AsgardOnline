@@ -3,6 +3,7 @@ import { distance, valid } from './league-map.mjs';
 import { canPay, payMaterials } from './kingdom-economy.mjs';
 import { commemorate, practise, titles } from './kingdom-progress.mjs';
 import { matchSide } from './kingdom-match.mjs';
+import { arrivalTradeRestriction, pvpProtection, requireUnprotectedPvP } from './kingdom-protection.mjs';
 
 const keyOf = (a, b) => [a, b].sort().join('/');
 const need = (condition, message) => { if (!condition) throw Error(message); };
@@ -37,6 +38,7 @@ export function declareClaim(world, attacker, defender, k) {
   const post = valid(k) && world.outposts[k];
   need(post?.house === defender.id && !post.occupiedBy && closestTown(world, attacker.id, k),
     'Для спора о владении выберите свободный аванпост у своего поселения.');
+  requireUnprotectedPvP(world, attacker.id, defender.id);
   (world.warAims ??= {})[keyOf(attacker.id, defender.id)] = {
     from: attacker.id, to: defender.id, k, held: 0, required: claimHours,
   };
@@ -57,6 +59,12 @@ export function resolveWarAims(world, notify) {
   for (const [key, aim] of Object.entries(world.warAims ?? {})) {
     const attacker = world.houses[aim.from], defender = world.houses[aim.to];
     const post = world.outposts[aim.k];
+    if (pvpProtection(world, aim.from, aim.to)) {
+      endWar(world, aim.from, aim.to);
+      notify(world, attacker, 'war', 'Пограничная война завершена: один из кланов под защитой.', aim.k);
+      notify(world, defender, 'war', 'Пограничная война завершена: один из кланов под защитой.', aim.k);
+      continue;
+    }
     if (post?.house !== defender.id) {
       endWar(world, attacker.id, defender.id);
       notify(world, attacker, 'war', 'Цель войны утрачена. Дома заключили мир.', aim.k);
@@ -120,6 +128,7 @@ export function diplomaticOrder(world, house, order, atWar, notify) {
       const post = valid(order.k) ? world.outposts[order.k] : null;
       need(post?.house === opponent.id && post.occupiedBy === house.id,
         'Передача возможна для занятого аванпоста.');
+      requireUnprotectedPvP(world, house.id, opponent.id);
     }
     pacts[key] = { from: house.id, to: opponent.id, type, accepted: false, ...(type === 'annex' && { k: order.k }) };
     notify(world, opponent, 'diplomacy', 'Получено дипломатическое предложение.', opponent.capital);
@@ -127,6 +136,7 @@ export function diplomaticOrder(world, house, order, atWar, notify) {
   }
   need(present && !present.accepted && present.to === house.id, 'Предложение ожидает решения другого дома.');
   if (present.type === 'annex') {
+    requireUnprotectedPvP(world, house.id, opponent.id);
     const post = world.outposts[present.k];
     const town = closestTown(world, opponent.id, present.k);
     need(post?.house === house.id && post.occupiedBy === opponent.id && town,
@@ -157,6 +167,7 @@ export function collectTribute(world, capacity) {
   for (const pact of Object.values(world.pacts ?? {})) {
     if (!pact.accepted || pact.type !== 'vassal') continue;
     const lord = world.houses[pact.from], vassal = world.houses[pact.to];
+    if (arrivalTradeRestriction(world, lord) || arrivalTradeRestriction(world, vassal)) continue;
     const amount = Math.floor(Math.min(6, vassal.stock.silver * .10, capacity(lord).silver - lord.stock.silver));
     if (amount <= 0 || !canPay(vassal.stock, { silver: amount })) continue;
     payMaterials(vassal.stock, { silver: amount });

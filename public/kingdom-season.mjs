@@ -5,6 +5,7 @@ import { around, distance, hash, neighbours, valid, water } from './league-map.m
 import { ground } from './kingdom-map.mjs';
 import { matchPolicy, matchScore, matchSide, matchTile } from './kingdom-match.mjs';
 import { updateScoutFrontier } from './kingdom-scout.mjs';
+import { isArrivalFinalist } from './kingdom-arrival.mjs';
 
 export const gods = {
   odin: { label: 'Один', rite: 'Вороны Одина', effect: 'Временно открывает местность вокруг выбранного гекса.',
@@ -269,7 +270,7 @@ export function finishKingdom(world, forced = false, notify) {
     const left = matchSide(world, a.id), right = matchSide(world, b.id);
     return match.rank[left] - match.rank[right];
   };
-  const ranking = Object.values(world.houses).filter((house) => house.id !== world.trainingTrader).map((house) => ({
+  const ranking = Object.values(world.houses).filter((house) => house.id !== world.trainingTrader && !isArrivalFinalist(house)).map((house) => ({
     id: house.id, name: world.cities[house.capital]?.name ?? house.id, glory: house.accounts.glory,
     title: titles[house.title].label, deeds: house.progress?.deeds.length ?? 0,
     ...(match && { matchScore: match.score[matchSide(world, house.id)], rank: match.rank[matchSide(world, house.id)] }),

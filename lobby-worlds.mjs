@@ -4,7 +4,7 @@ import { HOUR } from './public/league-map.mjs';
 
 export const MIDGARD = 'kingdom-midgard';
 const publicWorlds = [
-  { id: MIDGARD, title: 'Мидгард', mode: 'classic', step: HOUR },
+  { id: MIDGARD, title: 'Мидгард', mode: 'classic', step: HOUR, arrival: true },
   { id: 'kingdom-north', title: 'Северный поход', mode: 'swift', step: HOUR / 10 },
 ];
 const mapLink = (id) => '/kingdom?mode=shared&world=' + encodeURIComponent(id);
