@@ -1,29 +1,74 @@
-.title-ladder { list-style: none; display: grid; gap: 8px; padding: 0; }
-.title-ladder > li { margin: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 5px;
-  border-inline-start: 4px solid var(--line); min-width: 0; }
-.title-ladder > li[aria-current="step"], .tradition-options [data-tradition-active] {
+.clan-section { display: grid; min-width: 0; gap: 8px; container-type: inline-size; }
+.clan-detail-layout { display: grid; align-items: start; gap: 12px; min-width: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); }
+.title-ladder, .clan-hero-roster { list-style: none; display: grid; gap: 6px; padding: 0; margin: 0; }
+.title-ladder > li, .clan-hero-roster > li { margin: 0; min-width: 0; }
+.clan-hero-roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.clan-choice { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center;
+  gap: 3px 8px; width: 100%; height: 100%; padding: 6px 9px; text-align: left; }
+.title-ladder .clan-choice { grid-template-columns: 28px minmax(0, 1fr) auto; }
+.clan-choice strong, .clan-choice small { display: block; min-width: 0; }
+.clan-choice strong, .clan-detail h3 { overflow-wrap: anywhere; }
+.clan-choice small, .development-note { color: var(--muted); font-size: .82rem; }
+.clan-choice-state { font-weight: 650; }
+.clan-emblem { display: block; width: 28px; height: 28px; flex: 0 0 28px; background:
+  var(--emblem-sheet, var(--art-atlas)) var(--clan-x) var(--clan-y) / 1600% 2200% no-repeat; }
+.clan-choice[aria-pressed="true"], .tradition-options [data-tradition-active] {
   border-color: var(--teal, var(--focus)); background: #e4ecdf;
 }
-.title-ladder-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; }
-.title-ladder-heading span, .development-note { color: var(--muted); font-size: .86rem; }
-.title-ladder details { border: 0; padding: 0; }
-.title-ladder details[open] { display: grid; gap: 5px; }
-.title-ladder summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
-.title-ladder summary:focus-visible { outline: 2px solid var(--teal, var(--focus)); outline-offset: -2px; }
-.title-ladder details button { margin-top: 4px; }
+.title-ladder [aria-current="step"] .clan-choice { box-shadow: inset 3px 0 var(--teal, var(--focus)); }
+.clan-detail { display: grid; gap: 7px; padding: 11px 12px; min-width: 0; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--panel); }
+.clan-detail:focus-visible, .clan-target select:focus-visible { outline: 2px solid var(--teal, var(--focus)); outline-offset: -2px; }
+.clan-detail header { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 5px 8px; }
+.clan-detail header span { margin-inline-start: auto; font-size: .85rem; color: var(--muted); }
+.clan-detail h4, .tradition-options h4 { margin: 0; font-size: .94rem; line-height: 1.18; }
+.clan-detail > button, .clan-detail > form { justify-self: start; max-width: 100%; }
 .development-checks { display: grid; gap: 3px; list-style: none; padding: 0; }
 .development-checks li { margin: 0; display: flex; justify-content: space-between; gap: 6px; }
 .development-checks strong { white-space: nowrap; }
 .development-check { color: var(--teal, var(--focus)); }
 .tradition-groups, .tradition-groups > section, .tradition-footer { display: grid; gap: 6px; }
 .tradition-groups { gap: 12px; }
-.tradition-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.tradition-options, .clan-appointments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 .tradition-options > article { display: flex; flex-direction: column; gap: 6px; padding: 9px;
   border: 1px solid var(--line); border-radius: 5px; min-width: 0; overflow-wrap: anywhere; }
-.tradition-options h4 { margin: 0; font-size: .94rem; line-height: 1.18; }
-.tradition-footer { margin-top: auto; }
+.tradition-options > article > h4 { font-size: 1rem; }
+.tradition-effects { list-style: none; display: grid; gap: 4px; margin: 0; padding: 0; }
+.tradition-effects li { display: flex; align-items: baseline; gap: 5px; margin: 0; }
+.tradition-effects li b { color: var(--teal, var(--focus)); }
+.tradition-effects li + li b { color: var(--warn, #794920); }
+.tradition-footer { border-top: 1px solid var(--line); padding-block-start: 6px; margin-top: auto; }
 .tradition-footer button { justify-self: start; max-width: 100%; }
 .tradition-active-label { color: var(--teal, var(--focus)); font-weight: 650; }
+.clan-costs { display: grid; gap: 3px; font-size: .86rem; }
+.clan-costs > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 7px; }
+.clan-costs dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.clan-target { display: grid; gap: 3px; max-width: 100%; }
+.clan-target select { width: 100%; min-width: 0; min-height: 44px; font: inherit; color: var(--ink);
+  border: 1px solid var(--line); border-radius: 5px; background: var(--paper); padding: 6px; }
+.clan-appointments > form, .clan-detail > form:has(.clan-target) { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.clan-timeline { display: grid; gap: 6px; padding: 0; list-style: none; }
+.clan-timeline li { position: relative; display: grid; gap: 4px; padding: 8px 8px 10px 14px; margin: 0;
+  border-inline-start: 2px solid var(--line); }
+.clan-timeline li::before { content: ''; position: absolute; inset-inline-start: -5px; top: 14px;
+  width: 8px; height: 8px; border-radius: 50%; background: var(--teal, var(--focus)); }
+.clan-timeline header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; }
+.clan-timeline small { color: var(--muted); }
+.clan-timeline :is(a, button) { justify-self: start; }
+
+@container (max-width: 650px) {
+  .clan-detail-layout { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .title-ladder .clan-choice { gap: 3px 6px; }
+}
+@container (max-width: 390px) {
+  .clan-hero-roster .clan-choice { grid-template-columns: 22px minmax(0, 1fr); padding: 5px 6px; }
+  .clan-hero-roster .clan-emblem { width: 22px; height: 22px; }
+  .clan-appointments { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 390px) {
+  .tradition-effects { font-size: .9rem; hyphens: auto; }
+}
 .development-accounts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 .development-accounts > div { display: grid; align-content: start; gap: 2px; padding: 5px 3px;
   border-bottom: 1px solid var(--line); text-align: center; min-width: 0; }

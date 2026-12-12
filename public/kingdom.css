@@ -220,6 +220,42 @@ dialog header { display: flex; align-items: center; justify-content: space-betwe
 dialog li { margin-bottom: 6px; }
 dialog p + p { margin-top: 8px; }
 
+#development-workspace {
+  width: min(1160px, calc(100% - 48px));
+  height: min(850px, calc(100dvh - 48px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+#development-workspace[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.clan-header { padding: 15px 22px 0; border-bottom: 1px solid var(--line); background: var(--panel); }
+#development-workspace .clan-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#development-heading { font-size: clamp(1.35rem, 2.15vw, 2.05rem); }
+#development-close { min-width: 44px; padding-inline: 8px; font-size: 1.45rem; line-height: 1; }
+#development-height { display: none; }
+.clan-resources { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; max-width: 780px; margin: 8px 0; }
+.clan-resources > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px;
+  align-items: center; padding: 5px 8px; border-inline-start: 1px solid var(--rule); }
+.clan-resources > div:first-child { border-inline-start: 0; padding-inline-start: 0; }
+.clan-resources dt { display: flex; gap: 5px; align-items: center; color: var(--muted); min-width: 0; }
+.clan-resources dt i { flex: 0 0 24px; width: 24px; height: 24px; }
+.clan-resource-short { display: none; }
+.clan-resources dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#development-tabs { display: flex; gap: 6px; }
+#development-tabs button { border: 1px solid transparent; border-radius: 4px 4px 0 0; background: transparent; color: var(--muted); }
+#development-tabs button:hover { background: var(--paper); }
+#development-tabs button[aria-pressed="true"] {
+  border-color: var(--rule); border-bottom-color: var(--paper); background: var(--paper); color: var(--ink);
+  box-shadow: inset 0 -2px var(--focus); font-weight: 650;
+}
+#development-feedback { margin: 6px 0; color: var(--warn); font-weight: 650; }
+#development-content { display: grid; align-content: start; gap: 12px; min-height: 0; min-width: 0;
+  padding: 15px 22px 22px; overflow-y: auto; overscroll-behavior: contain; }
+#development-content :is(select, input) { min-width: 0; }
+#development-content .clan-title-laws { display: grid; gap: 5px; }
+
 @media (min-width: 701px) and (max-width: 1100px) {
   .kingdom-bar { min-height: 58px; }
   .kingdom-brand { gap: 6px; flex-basis: 135px; padding-inline: 7px; }
@@ -229,6 +265,25 @@ dialog p + p { margin-top: 8px; }
   #practice-guide { max-width: min(265px, calc(100% - 280px)); }
 }
 @media (max-width: 700px) {
+  #development-workspace { inset: auto 0 0; margin: 0; width: 100%; height: 100dvh;
+    border-inline: 0; border-bottom: 0; border-radius: 8px 8px 0 0; }
+  #development-workspace[data-height="partial"] { height: min(74dvh, 620px); }
+  .clan-header { padding: 0 9px; }
+  #development-height { display: grid; place-items: center; width: 100%; min-height: 44px;
+    padding: 0; border: 0; background: transparent; touch-action: none; cursor: ns-resize; }
+  #development-height::after { content: ''; width: 42px; height: 4px; border-radius: 4px; background: #776b53; }
+  #development-close { padding-inline: 3px; }
+  .clan-resources { margin: 5px 0; }
+  .clan-resources > div { grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center; padding: 3px 2px; }
+  .clan-resources dt { font-size: .68rem; white-space: nowrap; }
+  .clan-resources dt i { flex-basis: 15px; width: 15px; height: 15px; }
+  .clan-resources dt:has(.clan-resource-short) .clan-resource-full {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .clan-resource-short { display: inline; }
+  #development-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+  #development-tabs button { font-size: clamp(.7rem, 3.35vw, .9rem); padding-inline: 1px; }
+  #development-content { gap: 10px; padding: 10px 9px max(12px, env(safe-area-inset-bottom)); }
   .kingdom-bar { flex-wrap: wrap; justify-content: space-between; padding-inline: 4px; }
   .kingdom-brand { min-height: 47px; flex-basis: auto; border: 0; padding-inline: 5px; gap: 4px; }
   .kingdom-pennant { flex-basis: 25px; height: 37px; font-size: 23px; }
@@ -273,8 +328,6 @@ dialog p + p { margin-top: 8px; }
     cursor: ns-resize; padding: 0; border: 0; background: transparent; }
   .desk-grip::after { content: ''; width: 42px; height: 4px; background: #776b53; border-radius: 3px; }
   .desk-sizes button[data-size] { flex: 1; min-height: 44px; font-size: .82rem; padding-inline: 4px; }
-  .kingdom-desk[data-pane="development"] .desk-sizes button[data-size] { display: none; }
-  .kingdom-desk[data-pane="development"] .desk-grip { min-height: 44px; }
   .kingdom-desk[data-size='full'] { flex: 1 1 0; }
   main:has(.kingdom-desk[data-size='full']) #map-zone { min-height: 0; flex: 0 0 0; }
   main:has(.kingdom-desk[data-size='full']) .map-tools { display: none; }

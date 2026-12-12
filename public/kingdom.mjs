@@ -15,12 +15,11 @@ import {
 import {
   canSignTradeRoutes, knowledge, knows, masterySpecializations, masteryStatus, progressOf, titles,
 } from './kingdom-progress.mjs';
-import { titleLadder, traditionChoices } from './kingdom-development.mjs';
+import { heroCollection, sagaTimeline, titleLadder, traditionChoices } from './kingdom-development.mjs';
 import { companyPaths, formations } from './kingdom-war.mjs';
 import { marketView } from './kingdom-trade.mjs';
 import { blessing, divineSight, gods, pantheonOf, questAvailable, questStatus, ritualStatus, sacredPlace } from './kingdom-season.mjs';
 import { automationOf, priorities, repairQuote } from './kingdom-automation.mjs';
-import { heroCandidates } from './kingdom-heroes.mjs';
 import { laws, pactWith, warAim } from './kingdom-pacts.mjs';
 import { KingdomClient } from './kingdom-client.mjs';
 import { marchOptions, marchPulses } from './kingdom-route.mjs';
@@ -33,6 +32,7 @@ import { accountPreferences, applyCosmetics, deviceChanges, deviceSettings, mapS
 import { beginSoundAction, sound } from './game-audio.mjs';
 
 const $ = (id) => document.getElementById(id);
+const developmentWorkspace = $('development-workspace');
 const navigation = new URLSearchParams(location.search);
 const shared = location.protocol !== 'file:' && navigation.get('mode') === 'shared';
 const worldId = navigation.get('world') || 'kingdom-midgard';
@@ -128,10 +128,10 @@ if (world) {
 }
 const deskSizes = ['compact', 'half', 'full'];
 const cityTabs = ['construction', 'economy', 'army', 'automation'];
-const paneNames = ['city', 'unit', 'land', 'kingdom', 'army', 'commerce', 'development', 'pantheon'];
+const paneNames = ['city', 'unit', 'land', 'kingdom', 'army', 'commerce', 'pantheon'];
 let lastUnit = Object.hasOwn(world?.companies ?? {}, savedSession.lastUnit) ? savedSession.lastUnit : undefined;
-let view = paneNames.includes(savedSession.view) ? savedSession.view : 'city';
 let mapView = ['city', 'land', 'unit'].includes(savedSession.mapView) ? savedSession.mapView : 'city';
+let view = paneNames.includes(savedSession.view) ? savedSession.view : mapView;
 let visitCutoff = Number.isSafeInteger(savedSession.latestEvent) ? savedSession.latestEvent : null;
 lastReadEvent = Number.isSafeInteger(savedSession.lastReadEvent) ? savedSession.lastReadEvent : undefined;
 if (matchTile(world?.rules, savedSession.selected)) {
@@ -327,8 +327,9 @@ function save() {
 }
 
 function announce(message = '') {
-  $('feedback').textContent = message;
-  $('feedback').hidden = !message;
+  const notice = developmentWorkspace.open ? $('development-feedback') : $('feedback');
+  notice.textContent = message;
+  notice.hidden = !message;
 }
 
 function availableRoutes(unit) {
@@ -940,28 +941,33 @@ function landCard(k) {
       : '<button data-action="plot-build">Строительство</button>') : '');
 }
 
-const developmentTabs = { studies: 'Знания', traditions: 'Традиции', title: 'Титул', heroes: 'Герои', saga: 'Сага' };
 let developmentTab = 'studies';
+let developmentOpener;
+let developmentTitle;
+let developmentHero;
+const developmentPointers = new Set();
 const knowledgeView = newKnowledgeView();
-const knowledgeOptions = () => ({ order: knowledgeOrder, enabled: !world.result, extra: knowledgeSpecialties, showPoints: false });
+const knowledgeOptions = () => ({ order: developmentOrder, enabled: !world.result, extra: knowledgeSpecialties, showPoints: false });
 
-function knowledgeOrder(label, { action, kind }, { primary, locked }) {
-  return `<div><button type="button" data-progress="${action}" data-kind="${kind}"
-    ${primary ? 'class="primary"' : ''} ${locked ? 'disabled' : ''}>${esc(label)}</button>
-    ${locked ? '<p class="description">' + esc(locked) + '</p>' : ''}</div>`;
+function developmentOrder(label, command, { primary, locked, fields = '', showReason = true } = {}) {
+  const reason = world.result ? 'Сезон завершён.' : locked;
+  return '<form class="clan-order" data-development-order="' + esc(JSON.stringify(command)) + '">' + fields +
+    `<button type="submit" data-progress="${esc(command.action)}" data-kind="${esc(command.kind ?? '')}"
+      ${primary ? 'class="primary"' : ''} ${reason ? 'disabled' : ''}>${esc(label)}</button>` +
+    (reason && (showReason || world.result) ? '<p class="description">' + esc(reason) + '</p>' : '') + '</form>';
 }
 
 function knowledgeSpecialties(path) {
   const progress = progressOf(house);
   const specialties = Object.entries(masterySpecializations).filter(([, item]) => item.path === path);
   if (!specialties.length) return '';
-  return `<details class="study"><summary>Специализации · ${progress.mastery[path] || 0} / 20</summary>` +
+  return `<details class="study" data-development-disclosure="mastery"><summary>Специализации · ${progress.mastery[path] || 0} / 20</summary>` +
     specialties.map(([kind, item]) => {
       const { available, reason } = masteryStatus(house, kind);
       const chosen = progress.specializations?.includes(kind);
-      return `<div class="study"><strong>${item.label}</strong><p class="description">${item.effect}</p>
-        <button data-progress="mastery" data-kind="${kind}" ${available && !world.result ? '' : 'disabled'}>${chosen ? 'Действует' : 'Выбрать'}</button>
-        ${!chosen && reason ? '<p class="description">' + esc(reason) + '</p>' : ''}</div>`;
+      return `<div class="study"><strong>${item.label}</strong><p class="description">${item.effect}</p>` +
+        (chosen ? '<p>Действует</p>' :
+          developmentOrder('Выбрать', { action: 'mastery', kind }, { locked: available ? '' : reason })) + '</div>';
     }).join('') + '</details>';
 }
 
@@ -971,39 +977,29 @@ function knowledgeList() {
 
 function traditionList() {
   return traditionChoices(house, (kind, status) =>
-    `<button data-progress="tradition" data-kind="${kind}" ${status.available ? '' : 'disabled'}>Принять</button>` +
-    (status.reason ? '<p class="description">' + esc(status.reason) + '</p>' : ''));
+    developmentOrder('Принять', { action: 'tradition', kind }, { locked: status.reason }));
 }
 
 function titleCard() {
-  return '<h3>Титулы правителя</h3>' +
-    facts([['Ёмкость', forecast.admin.used + ' / ' + forecast.admin.capacity], ['Эффективность', forecast.admin.efficiency + '%']]) +
-    titleLadder(house, (next) => '<button data-progress="title" ' +
-      (next.available ? '' : 'disabled') + '>Принять титул</button>') +
-    (titles[house.title].capacity >= 48 ? '<h3>Законы</h3>' + Object.entries(laws).map(([key, law]) =>
-      `<section class="study"><strong>${law.label}</strong><p class="description">${law.effect}</p>
-        <button data-progress="law" data-kind="${key}" ${house.law === key || house.accounts.influence < 10 ? 'disabled' : ''}>
-        ${house.law === key ? 'Действует' : 'Принять · 10'}</button></section>`).join('') : '');
+  return '<p class="description">Управление · ' + forecast.admin.used + ' / ' + forecast.admin.capacity +
+    ' · Эффективность ' + forecast.admin.efficiency + '%</p>' +
+    titleLadder(house, (next) => developmentOrder('Принять титул', { action: 'title' }, {
+      primary: true, locked: next.available ? '' : 'Выполните требования к титулу.',
+    }), developmentTitle) +
+    (titles[house.title].capacity >= 48 ? '<div class="clan-title-laws"><h3>Законы</h3>' + Object.entries(laws).map(([kind, law]) =>
+      `<section class="study"><strong>${law.label}</strong><p class="description">${law.effect}</p>` +
+      (house.law === kind ? '<p>Действует</p>' : developmentOrder('Принять · 10', { action: 'law', kind }, {
+        locked: house.accounts.influence < 10 ? 'Нужно 10 влияния.' : '',
+      })) + '</section>').join('') + '</div>' : '');
 }
 
 function heroCard() {
-  const ready = titles[house.title].capacity >= 24 && house.accounts.influence >= 6;
-  const city = world.cities[selected];
-  const unit = currentUnit();
-  return '<p class="description">Назначения применяются к дружине или поселению на выбранном гексе.</p>' +
-    heroCandidates(house).map((hero) => {
-      const active = house.heroes?.[hero.specialty];
-      return `<section class="study"><h3>${hero.name}</h3><p class="description">${hero.ability}</p>
-        ${active ? '<p>Опыт · ' + active.experience + '</p><div class="actions">' +
-          `<button data-hero="command-hero" data-kind="${hero.specialty}" ${unit?.house !== actor ? 'disabled' : ''}>Командир</button>
-           <button data-hero="governor-hero" data-kind="${hero.specialty}" ${city?.house !== actor ? 'disabled' : ''}>Наместник</button></div>`
-          : `<button data-hero="invite-hero" data-kind="${hero.specialty}" ${!ready ? 'disabled' : ''}>Пригласить · 6 влияния</button>`}</section>`;
-    }).join('');
+  return heroCollection(house, { selected: developmentHero, cities: ownCities(),
+    units: ownUnits(), order: developmentOrder, enabled: !world.result });
 }
 
 function saga() {
-  const deeds = progressOf(house).deeds;
-  return '<ol class="saga">' + deeds.map((item) => `<li>Час ${item.tick + 1} · ${esc(item.text)}${item.glory ? ' · +' + item.glory + ' славы' : ''}</li>`).join('') + '</ol>';
+  return sagaTimeline(house, ({ k }) => '<button type="button" data-development-locate="' + k + '">На карте</button>');
 }
 
 function seasonResult() {
@@ -1022,21 +1018,66 @@ function seasonResult() {
       `<li><strong>${esc(item.title)}</strong> · ${esc(item.names.join(', '))}</li>`).join('') + '</ul>' : '');
 }
 
-function development() {
+function developmentContents() {
   const tabs = { studies: knowledgeList, traditions: traditionList, title: titleCard, heroes: heroCard, saga };
-  const accountIcons = { knowledge: 'knowledge', influence: 'diplomacy', favour: 'gods', glory: 'bell' };
-  const reserve = '<dl class="development-accounts" aria-label="Ресурсы развития">' + Object.entries(accounts).map(([key, label]) =>
-    '<div title="' + label + '"><dt><i class="' + icon(accountIcons[key]) +
-    '" aria-hidden="true"></i><span class="account-label">' + label + '</span></dt><dd>' +
-    display(house.accounts[key]) + '</dd></div>').join('') + '</dl>';
-  return '<h2>Развитие клана</h2>' + seasonResult() + reserve +
-    '<nav class="objects" aria-label="Развитие клана">' + Object.entries(developmentTabs).map(([key, label]) =>
-      `<button data-development-tab="${key}" aria-pressed="${developmentTab === key}">${label}</button>`).join('') + '</nav>' +
-    tabs[developmentTab]() +
+  return (developmentTab === 'saga' ? seasonResult() : '') + tabs[developmentTab]() +
     (developmentTab === 'studies' && progressOf(house).studies?.length ?
-      '<details class="study"><summary>Очередь знаний</summary><ol class="saga">' + progressOf(house).studies.map((key) =>
-        `<li><button type="button" data-action="needed-knowledge" data-kind="${key}">${esc(knowledge[key].label)}</button></li>`).join('') +
+      '<details class="study" data-development-disclosure="queue"><summary>Очередь знаний</summary><ol class="saga">' + progressOf(house).studies.map((key) =>
+        `<li><button type="button" data-action="needed-knowledge" data-kind="${esc(key)}">${esc(knowledge[key].label)}</button></li>`).join('') +
       '</ol></details>' : '');
+}
+
+function renderDevelopment(reset = false) {
+  if (!developmentWorkspace.open || developmentPointers.size) return;
+  const accountIcons = { knowledge: 'knowledge', influence: 'diplomacy', favour: 'gods', glory: 'bell' };
+  $('development-resources').innerHTML = Object.entries(accounts).map(([key, label]) =>
+    '<div title="' + label + '"><dt><i class="' + icon(accountIcons[key]) + '" aria-hidden="true"></i>' +
+    '<span class="clan-resource-full">' + label + '</span>' +
+    (key === 'favour' ? '<span class="clan-resource-short" aria-hidden="true">Благоскл.</span>' : '') +
+    '</dt><dd>' + display(house.accounts[key]) + '</dd></div>').join('');
+  for (const button of $('development-tabs').querySelectorAll('[data-development-tab]'))
+    button.setAttribute('aria-pressed', button.dataset.developmentTab === developmentTab);
+
+  const pane = $('development-content');
+  const focused = document.activeElement;
+  const attributes = !reset && pane.contains(focused) ?
+    [...focused.attributes].filter(({ name }) => name.startsWith('data-') || name === 'name') : [];
+  const focusedKnowledge = !reset && ['.knowledge-detail', '.knowledge-plan'].find((selector) => focused.matches(selector) && pane.contains(focused));
+  const top = reset ? 0 : pane.scrollTop;
+  const disclosures = new Set([...pane.querySelectorAll('[data-development-disclosure][open]')].map(({ dataset }) =>
+    dataset.developmentDisclosure));
+  const targets = new Map(!reset ? [...pane.querySelectorAll('select[name]')].map((input) =>
+    [input.form?.dataset.developmentOrder, input.value]) : []);
+  pane.innerHTML = developmentContents();
+  if (developmentTab === 'studies') bindKnowledge(pane, house, knowledgeView, knowledgeOptions());
+  for (const input of pane.querySelectorAll('select[name]')) {
+    const value = targets.get(input.form?.dataset.developmentOrder);
+    if ([...input.options].some((option) => option.value === value)) input.value = value;
+  }
+  for (const detail of pane.querySelectorAll('[data-development-disclosure]'))
+    detail.open = !reset && disclosures.has(detail.dataset.developmentDisclosure);
+  pane.scrollTop = top;
+  if (focusedKnowledge) pane.querySelector(focusedKnowledge)?.focus({ preventScroll: true });
+  else if (attributes.length) {
+    const next = [...pane.querySelectorAll(focused.localName + ':not(:disabled)')].find((element) =>
+      attributes.every(({ name, value }) => element.getAttribute(name) === value));
+    next?.focus({ preventScroll: true });
+  }
+}
+
+function openDevelopment(tab = 'studies', kind) {
+  if (!chart) return;
+  const alreadyOpen = developmentWorkspace.open;
+  if (!alreadyOpen) {
+    developmentOpener = document.activeElement;
+    developmentWorkspace.showModal();
+  }
+  developmentTab = tab;
+  if (kind) chooseKnowledge(knowledgeView, kind);
+  for (const id of navIds) $(id).setAttribute('aria-pressed', id === 'development');
+  announce();
+  renderDevelopment(true);
+  if (kind) $('development-content').querySelector('.knowledge-detail')?.focus();
 }
 
 let commerceTab = 'market';
@@ -1272,7 +1313,6 @@ function armyCard() {
 
 function selectionCard() {
   if (material) return resourceCard(material);
-  if (view === 'development') return development();
   if (view === 'commerce') return commerceCard();
   if (view === 'pantheon') return pantheonCard();
   if (view === 'kingdom') return kingdomCard();
@@ -1323,9 +1363,9 @@ function render() {
     <small>${world.result ? match ? 'Матч завершён' : 'Сезон завершён' : running}</small></span>`;
   $('season').title = world.chapter ?? '';
   const currentNav = { kingdom: 'kingdom-nav', commerce: commerceTab === 'diplomacy' ? 'diplomacy-nav' : 'commerce',
-    army: 'army-nav', development: 'development', pantheon: 'pantheon' }[view] ?? 'map-nav';
+    army: 'army-nav', pantheon: 'pantheon' }[view] ?? 'map-nav';
   if (currentNav === 'map-nav') mapView = view;
-  for (const id of navIds) $(id).setAttribute('aria-pressed', id === currentNav);
+  for (const id of navIds) $(id).setAttribute('aria-pressed', id === (developmentWorkspace.open ? 'development' : currentNav));
   const previousUnit = world.companies[lastUnit];
   const returnUnit = $('return-unit');
   returnUnit.hidden = previousUnit?.house !== actor;
@@ -1342,22 +1382,17 @@ function render() {
   $('open-journal').toggleAttribute('data-unread', !!latest && latest.id !== lastReadEvent);
   const panel = $('selection');
   const detail = $('unit-detail')?.open;
-  const openedTitles = new Map([...panel.querySelectorAll('[data-title-requirements]')].map((item) =>
-    [item.dataset.titleRequirements, item.open]));
   panel.parentElement.dataset.pane = view;
   const current = document.activeElement;
   const focused = panel.contains(current) && current?.matches('button') ? [...Object.entries(current.dataset)] : [];
   panel.innerHTML = selectionCard();
-  if (view === 'development' && developmentTab === 'studies') bindKnowledge(panel, house, knowledgeView, knowledgeOptions());
-  for (const item of panel.querySelectorAll('[data-title-requirements]')) {
-    if (openedTitles.has(item.dataset.titleRequirements)) item.open = openedTitles.get(item.dataset.titleRequirements);
-  }
   if ($('unit-detail') && detail) showUnitDetails(true);
   if (focused.length) {
     const next = [...panel.querySelectorAll('button:not(:disabled)')].find((item) =>
       focused.every(([key, value]) => item.dataset[key] === value));
     next?.focus({ preventScroll: true });
   }
+  renderDevelopment();
   updateClock();
   renderPractice();
   drawMap();
@@ -1414,7 +1449,7 @@ function renderPractice() {
   } else if (!learned) {
     task = 'Откройте первое знание. Кузнечное дело учитывает построенную шахту.';
     $('practice-action').textContent = 'К знаниям';
-    practiceAction = () => openPane('development');
+    practiceAction = () => openDevelopment();
   } else if (!progressOf(house).practice.companies) {
     task = 'Зайдите в столицу и освободите жителей в экономике, чтобы собрать ополчение.';
     $('practice-action').textContent = 'К набору в столице';
@@ -1422,7 +1457,7 @@ function renderPractice() {
   } else {
     task = 'До конца сезона развивайте клан. За достижения начисляется слава, записи видны в саге.';
     $('practice-action').textContent = 'К личной саге';
-    practiceAction = () => { developmentTab = 'saga'; openPane('development'); };
+    practiceAction = () => openDevelopment('saga');
   }
   $('practice-task').textContent = task;
   $('practice-action').hidden = !practiceAction;
@@ -1449,18 +1484,10 @@ function showUnitDetails(show) {
 $('selection').onclick = async ({ target }) => {
   const button = target.closest('button');
   if (!button || (button.form && button.type === 'submit')) return;
-  const { action, cityTab: tab, view: object, order: type, kind, job, delta, progress, developmentTab: subview,
-    market: marketAction, commerceTab: tradeTab, ritual, locate, armyFilter: filter, hero, pact, company, index, to } = button.dataset;
+  const { action, cityTab: tab, view: object, order: type, kind, job, delta,
+    market: marketAction, commerceTab: tradeTab, ritual, locate, armyFilter: filter, pact, company, index, to } = button.dataset;
   if (action === 'needed-knowledge') {
-    developmentTab = 'studies';
-    chooseKnowledge(knowledgeView, kind);
-    openPane('development');
-    const target = $('selection').querySelector(`[data-progress][data-kind="${kind}"]`)?.parentElement ??
-      $('selection').querySelector('.knowledge-detail');
-    if (target) {
-      target.tabIndex = -1;
-      target.focus();
-    }
+    openDevelopment('studies', kind);
     return;
   }
   if (action === 'needed-building') {
@@ -1499,10 +1526,6 @@ $('selection').onclick = async ({ target }) => {
     }
     return;
   }
-  if (hero) {
-    await order({ action: hero, kind, city: selected, unit: currentUnit()?.id });
-    return;
-  }
   if (pact) {
     await order({ action: pact, kind, target: button.dataset.target, k: Number(button.dataset.plot) });
     return;
@@ -1534,10 +1557,6 @@ $('selection').onclick = async ({ target }) => {
       { action: marketAction, id: button.dataset.id });
     return;
   }
-  if (progress) {
-    await order({ action: progress, kind });
-    return;
-  }
   if (type) {
     const source = button.closest('[data-source]');
     if (await order({ action: type, city: source ? Number(source.dataset.source) : selected, kind, k: selected }))
@@ -1554,7 +1573,6 @@ $('selection').onclick = async ({ target }) => {
     cityTab = tab;
     if (document.querySelector('.kingdom-desk').dataset.size === 'compact') setDeskSize('half');
   }
-  if (subview) developmentTab = subview;
   if (tradeTab) commerceTab = tradeTab;
   if (filter) armyFilter = filter;
   if (object) {
@@ -1660,7 +1678,6 @@ $('selection').onclick = async ({ target }) => {
   announce();
   render();
   if (tab || object) $('selection').querySelector(tab ? `[data-city-tab="${tab}"]` : `[data-view="${object}"][aria-pressed=true]`)?.focus({ preventScroll: true });
-  if (subview) $('selection').querySelector(`[data-development-tab="${subview}"]`)?.focus({ preventScroll: true });
   if (tradeTab) $('selection').querySelector(`[data-commerce-tab="${tradeTab}"]`)?.focus({ preventScroll: true });
   if (action === 'plot-build') $('selection').querySelector('.project:not(:disabled)')?.focus({ preventScroll: true });
 };
@@ -1712,7 +1729,91 @@ function openPane(next, tab) {
   render();
 }
 
-$('development').onclick = () => openPane('development');
+$('development').onclick = () => openDevelopment();
+$('development-close').onclick = () => developmentWorkspace.close();
+developmentWorkspace.onclose = () => {
+  const unit = view === 'unit' && selectedUnit && world.companies[selectedUnit];
+  if (unit?.house === actor) selected = unit.k;
+  else if (view === 'unit' && selectedUnit && !unit) {
+    selectedUnit = undefined;
+    view = 'land';
+  }
+  developmentPointers.clear();
+  render();
+  if (developmentOpener?.isConnected && developmentOpener !== document.body) developmentOpener.focus({ preventScroll: true });
+  else $('map').focus({ preventScroll: true });
+};
+developmentWorkspace.addEventListener('pointerdown', (event) => {
+  if (event.target.closest('[data-knowledge-viewport]')) developmentPointers.add(event.pointerId);
+});
+for (const type of ['pointerup', 'pointercancel'])
+  window.addEventListener(type, (event) => developmentPointers.delete(event.pointerId), true);
+developmentWorkspace.onclick = ({ target }) => {
+  const button = target.closest('button');
+  if (!button || button.disabled || button.type === 'submit' && button.form) return;
+  const { developmentTab: tab, developmentTitle: title, developmentHero: hero,
+    developmentLocate: locate, action, kind } = button.dataset;
+  if (tab) {
+    developmentTab = tab;
+    announce();
+    renderDevelopment(true);
+  } else if (title || hero) {
+    if (title) developmentTitle = title;
+    else developmentHero = hero;
+    announce();
+    renderDevelopment();
+    const detail = $('development-content').querySelector(title ? '[data-title-detail]' : '[data-hero-detail]');
+    if (matchMedia('(max-width: 700px)').matches) detail?.focus();
+  } else if (action === 'needed-knowledge') openDevelopment('studies', kind);
+  else if (locate !== undefined && valid(Number(locate))) {
+    developmentOpener = $('map');
+    developmentWorkspace.close();
+    go(Number(locate), 'land');
+  }
+};
+developmentWorkspace.onsubmit = async (event) => {
+  const form = event.target;
+  if (!form.hasAttribute('data-development-order')) return;
+  event.preventDefault();
+  const command = JSON.parse(form.dataset.developmentOrder);
+  const fields = new FormData(form);
+  if (fields.has('city')) command.city = Number(fields.get('city'));
+  if (fields.has('unit')) command.unit = fields.get('unit');
+  if (await order(command)) announce('Приказ принят.');
+};
+
+const developmentHeight = $('development-height');
+let heightPointerY;
+let heightSwiped = false;
+function resizeDevelopment(full) {
+  developmentWorkspace.dataset.height = full ? 'full' : 'partial';
+  developmentHeight.setAttribute('aria-pressed', full);
+}
+developmentHeight.onpointerdown = (event) => {
+  if (!event.isPrimary) return;
+  heightSwiped = false;
+  heightPointerY = event.clientY;
+  developmentHeight.setPointerCapture(event.pointerId);
+};
+developmentHeight.onpointerup = (event) => {
+  if (!event.isPrimary || heightPointerY === undefined) return;
+  const delta = event.clientY - heightPointerY;
+  heightPointerY = undefined;
+  if (Math.abs(delta) >= 18) {
+    heightSwiped = true;
+    resizeDevelopment(delta < 0);
+  }
+};
+developmentHeight.onpointercancel = () => { heightPointerY = undefined; heightSwiped = false; };
+developmentHeight.onclick = (event) => {
+  if (!heightSwiped || event.detail === 0) resizeDevelopment(developmentWorkspace.dataset.height !== 'full');
+  heightSwiped = false;
+};
+developmentHeight.onkeydown = (event) => {
+  if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+  event.preventDefault();
+  resizeDevelopment(event.key === 'ArrowUp');
+};
 $('commerce').onclick = () => openPane('commerce', 'market');
 $('diplomacy-nav').onclick = () => openPane('commerce', 'diplomacy');
 $('pantheon').onclick = () => openPane('pantheon');
@@ -1847,7 +1948,7 @@ $('event-list').onclick = ({ target }) => {
   $('journal').close();
   go(Number(button.dataset.eventTile), 'land');
 };
-const editingSelection = () => document.activeElement?.matches('#selection :is(input, select, textarea)');
+const editingSelection = () => document.activeElement?.matches('#selection :is(input, select, textarea), #development-content :is(input, select, textarea)');
 let trainingDirty = false;
 function runTrainingClock() {
   const now = Date.now();
@@ -1859,8 +1960,8 @@ function runTrainingClock() {
       if (world.pulse % pulsesPerHour === 0) kingdomTick(world, false);
       nextTrainingPulse += trainingPulse;
     }
-    if (world.result) { view = 'development'; developmentTab = 'saga'; material = null; }
     if (followed && followed.k !== selected) chart.go(selected = followed.k);
+    if (world.result) openDevelopment('saga');
     save();
     trainingDirty = true;
   }
@@ -1918,7 +2019,8 @@ if (chart) {
       go(linkedCity, 'city');
     } else if (linkedTile !== undefined) go(linkedTile, 'land');
     if (navigation.get('pane') === 'pantheon') openPane('pantheon');
-    if (navigation.get('pane') === 'saga' || world.result?.match) { developmentTab = 'saga'; openPane('development'); }
+    if (navigation.get('pane') === 'saga' || world.result?.match) openDevelopment('saga');
+    else if (navigation.get('pane') === 'development') openDevelopment('studies', navigation.get('knowledge'));
   } else {
     setInterval(runTrainingClock, 1000);
     document.addEventListener('visibilitychange', runTrainingClock);
@@ -1935,7 +2037,7 @@ if (client && chart) {
     const newest = house.events[0]?.id ?? 0;
     const notificationCues = { war: 'alarm', battle: 'alarm', completion: 'build', construction: 'build', trade: 'trade' };
     const matchFinished = !sharedSnapshot.result && Boolean(snapshot.result?.match);
-    const followed = view === 'unit' ? currentUnit()?.id : null;
+    const followed = !developmentWorkspace.open && view === 'unit' ? currentUnit()?.id : null;
     const changed = snapshot.revision !== sharedSnapshot.revision ||
       snapshot.region?.center !== sharedSnapshot.region?.center;
     loadShared(snapshot);
@@ -1960,7 +2062,7 @@ if (client && chart) {
       selectedUnit = undefined;
       clearTargeting();
     }
-    if (matchFinished) { developmentTab = 'saga'; openPane('development'); }
+    if (matchFinished) openDevelopment('saga');
     else render();
   };
   const resume = () => {
@@ -1969,5 +2071,6 @@ if (client && chart) {
   client.start({ onSnapshot: updateSnapshot });
   document.addEventListener('visibilitychange', resume);
   $('selection').addEventListener('focusout', () => setTimeout(resume, 0));
+  developmentWorkspace.addEventListener('focusout', () => setTimeout(resume, 0));
   setInterval(updateClock, 1000);
 }

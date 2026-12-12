@@ -189,7 +189,7 @@ def tab_views(page, origin, output, width):
         "realm": ("Моё королевство", ["overview", "cities", "villages", "outposts", "construction", "population", "government"]),
         "armies": ("Армии", ["companies", "fleet", "garrisons", "commanders", "mobilization", "reports"]),
         "trade": ("Торговля", ["market", "orders", "routes", "contracts", "storage", "analytics"]),
-        "development": ("Знания и традиции", ["knowledge", "traditions", "mastery", "titles", "queue"]),
+        "development": ("Знания и традиции", ["knowledge", "traditions", "titles", "heroes", "saga", "mastery", "queue"]),
         "pantheon": ("Пантеон", ["gods", "blessings", "rites", "shrines", "trials"]),
     }
     for section, (heading, tabs) in pages.items():
@@ -234,7 +234,7 @@ def run(args):
                         assert not errors, errors
                         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
                         assert buyer_page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
-                        print(f"Live realm {width}×{height}: scout, granary, trade and prices, priority and blessing plan, 29 tabs")
+                        print(f"Live realm {width}×{height}: scout, granary, trade and prices, priority and blessing plan, 31 tabs")
 
 
 if __name__ == "__main__":

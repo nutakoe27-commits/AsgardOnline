@@ -35,7 +35,7 @@
         <button id="commerce" type="button" aria-pressed="false" title="Экономика · E"><i data-art="silver" aria-hidden="true"></i><span>Экономика</span></button>
         <button id="army-nav" type="button" aria-pressed="false" title="Армия · A"><i data-art="army" aria-hidden="true"></i><span>Армия</span></button>
         <button id="diplomacy-nav" type="button" aria-pressed="false" title="Дипломатия · D" class="extra-nav"><i data-art="diplomacy" aria-hidden="true"></i><span>Дипломатия</span></button>
-        <button id="development" type="button" aria-pressed="false" title="Знания · K" class="extra-nav"><i data-art="knowledge" aria-hidden="true"></i><span>Знания</span></button>
+        <button id="development" type="button" aria-pressed="false" aria-haspopup="dialog" aria-controls="development-workspace" title="Знания · K" class="extra-nav"><i data-art="knowledge" aria-hidden="true"></i><span>Знания</span></button>
         <button id="pantheon" type="button" aria-pressed="false" title="Боги · G" class="extra-nav"><i data-art="gods" aria-hidden="true"></i><span>Боги</span></button>
         <button id="more-nav" type="button" aria-expanded="false"><i aria-hidden="true">•••</i><span>Ещё</span></button>
         <button id="collapse-nav" type="button" aria-expanded="true" aria-label="Свернуть навигацию">‹</button>
@@ -83,6 +83,26 @@
         <div id="selection"></div>
       </aside>
     </main>
+    <dialog id="development-workspace" aria-labelledby="development-heading" data-height="full">
+      <div class="clan-header">
+        <button id="development-height" type="button" aria-label="Изменить высоту раздела" aria-pressed="true"
+          title="Проведите вверх или вниз"></button>
+        <div class="clan-heading">
+          <h2 id="development-heading">Развитие клана</h2>
+          <button id="development-close" type="button" aria-label="Закрыть развитие" title="Закрыть развитие · Esc" autofocus>×</button>
+        </div>
+        <dl id="development-resources" class="clan-resources" aria-label="Ресурсы развития"></dl>
+        <nav id="development-tabs" aria-label="Разделы развития клана">
+          <button type="button" data-development-tab="studies" aria-pressed="true">Знания</button>
+          <button type="button" data-development-tab="traditions" aria-pressed="false">Традиции</button>
+          <button type="button" data-development-tab="title" aria-pressed="false">Титулы</button>
+          <button type="button" data-development-tab="heroes" aria-pressed="false">Герои</button>
+          <button type="button" data-development-tab="saga" aria-pressed="false">Сага</button>
+        </nav>
+        <p id="development-feedback" role="status" hidden></p>
+      </div>
+      <div id="development-content"></div>
+    </dialog>
     <dialog id="journal" aria-labelledby="journal-title">
       <header><h2 id="journal-title">События королевства</h2><form method="dialog"><button>Закрыть</button></form></header>
       <ol id="event-list"></ol>

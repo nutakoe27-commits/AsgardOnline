@@ -10,9 +10,25 @@ const roster = [
   { name: 'Астрид Скальд', specialty: 'lore', ability: 'Дополнительные знания каждый игровой час' },
 ];
 
+export const heroRecruitment = { cost: 6, limit: 3 };
+
 export function heroCandidates(house) {
   const active = house.heroes ?? {};
   return roster.map((hero) => ({ ...hero, available: !active[hero.specialty] }));
+}
+
+export function heroInvitationStatus(house, kind) {
+  const candidate = roster.find((person) => person.specialty === kind);
+  if (!candidate) return { available: false, requirements: ['Неизвестный герой.'] };
+  const heroes = house.heroes ?? {};
+  if (Object.hasOwn(heroes, kind) && heroes[kind]) return { available: false, requirements: ['Герой уже в клане.'] };
+  const requirements = [];
+  if (titles[house.title].capacity < titles.jarl.capacity) requirements.push('Нужен титул ярла или выше.');
+  if (house.accounts.influence < heroRecruitment.cost)
+    requirements.push('Влияние · ' + house.accounts.influence + ' / ' + heroRecruitment.cost + '.');
+  if (Object.keys(heroes).length >= heroRecruitment.limit)
+    requirements.push('Все места для героев заняты · ' + heroRecruitment.limit + ' / ' + heroRecruitment.limit + '.');
+  return { candidate, available: requirements.length === 0, requirements };
 }
 
 export function heroFrom(world, holder) {
@@ -24,10 +40,9 @@ export function heroOrder(world, house, order) {
   const heroes = house.heroes ??= {};
   const hero = typeof order.kind === 'string' && Object.hasOwn(heroes, order.kind) ? heroes[order.kind] : null;
   if (order.action === 'invite-hero') {
-    const candidate = roster.find((person) => person.specialty === order.kind);
-    if (!candidate || hero || titles[house.title].capacity < 24 || house.accounts.influence < 6 ||
-        Object.keys(heroes).length >= 3) throw Error('Для приглашения нужны титул ярла, свободное место и 6 влияния.');
-    house.accounts.influence -= 6;
+    const { candidate, available } = heroInvitationStatus(house, order.kind);
+    if (!available) throw Error('Для приглашения нужны титул ярла, свободное место и 6 влияния.');
+    house.accounts.influence -= heroRecruitment.cost;
     heroes[order.kind] = { ...candidate, experience: 0 };
     const story = 'К клану присоединился герой · ' + candidate.name;
     commemorate(house, world.tick, 'hero-' + order.kind, story, 4, house.capital);

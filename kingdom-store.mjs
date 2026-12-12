@@ -317,15 +317,16 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
           .map(({ k, kind }) => ({ k, kind })) });
     }
     const forecast = resourceForecast(world, house);
+    const locatable = (entry) => ({ ...entry,
+      canLocate: valid(entry.k) && (Boolean(house.seen[entry.k]) || sight.has(entry.k)) });
     const snapshot = {
       version: world.version, season: world.season, revision: world.revision, tick: world.tick, pulse: world.pulse,
       ticksPerSeason: world.ticksPerSeason,
       world: id, title, mode, ...(world.rules && { rules: world.rules }),
       ...calendar(state, stamp), chapter: world.chapter, weather: forecast.season.label,
       ...(arrival && { arrival }),
-      house: { ...house, ...(arrivalState && { arrival: arrivalState }), seen: known, events: house.events.map((event) => ({ ...event,
-        canLocate: valid(event.k) && (Boolean(house.seen[event.k]) || sight.has(event.k)),
-      })) }, forecast,
+      house: { ...house, ...(arrivalState && { arrival: arrivalState }), seen: known, events: house.events.map(locatable),
+        ...(house.progress?.deeds && { progress: { ...house.progress, deeds: house.progress.deeds.map(locatable) } }) }, forecast,
       trade: marketView(world, actor, (k) => sight.has(k) && (!region || distance(k, region.center) <= region.radius), Boolean(options?.hub)),
       divineSight: divineSight(world, house), result: world.result,
       ...(room && { match: matchOverview(world, actor, sight) }),

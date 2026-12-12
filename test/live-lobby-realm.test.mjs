@@ -108,7 +108,7 @@ test('saving a blessing plan changes neither resources nor active blessings and 
   assert.throws(() => order({ action: 'ritual', kind: 'odin', k: seller.capital }), /Восстановление/);
 });
 
-test('the 29 realm tabs render using a real kingdom service snapshot', () => {
+test('the 31 realm tabs render using a real kingdom service snapshot', () => {
   const db = new DatabaseSync(':memory:');
   try {
     const store = kingdomService(db, () => 1_000_000);
@@ -125,7 +125,7 @@ test('the 29 realm tabs render using a real kingdom service snapshot', () => {
         checked++;
       }
     }
-    assert.equal(checked, 29);
+    assert.equal(checked, 31);
     assert.match(pages.realm.render('cities', data, context), /Дом Алого Паруса/);
     assert.match(pages.armies.render('companies', data, context), /Разведчики/);
     assert.match(pages.pantheon.render('rites', data, context), /Постройте святилище/);

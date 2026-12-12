@@ -75,6 +75,7 @@ def offline_journey(page, path, width, zoom):
     page.locator('[data-knowledge-node="logistics"]').click()
     page.locator("[data-progress=learn][data-kind=logistics]").click()
     expect(page.locator(".knowledge-detail .knowledge-status")).to_contain_text("Изучено")
+    page.get_by_role("button", name="Закрыть развитие").click()
     page.locator("#capital").click()
     page.get_by_role("button", name="Рынок", exact=False).click()
     page.clock.fast_forward(3 * HOUR)

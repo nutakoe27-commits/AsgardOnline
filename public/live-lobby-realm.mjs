@@ -2,8 +2,7 @@ import { esc, icon, link, facts, badge, table as baseTable } from './live-lobby-
 import { automationOf, priorities } from './kingdom-automation.mjs';
 import { buildings, freeWorkers, materials, operating, outposts } from './kingdom-economy.mjs';
 import { projectTime, recruitmentIssue, recruitmentProject, settlementTypes } from './kingdom-engine.mjs';
-import { heroCandidates } from './kingdom-heroes.mjs';
-import { titleLadder, traditionChoices } from './kingdom-development.mjs';
+import { heroCollection, sagaTimeline, titleLadder, traditionChoices } from './kingdom-development.mjs';
 import { bindKnowledge, chooseKnowledge, newKnowledgeView, renderKnowledge } from './kingdom-knowledge.mjs';
 import {
   canSignTradeRoutes, disciplines, knowledge, knowledgeCost, knowledgeLimits, knowledgeStatus, masteryLimit,
@@ -60,11 +59,11 @@ function choice(label, name, value, checked = false) {
 }
 
 function order(label, command, options = {}) {
-  const { fields = '', confirm = '', primary = false, locked = '' } = options;
+  const { fields = '', confirm = '', primary = false, locked = '', showReason = true } = options;
   return '<form class="' + (fields ? 'realm-order-fields' : 'realm-inline-order') + '" data-kingdom-order data-command="' +
     esc(JSON.stringify(command)) + '"' + (confirm ? ' data-confirm="' + esc(confirm) + '"' : '') + '>' + fields +
     '<button type="submit"' + (primary ? ' class="primary"' : '') + (locked ? ' disabled' : '') + '>' + esc(label) +
-    '</button>' + (locked ? '<p class="realm-sub">' + esc(locked) + '</p>' : '') + '</form>';
+    '</button>' + (locked && showReason ? '<p class="realm-sub">' + esc(locked) + '</p>' : '') + '</form>';
 }
 
 function locked(data, reason) {
@@ -250,27 +249,7 @@ function armies(tab, data, context) {
         mapLink(context, 'На карте', { city: city.k, tab: 'army' })];
     }), 'Защита городов'));
   if (tab === 'commanders') {
-    const homes = cities(data).filter((city) => !city.occupiedBy);
-    return panel('Командиры и наместники', '<div class="realm-roster">' + heroCandidates(data.house).map((candidate) => {
-      const hero = data.house.heroes?.[candidate.specialty];
-      if (!hero) {
-        const ready = titles[data.house.title].capacity >= 24 && data.house.accounts.influence >= 6 &&
-          Object.keys(data.house.heroes ?? {}).length < 3;
-        return '<article>' + title(candidate.name, candidate.ability) +
-          order('Пригласить за 6 влияния', { action: 'invite-hero', kind: candidate.specialty }, {
-            locked: locked(data, ready ? '' : 'Нужны титул ярла, свободное место и 6 влияния.'),
-          }) + '</article>';
-      }
-      const unit = company.find((item) => item.commander === hero.specialty);
-      const city = homes.find((item) => item.governor === hero.specialty);
-      return '<article>' + title(hero.name, hero.ability) + '<p>Опыт · ' + value(hero.experience) + ' · ' +
-        esc(unit ? unitName(unit) : city?.name ?? 'Свободен') + '</p>' +
-        (company.length ? order('Назначить командиром', { action: 'command-hero', kind: hero.specialty }, {
-          fields: selected('Дружина', 'unit', company.map((item) => [item.id, unitName(item)]), unit?.id), locked: locked(data),
-        }) : '') + (homes.length ? order('Назначить наместником', { action: 'governor-hero', kind: hero.specialty }, {
-          fields: selected('Поселение', 'city', homes.map((item) => [item.k, item.name]), city?.k), locked: locked(data),
-        }) : '') + '</article>';
-    }).join('') + '</div>');
+    return panel('Командиры и наместники', clanChoices('heroes', data, context));
   }
   if (tab === 'mobilization') {
     const citiesWithQueue = cities(data).flatMap((city) => cityRows(data, city)).filter(({ item }) => item.action === 'recruit');
@@ -449,24 +428,56 @@ function trade(tab, data, context) {
 }
 
 const knowledgeViews = new Map();
+const clanSelections = new Map();
+const developmentKey = (data, { world, season }) => [world, season, data.house.id].join('/');
 const knowledgeOptions = (data) => ({ order, enabled: active(data) });
 
 function knowledgeView(data, context) {
-  const { world, season, tab } = context;
-  const key = [world, season, data.house.id].join('/');
+  const { tab, query } = context;
+  const key = developmentKey(data, context);
   if (!knowledgeViews.has(key)) knowledgeViews.set(key, newKnowledgeView());
   const view = knowledgeViews.get(key);
-  if (tab !== view.tab && Object.hasOwn(disciplines, tab)) {
+  const kind = query?.get('knowledge');
+  if (kind && kind !== view.linkedKnowledge && Object.hasOwn(knowledge, kind)) chooseKnowledge(view, kind);
+  else if (tab !== view.tab && Object.hasOwn(disciplines, tab)) {
     const first = Object.keys(knowledge).find((kind) => knowledge[kind].path === tab);
     chooseKnowledge(view, first);
   }
   view.tab = tab;
+  view.linkedKnowledge = kind;
   return view;
 }
 
-export function bindRealmKnowledge(host, data, context) {
-  if (context.id !== 'development' || !data?.house || !host.querySelector('[data-knowledge-ui]')) return;
-  bindKnowledge(host, data.house, knowledgeView(data, context), knowledgeOptions(data));
+function renderClanChoices(tab, data, context) {
+  const { house } = data;
+  const current = clanSelections.get(developmentKey(data, context));
+  if (tab === 'heroes') return heroCollection(house, { selected: current?.hero,
+    cities: cities(data), units: units(data), order, enabled: active(data) });
+  return titleLadder(house, (next) => order('Принять титул', { action: 'title' }, { primary: true,
+    locked: locked(data, next.available ? '' : 'Требования к титулу ещё не выполнены.') }), current?.title);
+}
+
+function clanChoices(tab, data, context) {
+  return '<div data-realm-clan-choice="' + tab + '">' + renderClanChoices(tab, data, context) + '</div>';
+}
+
+export function bindRealmDevelopment(host, data, context) {
+  if (!data?.house) return;
+  if (context.id === 'development' && host.querySelector('[data-knowledge-ui]'))
+    bindKnowledge(host, data.house, knowledgeView(data, context), knowledgeOptions(data));
+  const choices = host.querySelector('[data-realm-clan-choice]');
+  if (!choices) return;
+  choices.onclick = ({ target }) => {
+    const button = target.closest('[data-development-title], [data-development-hero]');
+    if (!button) return;
+    const key = developmentKey(data, context);
+    const field = button.hasAttribute('data-development-title') ? 'title' : 'hero';
+    const selected = button.getAttribute('data-development-' + field);
+    clanSelections.set(key, { ...clanSelections.get(key), [field]: selected });
+    choices.innerHTML = renderClanChoices(choices.dataset.realmClanChoice, data, context);
+    if (matchMedia('(max-width: 700px)').matches) choices.querySelector('[data-' + field + '-detail]')?.focus();
+    else choices.querySelector('[data-development-' + field + '][aria-pressed="true"]')?.focus({ preventScroll: true });
+  };
 }
 
 function development(tab, data, context) {
@@ -476,9 +487,9 @@ function development(tab, data, context) {
   const stock = panel('Прогресс сезона', facts([['Очки знаний', value(house.accounts.knowledge)],
     ['Открыто знаний', progress.learned.length + ' / ' + knowledgeLimits.studied], ['Очередь', queued.length + ' / ' + knowledgeLimits.queued]]) +
     link('К древу знаний', 'development/knowledge'));
-  if (tab === 'titles') return panel('Титулы правителя', titleLadder(house, (next) =>
-    order('Принять титул', { action: 'title' }, { primary: true,
-      locked: locked(data, next.available ? '' : 'Требования к титулу ещё не выполнены.') })));
+  if (tab === 'titles') return panel('Титулы правителя', clanChoices('titles', data, context));
+  if (tab === 'heroes') return panel('Герои клана', clanChoices('heroes', data, context));
+  if (tab === 'saga') return panel('Личная сага', sagaTimeline(house, ({ k }) => mapLink(context, 'На карте', { tile: k })));
   if (tab === 'queue') return columns(panel('Очередь изучения', records(['Знание', 'Стоимость', 'Следующий шаг', 'Действие'],
     queued.map((kind, index) => {
       const item = knowledge[kind];
@@ -614,8 +625,8 @@ export function realmPages() {
       ['commanders', 'Командиры'], ['mobilization', 'Мобилизация'], ['reports', 'Военные отчёты']], armies),
     trade: page('Торговля', [['market', 'Рынок'], ['orders', 'Мои заявки'], ['routes', 'Торговые маршруты'],
       ['contracts', 'Договоры'], ['storage', 'Склады'], ['analytics', 'Аналитика']], trade),
-    development: page('Знания и традиции', [['knowledge', 'Знания'], ['traditions', 'Традиции'], ['mastery', 'Мастерство'],
-      ['titles', 'Титулы'], ['queue', 'Очередь изучения']], development),
+    development: page('Знания и традиции', [['knowledge', 'Знания'], ['traditions', 'Традиции'], ['titles', 'Титулы'],
+      ['heroes', 'Герои'], ['saga', 'Сага'], ['mastery', 'Мастерство'], ['queue', 'Очередь изучения']], development),
     pantheon: page('Пантеон', [['gods', 'Боги'], ['blessings', 'Благословения'], ['rites', 'Ритуалы'],
       ['shrines', 'Святилища'], ['trials', 'Испытания']], pantheon),
   };
