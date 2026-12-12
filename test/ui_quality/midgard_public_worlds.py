@@ -152,7 +152,7 @@ def settle(page, context, origin, realm, title, output, width):
     selection = page.locator("#selection")
     page.locator("#capital").click()
     selection.get_by_role("button", name="Стройка", exact=True).click()
-    selection.get_by_role("button", name="Амбар", exact=False).click()
+    selection.locator('[data-order="build"][data-kind="granary"]').click()
     expect(selection.locator(".city-work")).to_contain_text("Амбар")
     page.goto(origin + "/#development/knowledge?world=" + realm)
     graph = page.locator("#surface")

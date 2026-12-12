@@ -300,6 +300,7 @@ export function bindKnowledge(host, house, view, options) {
   function update(focus, reveal = false) {
     panel.innerHTML = content(house, view, options);
     starting();
+    options.onChange?.();
     const target = focus && panel.querySelector(focus);
     if (!target) return;
     target.focus({ preventScroll: true });

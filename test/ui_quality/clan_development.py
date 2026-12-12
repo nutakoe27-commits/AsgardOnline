@@ -207,6 +207,10 @@ def check_full_queue(page, context, origin, realm, workspace):
     if not workspace.is_visible():
         show_knowledge(page)
     choose_tab(workspace, "studies")
+    # The current workspace restores the viewed branch when the page reloads.
+    all_directions = workspace.locator("[data-knowledge-back]")
+    if all_directions.is_visible():
+        all_directions.click()
     workspace.locator(".knowledge-branch").filter(has_text="Торговля").click()
     workspace.locator('[data-knowledge-node="treaties"]').click()
     workspace.get_by_role("button", name="Запланировать путь", exact=True).click()

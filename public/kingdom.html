@@ -8,6 +8,8 @@
     <link rel="icon" href="/favicon.svg">
     <link rel="stylesheet" href="/map-art.css">
     <link rel="stylesheet" href="/kingdom.css">
+    <link rel="stylesheet" href="/kingdom-city-ui.css">
+    <link rel="stylesheet" href="/kingdom-realm.css">
     <link rel="stylesheet" href="/kingdom-hints.css">
     <link rel="stylesheet" href="/kingdom-development.css">
     <link rel="stylesheet" href="/kingdom-knowledge.css">
@@ -28,6 +30,7 @@
       </div>
     </header>
     <p id="entry-error" role="status" hidden></p>
+    <button id="critical-alert" type="button" aria-controls="journal" hidden></button>
     <main>
       <nav class="kingdom-nav" aria-label="Навигация по королевству">
         <button id="map-nav" type="button" aria-pressed="true" title="Карта · M"><i data-art="map" aria-hidden="true"></i><span>Карта</span></button>
@@ -35,8 +38,8 @@
         <button id="commerce" type="button" aria-pressed="false" title="Экономика · E"><i data-art="silver" aria-hidden="true"></i><span>Экономика</span></button>
         <button id="army-nav" type="button" aria-pressed="false" title="Армия · A"><i data-art="army" aria-hidden="true"></i><span>Армия</span></button>
         <button id="diplomacy-nav" type="button" aria-pressed="false" title="Дипломатия · D" class="extra-nav"><i data-art="diplomacy" aria-hidden="true"></i><span>Дипломатия</span></button>
-        <button id="development" type="button" aria-pressed="false" aria-haspopup="dialog" aria-controls="development-workspace" title="Знания · K" class="extra-nav"><i data-art="knowledge" aria-hidden="true"></i><span>Знания</span></button>
-        <button id="pantheon" type="button" aria-pressed="false" title="Боги · G" class="extra-nav"><i data-art="gods" aria-hidden="true"></i><span>Боги</span></button>
+        <button id="development" type="button" aria-pressed="false" aria-controls="development-workspace" title="Знания · K" class="extra-nav"><i data-art="knowledge" aria-hidden="true"></i><span>Знания</span></button>
+        <button id="pantheon" type="button" aria-pressed="false" title="Пантеон · G" class="extra-nav"><i data-art="gods" aria-hidden="true"></i><span>Пантеон</span></button>
         <button id="more-nav" type="button" aria-expanded="false"><i aria-hidden="true">•••</i><span>Ещё</span></button>
         <button id="collapse-nav" type="button" aria-expanded="true" aria-label="Свернуть навигацию">‹</button>
       </nav>
@@ -71,19 +74,21 @@
           </nav>
         </div>
       </section>
-      <aside class="kingdom-desk" aria-label="Выбранный объект" data-size="half">
-        <button id="close-desk" type="button" aria-label="Скрыть карточку" title="Скрыть карточку">×</button>
-        <div class="desk-sizes" aria-label="Размер карточки">
-          <button type="button" class="desk-grip" aria-label="Изменить высоту карточки" title="Проведите вверх или вниз"></button>
-          <button data-size="compact" aria-pressed="false">Кратко</button>
-          <button data-size="half" aria-pressed="true">Карточка</button>
-          <button data-size="full" aria-pressed="false">Развернуть</button>
-        </div>
+      <aside class="kingdom-desk" aria-label="Выбранный объект" data-size="half" data-format="context">
+        <header class="desk-header">
+          <div class="desk-sizes" aria-label="Размер карточки">
+            <button type="button" class="desk-grip" aria-label="Изменить высоту карточки" title="Проведите вверх или вниз"></button>
+          </div>
+          <h1 id="workspace-heading" tabindex="-1" hidden></h1>
+          <button id="workspace-return" type="button" title="Вернуться к дружине · F" hidden>Вернуться к дружине</button>
+          <button id="close-desk" type="button" aria-label="Скрыть карточку" title="Скрыть карточку">×</button>
+        </header>
+        <div id="first-use" class="first-use" hidden><p id="first-use-text"></p><button id="first-use-dismiss" type="button">Понятно</button></div>
         <p id="feedback" role="status" hidden></p>
         <div id="selection"></div>
+        <div class="workspace-action" hidden><button id="desk-action" type="button"></button></div>
       </aside>
-    </main>
-    <dialog id="development-workspace" aria-labelledby="development-heading" data-height="full">
+      <section id="development-workspace" aria-labelledby="development-heading" data-height="full" hidden>
       <div class="clan-header">
         <button id="development-height" type="button" aria-label="Изменить высоту раздела" aria-pressed="true"
           title="Проведите вверх или вниз"></button>
@@ -102,7 +107,9 @@
         <p id="development-feedback" role="status" hidden></p>
       </div>
       <div id="development-content"></div>
-    </dialog>
+      <div class="workspace-action" hidden><button id="development-action" type="button"></button></div>
+      </section>
+    </main>
     <dialog id="journal" aria-labelledby="journal-title">
       <header><h2 id="journal-title">События королевства</h2><form method="dialog"><button>Закрыть</button></form></header>
       <ol id="event-list"></ol>

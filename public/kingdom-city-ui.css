@@ -1,0 +1,83 @@
+.city-workspace, .city-catalog, .city-projects { display: grid; align-content: start; gap: 10px; min-width: 0; }
+.city-workspace-heading h2 { overflow-wrap: anywhere; font-size: clamp(1.42rem, 3vw, 1.86rem); }
+.city-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 8px;
+  border-block: 1px solid var(--rule); }
+.city-summary > div { padding: 6px 8px; border-inline-end: 1px solid var(--rule); }
+.city-summary > div:last-child { border-inline-end: 0; }
+.city-summary dt { color: var(--muted); font-size: .79rem; }
+.city-summary dd { font-weight: 720; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+#selection .city-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); top: 0;
+  position: sticky; z-index: 1; background: var(--paper); }
+#selection .city-tabs button { white-space: normal; min-width: 0; padding-inline: 3px; }
+.city-section-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.city-projects { gap: 5px; }
+.city-projects:focus-visible, .building-preview:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.city-projects .city-work { gap: 6px; }
+.city-projects .city-work li, .plot-order {
+  display: grid; min-width: 0; gap: 4px; padding: 7px; border: 1px solid var(--rule); border-radius: 6px; }
+.city-projects .city-work li[data-project-stage="active"] { background: var(--panel); }
+.city-projects .city-work-heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 7px; }
+.city-work-heading .description { font-size: .78rem; }
+.city-work-estimate { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 5px 10px; }
+.city-project-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; padding-top: 3px; }
+.city-project-progress progress { display: block; width: 100%; height: 7px; accent-color: var(--focus); }
+.city-project-progress small { font-size: .76rem; color: var(--muted); }
+.city-project-time { display: block; justify-self: end; text-align: end; font: 650 .82rem/1.35 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums; }
+.city-project-time small { display: block; color: var(--muted); font-size: .73rem; font-weight: 450; }
+.plot-order .city-project-time { text-align: start; justify-self: start; }
+.city-work-controls { padding-top: 4px; border-top: 1px solid var(--rule); }
+.city-categories { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
+.city-categories button { white-space: nowrap; padding-inline: 8px; font-size: .82rem; }
+.city-catalog-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); align-items: start; gap: 8px; }
+.city-building-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 5px; }
+.city-building { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 5px; min-width: 0;
+  padding: 6px 5px; text-align: start; }
+.city-building i { width: 23px; height: 23px; }
+.city-building > span { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.city-building b { font-size: .87rem; line-height: 1.15; }
+.city-building small { color: var(--muted); font-size: .73rem; line-height: 1.2; }
+.city-building .building-state { font-weight: 650; color: var(--ink); }
+.city-building[data-status="locked"] .building-state::before { content: '◇ '; }
+.city-building[data-status="queued"] .building-state::before { content: '◷ '; }
+.building-preview { display: grid; gap: 8px; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--panel); scroll-margin-block: 50px 5px; }
+.building-preview header { display: flex; align-items: center; gap: 6px; }
+.building-preview h4 { margin: 0; line-height: 1.15; overflow-wrap: anywhere; }
+.building-preview > p { font-size: .87rem; }
+.building-preview > button:not(:disabled):not(.primary) { border-color: var(--focus); color: var(--focus); font-weight: 650; }
+.city-build-order { display: flex; justify-content: end; }
+.city-build-order button { inline-size: min(100%, 275px); }
+.building-balances { display: grid; grid-template-columns: 1fr; gap: 5px; }
+.building-balances > div { display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  flex-wrap: wrap; padding-top: 4px; border-top: 1px solid var(--rule); }
+.building-balances dt { display: flex; align-items: center; gap: 4px; font-size: .76rem; }
+.building-balances dd { font-size: .83rem; font-variant-numeric: tabular-nums; font-weight: 680; }
+.building-balances dd.insufficient { color: var(--warn); }
+.building-balances dt i { width: 16px; height: 16px; }
+.city-built { display: grid; gap: 5px; border-top: 1px solid var(--rule); padding-top: 6px; }
+.city-built ul { display: flex; flex-wrap: wrap; gap: 5px; padding: 0; list-style: none; }
+.city-built li { display: inline-flex; gap: 4px; align-items: center; padding: 3px 6px; font-size: .82rem; background: var(--panel);
+  border-radius: 5px; overflow-wrap: anywhere; }
+.city-built li .ui-art { width: 20px; height: 20px; flex: 0 0 20px; }
+#selection .city-recruitment { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+#selection .city-recruitment .project { grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; }
+.city-recruitment .project :is(strong, small) { grid-column: 2; overflow-wrap: anywhere; }
+.city-recruitment .project i { grid-row: span 2; }
+.city-labour { display: grid; gap: 5px; }
+
+@media (max-width: 700px) {
+  .kingdom-desk[data-format="expanded"][data-size="compact"] #selection > .city-workspace { display: grid; }
+  .kingdom-desk[data-format="expanded"][data-size="compact"] .city-workspace > :not(.city-workspace-heading),
+  .kingdom-desk[data-format="expanded"][data-size="compact"] .city-summary { display: none; }
+  .kingdom-desk[data-format="expanded"] #selection:has(.city-build-order) { scroll-padding-bottom: 54px; }
+  .city-workspace { gap: 8px; }
+  .city-catalog-layout { grid-template-columns: minmax(0, 1fr); }
+  .building-preview { padding: 9px; }
+  .city-building { padding: 7px; }
+  .city-build-order { position: sticky; bottom: 0; z-index: 1; background: var(--paper);
+    padding-block: 4px; box-shadow: 0 -3px 6px var(--paper); }
+  .city-build-order button { inline-size: 100%; }
+  .building-balances { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .city-work-estimate { min-height: 35px; }
+}

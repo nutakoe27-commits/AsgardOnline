@@ -13,6 +13,23 @@ function setup() {
   return { world, house, city };
 }
 
+test('resource details account for the same forecast the economy applies', () => {
+  const { world, house, city } = setup();
+  city.buildings.push('market', 'royalMint');
+  house.law = 'market';
+  const { sources, ...forecast } = resourceForecast(world, house, { detail: true });
+  assert.deepEqual(forecast, resourceForecast(world, house));
+  assert.ok(sources.provisions.expenses.some(({ kind, amount }) => kind === 'companies' && amount > 0));
+  assert.ok(sources.provisions.expenses.some(({ kind, amount }) => kind === 'residents' && amount > 0));
+  assert.deepEqual(sources.silver.income.filter(({ kind }) => ['mint', 'laws'].includes(kind)),
+    [{ kind: 'mint', amount: 4 }, { kind: 'laws', amount: 2 }]);
+  const sum = (rows) => rows.reduce((total, { amount }) => total + amount, 0);
+  for (const [material, { income, expenses }] of Object.entries(sources)) {
+    assert.ok(Math.abs(sum(income) - forecast.production[material]) < 1e-8, material + ' income');
+    assert.ok(Math.abs(sum(expenses) - forecast.consumption[material]) < 1e-8, material + ' spending');
+  }
+});
+
 test('a worked iron tile becomes an independent mine and contributes to the common stock', () => {
   const { world, house, city } = setup();
   const iron = tile(col(city.k) + 1, row(city.k));

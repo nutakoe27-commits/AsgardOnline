@@ -316,7 +316,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
         occupied: ownedOutposts(world, other.id).filter((post) => post.occupiedBy === actor)
           .map(({ k, kind }) => ({ k, kind })) });
     }
-    const forecast = resourceForecast(world, house);
+    const forecast = resourceForecast(world, house, { detail: true });
     const locatable = (entry) => ({ ...entry,
       canLocate: valid(entry.k) && (Boolean(house.seen[entry.k]) || sight.has(entry.k)) });
     const snapshot = {

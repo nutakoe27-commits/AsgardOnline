@@ -1,7 +1,7 @@
 import { installHelp } from './hover-help.mjs';
 import { col, row, valid } from './league-map.mjs';
-import { buildings, jobs, materials, outposts, outpostProfiles, terrainWork } from './kingdom-economy.mjs';
-import { enemyOf, settlementTypes, visibleTo } from './kingdom-engine.mjs';
+import { buildings, jobs, materials, outposts, outpostProfiles, resourceSourceLabels, terrainWork } from './kingdom-economy.mjs';
+import { buildingStorage, enemyOf, settlementTypes, visibleTo } from './kingdom-engine.mjs';
 import { knowledge } from './kingdom-progress.mjs';
 import { companyPaths, companies, formations } from './kingdom-war.mjs';
 import { gods } from './kingdom-season.mjs';
@@ -37,7 +37,7 @@ const controls = {
   'open-settings': 'Открывает настройки учебных подсказок и режима игры.',
   'map-nav': 'Возвращает к карте. Клавиша M.',
   'kingdom-nav': 'Открывает сводку владений и состояние королевства. Клавиша C.',
-  commerce: 'Открывает рынок, договоры и дипломатию. Клавиша E.',
+  commerce: 'Открывает запасы, доходы, расходы, население и торговлю. Клавиша E.',
   'army-nav': 'Показывает дружины королевства и их приказы. Клавиша A.',
   'diplomacy-nav': 'Показывает контакты и действующие договоры. Клавиша D.',
   development: 'Открывает знания, традиции, титулы и сагу. Клавиша K.',
@@ -108,7 +108,7 @@ const tradeActions = {
   'cancel-deal': 'Закрывает этот договор и прекращает следующие отправки.',
 };
 const projectEffects = {
-  longhouse: 'Увеличивает вместимость поселения.',
+  longhouse: 'Добавляет ' + buildings.longhouse.housing + ' мест для жителей и позволяет повысить уровень поселения.',
   well: 'Ускоряет рост населения.',
   palisade: 'Укрепляет поселение.',
   barracks: 'Открывает набор копейщиков и лучников.',
@@ -117,11 +117,18 @@ const projectEffects = {
   smithy: 'Открывает набор топорников и щитоносцев.',
   market: 'Позволяет торговать и увеличивает доход городских торговцев.',
   shipyard: 'Открывает набор драккаров. Для спуска нужен берег или порт.',
-  shrine: 'Даёт благосклонность богов.',
-  workshop: 'Увеличивает строительную мощность поселения.',
-  greatTemple: 'Великий храм увеличивает славу и благосклонность.',
-  royalMint: 'Увеличивает доход серебра в столице.',
+  shrine: 'Открывает ритуалы и даёт благосклонность богов.',
+  workshop: 'Добавляет 1 единицу работы в игровой час к строительной мощности поселения.',
+  greatTemple: 'При завершении приносит ' + buildings.greatTemple.legend + ' славы и увеличивает доход благосклонности при действующем святилище.',
+  royalMint: 'Увеличивает доход серебра в столице и приносит ' + buildings.royalMint.legend + ' славы при завершении.',
 };
+
+export function buildingEffect(kind, house) {
+  const storage = buildingStorage(kind, house);
+  if (!storage) return projectEffects[kind] ?? '';
+  const amounts = Object.entries(storage).map(([key, amount]) => materials[key].toLowerCase() + ' +' + display(amount));
+  return 'Увеличивает вместимость запасов. ' + amounts.join(' · ') + '.';
+}
 const postEffects = {
   fort: 'Поддерживает оборону и снабжение дружин.',
   harbor: 'Обеспечивает морскую торговлю и спуск кораблей.',
@@ -190,12 +197,18 @@ function resourceHint(key, { forecast, house }) {
   if (!house || !forecast || !Object.hasOwn(materials, key)) return null;
   const production = forecast.production[key];
   const consumption = forecast.consumption[key];
+  const sources = forecast.sources?.[key];
+  const describe = (rows, format) => rows.filter(({ amount }) => Math.abs(amount) >= .005)
+    .map(({ kind, amount }) => resourceSourceLabels[kind] + ' ' + format(amount)).join(' · ');
+  const income = sources && describe(sources.income, sign);
+  const expenses = sources && describe(sources.expenses, display);
   return hint(materials[key], 'Запас: ' + display(house.stock[key]) + ' / ' + display(forecast.capacity[key]) + '.',
     'За час: ' + sign(production - consumption) + ' · поступает ' + display(production) + ', расходуется ' + display(consumption) + '.',
+    income && 'Доход: ' + income + '.', expenses && 'Расход: ' + expenses + '.',
     resourceUses[key]);
 }
 
-function projectHint(action, key) {
+function projectHint(action, key, house) {
   if (action === 'recruit') {
     const unit = companies[key];
     if (!unit) return null;
@@ -203,12 +216,7 @@ function projectHint(action, key) {
       'Для набора нужны свободные жители: ' + unit.people + '.',
     unit.building && ('Требуется здание «' + buildings[unit.building].label + '».'));
   }
-  if (action === 'build' && buildings[key]) {
-    const building = buildings[key];
-    const stores = building.storage && Object.entries(building.storage)
-      .map(([material, value]) => materials[material].toLowerCase() + ' +' + value).join(', ');
-    return hint(building.label, stores ? 'Увеличивает вместимость запасов: ' + stores + '.' : projectEffects[key]);
-  }
+  if (action === 'build' && buildings[key]) return hint(buildings[key].label, buildingEffect(key, house));
   if (action === 'develop' && outposts[key]) return hint(outposts[key].label, outpostEffect(key),
     outposts[key].job && ('Для добычи назначьте работника в разделе «' + jobs[outposts[key].job] + '».'));
   if (action === 'develop' && key === 'settlement')
@@ -224,7 +232,7 @@ function controlHint(element, context) {
     element.textContent.trim();
   if (data.help) return hint(name, data.help);
   if (data.material) return resourceHint(data.material, context);
-  if (data.order) return projectHint(data.order, data.kind);
+  if (data.order) return projectHint(data.order, data.kind, context.house);
   if (data.layer) return hint(name, layers[data.layer]);
   if (data.job) return hint(jobs[data.job], data.delta === '-1' ? 'Освобождает одного жителя для другой работы или набора.' :
     'Назначает свободного жителя на эту работу.');

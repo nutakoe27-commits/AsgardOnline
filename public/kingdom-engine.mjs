@@ -58,11 +58,18 @@ export function enemyOf(world, a, b) {
   if (pvpProtection(world, a, b)) return false;
   return matchHostile(world, a, b) ?? world.wars?.[relationship(a, b)] === true;
 }
+const granaryBonus = (house) => (knows(house, 'granaries') ? 200 : 0) +
+  (follows(house, 'agrarian') ? 300 : 0) + (hasMastery(house, 'winterStores') ? 100 : 0);
+
+export function buildingStorage(kind, house) {
+  return kind === 'granary' && house ? { provisions: buildings.granary.storage.provisions + granaryBonus(house) } :
+    buildings[kind]?.storage;
+}
+
 function capacityOf(world, house, cities = citiesOf(world, house)) {
   const capacity = storageCapacity(cities);
   const granaries = cities.filter((city) => city.buildings.includes('granary')).length;
-  capacity.provisions += granaries * ((knows(house, 'granaries') ? 200 : 0) +
-    (follows(house, 'agrarian') ? 300 : 0) + (hasMastery(house, 'winterStores') ? 100 : 0));
+  capacity.provisions += granaries * granaryBonus(house);
   if (house.law === 'stores') capacity.provisions += 300;
   return capacity;
 }
@@ -407,7 +414,7 @@ function updateSupply(world) {
   }
 }
 
-export function resourceForecast(world, house) {
+export function resourceForecast(world, house, { detail = false } = {}) {
   const allCities = citiesOf(world, house);
   const cities = allCities.filter((city) => !city.occupiedBy);
   const work = new Map(cities.map((city) => [city.k, plotWork(world, house, city, cities)]));
@@ -415,15 +422,42 @@ export function resourceForecast(world, house) {
   const supply = companiesOf(world, house).map((unit) => ({ upkeep: upkeep(world, house, unit) }));
   const { production, consumption } = stockChange(cities, work, supply, season);
   consumption.silver += companiesOf(world, house).reduce((sum, unit) => sum + (companies[unit.kind].silver ?? 0), 0);
+  const sources = detail ? Object.fromEntries(Object.keys(production).map((key) => [key, { income: [], expenses: [] }])) : null;
+  const record = (key, kind, amount, flow = 'income') => {
+    if (sources && amount) sources[key][flow].push({ kind, amount });
+  };
+  if (sources) {
+    for (const [key, amount] of Object.entries(production)) record(key, key === 'silver' ? 'workersTrade' : 'settlements', amount);
+    const residents = cities.reduce((total, city) => total + city.population - city.recruited, 0);
+    record('provisions', 'residents', residents, 'expenses');
+    record('provisions', 'companies', consumption.provisions - residents, 'expenses');
+    record('silver', 'mercenaries', consumption.silver, 'expenses');
+  }
+  const beforeSeason = production.provisions;
   seasonalForecast(world, house, production);
+  record('provisions', 'season', production.provisions - beforeSeason);
+  const beforeTraditions = production.silver;
   if (follows(house, 'merchants')) production.silver += cities.reduce((sum, city) => sum + city.workers.trade, 0);
   if (follows(house, 'raiders')) production.silver = Math.max(0, production.silver - cities.filter((city) => city.buildings.includes('market')).length);
-  production.silver += cities.filter((city) => city.buildings.includes('market') && heroFrom(world, city)?.specialty === 'trade').length * 2;
-  production.silver += cities.filter((city) => city.buildings.includes('royalMint')).length * 4;
-  if (house.law === 'market') production.silver += cities.filter((city) => city.buildings.includes('market')).length * 2;
+  record('silver', 'traditions', production.silver - beforeTraditions);
+  const governors = cities.filter((city) => city.buildings.includes('market') && heroFrom(world, city)?.specialty === 'trade').length * 2;
+  const mint = cities.filter((city) => city.buildings.includes('royalMint')).length * 4;
+  production.silver += governors;
+  production.silver += mint;
+  record('silver', 'governors', governors);
+  record('silver', 'mint', mint);
+  if (house.law === 'market') {
+    const bonus = cities.filter((city) => city.buildings.includes('market')).length * 2;
+    production.silver += bonus;
+    record('silver', 'laws', bonus);
+  }
   const admin = administration(world, house);
-  for (const key of Object.keys(production)) production[key] = Math.round(production[key] * admin.efficiency) / 100;
-  return { production, consumption, capacity: capacityOf(world, house, allCities), season, admin };
+  for (const key of Object.keys(production)) {
+    const beforeAdministration = production[key];
+    production[key] = Math.round(production[key] * admin.efficiency) / 100;
+    record(key, 'administration', production[key] - beforeAdministration);
+  }
+  return { production, consumption, capacity: capacityOf(world, house, allCities), season, admin, ...(sources && { sources }) };
 }
 
 export function plotPlans(world, house, city, k) {
@@ -594,7 +628,7 @@ function queueProject(world, house, city, order) {
   payMaterials(house.stock, project.cost);
   if (action === 'recruit' && !project.mercenary) city.recruited += project.people;
   city.queueSequence = (city.queueSequence ?? 0) + 1;
-  city.queue.push({ id: city.queueSequence, action, kind, label: project.label, left: project.work, paid: project.cost,
+  city.queue.push({ id: city.queueSequence, action, kind, label: project.label, work: project.work, left: project.work, paid: project.cost,
     stonework: project.cost.stone >= 40,
     ...(action === 'develop' && { plot: k }), ...(action === 'road' && { path: project.path, bridges: project.bridges }) });
 }

@@ -24,6 +24,12 @@ export const jobs = {
 
 const materialKeys = Object.keys(materials);
 const emptyMaterials = () => Object.fromEntries(materialKeys.map((key) => [key, 0]));
+export const resourceSourceLabels = {
+  settlements: 'Поселения и угодья', workersTrade: 'Торговцы и промыслы', season: 'Сезон и благословения',
+  traditions: 'Традиции', governors: 'Наместники', mint: 'Монетные дворы', laws: 'Законы королевства',
+  administration: 'Эффективность управления', residents: 'Потребление жителей', companies: 'Снабжение дружин',
+  mercenaries: 'Жалованье наёмникам',
+};
 const baseCapacity = { provisions: 1000, timber: 1000, stone: 1000, iron: 500, silver: 5000 };
 const seasons = [
   { id: 'spring', label: 'Весна', harvest: 110 },

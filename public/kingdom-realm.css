@@ -1,0 +1,72 @@
+.realm-screen, .realm-stack, .realm-side { display: grid; align-content: start; gap: 12px; min-width: 0; }
+.realm-columns { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; gap: 12px; }
+.economy-columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.realm-block { display: grid; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--line);
+  border-radius: 7px; background: var(--paper); overflow-wrap: anywhere; }
+.realm-block h2 { font-size: 1.16rem; }
+.realm-block > button, .realm-locked button { justify-self: start; }
+.realm-arrival { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px;
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; background: var(--panel); }
+.realm-arrival span { white-space: normal; }
+.realm-arrival button { border-color: transparent; background: transparent; }
+.realm-arrival button:hover { border-color: var(--line); }
+
+#selection .realm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 6px; margin: 0; }
+.realm-stats > div { min-width: 0; padding: 8px; border-inline-start: 2px solid var(--line); background: var(--panel); }
+.realm-stats dt { min-height: 2lh; font-size: .79rem; }
+.realm-stats dd { color: var(--ink); font-size: 1.45rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.realm-administration { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 4px 10px;
+  padding-block-start: 8px; border-block-start: 1px solid var(--line); }
+.realm-administration :is(progress, p) { grid-column: 1 / -1; }
+.realm-administration progress { width: 100%; height: 7px; accent-color: var(--focus); }
+.realm-holdings > section { min-width: 0; }
+.realm-items, .realm-inline-list { list-style: none; padding: 0; margin: 0; }
+.realm-items > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 7px;
+  min-width: 0; padding: 7px 0; border-top: 1px solid var(--rule); }
+.realm-items > li > :only-child { grid-column: 1 / -1; }
+.realm-items button { max-width: 11rem; }
+.realm-items h3 { font-size: .95rem; }
+.realm-inline-list li + li { margin-block-start: 8px; }
+.realm-inline-list time, .realm-arrival [data-eta], .realm-warning [data-eta] { font-variant-numeric: tabular-nums; }
+.realm-negative, .realm-warning { color: #854124; }
+.realm-positive { color: #315a3c; }
+.realm-locked { display: grid; gap: 7px; padding: 10px; border: 1px solid var(--line);
+  border-radius: 5px; background: var(--panel); }
+
+.realm-resource-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.realm-resource-table :is(th, td) { padding: 4px 5px; border-block-end: 1px solid var(--rule); text-align: end; vertical-align: middle; }
+.realm-resource-table thead th { background: var(--panel); font-size: .79rem; white-space: nowrap; }
+.realm-resource-table th:first-child { width: 28%; text-align: start; }
+.realm-resource-table td { font-weight: 640; }
+.realm-resource-table td small { display: block; color: var(--muted); font-weight: 500; }
+.realm-resource-table tbody tr:has(.resource-details-button[aria-expanded='true']) { background: var(--selection); }
+.resource-details-button { width: 100%; display: flex; align-items: center; gap: 5px; padding-inline: 5px;
+  border-color: transparent; background: transparent; text-align: start; font-weight: 650; }
+.resource-details-button > i { flex: 0 0 22px; width: 22px; height: 22px; }
+.resource-details-button:is(:hover, :focus-visible) { border-color: var(--line); }
+.realm-resource-sources { display: grid; gap: 5px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; }
+.resource-flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 8px; }
+.resource-flow section { min-width: 0; }
+.resource-flow section h3 { margin-bottom: 4px; }
+.resource-flow dd { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 900px) {
+  .economy-columns { grid-template-columns: minmax(0, 1fr); }
+  .economy-columns > .realm-side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .realm-block { padding: 8px; }
+  .realm-columns, .economy-columns > .realm-side { grid-template-columns: minmax(0, 1fr); }
+  .realm-arrival .realm-arrival-long { display: none; }
+  #selection .realm-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #selection .workspace-tabs[aria-label='Разделы экономики'] { display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.45fr); }
+  #selection .workspace-tabs > [data-commerce-tab] { padding: 3px; font-size: .79rem; }
+  .realm-items button { padding-inline: 8px; }
+  .realm-resource-table th:first-child { width: 36%; }
+  .realm-resource-table :is(th, td) { padding-inline: 2px; }
+  .realm-resource-table td { font-size: .83rem; }
+  .realm-resource-table td small, .realm-resource-table thead th { font-size: .71rem; }
+  .resource-details-button { font-size: .81rem; }
+  .resource-details-button > i { flex-basis: 18px; width: 18px; height: 18px; }
+}

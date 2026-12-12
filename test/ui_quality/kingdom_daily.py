@@ -11,12 +11,12 @@ from playwright.sync_api import expect, sync_playwright
 
 def journey(page, html, output, width):
     mobile = width < 700
-    panel = page.get_by_role("complementary", name="Выбранный объект")
+    panel = page.locator("#selection")
     page.clock.install(time=datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc))
     page.goto(html.resolve().as_uri())
     expect(panel.get_by_role("heading", name="Храфнхейм")).to_be_visible()
     if mobile:
-        expect(panel).to_have_attribute("data-size", "compact")
+        expect(panel.locator("..")).to_have_attribute("data-size", "compact")
         expect(page.get_by_role("button", name="К железной жиле")).to_be_visible()
     panel.get_by_role("button", name="Набор", exact=True).click()
     levy = panel.locator(".project-choice", has=page.get_by_role("button", name="Ополчение", exact=False))
@@ -24,10 +24,14 @@ def journey(page, html, output, width):
     levy.get_by_role("button", name="К работникам").click()
     expect(panel.get_by_role("heading", name="Работники")).to_be_visible()
     panel.get_by_role("button", name="Стройка", exact=True).click()
-    market = panel.locator(".project-choice", has=page.locator('[data-order="build"][data-kind="market"]'))
+    panel.locator('[data-city-category="trade"]').click()
+    market = panel.locator('[data-building-preview="market"]')
     expect(market).to_contain_text("Нужно знание «Купеческое дело».")
     market.get_by_role("button", name="К изучению").click()
-    expect(panel.locator('[data-progress="learn"][data-kind="logistics"]').locator("..")).to_be_focused()
+    development = page.locator("#development-workspace")
+    expect(development.locator(".knowledge-detail")).to_be_focused()
+    expect(development.locator('[data-progress="learn"][data-kind="logistics"]')).to_be_visible()
+    development.get_by_role("button", name="Закрыть развитие").click()
 
     page.locator("#practice-action").click()
     panel.get_by_role("button", name="Строительство", exact=True).click()
@@ -45,10 +49,12 @@ def journey(page, html, output, width):
 
     page.get_by_role("button", name="К столице", exact=True).click()
     panel.get_by_role("button", name="Стройка", exact=True).click()
-    panel.get_by_role("button", name="Амбар", exact=False).click()
+    panel.locator('[data-city-category="economy"]').click()
+    panel.locator('[data-order="build"][data-kind="granary"]').click()
     expect(panel.locator(".city-work")).to_contain_text("Амбар")
     page.clock.fast_forward(5_000)
-    page.get_by_role("button", name="Вернуться к дружине", exact=True).click()
+    return_unit = page.locator("#workspace-return")
+    (return_unit if return_unit.is_visible() else page.locator("#return-unit")).click()
     expect(panel.get_by_role("heading", name="Разведчики")).to_be_visible()
     expect(panel.get_by_role("button", name="Храфнхейм", exact=True)).to_have_count(0)
     expect(panel.get_by_role("button", name="Остановить авторазведку")).to_be_visible()
@@ -102,7 +108,7 @@ def returning_visit(context, origin, clock, width):
     expect(completion).to_contain_text("Новое")
     completion.get_by_role("button", name="На карте").click()
     expect(page.get_by_role("heading", name="Железная шахта")).to_be_visible()
-    panel = page.get_by_role("complementary", name="Выбранный объект")
+    panel = page.locator("#selection")
     page.locator("#capital").click()
     panel.get_by_role("button", name="Набор", exact=True).click()
     levy = panel.locator(".project-choice", has=page.locator('[data-order="recruit"][data-kind="levy"]'))
@@ -124,7 +130,7 @@ def returning_visit(context, origin, clock, width):
 
 
 def paired_scouts(page, html, width):
-    panel = page.get_by_role("complementary", name="Выбранный объект")
+    panel = page.locator("#selection")
     page.clock.install(time=datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc))
     page.goto(html.resolve().as_uri())
     page.locator("#army-nav").click()

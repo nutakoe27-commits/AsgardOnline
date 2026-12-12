@@ -73,6 +73,7 @@ for (const name of [
   imports['atlas/' + name] = 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
 }
 let css = kingdom ? (await read('public/map-art.css')) + '\n' + (await read('public/kingdom.css')) +
+  '\n' + (await read('public/kingdom-city-ui.css')) + '\n' + (await read('public/kingdom-realm.css')) +
   '\n' + (await read('public/kingdom-hints.css')) + '\n' + (await read('public/kingdom-development.css')) +
   '\n' + (await read('public/kingdom-knowledge.css')) + '\n' + (await read('public/lobby-preferences.css')) :
   (await read('public/league.css')) +
@@ -104,7 +105,7 @@ const html = (await read('public/' + entry + '.html'))
   .replace(/<link rel="stylesheet" href="\/parchment.css"\s*\/?>/, '')
   .replace(/<link rel="stylesheet" href="\/kingdom.css"\s*\/?>/, '')
   .replace(/<link rel="stylesheet" href="\/kingdom-hints.css"\s*\/?>/, '')
-  .replace(/<link rel="stylesheet" href="\/kingdom-(?:development|knowledge).css"\s*\/?>/g, '')
+  .replace(/<link rel="stylesheet" href="\/kingdom-(?:city-ui|realm|development|knowledge).css"\s*\/?>/g, '')
   .replace(/<link rel="stylesheet" href="\/lobby-preferences.css"\s*\/?>/, '')
   .replace('/favicon.svg', 'data:image/svg+xml;base64,' + Buffer.from(icon).toString('base64'))
   .replace('href="/"', 'href="https://asgardmmo.online/"')
