@@ -206,16 +206,17 @@ export function paintSurface(chart, w, h, detail) {
   const paths = { river: new Path2D(), road: new Path2D(), bridge: new Path2D(), posts: new Path2D() };
   const edges = [],
     fogGrid = new Path2D();
+  // Reuse a single polygon per frame. Appending all its segments individually
+  // makes constructing the combined path expensive at the widest zoom.
+  const fogHex = polygon(corners(0, 0, z, pitch));
+  const translation = new DOMMatrix();
   for (const k of visibleKeys(chart, w, h)) {
     const t = chart.data.get(k);
     const [x, y] = chart.screenPoint(k, w, h);
     if (!t?.v || t.g === 'Fog') {
-      for (let i = 0; i < 6; i++) {
-        const [u, v] = points[i];
-        if (i) fogGrid.lineTo(x + z * u, y + d * v);
-        else fogGrid.moveTo(x + z * u, y + d * v);
-      }
-      fogGrid.closePath();
+      translation.e = x;
+      translation.f = y;
+      fogGrid.addPath(fogHex, translation);
       continue;
     }
     const c = corners(x, y, z, pitch),
