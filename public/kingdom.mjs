@@ -38,12 +38,13 @@ const desk = document.querySelector('.kingdom-desk');
 const scene = $('map-zone').parentElement;
 const navigation = new URLSearchParams(location.search);
 const shared = location.protocol !== 'file:' && navigation.get('mode') === 'shared';
-// The preview is opt-in. The server never receives a demo world or a graphics preference.
+// The two isolated saves can be opened by URL. Only a local developer may
+// preview the renderer on ordinary worlds, including a shared test server.
 const localPreview = location.protocol === 'file:' || ['127.0.0.1','localhost','[::1]'].includes(location.hostname) ||
   document.documentElement.hasAttribute('data-fjord');
-const previewMode = localPreview && (navigation.get('fjord') || document.documentElement.dataset.fjord);
+const previewMode = navigation.get('fjord') || document.documentElement.dataset.fjord;
 const pilot = !shared && ['quiet','busy'].includes(previewMode) ? previewMode : '';
-const preview = pilot || previewMode === 'live';
+const preview = pilot || (localPreview && previewMode === 'live');
 const sceneModule = pilot ? await import('./fjord-scene.mjs') : null;
 const worldId = navigation.get('world') || 'kingdom-midgard';
 const trainingLesson = shared ? null : lessonFrom(navigation.get('lesson'));
