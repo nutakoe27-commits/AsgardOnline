@@ -3,7 +3,8 @@ import { sheetNames } from '../public/map-art.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 const destination = process.argv[2];
 const scenario = ['guide', 'trade', 'siege', 'valley', 'scout-city'].includes(process.argv[3]) ? process.argv[3] : 'realm';
-const kingdom = process.argv[3] === 'kingdom';
+const fjord = process.argv[3] === 'fjord';
+const kingdom = fjord || process.argv[3] === 'kingdom';
 if (!destination) throw Error('Укажите путь к HTML-файлу.');
 const root = new URL('../', import.meta.url),
   read = (p) => readFile(new URL(p, root), 'utf8');
@@ -38,6 +39,7 @@ for (const name of [
   'settlement-art',
   'league-engine',
   'kingdom-cartography',
+  ...(fjord ? ['fjord-scene', 'fjord-pilot', 'fjord-benchmark', 'fjord-atlas', 'fjord-ground', 'fjord-relief', 'fjord-sprites'] : []),
   'league-board',
   'troop-signals',
   'map-art',
@@ -94,7 +96,7 @@ const icon = await read('public/favicon.svg');
 const entry = kingdom ? 'kingdom' : 'league';
 const html = (await read('public/' + entry + '.html'))
   .replace('<script type="module" src="/visit.mjs"></script>', '')
-  .replace(/<html\b/, '<html data-training="true" data-scenario="' + scenario + '"')
+  .replace(/<html\b/, '<html ' + (fjord ? 'data-fjord="quiet" ' : '') + 'data-training="true" data-scenario="' + scenario + '"')
   .replace(/<link rel="stylesheet"[^>]+>/, () => '<style>' + css + '</style>')
   .replace(/<link rel="stylesheet" href="\/hall.css"\s*\/?>/, '')
   .replace(/<link rel="stylesheet" href="\/hover-help.css"\s*\/?>/, '')
