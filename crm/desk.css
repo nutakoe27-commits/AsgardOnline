@@ -582,6 +582,41 @@ dialog .actions,
   justify-content: flex-end;
   margin: 0;
 }
+.world-removal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  border-color: #dbb8ac;
+}
+.world-removal > p {
+  flex: 1 1 420px;
+  margin: 0;
+}
+.world-removal button {
+  color: #913727;
+  border-color: #b78374;
+}
+.world-removal button:hover {
+  background: #faede7;
+}
+dialog.removal {
+  border-top-color: #913727;
+}
+#removal-check {
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+#removal-input {
+  font-size: 16px;
+}
+.removal .primary {
+  background: #913727;
+  border-color: #913727;
+}
+.removal .primary:hover:enabled {
+  background: #752c1e;
+}
 .release-metrics {
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.8fr);
 }

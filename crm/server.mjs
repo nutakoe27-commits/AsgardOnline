@@ -114,6 +114,8 @@ export function startCRM({ db, hall, worlds, traffic, tutorials, releases, body,
           if (prior && prior.change !== change && !(engine === 'kingdom' && settings.crowns === midgardCrowns.value &&
               prior.change === JSON.stringify({ ...launch, crowns: undefined })))
             throw fail(409, 'Номер операции уже использован.');
+          if (prior && engine === 'kingdom' && worlds.isRetired(prior.world))
+            throw fail(410, 'Мир уже удалён. Для нового мира создайте отдельную заявку.');
           const registry = engine === 'kingdom' ? worlds : hall;
           const id = prior?.world ?? registry.createWorld(settings, (world, at) => {
             insert.run(at, user.login, world, 1, input.request, change, JSON.stringify({ name: settings.title }));
@@ -175,7 +177,7 @@ export function startCRM({ db, hall, worlds, traffic, tutorials, releases, body,
         if (prior && (prior.change !== change || prior.world !== world || prior.season !== season))
           throw fail(409, 'Номер операции уже занят.');
         if (!prior && worlds?.adminWorld(world))
-          throw fail(409, 'В мире Мидгарда доступно управление приёмом новых кланов и названием.');
+          throw fail(409, 'Правка отдельных игровых объектов в мирах Мидгарда недоступна.');
         if (!prior)
           hall.crmRealm(world).crmEdit({ ...input, request: user.login + ':' + request }, (detail) => {
             insert.run(Date.now(), user.login, world, season, request, change, JSON.stringify(detail));

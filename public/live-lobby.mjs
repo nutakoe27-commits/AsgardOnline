@@ -79,10 +79,14 @@ function parseRoute() {
 
 function realmContext({ id, page, tab, query }) {
   const isRealm = page.scope === 'realm';
-  const world = query.get('world') ?? (isRealm && currentContext?.isRealm && currentContext.details?.player ? currentContext.world : null) ?? (catalogue.resume?.engine === 'kingdom' ? catalogue.resume.id :
-    catalogue.active.find((item) => item.engine === 'kingdom')?.id) ?? 'kingdom-midgard';
+  const previous = isRealm && currentContext?.isRealm && currentContext.details?.player &&
+    catalogue.active.find((item) => item.id === currentContext.world);
+  const world = query.get('world') ?? previous?.id ??
+    catalogue.active.find((item) => item.engine === 'kingdom')?.id ??
+    catalogue.worlds.find((item) => item.engine === 'kingdom' && item.accessible && item.mode !== 'private')?.id;
   const details = catalogue.worlds.find((entry) => entry.id === world && entry.engine === 'kingdom');
   const map = (options = {}) => {
+    if (!details) return '/#worlds/open';
     const params = new URLSearchParams({ mode: 'shared', world });
     for (const [label, value] of Object.entries(options)) if (value != null && value !== '') params.set(label, value);
     return '/kingdom?' + params;
@@ -91,7 +95,7 @@ function realmContext({ id, page, tab, query }) {
     const [path, search] = fragment.split('?');
     const target = new URLSearchParams(search);
     for (const key of ['tile','unit','city','tab']) if (!target.has(key) && query.has(key)) target.set(key, query.get(key));
-    target.set('world', world);
+    if (details) target.set('world', world);
     return path + '?' + target;
   };
   return { id, page, tab, query, isRealm, world, details, season: details?.season, map, guideRoute, realmNav,

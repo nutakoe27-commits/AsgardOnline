@@ -54,9 +54,13 @@
         <div id="view" aria-busy="true"></div>
       </main>
     </div>
-    <dialog id="confirm">
-      <h2>Применить изменение?</h2>
+    <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="review">
+      <h2 id="confirm-title">Применить изменение?</h2>
       <p id="review"></p>
+      <label id="removal-check" hidden>
+        <span>Введите точное название «<strong id="removal-name"></strong>»</span>
+        <input id="removal-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      </label>
       <div class="actions">
         <button id="cancel" autofocus>Назад</button><button id="apply" class="primary">Применить</button>
       </div>

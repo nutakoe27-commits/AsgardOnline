@@ -126,6 +126,24 @@ const art = {
   army: ['units', 'Swordsman'], diplomacy: ['units', 'Great Merchant'], knowledge: ['buildings', 'Library'],
   gods: ['sites', 'Ancient sacred standing stones'], territory: ['improvements', 'Fort'], bell: ['buildings', 'Monument'],
 };
+function worldUnavailable(error) {
+  client.stop();
+  const notice = document.createElement('dialog');
+  notice.setAttribute('aria-labelledby', 'world-unavailable');
+  const title = document.createElement('h2');
+  title.id = 'world-unavailable';
+  title.textContent = 'Мир недоступен';
+  const reason = document.createElement('p');
+  reason.textContent = error.message;
+  const link = document.createElement('a');
+  link.href = '/#worlds/open';
+  link.textContent = 'К списку миров';
+  notice.append(title, reason, link);
+  document.body.append(notice);
+  notice.addEventListener('close', () => location.replace(link.href), { once: true });
+  notice.showModal();
+}
+
 const icon = (name) => 'ui-art ' + artClass(...art[name]);
 for (const node of document.querySelectorAll('[data-art]')) node.className = icon(node.dataset.art);
 if (shared) {
@@ -138,8 +156,11 @@ if (shared) {
     loadShared(await client.enter());
     selected = house.capital;
   } catch (error) {
-    $('entry-error').textContent = error.message;
-    $('entry-error').hidden = false;
+    if (error.status === 410 || error.status === 404) worldUnavailable(error);
+    else {
+      $('entry-error').textContent = error.message;
+      $('entry-error').hidden = false;
+    }
     document.querySelector('main').inert = true;
   }
 } else {
@@ -3153,7 +3174,8 @@ if (client && chart) {
   const resume = () => {
     if (deferredSnapshot) updateSnapshot(deferredSnapshot);
   };
-  client.start({ onSnapshot: updateSnapshot, onError() {
+  client.start({ onSnapshot: updateSnapshot, onError(error) {
+    if (error.status === 410 || error.status === 404) return worldUnavailable(error);
     if (!client.viewport.north || !sharedSnapshot.north?.contacts?.some(c => c.id === client.viewport.north && c.compact)) return;
     northLoadFailed = true;
     render();

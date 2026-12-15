@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { worldCrowns, worldTitle } from './crm/world.mjs';
 import { problem } from './hall-store.mjs';
+import { ensureKingdomSchema, removeKingdomState } from './kingdom-persistence.mjs';
 import { kingdomService } from './kingdom-store.mjs';
 import { HOUR } from './public/league-map.mjs';
 
@@ -27,6 +28,9 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
       PRIMARY KEY(actor,world,season)
     );
     CREATE INDEX IF NOT EXISTS lobby_preorders_season ON lobby_preorders(world,season);
+    CREATE TABLE IF NOT EXISTS kingdom_retired_worlds (
+      world TEXT PRIMARY KEY, title TEXT NOT NULL, mode TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS kingdom_public_worlds (
       id TEXT PRIMARY KEY, title TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE,
       speed INTEGER NOT NULL, starts_at INTEGER NOT NULL, seed INTEGER NOT NULL,
@@ -50,8 +54,19 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
   const reserved = db.prepare('SELECT count(*) AS seats FROM lobby_preorders WHERE world=? AND season=?');
   const book = db.prepare('INSERT OR IGNORE INTO lobby_preorders(actor,world,season,at) VALUES(?,?,?,?)');
   const unbook = db.prepare('DELETE FROM lobby_preorders WHERE actor=? AND world=? AND season=?');
-  const services = new Map(publicWorlds.map((options) => [options.id, kingdomService(db, clock, options.step,
-    { ...options, startsAt: initialEpoch(origins[options.id]) })]));
+  ensureKingdomSchema(db);
+  const retired = new Set();
+  const past = new Map();
+  const primaryHistory = db.prepare('SELECT 1 FROM kingdom_history LIMIT 1');
+  const scopedHistory = db.prepare('SELECT 1 FROM kingdom_world_history WHERE world=? LIMIT 1');
+  const hasHistory = (id) => id === MIDGARD ? primaryHistory.get() : scopedHistory.get(id);
+  for (const { world: id, title, mode } of db.prepare('SELECT * FROM kingdom_retired_worlds').all()) {
+    retired.add(id);
+    if (hasHistory(id)) past.set(id, kingdomService(db, clock, HOUR, { id, title, mode, retired: true }));
+  }
+  const services = new Map(publicWorlds.filter(({ id }) => !retired.has(id))
+    .map((options) => [options.id, kingdomService(db, clock, options.step,
+      { ...options, startsAt: initialEpoch(origins[options.id]) })]));
   const definitions = db.prepare(`SELECT w.*, n.crowns FROM kingdom_public_worlds w
     LEFT JOIN kingdom_public_north n ON n.world=w.id ORDER BY w.starts_at,w.id`);
   const insertNorth = db.prepare('INSERT INTO kingdom_public_north (world,crowns) VALUES (?,?)');
@@ -72,7 +87,7 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
 
   function titleKey(title, except) {
     const key = title.toLocaleLowerCase('ru');
-    const taken = publicWorlds.some((world) => world.id !== except && world.title.toLocaleLowerCase('ru') === key) ||
+    const taken = publicWorlds.some((world) => services.has(world.id) && world.id !== except && world.title.toLocaleLowerCase('ru') === key) ||
       [...managed.values()].some((world) => world.id !== except && world.name_key === key) ||
       hall.directory(null).worlds.some((world) => world.id !== except && world.title.toLocaleLowerCase('ru') === key);
     if (taken) throw problem(409, 'Это название мира уже занято.');
@@ -127,7 +142,39 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
     return { ...adminSummary(game.inspectAdmin()), latestResults: game.archives().slice(0, 5) };
   }
 
+  function removeWorld(id, season, before, record) {
+    const isPublic = services.has(id);
+    const game = isPublic ? services.get(id) : matchService(hall.kingdomRoom(id));
+    const details = game.inspectLobby(null);
+    if (details.season !== season) throw problem(409, 'Сезон сменился. Обновите страницу.');
+    if (before !== details.title) throw problem(409, 'Для удаления введите текущее название мира.');
+    const keepArchive = isPublic && hasHistory(id);
+    recordChange(() => {
+      if (isPublic) {
+        db.prepare('INSERT INTO kingdom_retired_worlds(world,title,mode) VALUES(?,?,?)')
+          .run(id, details.title, details.mode);
+        db.prepare('DELETE FROM kingdom_public_north WHERE world=?').run(id);
+        db.prepare('DELETE FROM kingdom_public_worlds WHERE id=?').run(id);
+      } else {
+        hall.removeKingdomRoom(id);
+      }
+      removeKingdomState(db, id, !isPublic);
+      db.prepare('DELETE FROM lobby_world_visits WHERE world=?').run(id);
+      db.prepare('DELETE FROM lobby_preorders WHERE world=?').run(id);
+      record(details.title);
+    });
+    // Do not discard the live state if the SQL transaction rolls back.
+    game.retire();
+    if (isPublic) {
+      retired.add(id);
+      services.delete(id);
+      managed.delete(id);
+      if (keepArchive) past.set(id, game);
+    } else matches.delete(id);
+  }
+
   function lifecycle({ world, season, type, before, value }, record) {
+    if (type === 'removeWorld') return removeWorld(world, season, before, record);
     const row = managed.get(world);
     if (!row) throw problem(400, 'Эта операция доступна для публичных миров, созданных в CRM.');
     if (type !== 'rename' && type !== 'admissions')
@@ -165,7 +212,13 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
     return game;
   }
 
+  function archiveFor(id, actor) {
+    if (retired.has(id)) return past.get(id)?.archive(actor) ?? [];
+    return realm(id, actor).archive(actor);
+  }
+
   function realm(id, actor) {
+    if (retired.has(id)) throw problem(410, 'Мир удалён. Выберите другой мир в лобби.');
     if (services.has(id)) return services.get(id);
     const room = hall.kingdomRoom?.(id);
     if (!room?.memberIds.includes(actor)) throw problem(404, 'Матч не найден среди ваших игр.');
@@ -203,7 +256,7 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
     if (!saga) return null;
     const { world, worldName, season, name, title, place, glory, victories, finished, deeds, relics, stats } = saga;
     const result = completed.find((item) => item.world === world && item.season === season) ??
-      realm(world, actor).archives().find((item) => item.season === season);
+      (past.get(world) ?? realm(world, actor)).archives().find((item) => item.season === season);
     const awards = (result?.awards ?? []).filter((award) => award.names.includes(name));
     return { world, worldName, season, name, title, place, glory, victories, finished, deeds, relics, stats, awards };
   }
@@ -241,7 +294,7 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
         speed: row.speed, movement: row.movement, count: reserved.get(row.id, season).seats,
         booked: Boolean(actor && ownBooking.get(actor, row.id, season)), limit: row.limit }];
     });
-    const completed = [...services.values(), ...publicMatches()].flatMap((game) => game.archives());
+    const completed = [...services.values(), ...past.values(), ...publicMatches()].flatMap((game) => game.archives());
     const old = hall.archive.browse(null, 0).rows.map(({ world, season, title, opened, closed, count }) =>
       ({ world, season, title, started: opened, finished: closed, count, engine: 'league' }));
     const archive = [...completed, ...old].sort((a, b) => b.finished - a.finished);
@@ -284,7 +337,7 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
   }
 
   function archive(actor) {
-    return [...services.values(), ...joinedMatches(actor)].flatMap((game) => game.archive(actor))
+    return [...services.values(), ...past.values(), ...joinedMatches(actor)].flatMap((game) => game.archive(actor))
       .sort((a, b) => b.finished - a.finished);
   }
 
@@ -294,9 +347,10 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
   }
 
   function rankings(query = {}) {
-    if (query.world && services.has(query.world))
-      return services.get(query.world).rankings(query).filter((row) => !query.mode || row.mode === query.mode);
-    return [...services.values(), ...(query.mode && query.mode !== 'private' ? [] : publicMatches())]
+    const game = services.get(query.world) ?? past.get(query.world);
+    if (game)
+      return game.rankings(query).filter((row) => !query.mode || row.mode === query.mode);
+    return [...services.values(), ...past.values(), ...(query.mode && query.mode !== 'private' ? [] : publicMatches())]
       .flatMap((game) => game.rankings(query)).filter((row) =>
         (!query.world || row.world === query.world) && (!query.mode || row.mode === query.mode));
   }
@@ -320,6 +374,6 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
     for (const game of [...services.values(), ...matches.values()]) game.checkpoint();
   }
 
-  return { realm, catalogue, enter, record, preregister, archive, rankings, progress, maintain, checkpoint,
-    createWorld, adminWorlds, adminWorld, lifecycle };
+  return { realm, catalogue, enter, record, preregister, archive, archiveFor, rankings, progress, maintain, checkpoint,
+    createWorld, adminWorlds, adminWorld, lifecycle, isRetired: (id) => retired.has(id) };
 }

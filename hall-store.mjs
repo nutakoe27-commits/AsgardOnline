@@ -371,6 +371,7 @@ export function hallStore(db, classic, clock = Date.now, releases = null) {
     roomDetails: lobbies.roomDetails,
     lobbyPresets: lobbies.lobbyPresets,
     kingdomRoom: lobbies.kingdomRoom,
+    removeKingdomRoom: lobbies.removeRoom,
     kingdomRooms: lobbies.kingdomRooms,
     realm,
     maintain() {

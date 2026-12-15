@@ -92,6 +92,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
   const startsAt = options.startsAt ?? room?.started;
   const persistence = kingdomPersistence(db, id);
   const { load, save, pending, trimJournal, append, previous, record, completed, saveSaga, sagas, history } = persistence;
+  let retired = Boolean(options.retired);
   let active;
   let cachedArrival;
 
@@ -191,7 +192,13 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
     }
   }
 
+  function retire() {
+    retired = true;
+    active = cachedArrival = undefined;
+  }
+
   function synchronize(limit = Infinity) {
+    if (retired) throw problem(410, 'Мир удалён. Выберите другой мир в лобби.');
     const stamp = clock();
     const state = openWorld(stamp);
     let { world } = state;
@@ -514,7 +521,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
   }
 
   function archive(actor) {
-    synchronize();
+    if (!retired) synchronize();
     return sagas(actor).map((row) => {
       const recorded = JSON.parse(row.deeds);
       const calendar = { world: id, worldName: title, worldTitle: title, mode, season: row.season, started: row.started, finished: row.finished };
@@ -527,7 +534,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
   }
 
   function archives() {
-    synchronize();
+    if (!retired) synchronize();
     return history().map(({ season, started, finished, result }) => {
       const { ranking, awards } = JSON.parse(result);
       return { world: id, title, mode, season, started, finished, count: ranking.length,
@@ -536,10 +543,10 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
   }
 
   function rankings({ season, since, until } = {}) {
-    const { state, stamp } = synchronize();
-    const { world, started } = state;
-    const current = { season: world.season, started, finished: started + duration, rows: rankingRows(world) };
-    const archive = history().filter((entry) => entry.season !== current.season).map((entry) => {
+    const { state, stamp } = retired ? { stamp: clock() } : synchronize();
+    const current = state && { season: state.world.season, started: state.started,
+      finished: state.started + duration, rows: rankingRows(state.world) };
+    const archive = history().filter((entry) => entry.season !== current?.season).map((entry) => {
       const result = JSON.parse(entry.result);
       return { ...entry, rows: result.hall ?? result.ranking.map(({ id, name, title, glory, deeds }) =>
         ({ id, name, title, deeds, metrics: { glory } })) };
@@ -548,7 +555,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
       const sample = persistence.before(entry.season, boundary);
       return new Map((sample ? JSON.parse(sample.ranking) : []).map((row) => [row.id, row.metrics]));
     };
-    return [current, ...archive].filter((entry) =>
+    return (current ? [current, ...archive] : archive).filter((entry) =>
       (!season || entry.season === season) && (!since || entry.finished >= since) && (!until || entry.started <= until))
       .flatMap((entry) => {
         const from = since > entry.started ? metricsFor(entry, since) : null;
@@ -650,5 +657,5 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
   }
 
   return { enter, state, order, inspect, preview, archive, archives, rankings, inspectLobby, inspectAdmin,
-    setWorldSettings, leaders, maintain, checkpoint };
+    setWorldSettings, leaders, maintain, checkpoint, retire };
 }

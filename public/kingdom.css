@@ -279,6 +279,9 @@ dialog { color: var(--ink); background: var(--paper); border: 1px solid var(--li
 dialog::backdrop { background: #162f3a8a; }
 dialog header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 10px; }
 dialog li { margin-bottom: 6px; }
+#world-unavailable + p { margin: 8px 0 16px; }
+#world-unavailable ~ a { display: inline-flex; align-items: center; padding: 8px 16px; min-height: 44px;
+  color: var(--paper); background: var(--focus); text-decoration: none; border-radius: 6px; font-weight: 600; }
 dialog p + p { margin-top: 8px; }
 
 #development-workspace { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }

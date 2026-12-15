@@ -211,14 +211,19 @@ const server=http.createServer(async(req,res)=>{
       const kind=u.pathname.split('/').pop();
       if(req.method!==(['state','preview','inspect','archive','leaders'].includes(kind)?'GET':'POST'))throw problem(405,'Неверный метод.');
       const id=u.searchParams.get('world') ?? MIDGARD;
+      // Resolve the world after the last await. A CRM deletion may happen during upload.
+      const input=kind==='order'?await body(req):undefined;
+      if(kind==='archive'){
+        if(!hall.account(me))throw problem(401,'Войдите в игровой аккаунт.');
+        json(res,200,worlds.archiveFor(id,me));return;
+      }
       const kingdom=worlds.realm(id,me);
       if(kind==='leaders'){json(res,200,kingdom.leaders());return;}
       const account=hall.account(me);
       if(!account)throw problem(401,'Войдите в игровой аккаунт.');
       const viewport=['session','order','state'].includes(kind)?kingdomViewport(u.searchParams,kind==='state'):undefined;
       const result=kind==='session'?worlds.enter(kingdom,id,me,account.name,viewport):
-        kind==='order'?kingdom.order(me,await body(req),viewport):
-        kind==='archive'?kingdom.archive(me):
+        kind==='order'?kingdom.order(me,input,viewport):
         kind==='inspect'?kingdom.inspect(me,kingdomInteger(u.searchParams,'tile',0,SIZE*SIZE-1)):
         kind==='preview'?kingdom.preview(me,u.searchParams.get('unit'),u.searchParams.get('target')):kingdom.state(me,viewport);
       res.setHeader('X-Asgard-Time',String(Date.now()));
@@ -246,7 +251,9 @@ const server=http.createServer(async(req,res)=>{
       }
       if(u.pathname==='/api/hall'){
         if(req.method!=='GET')throw problem(405,'Требуется GET.');
-        json(res,200,hall.directory(hall.account(me)?me:null));return;
+        const directory=hall.directory(hall.account(me)?me:null);
+        if(worlds.isRetired(MIDGARD))directory.midgardRetired=true;
+        json(res,200,directory);return;
       }
       if(['/api/lobby/rooms','/api/lobby/room','/api/lobby/presets'].includes(u.pathname)){
         if(req.method!=='GET')throw problem(405,'Требуется GET.');

@@ -27,6 +27,7 @@ class UpdateGameTest(unittest.TestCase):
         quiet = redirect_stdout(io.StringIO())
         quiet.__enter__()
         self.addCleanup(quiet.__exit__, None, None, None)
+        self.catalogue = [{"id": "kingdom-midgard", "start": 1, "end": 2}]
         self.events = []
         self.image = self.tag = "before"
         self.live = PREVIOUS
@@ -108,7 +109,7 @@ class UpdateGameTest(unittest.TestCase):
         if path == "/":
             return f'<meta name="asgard-release" content="{self.live}">'
         if path.endswith("catalogue"):
-            return '{"worlds":[{"id":"kingdom-midgard","start":1,"end":2}],"landing":null,"account":null}'
+            return json.dumps({"worlds": self.catalogue, "landing": None, "account": None})
         if path.endswith("/profile") and status:
             return "401"
         if path.endswith("/landing"):
@@ -121,6 +122,11 @@ class UpdateGameTest(unittest.TestCase):
 
     def failUnexpected(self, value):
         raise AssertionError(str(value))
+
+    def test_empty_world_catalogue_is_healthy_after_owner_removal(self):
+        self.catalogue = []
+        game.update(SHA)
+        self.assertEqual(self.live, BUILD)
 
     def test_only_game_is_recreated_and_manual_rollback_keeps_the_live_volume(self):
         game.update(SHA)

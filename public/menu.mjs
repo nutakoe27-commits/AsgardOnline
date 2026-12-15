@@ -40,7 +40,8 @@ const escape = (text) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
   );
 const kingdomId = 'kingdom-midgard';
-const play = (id) => id === kingdomId ? '/kingdom?mode=shared' : '/play?world=' + encodeURIComponent(id);
+const play = (id) => id === kingdomId ?
+  (data?.midgardRetired ? '/#worlds/open' : '/kingdom?mode=shared') : '/play?world=' + encodeURIComponent(id);
 const date = (ms) =>
   new Date(ms).toLocaleString('ru-RU', {
     day: 'numeric',
@@ -157,8 +158,9 @@ function worlds() {
   const upcoming = data.worlds.filter((w) => w.start > now);
   const rooms = data.rooms.filter((r) => r.state !== 'finished');
   return (
+    (data.midgardRetired ? '<a class="action primary" href="/#worlds/open">Выбрать мир</a>' :
     '<article class="card"><h2>Мидгард</h2><p>Осваивай земли, собирай дружины и зарабатывай славу к Рагнарёку.</p>' +
-    '<a class="action primary" href="' + (data.account ? play(kingdomId) : '/?world=' + kingdomId) + '">Войти в Мидгард</a></article>' +
+    '<a class="action primary" href="' + (data.account ? play(kingdomId) : '/?world=' + kingdomId) + '">Войти в Мидгард</a></article>') +
     '<details><summary>Классические партии</summary><div class="section-head"><h2>Активные лиги</h2><button data-tab="friends">Игра с друзьями</button></div>' +
     (active.length ? worldCards(active) : '<p>Сейчас нет открытых публичных лиг.</p>') +
     (upcoming.length ? '<h3>Скоро откроются</h3>' + worldCards(upcoming) : '') +
@@ -281,7 +283,7 @@ function render() {
     const resume = $('gate-resume');
     resume.hidden = !data?.account;
     resume.href = play(kingdomId);
-    resume.querySelector('strong').textContent = 'В Мидгард';
+    resume.querySelector('strong').textContent = data?.midgardRetired ? 'Выбрать мир' : 'В Мидгард';
     resume.querySelector('small').textContent = 'Общий мир · сезон королевств';
     content.replaceChildren();
     return;
@@ -407,6 +409,7 @@ function kingdomChronicles() {
     (past || '<p>Здесь появятся итоги завершённых сезонов Мидгарда.</p>') + '</article>';
 }
 function kingdomHonour() {
+  if (data?.midgardRetired) return '';
   if (!midgardLeaders) return '<p role="status">Загружаем славу Мидгарда…</p>';
   const rows = midgardLeaders.rows.map((house, index) =>
     `<tr><td>${index + 1}</td><td>${escape(house.name)}</td><td>${escape(house.title)}</td><td>${house.glory}</td></tr>`).join('');
@@ -424,7 +427,7 @@ async function refreshSection() {
       if(version!==extraVersion)return;
       archiveData=result;
     } else if (tab === 'honour') {
-      const [result, kingdom] = await Promise.all([league ? api('hall/leaders?world=' + league) : undefined, api('kingdom/leaders')]);
+      const [result, kingdom] = await Promise.all([league ? api('hall/leaders?world=' + league) : undefined, data.midgardRetired ? undefined : api('kingdom/leaders')]);
       if (version !== extraVersion) return;
       leaders = result;
       midgardLeaders = kingdom;

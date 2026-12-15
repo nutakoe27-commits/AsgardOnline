@@ -1,6 +1,6 @@
 const layouts = new WeakSet();
 
-export function kingdomPersistence(db, scope) {
+export function ensureKingdomSchema(db) {
   if (!layouts.has(db)) {
     db.exec(`
       CREATE TABLE IF NOT EXISTS kingdom_checkpoint (
@@ -49,6 +49,29 @@ export function kingdomPersistence(db, scope) {
     layouts.add(db);
   }
 
+}
+
+// Called inside the same transaction as the registry change and the CRM audit.
+// The original Midgard has its own tables, without a world column.
+export function removeKingdomState(db, world, privateMatch) {
+  if (world === 'kingdom-midgard') {
+    db.exec('DELETE FROM kingdom_checkpoint; DELETE FROM kingdom_orders; DELETE FROM kingdom_journal');
+    db.prepare(`DELETE FROM kingdom_hall_samples WHERE world=?
+      AND season NOT IN (SELECT season FROM kingdom_history)`).run(world);
+    return;
+  }
+  for (const table of ['checkpoints', 'orders', 'journal'])
+    db.prepare('DELETE FROM kingdom_world_' + table + ' WHERE world=?').run(world);
+  if (privateMatch) {
+    db.prepare('DELETE FROM kingdom_world_sagas WHERE world=?').run(world);
+    db.prepare('DELETE FROM kingdom_world_history WHERE world=?').run(world);
+  }
+  db.prepare(`DELETE FROM kingdom_hall_samples WHERE world=?
+    AND season NOT IN (SELECT season FROM kingdom_world_history WHERE world=?)`).run(world, world);
+}
+
+export function kingdomPersistence(db, scope) {
+  ensureKingdomSchema(db);
   const primary = scope === 'kingdom-midgard';
   const query = (method, original, scoped) => {
     const statement = db.prepare(primary ? original : scoped);

@@ -87,8 +87,9 @@ def verify_sites(build, *, landing=False, staged=None):
             require(isinstance(release, dict) and release.get("build") == build and marker in https(GAME, "/"),
                     "Главное меню раздаёт другой билд.")
             catalogue = json.loads(https(GAME, "/api/lobby-world/catalogue"))
-            require(catalogue["account"] is None and
-                    any(w["id"] == "kingdom-midgard" and w["start"] < w["end"] for w in catalogue["worlds"]),
+            # Owners can remove every public world, including the built-in ones.
+            require(catalogue["account"] is None and isinstance(catalogue["worlds"], list) and
+                    all(isinstance(w, dict) and w["id"] and w["start"] < w["end"] for w in catalogue["worlds"]),
                     "Не удалось получить гостевой каталог Мидгарда.")
             if staged or landing:
                 require(catalogue["landing"] is None and json.loads(https(GAME, "/api/lobby-account/landing")) is None and

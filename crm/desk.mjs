@@ -129,6 +129,7 @@ function header(title, crumb, controls = '', refresh = true) {
   $('controls').innerHTML = controls + (refresh ? button('Обновить', 'refresh') : '');
 }
 function worldCards(worlds) {
+  if (!worlds.length) return empty('Публичных миров пока нет.');
   return (
     '<div class="worlds">' +
     worlds
@@ -162,7 +163,21 @@ function worldCards(worlds) {
     '</div>'
   );
 }
+function removalName() {
+  const op = draft?.lifecycle;
+  return op?.type === 'removeWorld' ? op.before : undefined;
+}
+function canApply() {
+  const name = removalName();
+  return name === undefined || $('removal-input').value === name;
+}
 function review(title, text, action) {
+  const name = removalName();
+  $('removal-check').hidden = name === undefined;
+  $('removal-name').textContent = name ?? '';
+  $('removal-input').value = '';
+  $('apply').disabled = !canApply();
+  $('confirm').classList.toggle('removal', name !== undefined);
   $('confirm').querySelector('h2').textContent = title;
   $('review').textContent = text;
   $('apply').textContent = action;
@@ -352,6 +367,18 @@ function worlds(d, r) {
         pager(roomPage, r.more, 'rooms-page'),
     );
 }
+function removalCopy(d) {
+  if (d.mode === 'private') return {
+    action: 'Удалить матч',
+    warning: 'Участники потеряют доступ к матчу. Игра, приказы и результаты матча будут удалены безвозвратно.',
+  };
+  return {
+    action: 'Удалить мир',
+    warning: 'Мир, активная игра, приказы и записи на высадку будут удалены безвозвратно. ' +
+      'Завершённые сезоны и их саги сохранятся.' +
+      (d.managed ? '' : ' После перезапуска сервера этот системный мир не появится снова.'),
+  };
+}
 function midgardWorldPage(d) {
   const status = { upcoming: 'Ожидает открытия', active: 'Идёт в реальном времени', finished: 'Завершён' };
   const back = '<a class="button-link" href="#worlds">Все миры</a>';
@@ -381,20 +408,21 @@ function midgardWorldPage(d) {
     table(['Клан', 'Титул', 'Слава', 'Поселения', 'Жители', 'Дружины'], players) :
     empty(query ? 'Кланы по этому запросу не найдены.' : 'В этом сезоне пока нет кланов.')) +
     pager(objectPage, d.morePlayers, 'objects-page'));
-  let manage = '';
+  let manage = '', removal = '';
   if (user.role === 'owner') {
     const ownerActions = d.managed ? '<form id="world-name" class="filters"><label>Название<input name="title" required maxlength="48" value="' +
       escape(d.title) + '"></label><button>Переименовать</button></form>' +
       '<form id="midgard-admissions"><button>' + (d.admissions ? 'Закрыть приём новых кланов' : 'Открыть приём новых кланов') + '</button></form>' :
       '<p>' + (d.mode === 'private' ? 'Параметры матча выбрал его хозяин в лобби.' :
         'Параметры запуска этого мира задаются конфигурацией сервера.') + '</p>';
-    manage = box('Управление миром', ownerActions +
-      '<p>Скорость и расписание задаются при создании. Текущий сезон завершится по расписанию.</p>' +
-      '<p>Удаление мира, досрочный перезапуск и изменение ресурсов, городов и дружин через CRM недоступны для Мидгарда.</p>');
+    manage = box('Управление миром', ownerActions + '<p>Скорость и расписание задаются при создании.</p>');
+    const {action, warning} = removalCopy(d);
+    removal = '<section class="box world-removal"><p>' + escape(warning) + '</p>' +
+      button(action, 'remove-midgard') + '</section>';
   }
   const previous = d.latestResults?.length ? box('Завершённые сезоны', table(['Сезон', 'Завершение', 'Кланы'],
     d.latestResults.map((r) => [num(r.season), date(r.finished), num(r.count)]))) : '';
-  $('view').innerHTML = seats + box('Состояние сезона', facts) + north + list + manage + previous;
+  $('view').innerHTML = seats + box('Состояние сезона', facts) + north + list + manage + previous + removal;
   detail = d;
 }
 function worldPage(d) {
@@ -935,6 +963,15 @@ document.addEventListener('click', (e) => {
     case 'users-page': usersPage=Number(val); break;
     case 'archive-page': archivePage=Number(val); break;
     case 'result-page': location.hash=location.hash.split('/').slice(0,3).join('/')+'/'+val; return;
+    case 'remove-midgard': {
+      if (user.role !== 'owner' || detail?.engine !== 'kingdom' || detail.id !== worldId) return;
+      const {action, warning} = removalCopy(detail);
+      draft = { lifecycle: { type: 'removeWorld', world: detail.id, season: detail.number, before: detail.title,
+        confirmed: true, request: crypto.randomUUID() } };
+      review(action + '?', detail.title + ' · сезон ' + num(detail.number) + ' · кланов ' + num(detail.count) +
+        '\n\n' + warning, action);
+      return;
+    }
     case 'restart':
     case 'removeWorld':
     case 'removeResult': {
@@ -1068,15 +1105,17 @@ document.addEventListener('submit', (e) => {
   review('Применить изменение?',summary,'Применить');
 });
 $('cancel').onclick = () => $('confirm').close();
+$('removal-input').oninput = () => { $('apply').disabled = !canApply(); };
 $('apply').onclick = async () => {
-  if (!draft) return;
+  if (!draft || !canApply()) return;
   $('apply').disabled = true;
+  $('removal-input').disabled = true;
   try {
     if (draft.lifecycle) {
       const operation=draft.lifecycle;
       await api('lifecycle',operation);
       draft=null; $('confirm').close();
-      if (operation.type==='removeWorld') location.hash='worlds';
+      if (operation.type==='removeWorld' && location.hash!=='#worlds') location.hash='worlds';
       else await render({message:'Изменение сохранено в журнале.'});
       return;
     }
@@ -1099,7 +1138,8 @@ $('apply').onclick = async () => {
     if ($('confirm').open)
       $('review').textContent = e.message + '\nВернитесь к карточке для сверки или повторите запрос.';
   } finally {
-    $('apply').disabled = false;
+    $('removal-input').disabled = false;
+    $('apply').disabled = !canApply();
   }
 };
 window.addEventListener('hashchange', () => { $('confirm').close(); draft = null; render({ reset: true }); });
