@@ -17,32 +17,23 @@
 </head>
 <body>
   <a class="skip" href="#main">К содержанию</a>
-  <div class="shell">
-    <aside class="rail" aria-label="Навигация">
+  <header class="mast">
+    <div>
       <a href="#continue" class="brand" aria-label="Асгард Онлайн · Лобби">
-        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-mark" id="brand-mark" aria-hidden="true"></span>
         <span><b>Асгард</b><small>Онлайн</small></span>
       </a>
-      <nav id="rail-nav" aria-label="Разделы"></nav>
-      <div class="rail-foot" id="rail-foot"></div>
-    </aside>
-    <div class="workspace">
-      <header class="topbar">
-        <div class="top-context" id="context"></div>
-        <a href="#sagas/profile" class="account-chip" id="account-chip"></a>
-      </header>
-      <main id="main" tabindex="-1">
-        <header class="heading" id="heading"></header>
-        <div id="surface"></div>
-      </main>
+      <nav id="hall-nav" aria-label="Разделы"></nav>
+      <div id="identity"></div>
     </div>
-  </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <div class="top-context" id="context" hidden></div>
+    <nav id="section-nav" class="tabs" aria-label="Подразделы" hidden></nav>
+    <header class="heading" id="heading"></header>
+    <div id="surface"></div>
+  </main>
   <nav class="phone-nav" id="phone-nav" aria-label="Основные разделы"></nav>
-  <dialog id="navigation" aria-labelledby="navigation-title">
-    <div class="split"><h2 id="navigation-title">Разделы</h2><form method="dialog"><button class="dismiss" aria-label="Закрыть разделы">×</button></form></div>
-    <nav id="navigation-links" aria-label="Все разделы"></nav>
-    <div id="navigation-footer"></div>
-  </dialog>
   <div class="notice" role="status" id="notice"></div>
   <noscript>Для входа в Асгард включите JavaScript в браузере.</noscript>
   <script type="module" src="/live-lobby.mjs"></script>

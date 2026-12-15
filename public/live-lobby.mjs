@@ -1,16 +1,12 @@
-import { remaining, esc, externalLink, icon, link, scoped } from './live-lobby-view.mjs';
+import { remaining, esc, externalLink, link, scoped } from './live-lobby-view.mjs';
 import { worldPages } from './live-lobby-worlds.mjs';
 import { friendsPage } from './live-lobby-friends.mjs';
 import { accountPages } from './live-lobby-account.mjs';
 import { bindRealmDevelopment, realmPages } from './live-lobby-realm.mjs';
 import { loadLanding, saveLanding, importGuestLanding } from './landing-save.mjs';
 import { applyCosmetics } from './lobby-preferences.mjs';
+import { sign } from './lobby-ink.mjs';
 
-const lobbyNav = [
-  ['continue','Продолжить игру','play'], ['worlds','Миры','ship'], ['friends','Играть с друзьями','friends'],
-  ['sagas','Мои саги','journal'], ['honour','Зал славы','crown'], ['book','Книга знаний','book'],
-  ['shop','Лавка','chest'], ['settings','Настройки','settings'],
-];
 const realmNav = [
   ['map','Карта','map'], ['realm','Моё королевство','home'], ['armies','Армии','army'],
   ['trade','Торговля','commerce'], ['development','Знания и традиции','knowledge'], ['pantheon','Пантеон','gods'],
@@ -76,7 +72,7 @@ function parseRoute() {
 
 function realmContext({ id, page, tab, query }) {
   const isRealm = page.scope === 'realm';
-  const world = query.get('world') ?? (catalogue.resume?.engine === 'kingdom' ? catalogue.resume.id :
+  const world = query.get('world') ?? (isRealm && currentContext?.isRealm && currentContext.details?.player ? currentContext.world : null) ?? (catalogue.resume?.engine === 'kingdom' ? catalogue.resume.id :
     catalogue.active.find((item) => item.engine === 'kingdom')?.id) ?? 'kingdom-midgard';
   const details = catalogue.worlds.find((entry) => entry.id === world && entry.engine === 'kingdom');
   const map = (options = {}) => {
@@ -95,40 +91,64 @@ function realmContext({ id, page, tab, query }) {
     account: catalogue.account, catalogue };
 }
 
-function navEntry([id, label, art], context, shortLabel) {
-  const selected = id === context.id ? ' aria-current="page"' : '';
-  const href = id === 'map' ? context.map() : '#' + (context.isRealm ? scoped(id, context.world) : id);
-  return '<a href="' + esc(href) + '"' + selected + '>' + icon(art) + '<span>' + esc(shortLabel || label) + '</span></a>';
+function navigation(context) {
+  const { id, isRealm, world, details, account } = context;
+  const book = id === 'book' || id === 'guide';
+  const kingdom = catalogue.active.find(w => w.id === world && w.engine === 'kingdom');
+  const realm = kingdom ? scoped('realm/overview', world) : 'realm/overview';
+  const items = [
+    ['continue', 'Лобби', 'house', id === 'continue'],
+    [realm, 'Королевство', 'realm', isRealm && !book],
+    ['worlds/open', 'Мир', 'world', id === 'worlds'],
+    ['friends', 'Сообщество', 'friends', id === 'friends' || id === 'honour'],
+    [isRealm && details?.player ? context.guideRoute('guide/lessons') : 'book/lessons', 'Справочник', 'book', book],
+  ];
+  const links = items.map(([route,label,mark,selected]) =>
+    `<a href="#${esc(route)}"${selected ? ' aria-current="page"' : ''}>${sign(mark)}<span>${label}</span></a>`).join('');
+  $('hall-nav').innerHTML = $('phone-nav').innerHTML = links;
+  $('brand-mark').innerHTML = sign('rune');
+  const choices = [
+    ['sagas/profile','Мой профиль','people'], ['sagas/chronicle','Мои саги','book'],
+    ['sagas/achievements','Достижения','cup'], ['sagas/collection','Оформление','crest'],
+    ['shop','Лавка','coin'], [scoped('settings', context.query.get('world')),'Настройки','settings'],
+  ];
+  const user = account ? `<span class="crest">${sign('crest')}</span><span class="username">${esc(account.name)}</span>` : '';
+  $('identity').innerHTML = (account ? '' : '<a id="account-chip" href="#account/login">Войти</a>') +
+    `<details id="profile-menu"><summary ${account ? 'id="account-chip"' : 'aria-label="Меню профиля"'}>${user}${sign('down')}</summary>
+      <nav aria-label="Профиль">${account ? '' : '<a href="#account/register">' + sign('people') + 'Создать аккаунт</a>'}
+      ${choices.map(([route,label,mark]) => `<a href="#${esc(route)}">${sign(mark)}${label}</a>`).join('')}
+      ${account ? '<form data-endpoint="/api/account/logout" data-next="continue"><button>Выйти из аккаунта</button></form>' : ''}
+      </nav></details>`;
+  const sideLinks = isRealm && details?.player ?
+    realmNav.slice(1).map(([route,label]) => [scoped(route,world), label]) :
+    id === 'friends' || id === 'honour' ? [['friends','Друзья и матчи'],['friends/invite','Приглашения'],['honour','Зал славы']] :
+    id === 'worlds' ? [['worlds/open','Публичные миры'],['friends/lobbies','Частные матчи'],['friends/create','Создать матч']] : [];
+  const siblings = $('section-nav');
+  siblings.hidden = !sideLinks.length;
+  siblings.innerHTML = sideLinks.map(([route,label]) => {
+    const active = route.split(/[/?]/)[0] === id && (route !== 'friends/invite' || context.tab === 'invite')
+      && (route !== 'friends' || context.tab !== 'invite');
+    return `<a href="#${esc(route)}"${active ? ' aria-current="page"' : ''}>${label}</a>`;
+  }).join('');
+  siblings.querySelector('[aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 
 function header(context) {
   const { id, page, tab, query, isRealm, world, details } = context;
   document.documentElement.toggleAttribute('data-home', id === 'continue' && tab !== 'events');
-  const items = isRealm ? realmNav : lobbyNav;
-  const footer = isRealm ? link('Вернуться в лобби', 'continue') : catalogue.resume?.engine === 'kingdom' ?
-    link('К управлению королевством', scoped('realm', catalogue.resume.id)) : link('Открытые миры', 'worlds/open');
   document.documentElement.dataset.scope = isRealm ? 'realm' : 'lobby';
   document.title = page.title + ' · Асгард Онлайн';
-  $('rail-nav').innerHTML = items.map((item) => navEntry(item, context)).join('');
-  $('rail-foot').innerHTML = footer;
-  $('navigation-links').innerHTML = $('rail-nav').innerHTML;
-  $('navigation-footer').innerHTML = footer;
-  const quick = isRealm ? [[realmNav[0], 'Карта'], [realmNav[1], 'Королевство'], [realmNav[2], 'Армии']] :
-    [[lobbyNav[0], 'Продолжить'], [lobbyNav[1], 'Миры'], [lobbyNav[3], 'Саги']];
-  $('phone-nav').innerHTML = quick.map(([item, short]) => navEntry(item, context, short)).join('') +
-    '<button id="show-nav" type="button" aria-haspopup="dialog"' + (quick.some(([entry]) => entry[0] === id) ? '' : ' data-active') +
-    '>' + icon('more') + '<span>Ещё</span></button>';
+  navigation(context);
   const activeKingdoms = catalogue.active.filter((entry) => entry.engine === 'kingdom');
   const switcher = isRealm && details?.player && activeKingdoms.length > 1 ?
     '<select id="active-world" aria-label="Мир королевства">' + activeKingdoms.map((entry) =>
       '<option value="' + esc(entry.id) + '"' + (entry.id === world ? ' selected' : '') + '>' +
       esc(entry.title) + '</option>').join('') + '</select>' : '';
+  $('context').hidden = !isRealm || !details?.player;
   $('context').innerHTML = '<span class="context-label">' + (isRealm ? 'Управление миром' : 'Лобби') +
     '</span><span class="context-detail">' + esc(isRealm && details ?
       [switcher ? null : details.title, 'сезон ' + details.season, details.player?.name].filter(Boolean).join(' · ') : 'Асгард Онлайн') +
     '</span>' + switcher;
-  $('account-chip').href = catalogue.account ? '#account' : '#account/login';
-  $('account-chip').innerHTML = icon('home') + '<span>' + esc(catalogue.account?.name ?? 'Войти') + '</span>' + icon('chevron');
   $('heading').hidden = id === 'continue';
   $('heading').innerHTML = id === 'continue' ? '' : '<div class="heading-line"><div><h1 id="page-title" tabindex="-1">' + esc(page.title) + '</h1></div>' +
     (isRealm && details?.player ? externalLink('К карте', context.map({ tile: query.get('tile'), unit: query.get('unit'),
@@ -176,12 +196,12 @@ async function view({ refresh = false, focus = false, quiet = false } = {}) {
     if (ticket !== pendingRoute) return;
     currentContext = context;
     if (!quiet) header(context);
-    const isPlaying = context.details?.player;
+    const isPlaying = context.details?.player && !context.details.finished;
     const restricted = context.isRealm && context.id !== 'guide' && !isPlaying;
     const data = restricted ? null : await route.page.load?.(api, route.tab, context);
     if (ticket !== pendingRoute) return;
     if (quiet && (busy || $('surface').contains(document.activeElement))) return;
-    const html = restricted ? '<section class="panel stack"><h2>Выберите активное королевство</h2><p>После входа в мир появятся его владения и приказы.</p>' +
+    const html = restricted && catalogue.resume?.engine === 'league' ? '<section class="panel stack"><h2>Прежняя лига</h2>' + externalLink('К карте', catalogue.resume.play,'primary') + '</section>' : restricted ? '<section class="panel stack"><h2>Выберите активное королевство</h2><p>Чтобы управлять поселениями и отдавать приказы, сначала выберите мир и основайте столицу.</p>' +
       link('К мирам','worlds/open','primary') + '</section>' :
       route.page.render(route.tab, data ?? { catalogue }, context);
     $('surface').innerHTML = html;
@@ -284,11 +304,24 @@ document.addEventListener('click', (event) => {
   const target = event.target.closest('button, a');
   if (!target) return;
   if (target.matches('.skip')) { event.preventDefault(); $('main').focus(); }
-  if (target.id === 'show-nav') $('navigation').showModal();
-  if (target.matches('#navigation a')) $('navigation').close();
+  if (target.matches('#profile-menu a')) $('profile-menu').open = false;
   if (target.hasAttribute('data-skip-course') && !busy) skipCourse(target);
   if (target.hasAttribute('data-retry')) view({ refresh: true, focus: true });
 });
+document.addEventListener('keydown', event => {
+  const profile = $('profile-menu');
+  if (profile?.open && event.key === 'Escape') {
+    profile.open = false;
+    profile.querySelector('summary').focus();
+  }
+});
+function closeProfile(event) {
+  const profile = $('profile-menu');
+  if (profile?.open && !profile.contains(event.target)) profile.open = false;
+}
+document.addEventListener('pointerdown', closeProfile);
+document.addEventListener('focusin', closeProfile);
+
 async function skipCourse(button) {
   busy = true;
   button.disabled = true;

@@ -24,7 +24,7 @@ function welcome(data) {
       <h2>${sign('flag')}Первая высадка</h2>
       <p>На учебной карте вы возглавите поселение, построите первые здания и отправите разведчиков. Затем сможете играть с другими правителями.</p>
       <div class="boarding">${begin(course, 'Начать обучение')}
-        <small>${data.account ? 'Прогресс сохранится в аккаунте' : 'Можно без регистрации'}</small>
+        <small>Около 5 минут${data.account ? '' : ' · Без регистрации'}</small>
       </div>
       <div class="byways">${skip}<a class="soft" href="#worlds/open">Выбрать мир</a>
         ${data.account ? '' : '<a class="soft login-again" href="#account/login">Уже играл — войти</a>'}

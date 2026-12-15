@@ -303,3 +303,147 @@ a.sigil:hover span, .tidings h2 a:hover { text-decoration: underline; text-under
   .seaside .lesson-intro p { font-size: .9rem; }
   .boarding .button.primary { min-height: 44px; }
 }
+
+/* Lobby navigation stays outside the map's own controls. */
+.mast { border-bottom: 1px solid var(--trim); padding-top: env(safe-area-inset-top); position: relative; z-index: 3; }
+.mast > div {
+  display: flex; align-items: stretch; justify-content: space-between; gap: 1.5vw;
+  margin: auto; width: min(94.6%, 1810px); min-height: var(--head);
+  font-size: clamp(1.02rem,1.26vw,1.46rem);
+}
+.mast a, .mast summary, .phone-nav a {
+  display: flex; align-items: center; gap: .68em; text-decoration: none; color: var(--ink);
+  min-height: 44px; cursor: pointer; transition: background-color var(--speed);
+}
+.mast .brand { position: relative; padding-left: calc(var(--head) * .88); }
+.brand b, .brand small {
+  display: block; font: bold calc(var(--head) * .46)/1 var(--rubric); letter-spacing: -.036em;
+}
+.brand small { font-size: calc(var(--head) * .285); margin-top: .11em; color: var(--ink); letter-spacing: -.022em; }
+.brand-mark {
+  display: grid; place-items: center; position: absolute; top: 0; left: 0; padding-bottom: 5px;
+  width: calc(var(--head) * .72); height: calc(var(--head) * 1.18); color: #ffe4a3;
+  clip-path: polygon(0 0,100% 0,100% 87%,50% 100%,0 87%); box-shadow: inset 0 -7px 17px #192e2a35;
+}
+.brand-mark .lobby-sign { width: 68%; height: auto; stroke-width: 2.2; }
+#hall-nav { display: flex; align-items: stretch; gap: 1.46vw; justify-content: space-evenly; }
+#hall-nav a, .phone-nav a { position: relative; padding: 5px 1.06vw; color: #273e41; }
+#hall-nav a[aria-current], .phone-nav a[aria-current] { color: #173d3c; font-weight: 680; }
+#hall-nav a[aria-current]::after, .phone-nav a[aria-current]::after {
+  content: ''; position: absolute; inset: auto .16em 3px; height: 4px; background: var(--teal); border-radius: 2px;
+}
+.mast :is(a,summary,button):hover, .phone-nav a:hover { background-color: #b58b4215; }
+.mast :is(a,summary):active, .phone-nav a:active { background-color: #b58b4230; }
+#identity {
+  min-width: 0; max-width: 22%; padding-left: 1.95vw; border-left: 1px solid var(--trim);
+  display: flex; align-items: center; align-self: center; font-weight: 700;
+}
+#identity details { position: relative; min-width: 44px; }
+#identity summary { list-style: none; justify-content: center; min-width: 44px; gap: .55em; }
+#identity summary::-webkit-details-marker { display:none; }
+#identity summary .sign-down { width: .89em; height: .89em; }
+#identity [open] summary .sign-down { transform: rotate(180deg); }
+#identity .username { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+#identity .crest {
+  flex: none; display: grid; place-items: center; width: 1.48em; height: 1.48em; color: #f7e9c7;
+  background: var(--asgard-cosmetic-emblems, var(--teal)); border-radius: 2px;
+}
+#identity .sign-crest { width: 1.07em; height: 1.07em; stroke-width: 2.5; }
+#identity nav {
+  position: absolute; top: calc(100% + 6px); right: 0; border-radius: 10px; background: var(--panel);
+  border: 1px solid var(--trim); box-shadow: 0 8px 26px #142f3c24; padding: 6px; min-width: 224px; width: max-content;
+  max-width: 84vw; max-height: calc(100dvh - var(--head) - 24px); overflow-y: auto;
+  overscroll-behavior: contain; font-size: 1.01rem; font-weight: 540;
+}
+#identity nav a, #identity nav button { width: 100%; padding: 6px 12px; min-height: 44px; border-radius: 6px; }
+#identity nav button:not(:hover) { background: transparent; }
+#identity nav button { border: 0; font-size: 1rem; color: var(--danger); }
+#identity nav form { border-top: 1px solid var(--fine); }
+.top-context { margin-bottom: 8px; }
+#section-nav { border-block: 1px solid var(--fine); margin-bottom: .85em; }
+#section-nav a[aria-current] { background: var(--selected); }
+@media (max-width: 1230px) {
+  #hall-nav { gap: .36vw; }
+  #hall-nav a { gap: .42em; padding-inline: .64vw; }
+  #identity { padding-left: 1.04vw; max-width: 18%; }
+  .mast > div { gap: .76vw; width: 97%; }
+}
+@media (min-width:851px) and (max-width:1050px) {
+  #hall-nav .lobby-sign { display: none; }
+  #identity { max-width: 17%; }
+  .mast > div { font-size: .99rem; }
+}
+@media (max-width: 850px) {
+  #hall-nav { display:none; }
+  .mast > div { width: calc(100% - 32px); }
+  #identity { max-width: 49%; border: 0; padding-left: 0; }
+  #identity nav { max-height: calc(100dvh - 160px); }
+  .phone-nav {
+    display: grid; grid-template-columns: .82fr 1.2fr .72fr 1.13fr 1.13fr; z-index: 4; position: fixed; inset: auto 0 0;
+    background: var(--panel); border-top: 1px solid var(--trim);
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .phone-nav a {
+    flex-direction: column; justify-content: center; gap: 4px; min-width: 0; min-height: 58px; padding: 7px 0 5px;
+    font-weight: 550; font-size: clamp(.67rem,2.88vw,.86rem); text-align: center; line-height: 1.2; overflow-wrap: anywhere;
+  }
+  .phone-nav .lobby-sign { width: 23px; height: 23px; }
+  .phone-nav a[aria-current]::after { top: 0; height: 3px; }
+  .phone-nav a:focus-visible { outline-offset: -3px; }
+  .notice { bottom: calc(73px + env(safe-area-inset-bottom)); }
+  html { scroll-padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  .mast > div { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  main { padding-inline: max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right)); }
+  .phone-nav a { flex-direction: row; min-height: 44px; }
+  .phone-nav .lobby-sign { width: 18px; height: 18px; }
+}
+
+@media (min-width: 860px) {
+  .first .overture h1 { font-size: clamp(2.4rem,3.8vw,4.55rem); text-wrap: initial; }
+  .seaside { grid-template-columns: minmax(0, .98fr) minmax(0, 1.02fr); gap: 1.3em 3.2vw; }
+  .boarding .button.primary { padding-inline: 1.9em; }
+}
+@media (max-height: 690px) and (orientation: landscape) {
+  .founder, .learning { padding-block: 22px; gap: .75em; }
+  .founder .lesson-intro, .learning .lesson-intro { display: flex; flex-direction: column; }
+  .founder .lesson-intro > .boarding, .learning .lesson-intro > .boarding { order: -1; margin: 0 0 .8em; }
+  .founder .boarding .button.primary { width: auto; }
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  .reign { padding-top: 16px; }
+  .reign .overture { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .reign .hearth { padding: .68em; grid-template-columns: minmax(0,1fr) minmax(0,2.52fr); }
+  .reign .hearth img { grid-area: 1/1/3/2; }
+  .reign .sail { grid-column: 2; margin-top: 0; }
+  .reign .sail .button { font-size: .96rem; }
+  .reign .clan .seal-row { margin-top: .16em; }
+  .reign .clan .sigil { min-height: 35px; }
+  .reign .clan .sigil span { display: inline-flex; gap: .42em; align-items: baseline; }
+  .reign .clan .sigil strong { font-size: 1.2em; }
+  .reign .clan p:first-child { display: none; }
+  .reign .clan h2 { font-size: 1.68rem; }
+  .reign .clan::before { left: -.03em; }
+  .reign .clan { padding-left: .5em; }
+  .seaside .fjord { grid-area: 1/2/3/3; }
+  .seaside .overture { justify-self: start; }
+  .seaside .overture h1 { font-size: 1.65rem; }
+}
+
+@media (max-width: 850px) {
+  .saga-end .fin { grid-template-columns: minmax(0,1fr); gap: .32em; }
+  .saga-end .fin img { display: none; }
+  .fin .seal-row { margin: .64em 0; gap: 5px 12px; }
+  .fin .sigil { gap: .42em; }
+  .saga-end .next-saga { display: flex; flex-direction: column; gap: .28em; }
+  .saga-end .next-saga .boarding { order: -1; margin: 0; }
+  .saga-end .next-saga .boarding > .soft { margin-bottom: .28em; }
+  .saga-end .next-saga .seal-row { display: grid; grid-template-columns: 1fr 1fr; }
+  .fin h2 { font-size: 1.33rem; }
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  .saga-end .overture { order: -2; }
+  .saga-end .next-saga { order: -1; display: flex; flex-direction: column; }
+  .saga-end .boarding { order: -1; margin: 0; }
+}
