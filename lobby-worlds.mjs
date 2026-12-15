@@ -34,11 +34,13 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
     );
   `);
   const visits = db.prepare('SELECT world,season,visited,seen FROM lobby_world_visits WHERE actor=? ORDER BY visited DESC,rowid DESC');
-  const visit = db.prepare(`INSERT INTO lobby_world_visits(actor,world,season,visited,seen) VALUES(?,?,?,?,?)
-    ON CONFLICT(actor,world,season) DO UPDATE SET
-      visited=CASE WHEN ? THEN excluded.visited ELSE visited END, seen=max(seen,excluded.seen)`);
+  // Two entries can share a millisecond. A new rowid breaks the tie, while
+  // a polling acknowledgement never promotes another already-open tab.
+  const visit = db.prepare(`INSERT OR REPLACE INTO lobby_world_visits(actor,world,season,visited,seen)
+    VALUES(?,?,?,?,max(?,coalesce((SELECT seen FROM lobby_world_visits WHERE actor=? AND world=? AND season=?),0)))`);
+  const acknowledge = db.prepare('UPDATE lobby_world_visits SET seen=max(seen,?) WHERE actor=? AND world=? AND season=?');
   const ownBooking = db.prepare('SELECT 1 FROM lobby_preorders WHERE actor=? AND world=? AND season=?');
-  const reserved = db.prepare('SELECT actor FROM lobby_preorders WHERE world=? AND season=?');
+  const reserved = db.prepare('SELECT count(*) AS seats FROM lobby_preorders WHERE world=? AND season=?');
   const book = db.prepare('INSERT OR IGNORE INTO lobby_preorders(actor,world,season,at) VALUES(?,?,?,?)');
   const unbook = db.prepare('DELETE FROM lobby_preorders WHERE actor=? AND world=? AND season=?');
   const services = new Map(publicWorlds.map((options) => [options.id, kingdomService(db, clock, options.step,
@@ -161,14 +163,39 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
   }
 
   function record(actor, id, season, seen = 0, entered = true) {
-    if (actor && id && Number.isSafeInteger(season)) visit.run(actor, id, season, clock(), seen, Number(entered));
+    if (!actor || !id || !Number.isSafeInteger(season)) return;
+    if (entered) visit.run(actor, id, season, clock(), seen, actor, id, season);
+    else acknowledge.run(seen, actor, id, season);
+  }
+
+  function reservedFull({ id, player, season, start, end, count, limit }, actor) {
+    return services.has(id) && !player && clock() >= start && clock() < start + Math.min(24 * HOUR, (end - start) / 30) &&
+      !(actor && ownBooking.get(actor, id, season)) && count + reserved.get(id, season).seats >= limit;
   }
 
   function describe(game, actor, saved) {
     let details = game.inspectLobby(actor);
     const entry = saved.find((item) => item.world === details.id && item.season === details.season);
     if (entry?.seen != null && details.player) details = game.inspectLobby(actor, entry.seen);
+    if (details.accessible && !details.player) {
+      if (details.count >= details.limit) details.accessible = false;
+      else if (reservedFull(details, actor)) {
+        details.reservedFull = true;
+        details.accessible = false;
+        if (details.entry) details.entry = { ...details.entry, eligible: false, reason: 'Свободные места первого дня зарезервированы.' };
+      }
+    }
     return { ...details, engine: 'kingdom', managed: managed.has(details.id), play: mapLink(details.id), visited: entry?.visited };
+  }
+
+  function lastSaga(actor, completed) {
+    const saga = archive(actor)[0];
+    if (!saga) return null;
+    const { world, worldName, season, name, title, place, glory, victories, finished, deeds, relics, stats } = saga;
+    const result = completed.find((item) => item.world === world && item.season === season) ??
+      realm(world, actor).archives().find((item) => item.season === season);
+    const awards = (result?.awards ?? []).filter((award) => award.names.includes(name));
+    return { world, worldName, season, name, title, place, glory, victories, finished, deeds, relics, stats, awards };
   }
 
   function catalogue(actor) {
@@ -178,7 +205,8 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
     const legacy = directory.worlds.map((row) => ({
       ...row, engine: 'league', mode: row.speed > 1 ? 'swift' : 'classic', season: row.number, movement: row.speed,
       player: row.house ? { name: row.house } : null,
-      play: leagueLink(row.id), accessible: row.rules?.admissions !== 0 && clock() >= row.start && clock() < row.end,
+      play: leagueLink(row.id), accessible: clock() >= row.start && clock() < row.end &&
+        (Boolean(row.house) || row.rules?.admissions !== 0 && row.count < row.limit),
       visited: saved.find((entry) => entry.world === row.id && entry.season === row.number)?.visited,
     }));
     const playing = [];
@@ -191,14 +219,16 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
     }
     const worlds = [...maps, ...legacy, ...playing];
     const active = worlds.filter((row) => row.player && !row.finished && row.end > clock());
-    active.sort((a, b) => (b.visited ?? 0) - (a.visited ?? 0));
+    const visitOrder = (row) => row.visited == null ? saved.length :
+      saved.findIndex((entry) => entry.world === row.id && entry.season === row.season);
+    active.sort((a, b) => visitOrder(a) - visitOrder(b));
     const upcoming = maps.flatMap((row) => {
       const season = row.start > clock() ? row.season : row.season + 1;
       const start = row.start > clock() ? row.start : row.next;
       if (!start) return [];
       return [{ id: row.id, title: row.title, season, mode: row.mode, engine: row.engine,
         admissions: row.admissions, start, end: start + row.end - row.start,
-        speed: row.speed, movement: row.movement, count: reserved.all(row.id, season).length,
+        speed: row.speed, movement: row.movement, count: reserved.get(row.id, season).seats,
         booked: Boolean(actor && ownBooking.get(actor, row.id, season)), limit: row.limit }];
     });
     const completed = [...services.values(), ...publicMatches()].flatMap((game) => game.archives());
@@ -206,7 +236,7 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
       ({ world, season, title, started: opened, finished: closed, count, engine: 'league' }));
     const archive = [...completed, ...old].sort((a, b) => b.finished - a.finished);
     return { account: directory.account, now: directory.now, active, worlds, upcoming, archive,
-      resume: active[0] ?? null, rooms: directory.rooms };
+      resume: active[0] ?? null, lastSaga: actor && !active.length ? lastSaga(actor, completed) : null, rooms: directory.rooms };
   }
 
   function preregister(actor, { world, season, cancel }) {
@@ -219,7 +249,7 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
     else {
       if (dates.admissions === false && !ownBooking.get(actor, world, next))
         throw problem(409, 'Новые записи на высадку закрыты владельцем мира.');
-      if (!ownBooking.get(actor, world, next) && reserved.all(world, next).length >= dates.limit)
+      if (!ownBooking.get(actor, world, next) && reserved.get(world, next).seats >= dates.limit)
         throw problem(409, 'Все места на открытие уже заняты.');
       book.run(actor, world, next, clock());
     }
@@ -229,12 +259,8 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
   function enter(game, id, actor, name, viewport) {
     if (services.has(id)) {
       const current = game.inspectLobby(actor);
-      if (!current.player && !ownBooking.get(actor, id, current.season) &&
-          clock() < current.start + Math.min(24 * HOUR, (current.end - current.start) / 30)) {
-        const holders = reserved.all(id, current.season).length;
-        if (current.count + holders >= current.limit)
-          throw problem(409, 'Свободные места первого дня зарезервированы.');
-      }
+      if (reservedFull(current, actor))
+        throw problem(409, 'Свободные места первого дня зарезервированы.');
       const result = game.enter(actor, name, viewport);
       unbook.run(actor, id, current.season);
       return result;

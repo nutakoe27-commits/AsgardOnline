@@ -7,7 +7,7 @@ import {assetType,buildFile} from './crm/release-builds.mjs';
 import {hallStore, problem} from './hall-store.mjs';
 import {seasonService} from './league-store.mjs';
 import {lobbyWorlds, MIDGARD} from './lobby-worlds.mjs';
-import {lobbyAccount} from './lobby-account.mjs';
+import {lobbyAccount,landingCheckpoints} from './lobby-account.mjs';
 import {SIZE} from './public/league-map.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomUUID, randomBytes,createHash} from 'node:crypto';
@@ -31,6 +31,7 @@ const worlds=lobbyWorlds(db,hall,Date.now,{
   'kingdom-north':process.env.ASGARD_NORTH_START,
 });
 const lobbyAccounts=lobbyAccount(db,{hall,worlds});
+const landing=landingCheckpoints(db);
 const traffic=trafficStore(db);
 const tutorials=tutorialStore(db);
 const readCampaign=db.prepare('SELECT state FROM campaigns WHERE id=?');
@@ -171,7 +172,7 @@ const server=http.createServer(async(req,res)=>{
     const seasonAPI=['/api/season/session','/api/season/state','/api/season/order','/api/season/ranking','/api/season/recovery','/api/season/restore','/api/season/preview','/api/season/production','/api/season/supplies','/api/season/claim-task'].includes(u.pathname);
     const hallAPI=['/api/hall','/api/hall/archive','/api/hall/leaders','/api/account/profile','/api/account/supplies','/api/account/visit','/api/account/register','/api/account/login','/api/account/logout','/api/lobby/create','/api/lobby/join','/api/lobby/start','/api/lobby/leave','/api/lobby/room','/api/lobby/rooms','/api/lobby/presets','/api/lobby/ready','/api/lobby/update','/api/lobby/preset-save','/api/lobby/preset-delete'].includes(u.pathname);
     const worldAPI=['/api/lobby-world/catalogue','/api/lobby-world/preregister'].includes(u.pathname);
-    const accountAPI=/^\/api\/lobby-account\/(profile|settings|cosmetics|public|rankings|security)$/.test(u.pathname);
+    const accountAPI=/^\/api\/lobby-account\/(profile|settings|cosmetics|public|rankings|security|landing)$/.test(u.pathname);
     if(!hallAPI && !seasonAPI && !campaignAPI && !kingdomAPI && !worldAPI && !accountAPI && u.pathname!='/api/session' && u.pathname!='/api/world' && u.pathname!='/api/order'){json(res,404,{});return;}
     if(req.method==='POST' && (req.headers['sec-fetch-site']==='cross-site'||req.headers['content-type']?.split(';')[0]!=='application/json')){json(res,403,{});return;}
     const token=(req.headers.cookie||'').match(/(?:^|; *)asgard=([a-f0-9]{64})(?:;|$)/)?.[1];
@@ -181,7 +182,10 @@ const server=http.createServer(async(req,res)=>{
       const account=hall.account(me);
       if(worldAPI && kind==='catalogue' && req.method==='GET'){
         const catalogue=worlds.catalogue(account ? me : null);
-        json(res,200,{...catalogue,appearance:account ? lobbyAccounts.appearance?.(me) : undefined});return;
+        json(res,200,{...catalogue,landing:landing.read(account ? me : null),appearance:account ? lobbyAccounts.appearance?.(me) : undefined});return;
+      }
+      if(accountAPI && kind==='landing' && req.method==='GET'){
+        json(res,200,landing.read(account ? me : null,true));return;
       }
       if(!account && !(accountAPI && req.method==='GET' && ['public','rankings'].includes(kind)))
         throw problem(401,'Войдите в игровой аккаунт.');
@@ -190,6 +194,11 @@ const server=http.createServer(async(req,res)=>{
       }
       if(accountAPI && req.method==='GET'){
         json(res,200,await lobbyAccounts.read(kind,me,u.searchParams));return;
+      }
+      if(accountAPI && kind==='landing' && req.method==='POST'){
+        const checkpoint=await body(req,512*1024);
+        if(lookupSession.get(digest(token))?.player!==me)throw problem(401,'Сессия истекла.');
+        json(res,200,landing.write(me,checkpoint));return;
       }
       if(accountAPI && req.method==='POST'){
         json(res,200,await lobbyAccounts.write(kind,me,await body(req),token && digest(token)));return;
@@ -261,6 +270,7 @@ const server=http.createServer(async(req,res)=>{
               player=saved.player;
             }
             hall.register(player,identity);
+            landing.register(player,Boolean(input.key));
             accountPlayer=player;
             hall.visit(player);
             newSession(res,player);
@@ -270,7 +280,7 @@ const server=http.createServer(async(req,res)=>{
             hall.visit(identity.player);
           }
         });
-        json(res,200,{name:identity.name,build:releases.forPlayer(accountPlayer).id});return;
+        json(res,200,{name:identity.name,build:releases.forPlayer(accountPlayer).id,landing:landing.read(accountPlayer)});return;
       }
       if(action==='logout'){
         if(token)db.prepare('DELETE FROM sessions WHERE token=?').run(digest(token));

@@ -592,7 +592,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
         return { city: city.k, name: city.name, tab: order.action === 'recruit' ? 'army' : 'construction',
           label: order.label, blocked, eta: !world.result && !blocked ? dates.nextTickAt + (projectTime(city, order, house) - 1) * step : null };
       })),
-      newEvents: since.length, recent: since.map(({ id }) => id), events: events.slice(0, 25).map(locate),
+      newEvents: since.length, recent: since.map(({ id }) => id), events: events.slice(0, Math.max(25, since.length)).map(locate),
       completions: since.filter((item) => item.kind === 'completion').map(locate),
       threats: events.filter((item) => ['war', 'battle', 'blocked'].includes(item.kind)).slice(0, 4).map(locate),
     } };

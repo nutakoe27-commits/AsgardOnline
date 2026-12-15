@@ -1,4 +1,4 @@
-import { randomBytes, scrypt } from 'node:crypto';
+import { createHash, randomBytes, scrypt } from 'node:crypto';
 import { promisify } from 'node:util';
 import { problem } from './hall-store.mjs';
 
@@ -249,4 +249,52 @@ export function lobbyAccount(db, { hall, worlds, clock = Date.now }) {
   }
 
   return { read, write, appearance };
+}
+
+// An opaque local training save, never a world snapshot accepted by the MMO
+// engine. Missing rows predate the introduction of the course. Only a fresh
+// registration explicitly opts into the first-visit experience.
+export function landingCheckpoints(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS landing_courses (
+    player TEXT PRIMARY KEY, legacy INTEGER NOT NULL, revision INTEGER NOT NULL DEFAULT 0,
+    request TEXT, status TEXT NOT NULL, step INTEGER NOT NULL DEFAULT 1,
+    done TEXT NOT NULL DEFAULT '[]', state TEXT
+  )`);
+  const create = db.prepare('INSERT OR IGNORE INTO landing_courses(player,legacy,status) VALUES(?,?,?)');
+  const summary = db.prepare('SELECT legacy,revision,request,status,step,done FROM landing_courses WHERE player=?');
+  const full = db.prepare('SELECT legacy,revision,request,status,step,done,state FROM landing_courses WHERE player=?');
+  const update = db.prepare(`UPDATE landing_courses SET revision=revision+1,request=?,status=?,step=?,done=?,
+    state=CASE WHEN ? THEN ? ELSE state END WHERE player=? AND revision=?`);
+  const isStep = (value) => Number.isInteger(value) && value >= 1 && value <= 7;
+  const owner = (player) => createHash('sha256').update('landing:' + player).digest('hex');
+  function register(player, legacy) {
+    create.run(player, Number(legacy), legacy ? 'skipped' : 'not_started');
+  }
+  function read(player, withWorld = false) {
+    if (!player) return null;
+    const row = (withWorld ? full : summary).get(player);
+    return { owner: owner(player), legacy: !row || Boolean(row.legacy), revision: row?.revision ?? 0,
+      request: row?.request ?? null, status: row?.status ?? 'skipped', step: row?.step ?? 1,
+      done: row ? JSON.parse(row.done) : [], ...(withWorld && { world: row?.state ? JSON.parse(row.state) : null }) };
+  }
+  function write(player, { owner: account, revision, request, status, step, done, world }) {
+    if (!player || account !== owner(player)) throw problem(409, 'Аккаунт изменился. Обновите страницу.');
+    if (!Number.isSafeInteger(revision) || revision < 0 || typeof request !== 'string' || !/^[a-f0-9-]{36}$/.test(request) ||
+        !['not_started', 'in_progress', 'completed', 'skipped'].includes(status) || !isStep(step) ||
+        !Array.isArray(done) || done.length > 7 || !done.every(isStep) || new Set(done).size !== done.length)
+      throw problem(400, 'Некорректный этап обучения.');
+    if (world != null && (world.version !== 1 || world.houses?.raven?.id !== 'raven' ||
+        world.cities?.[world.houses.raven.capital]?.house !== 'raven' || !world.companies))
+      throw problem(400, 'Ожидается учебная партия Мидгарда.');
+    const row = summary.get(player);
+    if (row?.request === request) return { revision: row.revision };
+    if (!row) register(player, true);
+    // Compare and swap, including after a cancelled request or a stale tab.
+    // A summary-only update in the lobby keeps the full training state.
+    if (!update.run(request, status, step, JSON.stringify(done), Number(world !== undefined),
+      world == null ? null : JSON.stringify(world), player, revision).changes)
+      throw problem(409, 'Сохранение изменилось на другом устройстве. Обновите страницу.');
+    return { revision: revision + 1 };
+  }
+  return { register, read, write };
 }
