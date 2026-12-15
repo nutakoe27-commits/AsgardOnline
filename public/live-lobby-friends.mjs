@@ -195,6 +195,21 @@ function roomDetails(room) {
     '</section></div></div>';
 }
 
+// Preserve the invitation across sign-in, never an arbitrary redirect or a join command.
+export function matchReturn({ id, tab, query } = {}) {
+  if (id === 'friends' || id === 'account') {
+    const room = id === 'account' ? query.get('room') : getRoomKey(tab);
+    if (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(room)) {
+      return { suffix: '?room=' + room, target: roomRoute(room) };
+    }
+    const invite = query.get('invite');
+    if ((id === 'account' || tab === 'invite') && /^[0-9a-f]{32}$/i.test(invite)) {
+      return { suffix: '?invite=' + invite, target: 'friends/invite?invite=' + invite };
+    }
+  }
+  return { suffix: '' };
+}
+
 export function friendsPage() {
   return {
     title: 'Играть с друзьями',
@@ -209,7 +224,7 @@ export function friendsPage() {
           const list = result.presets || result;
           return { presets: list, preset: list.find((item) => item.id === tab.slice(7)) };
         }
-        return api(endpoint + 'rooms');
+        return await api(endpoint + 'rooms');
       } catch (error) {
         if (error.status === 401) return { signIn: true };
         throw error;
@@ -218,7 +233,7 @@ export function friendsPage() {
     render(tab, data, context) {
       if (data.signIn) return '<section class="panel stack"><h2>Войдите в игровой аккаунт</h2>' +
         '<p>Аккаунт нужен, чтобы создать матч и сохранить список лобби.</p><div>' +
-        link('Войти', 'account/login', 'primary') + '</div></section>';
+        link('Войти', 'account/login' + matchReturn(context).suffix, 'primary') + '</div></section>';
       if (tab === 'invite') return invite(context?.query?.get('invite') ?? '');
       if (tab === 'presets') return presets(data.presets);
       if (tab === 'create' || tab.startsWith('create-') || tab === 'preset-new') return rulesForm(tab, data);

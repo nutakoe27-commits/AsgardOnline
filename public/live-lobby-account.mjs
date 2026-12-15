@@ -387,7 +387,8 @@ function settings(tab, data, context) {
   if (tab === 'account') return '<div class="stack">' + panel('Аккаунт', '<form class="stack" data-endpoint="' + endpoint + 'settings">' +
     choice('Язык дат и чисел', 'locale', [['ru-RU','Русский'],['en-GB','English']], preferences.locale) +
     choice('Видимость профиля', 'visibility', [['public','Публичный'],['private','Скрытый']], preferences.visibility) + save +
-    '</form><div>' + link('Безопасность и способы входа', 'settings/security') + '</div>', 'settings') + '</div>';
+    '</form><div>' + link('Безопасность и способы входа',
+      scoped('settings/security', cleanParams({ world: context?.query?.get('world') }))) + '</div>', 'settings') + '</div>';
   if (tab === 'security') return '<div class="grid-2">' + panel('Способ входа и сеансы',
     '<p>Вход в игровой аккаунт по имени и паролю.</p>' + facts([['Активные сеансы', data.security.sessions]]) +
     '<div>' + actionForm('security', { action: 'revoke' }, 'Завершить другие сеансы') + '</div>', 'settings') +

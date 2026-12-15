@@ -56,9 +56,11 @@ export const date = (time) => Number.isFinite(time) ? new Date(time).toLocaleStr
 }) : '—';
 
 export function remaining(milliseconds) {
-  const hours = Math.max(0, Math.floor(milliseconds / 3_600_000));
+  // Match the map clock when a new order is milliseconds short of a full hour.
+  const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
+  const hours = Math.floor(seconds / 3600);
   if (hours >= 24) return Math.floor(hours / 24) + ' д. ' + (hours % 24) + ' ч.';
-  if (hours > 0) return hours + ' ч. ' + Math.floor(milliseconds / 60_000 % 60) + ' мин.';
+  if (hours > 0) return hours + ' ч. ' + Math.floor(seconds / 60 % 60) + ' мин.';
   if (milliseconds > 0) return Math.max(1, Math.ceil(milliseconds / 60_000)) + ' мин.';
   return 'завершено';
 }

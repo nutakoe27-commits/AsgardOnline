@@ -2,6 +2,22 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderHome, recommendation, eventPriority } from '../public/lobby-home.mjs';
 
+import { remaining } from '../public/live-lobby-view.mjs';
+import { matchReturn } from '../public/live-lobby-friends.mjs';
+
+test('Login only returns to the matching invitation or room', () => {
+  const invite = '0123456789abcdef'.repeat(2);
+  const room = '28c03280-28a8-457b-8aae-770b20897a88';
+  const after = data => matchReturn({id:'account', tab:'login', query:new URLSearchParams(data)});
+  assert.equal(after({invite}).target, 'friends/invite?invite=' + invite);
+  assert.equal(after({room}).target, 'friends/room-' + room);
+  assert.deepEqual(after({invite:'https://example.org/', room:'../admin'}), {suffix:''});
+});
+test('Lobby countdown uses the same seconds as the city', () => {
+  assert.equal(remaining(7_200_000 - 800), '2 ч. 0 мин.');
+  assert.equal(remaining(7_200_000 - 1000), '1 ч. 59 мин.');
+});
+
 const world = { id: 'm', engine: 'kingdom', title: 'Мидгард', mode: 'classic', play: '/kingdom?world=m',
   accessible: true, day: 2, totalDays: 30, entry: { eligible: true, day: 2, totalDays: 30 }, start: 5, end: 100, limit: 50, count: 40 };
 const data = { worlds: [world], now: 10, upcoming: [] };
@@ -44,6 +60,23 @@ test('An active world takes precedence. Only fresh, visible locations are linked
   assert.match(html, /city=8&amp;tab=construction/);
   assert.ok(html.indexOf('event-3') < html.indexOf('event-2'));
   assert.ok(eventPriority({kind:'supply',text:'Запасы пополнены'}) > eventPriority({kind:'supply',text:'Дефицит'}));
+});
+test('Busy queues link to the right world, recruitment list and city tab', () => {
+  const levy = { city:12, name:'Столица', tab:'army', label:'Ополчение', eta:55 };
+  const barn = { city:19, name:'Гавань', tab:'construction', label:'Амбар', eta:35 };
+  const render = (orders, freeQueues = []) => home({...data, resume:{...world, player:{freeUnits:[], freeQueues, orders}}});
+  const onlyLevy = render([levy]);
+  assert.match(onlyLevy, /Свободные очереди<strong>0<\/strong>/);
+  assert.match(onlyLevy, /href="#armies\/mobilization\?world=m">Набор дружин<\/a>/);
+  assert.match(onlyLevy, /href="\/kingdom\?world=m&amp;city=12&amp;tab=army"/);
+  assert.doesNotMatch(onlyLevy, /Все очереди/);
+  const mixed = render([levy, barn], [{k:14}]);
+  assert.match(mixed, /Свободные очереди<strong>1<\/strong>/);
+  assert.match(mixed, /city=14&amp;tab=construction/);
+  assert.match(mixed, /href="#realm\/construction\?world=m">Строительство<\/a>/);
+  assert.match(mixed, /href="#armies\/mobilization\?world=m">Набор дружин<\/a>/);
+  assert.match(mixed, /city=19&amp;tab=construction/);
+  assert.match(mixed, /city=12&amp;tab=army/);
 });
 test('A real archived saga offers a history and the next season even for old accounts', () => {
   const html = home({...data,lastSaga:{ worldName:'Рубеж', world:'north',season:7,place:2,awards:[{title:'Победитель',score:40}] }});

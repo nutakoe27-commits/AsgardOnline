@@ -1,6 +1,6 @@
 import { remaining, esc, externalLink, link, scoped } from './live-lobby-view.mjs';
 import { worldPages } from './live-lobby-worlds.mjs';
-import { friendsPage } from './live-lobby-friends.mjs';
+import { friendsPage, matchReturn } from './live-lobby-friends.mjs';
 import { accountPages } from './live-lobby-account.mjs';
 import { bindRealmDevelopment, realmPages } from './live-lobby-realm.mjs';
 import { loadLanding, saveLanding, importGuestLanding } from './landing-save.mjs';
@@ -35,13 +35,13 @@ export async function api(path, body) {
   return result;
 }
 
-function accountView(tab, _data, { query }) {
-  // A sign-in from the world catalogue returns to that offer. Never redirect
-  // outside the catalogue or auto-enrol the newly authenticated account.
+function accountView(tab, _data, context) {
+  const { query } = context;
+  const match = matchReturn(context);
   const next = query.get('next');
   const offer = next && (catalogue.worlds.some(w => 'world-' + w.id === next) ||
     catalogue.upcoming.some(w => 'next-' + w.id === next)) ? next : null;
-  const back = offer ? 'worlds/' + offer : 'continue';
+  const back = offer ? 'worlds/' + offer : match.target || 'continue';
   if (catalogue.account) return '<section class="panel stack"><h2>' + esc(catalogue.account.name) +
     '</h2><p>Вы вошли в игровой аккаунт.</p><div class="toolbar">' + link('Мои саги','sagas','primary') +
     '<form data-endpoint="/api/account/logout" data-next="continue"><button>Выйти</button></form></div></section>';
@@ -54,7 +54,7 @@ function accountView(tab, _data, { query }) {
     (registration ? 'new-password' : 'current-password') + '" minlength="8" maxlength="128" required></label>' +
     (registration ? '<details><summary>Привязать прежний дом</summary><label class="field"><span>Ключ дома</span><input name="key" type="password" autocomplete="off" maxlength="32"></label></details>' : '') +
     '<div class="toolbar"><button class="primary">' + display + '</button>' +
-    link(registration ? 'Уже есть аккаунт' : 'Создать аккаунт', 'account/' + (registration ? 'login' : 'register') + (offer ? '?next=' + encodeURIComponent(offer) : '')) + '</div></form></section>';
+    link(registration ? 'Уже есть аккаунт' : 'Создать аккаунт', 'account/' + (registration ? 'login' : 'register') + (offer ? '?next=' + encodeURIComponent(offer) : match.suffix)) + '</div></form></section>';
 }
 
 const pages = { ...worldPages(), friends: friendsPage(), ...accountPages(), ...realmPages(),
@@ -73,7 +73,7 @@ function parseRoute() {
   const selectedTab = tab || (name === 'archive' ? 'archive' : top.has('room') && id === 'friends' ? 'room-' + top.get('room') :
     top.has('invite') && id === 'friends' ? 'invite' : top.has('world') && id === 'worlds' ? 'world-' + top.get('world') :
     page.tabs?.[0]?.[0] ?? (id === 'account' ? authModes[0] : ''));
-  if (!query.has('invite') && top.has('invite')) query.set('invite', top.get('invite'));
+  if (id === 'friends' && selectedTab === 'invite' && !query.has('invite') && top.has('invite')) query.set('invite', top.get('invite'));
   return { id, page, tab: selectedTab, query };
 }
 
@@ -120,9 +120,10 @@ function navigation(context) {
     ['shop','Лавка','coin'], [scoped('settings', context.query.get('world')),'Настройки','settings'],
   ];
   const user = account ? `<span class="crest">${sign('crest')}</span><span class="username">${esc(account.name)}</span>` : '';
-  $('identity').innerHTML = (account ? '' : '<a id="account-chip" href="#account/login">Войти</a>') +
+  const authSuffix = matchReturn(context).suffix;
+  $('identity').innerHTML = (account ? '' : '<a id="account-chip" href="#account/login' + authSuffix + '">Войти</a>') +
     `<details id="profile-menu"><summary ${account ? 'id="account-chip"' : 'aria-label="Меню профиля"'}>${user}${sign('down')}</summary>
-      <nav aria-label="Профиль">${account ? '' : '<a href="#account/register">' + sign('people') + 'Создать аккаунт</a>'}
+      <nav aria-label="Профиль">${account ? '' : '<a href="#account/register' + authSuffix + '">' + sign('people') + 'Создать аккаунт</a>'}
       ${choices.map(([route,label,mark]) => `<a href="#${esc(route)}">${sign(mark)}${label}</a>`).join('')}
       ${account ? '<form data-endpoint="/api/account/logout" data-next="continue"><button>Выйти из аккаунта</button></form>' : ''}
       </nav></details>`;
@@ -160,7 +161,7 @@ function header(context) {
     (isRealm && details?.player ? externalLink('К карте', context.map({ tile: query.get('tile'), unit: query.get('unit'),
       city: query.get('city'), tab: query.get('tab') })) : '') +
     '</div>' + (page.tabs ? '<nav class="tabs" aria-label="Вкладки раздела">' + page.tabs.map(([key, title]) =>
-      '<a href="#' + esc(id === 'guide' ? context.guideRoute(id + '/' + key) : isRealm ?
+      '<a href="#' + esc(id === 'guide' ? context.guideRoute(id + '/' + key) : isRealm || (id === 'settings' && details?.player) ?
         scoped(id + '/' + key, world) : id + '/' + key) + '"' +
       (key === tab ? ' aria-current="page"' : '') + '>' + esc(title) + '</a>').join('') + '</nav>' : '');
 }
@@ -177,7 +178,7 @@ function status(message, error = false) {
 function showError(error, route) {
   return '<section class="panel stack"><h2>' + (error.status === 401 ? 'Войдите в Асгард' : 'Не удалось открыть раздел') +
     '</h2><p>' + esc(error.message) + '</p><div class="toolbar">' +
-    (error.status === 401 ? link('Войти', 'account/login', 'primary') :
+    (error.status === 401 ? link('Войти', 'account/login' + matchReturn(route).suffix, 'primary') :
       '<button class="primary" data-retry>Повторить</button>') + link('К мирам', 'worlds/open') + '</div></section>';
 }
 
@@ -186,6 +187,13 @@ async function view({ refresh = false, focus = false, quiet = false } = {}) {
   // The original atlas used these bookmarks to resume its own tutorial.
   if (['#lessons', '#learn'].includes(location.hash)) {
     location.replace(guideUrl);
+    return;
+  }
+  if (location.hash === '#boosters') {
+    const legacy = new URL('/?legacy=1#boosters', location.origin);
+    const league = new URLSearchParams(location.search).get('league');
+    if (league) legacy.searchParams.set('league', league);
+    location.replace(legacy.href);
     return;
   }
   const route = parseRoute();

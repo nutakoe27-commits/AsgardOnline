@@ -186,8 +186,10 @@ function chores(w, now) {
   const { freeUnits: units, freeQueues: queues, orders } = w.player;
   const unit = units.length ? w.play + '&unit=' + encodeURIComponent(units[0].id) : '#' + scoped('armies',w.id);
   const build = '#' + scoped('realm/construction',w.id);
-  const town = queues.length ? w.play + '&city=' + queues[0].k + '&tab=construction' : build;
+  const recruit = '#' + scoped('armies/mobilization',w.id);
   const sorted = [...orders].sort((a,b) => Boolean(b.blocked) - Boolean(a.blocked) || a.eta - b.eta);
+  const town = queues.length ? w.play + '&city=' + queues[0].k + '&tab=construction' :
+    sorted[0]?.tab === 'army' ? recruit : build;
   const blocked = sorted.filter(item => item.blocked);
   return `<section class="folio chores"><h2>${sign('orders')}Поручения</h2>
     <div class="seal-row">
@@ -199,7 +201,10 @@ function chores(w, now) {
     ${sorted.slice(0,3).map(o => `<a class="order-row" href="${esc(w.play)}&amp;city=${o.city}&amp;tab=${esc(o.tab)}">
       <span>${esc(o.name)} · ${esc(o.label)}</span>
       <span>${esc(o.blocked) || (o.eta ? clock(o.eta,now) : 'Ожидает')}</span>${sign('chevron')}</a>`).join('')}
-    ${orders.length ? '<a class="soft" href="' + esc(build) + '">Все очереди</a>' : ''}
+    ${orders.length ? `<div class="byways">
+      <a class="soft" href="${esc(build)}">Строительство</a>
+      <a class="soft" href="${esc(recruit)}">Набор дружин</a>
+    </div>` : ''}
   </section>`;
 }
 
