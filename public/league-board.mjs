@@ -119,16 +119,18 @@ export class Chart {
       if (this.pointers.size === 2) {
         const others = [...this.pointers.entries()].filter(([id]) => id !== e.pointerId)[0][1];
         const len = (a) => Math.hypot(a[0] - others[0], a[1] - others[1]);
-        if (this.cameraControl !== 'keyboard' && len(old) > 5) this.zoom(len(p) / len(old));
+        if (this.cameraControl !== 'keyboard' && len(old) > 5) this.zoom(len(p) / len(old),
+          this.relief ? (p[0]+others[0])/2 : undefined, this.relief ? (p[1]+others[1])/2 : undefined);
         this.dragged = true;
       } else {
         const dx = p[0] - old[0],
           dy = p[1] - old[1];
         if (Math.hypot(p[0] - this.dragOrigin[0], p[1] - this.dragOrigin[1]) > 4) this.dragged = true;
         if (this.dragged && this.cameraControl !== 'keyboard') {
-          this.x -= dx / this.z;
-          this.y -= dy / this.z;
+          if (this.relief) this.relief.pan(dx,dy);
+          else { this.x -= dx / this.z; this.y -= dy / this.z; }
           this.clamp();
+          this.relief?.stream();
           this.draw();
         }
       }
@@ -205,22 +207,29 @@ export class Chart {
     if (k >= 0) this.onPan(k);
   }
   pickAt(x, y) {
+    if (this.relief && this.targeting) return this.relief.pick(x,y,false);
     const standard = this.standards?.find(b =>
       Math.abs(x - b.x) <= b.w / 2 + 2 && Math.abs(y - b.y) <= b.h / 2 + 2);
     if (standard) return { k: standard.k, standard };
     const label = this.banners?.findLast(b => Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= b.h / 2);
     if (label) return { k: label.k, city: label.city, standard: label.id ? { lead: { id: label.id } } : undefined };
+    if (this.relief) return this.relief.pick(x,y);
     const figure = this.figures?.findLast(f => Math.hypot(x - f.x, y - f.y) <= f.r);
     if (figure) return { k: figure.k, standard: figure };
     return { k: this.hit(x, y) };
   }
   hit(x, y) {
+    if (this.relief) return this.relief.pick(x,y,false).k;
     return nearest(
       this.x + (x - this.el.clientWidth / 2) / this.z,
       this.y + (y - this.el.clientHeight / 2) / this.z
     );
   }
   zoom(f, mx = this.el.clientWidth / 2, my = this.el.clientHeight / 2) {
+    if (this.relief) {
+      this.relief.zoom(f,mx,my);
+      return;
+    }
     const old = this.z;
     this.z = Math.max(16, Math.min(80, old * f));
     this.x += (mx - this.el.clientWidth / 2) * (1 / old - 1 / this.z);
@@ -230,11 +239,13 @@ export class Chart {
     this.shifted();
   }
   screenPoint(k) {
+    if (this.relief) return this.relief.point(k);
     const [x, y] = center(k);
     return [(x - this.x) * this.z + this.el.clientWidth / 2,
       (y - this.y) * this.z + this.el.clientHeight / 2];
   }
   go(k) {
+    this.relief?.cancelZoom();
     if (this.arena && distance(this.arena.center, k) > this.arena.radius) return;
     this.focus = k;
     [this.x, this.y] = center(k);
@@ -256,6 +267,7 @@ export class Chart {
     if (!inside(end)) this.frameExpedition(end,[],panel);
   }
   frameExpedition(origin, goals, panel) {
+    this.relief?.cancelZoom();
     const rect = this.el.getBoundingClientRect();
     const top = Math.min(110, rect.height * 0.22);
     const obstruction = panel.getBoundingClientRect();
@@ -269,7 +281,7 @@ export class Chart {
     const left = Math.min(...xs), right = Math.max(...xs), high = Math.min(...ys), low = Math.max(...ys);
     this.z = Math.max(16, Math.min(this.z, width / (right - left + 3), (bottom - top) / (low - high + 3)));
     this.x = (left + right) / 2 + (rect.width - width) / (2 * this.z);
-    this.y = (high + low) / 2 + (rect.height - top - bottom) / (2 * this.z);
+    this.y = (high + low) / 2 + (rect.height - top - bottom) / (2 * this.z * (this.relief?.view().sin ?? 1));
     this.clamp();
     this.draw();
     this.shifted();
@@ -292,7 +304,7 @@ export class Chart {
     const newSnapshot = s !== this.s;
     this.s = s;
     this.data = new Map((s.tiles || []).map((t) => [t.k, t]));
-    if (newSnapshot && sameWorld && !document.hidden && !this.atmosphere.motion.matches) {
+    if (!this.relief && newSnapshot && sameWorld && !document.hidden && !this.atmosphere.motion.matches) {
       const positions = new Map();
       for (const t of prior.values())
         if (t.v) for (const unit of t.units || []) positions.set(unit.id, t.k);
@@ -347,6 +359,7 @@ export class Chart {
     if (!show) return;
     const now = this.routeNow ?? this.s.season.now;
     const point = (k) => {
+      if (this.relief) return this.relief.point(k);
       const [x, y] = center(k);
       return [(x - this.x) * this.z + w / 2, (y - this.y) * this.z + h / 2];
     };
@@ -357,6 +370,10 @@ export class Chart {
     const drawLeg = (from, leg, index, selected, draft, actor) => {
       const color = draft ? '#fff7dc' : index ? '#93e0d9' : '#ffd87e';
       const pts = [from, ...leg.path].map(point);
+      if (this.relief && pts.length > 1 && this.data.get(from)?.units?.length) {
+        // Leave the figures and the town at their feet unobstructed.
+        pts[0] = pts[0].map((v,i)=>v+(pts[1][i]-v)*.36);
+      }
       if (
         pts.every(([x]) => x < -90) ||
         pts.every(([x]) => x > w + 90) ||
@@ -465,7 +482,12 @@ export class Chart {
     g.font = '600 11px system-ui';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    const occupied = [];
+    if (this.relief) {
+      // march-routes is a separate canvas above the clickable map. Knock out
+      // only the footprints of the badges, without changing hit testing.
+      for (const {x,y,w,h} of this.banners) g.clearRect(x-w/2-1,y-h/2-1,w+2,h+2);
+    }
+    const occupied = this.relief ? [...this.banners] : [];
     for (const { x, y, color, label } of labels) {
       const width = Math.ceil(g.measureText(label).width) + 14;
       const cx = Math.max(width / 2 + 2, Math.min(w - width / 2 - 2, x));
@@ -502,17 +524,19 @@ export class Chart {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
+    const seen = k => this.data.get(k)?.v && !this.data.get(k)?.rememberedOnly;
     this.bursts = this.bursts.filter(
-      (e) => now - e.born < 1450 && this.data.get(e.from)?.v && this.data.get(e.to)?.v
+      (e) => now - e.born < 1450 && seen(e.from) && seen(e.to)
     );
     const reduce = document.documentElement.dataset.asgardMotion === 'reduced' ||
       matchMedia('(prefers-reduced-motion: reduce)').matches;
     const screen = (k) => {
+      if (this.relief) return this.relief.point(k);
       const [x, y] = center(k);
       return [w / 2 + (x - this.x) * this.z, h / 2 + (y - this.y) * this.z];
     };
     this.trails = this.trails.filter(
-      (m) => !reduce && now - m.born < 950 && this.data.get(m.from)?.v && this.data.get(m.to)?.v
+      (m) => !reduce && now - m.born < 950 && seen(m.from) && seen(m.to)
     );
     for (const move of this.trails) {
       const t = (now - move.born) / 950,
@@ -718,7 +742,7 @@ export class Chart {
       }
     }
     const vw = ((this.el.clientWidth / (this.z * 1.732)) * w) / span,
-      vh = ((this.el.clientHeight / (this.z * 1.5)) * h) / span;
+      vh = ((this.el.clientHeight / (this.z * 1.5 * (this.relief?.view().sin ?? 1))) * h) / span;
     a.strokeStyle = '#e8d8af';
     a.lineWidth = 1;
     a.strokeRect(((cx - left) * w) / span - vw / 2, ((cy - top) * h) / span - vh / 2, vw, vh);
@@ -780,6 +804,16 @@ export class Chart {
       el.height = Math.round(h * dpr);
     }
     a.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (this.relief) {
+      try {
+        setEnemyInView(this.relief.draw(a));
+        this.paintRoutes();
+        this.overview();
+        return;
+      } catch (error) {
+        this.fail3D(error);
+      }
+    }
     paintMist(a, w, h, z, this.x, this.y);
     const px = (x, y) => [
       (SQ * (x + (y % 2) * 0.5) - this.x) * z + w / 2,

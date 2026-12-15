@@ -28,7 +28,7 @@
           <option value="practice">Учебный · 5 с за переход</option>
         </select></label
       >
-      <button class="guide-btn" id="help" aria-label="Правила игры">?</button>
+      <button class="guide-btn" id="help" aria-label="Правила игры и настройки карты">?</button>
     </header>
     <main>
       <section class="map" aria-label="Карта мира">
@@ -83,6 +83,25 @@
         <button id="close" aria-label="Закрыть правила">×</button>
       </div>
       <div data-archive-audio></div>
+      <fieldset id="chronicle-display">
+        <legend>Карта</legend>
+        <label>Вид карты
+          <select id="display-mode" aria-describedby="map-status">
+            <option value="3d">Объёмная · 3D</option>
+            <option value="2d">Классическая · 2D</option>
+          </select>
+        </label>
+        <p id="map-status" role="status"></p>
+        <label>Качество 3D
+          <select id="map-quality">
+            <option value="low">Низкое</option>
+            <option value="medium">Среднее</option>
+            <option value="high">Высокое</option>
+          </select>
+        </label>
+        <label>Сетка гексов в 3D<input id="show-grid" type="checkbox" checked /></label>
+        <label>Анимация окружения<input id="map-animation" type="checkbox" checked /></label>
+      </fieldset>
       <p><a class="archive-book atlas-action" href="/?view=encyclopedia">Энциклопедия сезона</a></p>
       <ol>
         <li>

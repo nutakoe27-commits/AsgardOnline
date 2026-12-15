@@ -397,3 +397,21 @@ dialog p + p { margin-top: 8px; }
   #resources button { gap: 2px; }
   #open-help { display: none; }
 }
+
+/* Aiming keeps the map clear of the tutorial, notification and layer controls. */
+@media (max-width: 700px) {
+  #map-zone[data-aiming] :is(#practice-guide, #events, #layer, #capital, #return-unit) { display: none; }
+  #map-zone[data-aiming] .map-zoom { flex-direction: column; }
+  #map-zone[data-aiming] .map-tools { left: auto; right: 6px; }
+}
+
+#kingdom-settings { width: min(92vw, 430px); }
+#kingdom-settings header { border-bottom: 1px solid var(--rule); margin-bottom: 14px; }
+#kingdom-settings label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+#kingdom-settings select { margin-left: auto; min-height: 44px; width: min(185px, 52vw); font: inherit;
+  color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+#kingdom-settings :is(input, select):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+#kingdom-settings input { accent-color: var(--focus); height: 19px; width: 19px; margin: 0; }
+#kingdom-settings #map-status { color: var(--muted); font-size: .9rem; }
+#kingdom-settings label:has(:disabled) { color: var(--muted); cursor: default; }
+#kingdom-settings p:has(input) { border-top: 1px solid var(--rule); margin-top: 5px; }

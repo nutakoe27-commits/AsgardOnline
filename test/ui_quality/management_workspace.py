@@ -297,8 +297,14 @@ def wait_for_trader(page, context, origin, realm, clock):
         fair = state["trade"]["fair"]
         if fair and not fair["bought"] and state["house"]["stock"]["silver"] >= fair["price"]:
             material = fair["material"]
-            if state["forecast"]["capacity"][material] >= state["house"]["stock"][material] + fair["amount"]:
-                break
+            # A generated world can offer the same full resource for days.
+            # Reserve room using a real sell order in this isolated test world.
+            need = state["house"]["stock"][material] + fair["amount"] - state["forecast"]["capacity"][material]
+            if need > 0:
+                order(context, origin, realm, action="sell", material=material, amount=math.ceil(need), price=100)
+                state = game_state(context, origin, realm)
+            assert state["forecast"]["capacity"][material] >= state["house"]["stock"][material] + fair["amount"]
+            break
         clock.advance((4 - state["tick"] % 24) % 24 or 24)
     else:
         raise AssertionError("No affordable fair with room to receive the resources")
@@ -494,11 +500,13 @@ def grown_management(page, context, origin, realm, clock):
     confirm = panel.get_by_role("button", name="Отправить", exact=True)
     assert not confirm.count()
     for dx, dy in ((-1, 0), (-.5, -1), (.5, -1), (1, 0), (.5, 1), (-.5, 1)):
-        choose_offset(page, map_session(page)["zoom"], dx, dy)
+        expected_key = choose_offset(page, map_session(page)["zoom"], dx, dy)
         if confirm.is_visible():
             break
     march_reply = post_from_ui(page, confirm)
-    assert march_reply.request.post_data_json["command"]["unit"] == idle_scout["id"]
+    command = march_reply.request.post_data_json["command"]
+    assert command["unit"] == idle_scout["id"]
+    assert command["path"][-1] == expected_key, (command, expected_key)
     open_nav(page, "#army-nav")
     army = workspace(page, "army")
     army.locator('[data-army-tab="orders"]').click()

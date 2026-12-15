@@ -1,4 +1,5 @@
 // Package the same training client and rules into a self-contained file for a browser.
+import { mapModules, localImports } from './diorama-modules.mjs';
 import { sheetNames } from '../public/map-art.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 const destination = process.argv[2];
@@ -8,6 +9,7 @@ if (!destination) throw Error('Укажите путь к HTML-файлу.');
 const root = new URL('../', import.meta.url),
   read = (p) => readFile(new URL(p, root), 'utf8');
 const license =
+  (await read('reference/three-license.txt')) + '\n' +
   (await read('reference/NOTICE.txt')) +
   '\n' +
   (await read('reference/emblem-credits.txt')) +
@@ -39,6 +41,8 @@ for (const name of [
   'league-engine',
   'kingdom-cartography',
   'league-board',
+  ...mapModules,
+  'diorama-legacy',
   'troop-signals',
   'map-art',
   'map-wildlife',
@@ -58,9 +62,7 @@ for (const name of [
     'kingdom-heroes', 'kingdom-pacts', 'kingdom-client', 'kingdom-scout', 'kingdom-route', 'kingdom-hints',
     'live-lobby-training', 'lobby-preferences', 'lobby-rules', 'kingdom'] : []),
 ]) {
-  let code = (await read('public/' + name + '.mjs'))
-    .replace(/from (['"])\.\/([\w-]+)\.mjs\1/g, "from 'atlas/$2'")
-    .replace(/import\((['"])\.\/([\w-]+)\.mjs\1\)/g, "import('atlas/$2')")
+  let code = localImports(await read('public/' + name + '.mjs'), 'atlas')
     .replaceAll('href="/chronicles"', 'href="https://asgardmmo.online/chronicles"')
     .replace('href="/season-rules.mjs"', 'href="data:text/javascript;base64,' + ruleSource + '"')
     .replace('/rules-notices.txt', 'data:text/plain;base64,' + Buffer.from(license).toString('base64'));

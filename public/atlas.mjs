@@ -1,4 +1,5 @@
 import {WIDTH,HEIGHT,SEA,elevation,relief,hexCenter} from './terrain.mjs';
+import {sagaDisplay} from './diorama-saga.mjs';
 
 const pitch=Math.sqrt(3)/2,patchSize=24,grainX=16,grainY=14;
 // Textures are deterministic in world space, including the features crossing patch edges.
@@ -80,11 +81,17 @@ function paintPatch(px,py,seed){
  return c;
 }
 
-export function createAtlas(board,paintOverlay,onRegion){
-  const canvas=board.querySelector('canvas'),g=canvas.getContext('2d',{alpha:false}),cache=new Map(),coarse=new Map();
+export function createAtlas(board,paintOverlay,onRegion,selection){
+  const canvas=board.querySelector('#terrain'),g=canvas.getContext('2d'),cache=new Map(),coarse=new Map();
   let x=WIDTH/2,y=HEIGHT/2,zoom=9,w=0,h=0,seed=null,frame=0,dragged=false,blockClick=false;
   let lastRegion='',detailFloor=4;
   const fingers=new Map();
+  let overview=9;
+  const display=sagaDisplay(canvas,invalidate,detailed=>{
+    if(detailed){overview=Math.min(zoom,30);zoom=display.close();}
+    else zoom=overview;
+    changed();
+  });
   function screen(col,row){
     return {x:w/2+(col-x)*zoom,y:h/2+(row-y)*zoom*pitch};
   }
@@ -103,6 +110,13 @@ export function createAtlas(board,paintOverlay,onRegion){
     if(canvas.width!==cw || canvas.height!==ch){canvas.width=cw;canvas.height=ch;}
     g.setTransform(1,0,0,1,0,0);
     const dx=cw/w,dy=ch/h;
+    g.setTransform(dx,0,0,dy,0,0);
+    const projected=display.draw(g,{x,y,w,h,zoom,...selection()});
+    if(projected){
+      paintOverlay(g,{cell:projected,w,h,x,y,zoom,strategic:false,detailed:true});
+      return;
+    }
+    g.setTransform(1,0,0,1,0,0);
     const left=x-w/(2*zoom),top=y-h/(2*zoom*pitch);
     const strategic=zoom<detailFloor,tw=strategic?WIDTH:patchSize,th=strategic?HEIGHT:patchSize;
     const textures=strategic?coarse:cache,limit=strategic?384:100,step=zoom>2?1:2;
@@ -124,9 +138,9 @@ export function createAtlas(board,paintOverlay,onRegion){
   }
   function zoomAt(factor,from,to=from){
     const before=zoom;
-    zoom=clamp(zoom*factor,Math.max(.65,w/(18*WIDTH),h/(18*HEIGHT*pitch)),Math.max(30,detailFloor));
+    zoom=clamp(zoom*factor,Math.max(.65,w/(18*WIDTH),h/(18*HEIGHT*pitch)),Math.max(display.limit(),detailFloor));
     x+=(from.x-w/2)/before-(to.x-w/2)/zoom;
-    y+=((from.y-h/2)/before-(to.y-h/2)/zoom)/pitch;
+    y+=(from.y-h/2)/(before*display.pitch(before))-(to.y-h/2)/(zoom*display.pitch(zoom));
     changed();
   }
   function relative(e){const r=board.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
@@ -158,7 +172,7 @@ export function createAtlas(board,paintOverlay,onRegion){
   },{passive:false});
   board.addEventListener('keydown',e=>{
     const steps={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
-    if(steps[e.key]){e.preventDefault();const [a,b]=steps[e.key];x+=a*w*.18/zoom;y+=b*h*.18/(zoom*pitch);changed();}
+    if(steps[e.key]){e.preventDefault();const [a,b]=steps[e.key];x+=a*w*.18/zoom;y+=b*h*.18/(zoom*display.pitch(zoom));changed();}
     if(e.key==='+'||e.key==='='||e.key==='-'){e.preventDefault();zoomAt(e.key==='-'?.8:1.25,{x:w/2,y:h/2});}
   });
   new ResizeObserver(()=>{
@@ -171,7 +185,7 @@ export function createAtlas(board,paintOverlay,onRegion){
     setSeed(value){if(seed!==value){seed=value;cache.clear();coarse.clear();changed();}},
     inspectAt(cx,cy){const rect=board.getBoundingClientRect();x+=(cx-rect.left-w/2)/zoom;y+=(cy-rect.top-h/2)/(zoom*pitch);zoom=Math.max(detailFloor,9);changed();},
     inspect(col,row){zoom=Math.max(zoom,9);x=hexCenter(col,row).x;y=row+.5;changed();},
-    frame(col,row,offset){const c=hexCenter(col,row);x=c.x;y=c.y+offset/(zoom*pitch);changed();},
+    frame(col,row,offset){const c=hexCenter(col,row);x=c.x;y=c.y+offset/(zoom*display.pitch(zoom));changed();},
     zoom(factor){zoomAt(factor,{x:w/2,y:h/2});},
     invalidate
   };

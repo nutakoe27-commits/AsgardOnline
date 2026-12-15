@@ -1,17 +1,18 @@
+import { attachDisplay } from './midgard-display.mjs';
 import { Chart } from './league-board.mjs';
-import { around, col, distance, HOUR, MAX_WAYPOINTS, neighbours, river, row, STEP, valid, water } from './league-map.mjs';
-import { ground, resource } from './kingdom-map.mjs';
+import { around, col, distance, HOUR, MAX_WAYPOINTS, neighbours, row, STEP, valid, water } from './league-map.mjs';
+import { ground, resource, river } from './kingdom-map.mjs';
 import { artClass } from './map-art.mjs';
 import { esc } from './league-council.mjs';
 import {
   accounts, buildings, canPay, freeWorkers, jobs, materials, outposts, outpostProfiles, profileCost, profileKnowledge,
-  resourceSourceLabels, terrainWork,
+  resourceSourceLabels, terrainWork, timeOfYear,
 } from './kingdom-economy.mjs';
 import {
   buildingPrerequisite, cityProjectHold, cityProjectRefund, cityPromotion, citySlots, companies, enemyOf, kingdomMarch,
   kingdomOrder, kingdomTick, newKingdomTraining, foundationProject, hasRecruitmentDock, navigable, plotPlans, plotRights,
   previewBattle, projectTime, recruitmentIssue, recruitmentProject, resourceForecast, roadPlan,
-  settlementTypes, supplyReserve, visibleTo,
+  settlementTypes, supplyReserve, visibleTo, visibilityOf,
 } from './kingdom-engine.mjs';
 import {
   canSignTradeRoutes, knowledge, knows, masterySpecializations, masteryStatus, progressOf, titles,
@@ -120,9 +121,11 @@ if (shared) {
 }
 const ownCities = () => Object.values(world.cities).filter((city) => city.house === actor);
 const ownUnits = () => Object.values(world.companies).filter((unit) => unit.house === actor);
-const tileUnits = (k) => Object.values(world.companies).filter((unit) => unit.k === k);
+const inView = item => item && (item.house === actor || (shared ?
+  sharedSnapshot.region?.visible.includes(item.k) : visibleTo(world,house,item.k)));
+const tileUnits = k => Object.values(world.companies).filter(unit=>unit.k===k && inView(unit));
 const tileUnit = (k) => tileUnits(k)[0];
-const currentUnit = () => world.companies[selectedUnit]?.k === selected ? world.companies[selectedUnit] : tileUnit(selected);
+const currentUnit = () => world.companies[selectedUnit]?.k === selected && inView(world.companies[selectedUnit]) ? world.companies[selectedUnit] : tileUnit(selected);
 const sessionKey = () => 'asgard.kingdom.session.' + (shared ?
   actor + '.' + (worldId === 'kingdom-midgard' ? '' : worldId + '.') + sharedSnapshot.season : (trainingLesson || 'training'));
 let savedSession = {};
@@ -162,7 +165,8 @@ let expedition = null;
 let ritualTarget = null;
 let battle = null;
 let forecast;
-let layer = 'standard';
+const layers = [...$('layer').querySelectorAll('[data-layer]')].map(button=>button.dataset.layer);
+let layer = layers.includes(savedSession.layer) ? savedSession.layer : 'standard';
 let armyFilter = 'all';
 let armyTab = ['units', 'orders', 'mobilization'].includes(savedSession.tabs?.army) ? savedSession.tabs.army : 'units';
 let diplomacyTab = ['neighbors', 'offers', 'agreements', 'wars'].includes(savedSession.tabs?.diplomacy) ? savedSession.tabs.diplomacy : 'neighbors';
@@ -172,7 +176,7 @@ let practiceAction = null;
 try { practiceHidden = localStorage.getItem('asgard.kingdom.hide-guide') === '1'; } catch {}
 
 const chart = world ? new Chart($('map'), pick, (k) => {
-  client?.setViewport(k);
+  client?.setViewport(k,chart.relief?.view().radius);
   queueMicrotask(() => { if (!shared) drawMap(); rememberSession(); });
 }) : null;
 if (chart) {
@@ -181,12 +185,13 @@ if (chart) {
   chart.cameraControl = device.camera;
   chart.arena = sharedSnapshot?.match;
   chart.z = Math.max(16, (matchMedia('(max-width:700px)').matches ? 31 : 35) * device.zoom / 100);
+  changeLayer(layer);
   chart.go(selected);
   if (Number.isFinite(savedSession.x) && Number.isFinite(savedSession.y)) {
     chart.x = savedSession.x;
     chart.y = savedSession.y;
     chart.clamp();
-    chart.z = Number.isFinite(savedSession.zoom) ? Math.max(16, Math.min(80, savedSession.zoom)) : chart.z;
+    chart.z = Number.isFinite(savedSession.zoom) ? Math.max(16, Math.min(170, savedSession.zoom)) : chart.z;
     chart.shifted();
   }
 }
@@ -194,7 +199,7 @@ if (chart) {
 let lastSessionRecord;
 const managementTabs = () => ({ city: cityTab, kingdom: kingdomTab, commerce: commerceTab, army: armyTab,
   diplomacy: diplomacyTab, pantheon: pantheonTab, development: developmentTab });
-const sceneState = () => ({ view, mapView, selected, selectedUnit, lastUnit, tabs: managementTabs(),
+const sceneState = () => ({ view, layer, mapView, selected, selectedUnit, lastUnit, tabs: managementTabs(),
   knowledge: isDevelopment() ? knowledgeView.kind : undefined, x: chart.x, y: chart.y, zoom: chart.z,
   deskSize: desk.dataset.size, deskHidden: desk.hidden && !isDevelopment() });
 function rememberSession() {
@@ -231,6 +236,7 @@ function restoreNavigation(state) {
   clearTargeting();
   material = null;
   view = state.view;
+  if (layers.includes(state.layer)) changeLayer(state.layer);
   mapView = state.mapView;
   const unit = world.companies[state.selectedUnit];
   const rememberedUnit = unit?.house === actor || unit && unit.k === state.selected ? unit : null;
@@ -247,6 +253,7 @@ function restoreNavigation(state) {
   if (tabs) ({ city: cityTab, kingdom: kingdomTab, commerce: commerceTab, army: armyTab,
     diplomacy: diplomacyTab, pantheon: pantheonTab, development: developmentTab } = tabs);
   if (state.knowledge) chooseKnowledge(knowledgeView, state.knowledge);
+  chart.relief?.cancelZoom();
   chart.x = state.x;
   chart.y = state.y;
   chart.z = state.zoom;
@@ -282,7 +289,7 @@ function loadShared(snapshot) {
 
 function terrainAt(k) {
   return shared ? sharedSnapshot.region?.tiles?.[k] : {
-    ground: ground(k, world.seed), resource: resource(k, world.seed), river: river(k, world.seed), sacred: sacredPlace(world, k),
+    ground: ground(k, world.seed, world.rules), resource: resource(k, world.seed, world.rules), river: river(k, world.seed, world.rules), sacred: sacredPlace(world, k),
   };
 }
 
@@ -319,10 +326,11 @@ function mapSnapshot() {
   const cities = ownCities().map((city) => ({ k: city.k, capital: city.kind === 'capital' }));
   const units = Object.values(world.companies).filter((unit) => shared || unit.house === actor || visibleTo(world, house, unit.k))
     .map((unit) => ({
+      kind:unit.kind,
       id: unit.id, k: unit.k, owner: unit.house === actor ? 1 : hostile(unit) ? 0 : 2,
       type: companies[unit.kind].art, label: companies[unit.kind].label, name: unit.name, naval: !!companies[unit.kind].naval,
       people: unit.people, hp: unit.house !== actor ? 100 : 100 * unit.people / unit.maximum,
-      itinerary: unit.autoScout?.status === 'moving' && unit.autoScout.path?.length
+      itinerary: unit.house!==actor ? [] : unit.autoScout?.status === 'moving' && unit.autoScout.path?.length
         ? [{ path: unit.autoScout.path }]
         : (unit.orders ?? []).filter((task) => task.action === 'march').map((task) => ({ path: [task.k] })),
     }));
@@ -333,38 +341,41 @@ function mapSnapshot() {
   }
   const region = sharedSnapshot?.region;
   const explored = new Set(shared ? region?.known ?? [] : [...Object.keys(house.seen).map(Number), ...divineSight(world, house)]);
-  const visible = new Set(shared ? region?.visible ?? [] : explored);
+  const visible = shared ? new Set(region?.visible ?? []) : visibilityOf(world,house);
+  const projects = new Map(ownCities().flatMap(c=>c.queue.filter(q=>q.plot!=null).map(q=>[q.plot,q.kind])));
   const horizon = shared ? around(region?.center ?? house.capital, region?.radius ?? 12) :
+    chart.relief ? around(chart.relief.center(), Math.min(32,chart.relief.view().radius+3)) :
     new Set([...explored].flatMap((k) => around(k)).concat(around(chart.hit(chart.el.clientWidth / 2, chart.el.clientHeight / 2), 14)));
   const caravans = new Map(tradeState().caravans.map((caravan) => [caravan.k, caravan]));
   const objectives = new Map((sharedSnapshot?.match?.objectives ?? []).map((objective) => [objective.k, objective]));
   const tiles = [...horizon].filter((k) => matchTile(world.rules, k)).map((k) => {
     const known = explored.has(k);
     const terrain = known ? terrainAt(k) : null;
-    const bare = !known && !shared && neighbours(k).some((n) => explored.has(n));
-    const tile = { k, g: terrain?.ground ?? (bare ? ground(k, world.seed) : 'Fog'), v: known, objective: objectives.has(k) };
+    const tile = { k, g: terrain?.ground ?? 'Fog', v: known, objective: known && objectives.has(k) };
     if (!known) return tile;
     tile.rememberedOnly = !visible.has(k);
     const mapped = world.cities[k];
     const city = mapped && (mapped.house === actor || shared || visibleTo(world, house, k)) ? mapped : null;
-    const post = world.outposts[k];
+    const post = visible.has(k) || world.outposts[k]?.house===actor ? world.outposts[k] : null;
+    tile.construction = projects.get(k);
     const deposit = terrain?.resource;
     tile.river = terrain?.river;
     if (!post && usefulDeposits.has(deposit)) tile.n = deposit;
-    const caravan = caravans.get(k);
+    const caravan = visible.has(k) ? caravans.get(k) : null;
     if (!tile.n && !post && !city && terrain?.sacred) tile.marker = ['sites', 'Ancient sacred standing stones'];
     if (layer === 'trade' && caravan) tile.marker = ['units', 'Caravan'];
     if (post) {
-      tile.work = { improvement: outposts[post.kind].art };
+      tile.work = { improvement: outposts[post.kind].art, kind:post.kind, owner:post.house===actor ? 1 : 2, deposit };
       tile.outpost = post.name || ({ fort: 'Форт', mine: 'Шахта', logging: 'Лесной лагерь', fishery: 'Пристань',
         watchtower: 'Башня', shrine: 'Святилище' }[post.kind] ?? outposts[post.kind].label);
     }
-    if (world.roads?.[k]) {
+    if (visible.has(k) && world.roads?.[k]) {
       tile.work = { ...tile.work, road: 'Road' };
       tile.bridge = world.roads[k].bridge === true;
     }
-    if (city) tile.c = { owner: city.house === actor ? 1 : 2, name: city.name, pop: city.house === actor ? city.population : null };
-    const rights = rightsAt(k);
+    if (city) tile.c = { kind:city.kind, capital:city.kind==='capital',
+      buildings:city.house===actor ? city.buildings : undefined, owner: city.house === actor ? 1 : 2, name: city.name, pop: city.house === actor ? city.population : null };
+    const rights = visible.has(k) ? rightsAt(k) : undefined;
     if (rights === 'owned' || rights === 'influence') tile.owner = 1;
     else if (city || post) tile.owner = 2;
     tile.units = unitsAt.get(k) ?? [];
@@ -387,7 +398,11 @@ function mapSnapshot() {
 }
 
 function drawMap() {
+  chart.weather = timeOfYear(world.tick,world.ticksPerSeason)?.id ?? forecast?.season?.id;
   chart.focus = selected;
+  chart.layer = layer;
+  chart.targeting = Boolean(marching || attacking || expedition || ritualTarget);
+  chart.el.parentElement.toggleAttribute('data-aiming',chart.targeting);
   chart.unit = view === 'unit' ? currentUnit()?.id : null;
   const mover = world.companies[marching];
   currentRoutes = mover && availableRoutes(mover);
@@ -421,10 +436,10 @@ function availableRoutes(unit) {
 }
 
 function routeDeadline(unit, tasks) {
-  const roads = world.roads ?? {};
-  const ford = (k) => Boolean(house.seen[k] && terrainAt(k)?.river && !roads[k]?.bridge);
-  const paved = (a, b) => Boolean((roads[a] && (roads[b] || world.cities[b])) ||
-    (roads[b] && world.cities[a])) && !ford(a) && !ford(b);
+  const road = k => world.roads?.[k] && (shared || visibleTo(world,house,k)) ? world.roads[k] : undefined;
+  const ford = (k) => Boolean(house.seen[k] && terrainAt(k)?.river && !road(k)?.bridge);
+  const paved = (a, b) => Boolean((road(a) && (road(b) || inView(world.cities[b]))) ||
+    (road(b) && inView(world.cities[a]))) && !ford(a) && !ford(b);
   const delay = (k) => companies[unit.kind].naval ? 0 : Number(ford(k));
   const pulses = marchPulses(unit.k, tasks, delay, paved);
   const first = nextPulse();
@@ -444,7 +459,7 @@ function showMarchPreview(target) {
   }
   const tasks = [...queuedPlan(unit), ...path.map((k) => ({ action: 'march', k }))];
   const eta = routeDeadline(unit, tasks);
-  const name = world.cities[target]?.name ?? (col(target) + ' / ' + row(target));
+  const name = inView(world.cities[target]) ? world.cities[target].name : col(target) + ' / ' + row(target);
   const when = eta ? 'около ' + duration(eta - clockNow()) : 'после предыдущих приказов';
   tip.textContent = name + ' · ' + path.length + ' гекс.' + ' · ' + when +
     (house.seen[target] ? '' : ' · неизвестная земля');
@@ -455,7 +470,7 @@ function hostile(unit) {
 }
 
 function attackTargets(unit) {
-  return Object.values(world.companies).filter((target) => hostile(target) && house.seen[target.k] &&
+  return Object.values(world.companies).filter((target) => inView(target) && hostile(target) && house.seen[target.k] &&
     distance(unit.k, target.k) <= (companies[unit.kind].range || 1));
 }
 
@@ -521,7 +536,7 @@ async function pick(k, piece, city = false) {
     render();
     return;
   }
-  const object = (city || !piece) && world.cities[k] ? 'city' : unit ? 'unit' : 'land';
+  const object = (city || !piece) && inView(world.cities[k]) ? 'city' : unit ? 'unit' : 'land';
   selectMapObject(k, object, unit);
   updateNavigation(view);
 }
@@ -551,7 +566,7 @@ function go(k, object, company) {
   }
   const from = captureNavigation();
   const unit = object === 'unit' && (world.companies[company] ?? tileUnit(k));
-  const newObject = object === 'land' ? 'land' : object === 'unit' && unit ? 'unit' : world.cities[k] ? 'city' : 'land';
+  const newObject = object === 'land' ? 'land' : object === 'unit' && inView(unit) ? 'unit' : inView(world.cities[k]) ? 'city' : 'land';
   chart.go(k);
   clearTargeting();
   if (matchMedia('(max-width: 700px)').matches && newObject !== 'city') setDeskSize('half');
@@ -1053,7 +1068,7 @@ function unitQueue(unit, { roster = false } = {}) {
   }
   let pulses = 0;
   return '<section class="unit-queue">' + queueHeading + '<ol>' + rows.map(({ task, index, steps }, position) => {
-    const finish = world.cities[task.k]?.name ?? world.outposts[task.k]?.name;
+    const finish = [world.cities[task.k],world.outposts[task.k]].find(inView)?.name;
     const label = { attack: 'Атака', march: finish ? 'Переход · ' + finish : 'Переход', siege: 'Осада',
       supply: 'Пополнить снабжение', fortify: 'Занять оборонительную позицию',
       wait: 'Ожидание', 'raze-city': 'Разрушение поселения' }[task.action];
@@ -1183,7 +1198,7 @@ function landCard(k) {
   if (!localTerrain) return '<h2>Земля</h2><p class="description">Загружается участок карты.</p>';
   const { resource: deposit, ground: terrain, sacred: site } = localTerrain;
   const detail = shared && inspection?.k === k ? inspection : null;
-  const post = world.outposts[k];
+  const post = inView(world.outposts[k]) ? world.outposts[k] : null;
   const project = post && outposts[post.kind];
   const work = terrainWork(terrain, deposit);
   const city = shared ? world.cities[detail?.cityId] : ownCities().filter((candidate) => plotPlans(world, house, candidate, k).length)
@@ -1205,7 +1220,7 @@ function landCard(k) {
       Object.entries(profiles).map(([key, item]) =>
         `<button data-action="specialize-outpost" data-kind="${key}" ${canPay(house.stock, profileCost) ? '' : 'disabled'}>
           ${item.label}</button><p class="description">${item.effect ?? 'Повышает отношение выбранного бога, пока святилище снабжается.'}</p>`).join('') + '</details>' : '';
-  const rights = rightsNames[detail?.rights ?? rightsAt(k)] ?? 'Разведанная земля';
+  const rights = rightsNames[detail?.rights ?? (shared || visibleTo(world,house,k) ? rightsAt(k) : null)] ?? 'Разведанная земля';
   const quest = site && (shared ? detail?.questReason : questStatus(world, house, k));
   const rival = post && contacts().find((contact) => contact.id === post.house);
   const protection = post?.pvpProtection;
@@ -1892,7 +1907,7 @@ function selectionCard() {
   if (view === 'army') return armyCard();
   const unit = currentUnit();
   const units = tileUnits(selected);
-  const city = world.cities[selected];
+  const city = inView(world.cities[selected]) ? world.cities[selected] : null;
   let picker = '';
   if (city || units.length) {
     const names = units.map((item) => item.name || companies[item.kind].label);
@@ -1987,6 +2002,9 @@ function render() {
   $('season').innerHTML = `<i aria-hidden="true">${seasonMarks[season] ?? '◈'}</i><span><b>${esc(season)}</b>
     <small>${world.result ? match ? 'Матч завершён' : 'Сезон завершён' : running}</small></span>`;
   $('season').title = world.chapter ?? '';
+  if ((view==='city' && !inView(world.cities[selected])) || (view==='unit' && !currentUnit())) {
+    view='land'; selectedUnit=undefined; clearTargeting();
+  }
   const screen = Object.hasOwn(screenNames, view);
   const currentNav = { kingdom: 'kingdom-nav', commerce: 'commerce', diplomacy: 'diplomacy-nav',
     army: 'army-nav', pantheon: 'pantheon', development: 'development' }[view] ?? 'map-nav';
@@ -2629,7 +2647,7 @@ $('zoom-in').onclick = () => chart.zoom(1.2);
 $('zoom-out').onclick = () => chart.zoom(1 / 1.2);
 $('layer').onclick = ({ target }) => {
   const button = target.closest('[data-layer]');
-  if (button) { changeLayer(button.dataset.layer); drawMap(); }
+  if (button) { changeLayer(button.dataset.layer); drawMap(); rememberSession(); }
 };
 function eventsSinceVisit() {
   return visitCutoff === null ? [] : house.events.filter((entry) => entry.id > visitCutoff);
@@ -2692,7 +2710,9 @@ function runTrainingClock() {
       if (world.pulse % pulsesPerHour === 0) kingdomTick(world, false);
       nextTrainingPulse += trainingPulse;
     }
-    if (followed && followed.k !== selected) chart.go(selected = followed.k);
+    if (followed && (!world.companies[followed.id] || !inView(followed))) {
+      view='land'; selectedUnit=undefined; clearTargeting();
+    } else if (followed && followed.k !== selected) chart.go(selected = followed.k);
     if (world.result) openDevelopment('saga');
     save();
     trainingDirty = true;
@@ -2751,6 +2771,11 @@ if (chart) {
     setInterval(runTrainingClock, 1000);
     document.addEventListener('visibilitychange', runTrainingClock);
   }
+  await attachDisplay(chart,drawMap);
+  if (chart.relief && !Number.isFinite(savedSession.zoom)) {
+    chart.z=Math.max(16,Math.min(170,(matchMedia('(max-width:700px)').matches ? 43 : 69)*device.zoom/100));
+    chart.shifted();
+  }
   applyLinkedLocation();
   if (missingSavedObject && !navigation.has('city') && !navigation.has('unit') && !navigation.has('tile'))
     announce('Прежний объект больше недоступен. Камера возвращена на прежнее место.');
@@ -2769,7 +2794,7 @@ if (client && chart) {
     const matchFinished = !sharedSnapshot.result && Boolean(snapshot.result?.match);
     const followed = view === 'unit' ? currentUnit()?.id : null;
     const changed = snapshot.revision !== sharedSnapshot.revision ||
-      snapshot.region?.center !== sharedSnapshot.region?.center;
+      snapshot.region?.center !== sharedSnapshot.region?.center || snapshot.region?.radius !== sharedSnapshot.region?.radius;
     loadShared(snapshot);
     if (!newSeason) {
       const recent = house.events.find((event) => event.id > newest && Object.hasOwn(notificationCues, event.kind) &&

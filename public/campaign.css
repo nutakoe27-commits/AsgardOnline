@@ -132,6 +132,38 @@ canvas {
 canvas:active {
   cursor: grabbing;
 }
+#map-3d {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#board[data-renderer="3d"] {
+  position: relative;
+  background: transparent;
+}
+#chronicle-display {
+  min-width: 0;
+  border: 1px solid var(--line);
+  margin: 1rem 0;
+  padding: .4rem .8rem;
+}
+#chronicle-display label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .4rem;
+  min-height: 42px;
+}
+#chronicle-display select {
+  max-width: 100%;
+  width: auto;
+  min-height: 38px;
+}
+#chronicle-display #map-status {
+  font-size: .88rem;
+  margin: 0 0 .5rem;
+}
 .map-top,
 .map-bottom {
   pointer-events: none;

@@ -6,6 +6,7 @@ import { ERAS, eraOf, SUPPLIES, UPGRADES, LANDMARKS } from './chronicles.mjs';
 import { resourceAt, landmarkAt, annexReason, parkCells, coastal } from './rules.mjs';
 import { requestData, offline } from './transport.mjs';
 import { Board } from './board.mjs';
+import { attachDisplay } from './midgard-display.mjs';
 import { hexDistance } from './terrain.mjs';
 import {
   ITEMS,
@@ -113,7 +114,7 @@ function choose(p, t, look = false) {
   feedback();
   render();
 }
-function pick(p) {
+function pick(p, preferredTab) {
   if (!p || !world || posting) return;
   beginSoundAction();
   sound(unitAt(p) ? 'unit' : 'land');
@@ -123,7 +124,7 @@ function pick(p) {
     render();
     return;
   }
-  choose(p);
+  choose(p, preferredTab);
 }
 function ownedHome() {
   return world.cities.find(mine) ?? world.units.find(mine);
@@ -832,6 +833,7 @@ function render() {
     visible,
     selected: selection,
     cursor: intent?.at,
+    targeting: ['move', 'staff', 'district', 'park', 'annex'].includes(intent?.kind),
     source: pre.source ?? (tab === 'city' ? c : null),
     radius: intent?.kind === 'staff' || (cityView === 'economy' && !intent) ? 2 : 3,
     sites: pre.sites ?? new Map(),
@@ -1086,8 +1088,11 @@ $('#legend').onclick = () => {
   ui.roster.hidden = true;
   ui.legend.hidden = !ui.legend.hidden;
 };
-ui.legend.innerHTML =
+const classicLegend =
   '<p>⌂ Город · ◇ Селение · ● Отряд</p><p>С — следопыты, Х — хирд, П — поселенцы</p><p>К — слобода, З — поля, Т — торжище</p><p>Контур города отмечает доступные земли для выбранного действия. Точка — работающий житель. Тёмная сетка — неизвестная земля.</p>';
+const reliefLegend =
+  '<p>Нажмите на название поселения или знамя отряда, чтобы открыть приказы.</p><p>◆ Свои · ✕ Противник · ◇ Другие дома</p><p>К — слобода, З — поля, Т — торжище. Точка отмечает занятую жителем землю.</p><p>Пустой пергамент — неизведанные земли. Затемнение — местность вне обзора.</p>';
+ui.legend.innerHTML = classicLegend;
 ui.mode.onchange = () => {
   mode = ui.mode.value;
   localStorage.asgardMode = mode;
@@ -1106,6 +1111,10 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refresh();
 });
 enter();
+attachDisplay(board.atlas, () => {
+  ui.legend.innerHTML = board.atlas.relief ? reliefLegend : classicLegend;
+  board.draw();
+});
 
 installArchiveHelp(
   (key) => ITEMS[key]?.desc,

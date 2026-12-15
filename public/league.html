@@ -193,6 +193,27 @@
       ><span id="clock" tabindex="0"></span><span id="counter" tabindex="0"></span>
     </footer>
     <div id="toast" role="status" hidden></div>
+    <div id="atlas-display-home" hidden>
+      <fieldset id="atlas-display" class="game-settings">
+        <legend>Карта мира</legend>
+        <label class="graphics-option">Вид карты
+          <select id="display-mode" aria-describedby="map-status">
+            <option value="3d">Объёмная · 3D</option>
+            <option value="2d">Классическая · 2D</option>
+          </select>
+        </label>
+        <p id="map-status" role="status"></p>
+        <label class="graphics-option">Качество 3D
+          <select id="map-quality">
+            <option value="low">Низкое</option>
+            <option value="medium">Среднее</option>
+            <option value="high">Высокое</option>
+          </select>
+        </label>
+        <label class="graphics-option">Сетка гексов в 3D<input id="show-grid" type="checkbox" checked></label>
+        <label class="graphics-option">Анимация окружения<input id="map-animation" type="checkbox" checked></label>
+      </fieldset>
+    </div>
     <dialog id="sheet" aria-labelledby="sheet-title">
       <div class="dialog-top">
         <div>

@@ -56,6 +56,8 @@ import {
   marchTime
 } from './league-world.mjs';
 import { Chart } from './league-board.mjs';
+import { attachDisplay } from './midgard-display.mjs';
+import { legacyData, legacyInk } from './diorama-legacy.mjs';
 import { esc, titleOf, row, button, group, bar, fmt, policyPanel, beliefEffect } from './league-council.mjs';
 const $ = (id) => document.getElementById(id),
   dlg = $('sheet'),
@@ -168,6 +170,8 @@ let saved = null,
 const requestId = () =>
   globalThis.crypto?.randomUUID?.() || String(Date.now()) + '-' + Math.random().toString(36).slice(2);
 const mentoring = () => guidedLanding && !saved?.story?.free;
+const displayHome = $('atlas-display-home'), displayPanel = $('atlas-display');
+let displayReady;
 const chart = new Chart($('map'), (k, piece, city) => mentoring() ? inspectTrainingLand(k) : select(k, piece, city), (k) => {
   if (center === k) return;
   center = k;
@@ -207,7 +211,7 @@ function restoreFieldView(view) {
   inspectedPiece = inspecting && known ? view.observed : null;
   chart.x = view.x;
   chart.y = view.y;
-  chart.z = Math.max(16, Math.min(80, view.z));
+  chart.z = Math.max(16, Math.min(chart.relief ? 170 : 80, view.z));
   chart.clamp();
   if (troop && troop.k !== view.selected) {
     const [x,y] = chart.screenPoint(troop.k);
@@ -302,7 +306,8 @@ function simNow() {
 }
 function viewRadius() {
   const map = $('map');
-  return Math.ceil(map.clientWidth / (chart.z * 3.46) + map.clientHeight / (chart.z * 3) + 2);
+  const incline = chart.relief?.view().sin ?? 1;
+  return Math.ceil(map.clientWidth / (chart.z * 3.46) + map.clientHeight / (chart.z * 3 * incline) + 2);
 }
 function councilState(view) {
   const h = view?.me;
@@ -739,7 +744,7 @@ function showCityTab(tab) {
   if (tab === 'land') {
     chart.go(mapProduction.plot);
     if (!wideDesk.matches) {
-      chart.y += mapCityPanel.offsetHeight / (2 * chart.z);
+      chart.y += mapCityPanel.offsetHeight / (2 * chart.z * (chart.relief?.view().sin ?? 1));
       chart.clamp();
       chart.shifted();
     }
@@ -813,7 +818,7 @@ function keepTroopInView(k) {
   } else {
     const bottom = panel.top - map.top - chart.z;
     if (y <= bottom) return;
-    chart.y += (y - bottom + chart.z) / chart.z;
+    chart.y += (y - bottom + chart.z) / (chart.z * (chart.relief?.view().sin ?? 1));
   }
   chart.clamp();
   chart.draw();
@@ -922,7 +927,21 @@ function render(updateDialog = false) {
         : null;
   chart.dutyGoal = actor?.duty?.goal;
   chart.draftLegs = target?.legs || [];
+  chart.targeting = Boolean(target);
   chart.update(s, practice);
+  // Wait for the first real map, including when the player entered from the lobby.
+  if (h && !displayReady) {
+    chart.visualData = legacyData;
+    chart.extraInk = legacyInk;
+    displayReady = attachDisplay(chart, () => chart.draw()).then(() => {
+      if (!chart.relief || wideDesk.matches || mentoring() || !valid(selected)) return;
+      // The opening city card covers the lower half of a narrow map. Only
+      // reframe a centred target, preserving deliberately panned saved views.
+      const [x,y] = chart.screenPoint(selected);
+      if (Math.abs(x-chart.el.clientWidth/2)<1 && Math.abs(y-chart.el.clientHeight/2)<chart.z)
+        keepTroopInView(selected);
+    });
+  }
   refreshHelp();
   $('chart').textContent = practice
     ? 'Учебный атлас'
@@ -1695,6 +1714,8 @@ function sheet(kind, title, kicker, html) {
   );
   $('sheet-title').textContent = title;
   $('sheet-kicker').textContent = kicker;
+  // Preserve the live renderer controls and handlers across council tab changes.
+  if (displayPanel.parentNode !== displayHome) displayHome.append(displayPanel);
   $('sheet-body').innerHTML = html;
   $('sheet-feedback').hidden = true;
   if (!dlg.open) dlg.showModal();
@@ -1924,7 +1945,12 @@ async function open(kind, id = null) {
     sheet(kind, 'Настройки', 'На этом устройстве', settingsPanel() +
       '<div class="settings-actions">' + button('В Совет дома', 'menu', {}, 'atlas-action action-back') +
       button('К карте', 'resumeMap') + '</div>');
-    dlg.querySelector('[data-detailed-graphics]').focus({ preventScroll: true });
+    if (displayReady) {
+      const flatOptions = dlg.querySelector('[data-detailed-graphics]').closest('fieldset');
+      flatOptions.querySelector('legend').textContent = 'Классическая карта · 2D';
+      flatOptions.before(displayPanel);
+      $('display-mode').focus({ preventScroll: true });
+    } else dlg.querySelector('[data-detailed-graphics]').focus({ preventScroll: true });
     return;
   }
   if (kind === 'governors' && h) {
@@ -2903,7 +2929,7 @@ function guideLandPosition() {
   marker.style.left = (chart.el.offsetLeft + x) + 'px';
   marker.style.top = (chart.el.offsetTop + y) + 'px';
   marker.style.width = (chart.z * Math.sqrt(3)) + 'px';
-  marker.style.height = (chart.z * 2) + 'px';
+  marker.style.height = (chart.z * 2 * (chart.relief?.view().sin ?? 1)) + 'px';
   mentor.reposition();
 }
 function updateGuide() {
@@ -3043,6 +3069,7 @@ if (practice) {
   if (migrateCombat || migratedMap || migratedScouting || migratedVision || migratedValleys) savePractice();
 }
 await refresh(true);
+await displayReady;
 if (new URLSearchParams(location.search).get('view') === 'encyclopedia') open('book');
 setInterval(
   () => {

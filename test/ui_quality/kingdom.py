@@ -15,13 +15,25 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 
-def choose_offset(page, zoom, dx, dy):
+def tile_offset(page, zoom, dx, dy):
+    # Derive the target independently in odd-row atlas coordinates. The renderer
+    # only provides its elevation-aware projection, never the expected result.
     canvas = page.locator("#map")
-    bounds = canvas.bounding_box()
-    canvas.click(position={
-        "x": bounds["width"] / 2 + dx * math.sqrt(3) * zoom,
-        "y": bounds["height"] / 2 + dy * 1.5 * zoom,
-    })
+    return canvas.evaluate("""(el,[zoom,dx,dy])=>{
+      if (el.projectHex && el.centerHex) {
+        const c=el.centerHex(), row=Math.floor(c/1024);
+        const y=row+dy, x=Math.round(c%1024+(row&1)*.5+dx-(y&1)*.5);
+        const k=y*1024+x, [u,v]=el.projectHex(k);
+        return {x:u,y:v,k};
+      }
+      return {x:el.clientWidth/2+dx*Math.sqrt(3)*zoom,y:el.clientHeight/2+dy*1.5*zoom,k:null}
+    }""", [zoom,dx,dy])
+
+
+def choose_offset(page, zoom, dx, dy):
+    pt = tile_offset(page, zoom, dx, dy)
+    page.locator("#map").click(position={"x":pt["x"], "y":pt["y"]})
+    return pt["k"]
 
 
 def open_army(page):
@@ -55,10 +67,13 @@ def offline_journey(page, path, width, zoom):
     expect(page.locator(".unit-queue li")).to_have_count(0)
     for _ in range(3):
         page.get_by_role("button", name="Движение", exact=True).click()
-        choose_offset(page, zoom, 1, 0)
+        target = choose_offset(page, zoom, 1, 0)
         expect(page.locator("#route-preview")).to_contain_text("около")
         page.get_by_role("button", name="Отправить", exact=True).click()
         expect(page.locator(".unit-queue li")).to_have_count(1)
+        order = page.evaluate("""() => Object.values(JSON.parse(localStorage['asgard.kingdom.training.1']).companies)
+                               .find(c=>c.house==='raven').orders[0]""")
+        assert order['k']==target, (order, target)
         page.clock.fast_forward(PULSE)
     choose_offset(page, zoom, 0.5, -1)
     expect(page.get_by_role("heading", name="Прогноз боя · Налётчики")).to_be_visible()

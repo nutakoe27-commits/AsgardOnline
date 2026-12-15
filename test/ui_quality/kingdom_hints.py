@@ -1,7 +1,7 @@
 """Verify mouse, keyboard and touch help in the autonomous Midgard build."""
 
 import argparse
-import math
+from kingdom import tile_offset
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -29,8 +29,8 @@ def desktop(browser, path, output=None):
 
         canvas = page.locator("#map")
         bounds = canvas.bounding_box()
-        x = bounds["x"] + bounds["width"] / 2 + math.sqrt(3) * 35
-        y = bounds["y"] + bounds["height"] / 2
+        point = tile_offset(page, 35, 1, 0)
+        x, y = bounds["x"] + point["x"], bounds["y"] + point["y"]
         page.mouse.move(x, y)
         expect(tip).to_contain_text("Железное месторождение")
         expect(tip).to_contain_text("Железная шахта")
@@ -49,8 +49,8 @@ def touch(browser, path, output=None):
         tip = page.get_by_role("tooltip", include_hidden=True)
         canvas = page.locator("#map")
         bounds = canvas.bounding_box()
-        x = bounds["x"] + bounds["width"] / 2 + math.sqrt(3) * 31
-        y = bounds["y"] + bounds["height"] / 2
+        point = tile_offset(page, 31, 1, 0)
+        x, y = bounds["x"] + point["x"], bounds["y"] + point["y"]
         session = context.new_cdp_session(page)
         session.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
         expect(tip).to_contain_text("Железное месторождение")

@@ -95,7 +95,7 @@ const atlas=createAtlas($('#board'),paintWorld,(x,y)=>{
  if(rx===x && ry===y)return;
  rx=x;ry=y;++request;clearTimeout(refreshTimer);
  refreshTimer=setTimeout(()=>{if(!posting)refresh();},120);
-});
+},()=>({world:state,selected:city()}));
 function reconcile(layer,nodes,items,make,update){
  const ids=new Set(items.map(item=>item.id));
  for(const [id,el] of nodes)if(!ids.has(id)){el.remove();nodes.delete(id);}
@@ -120,6 +120,7 @@ function mapMarkers(){
      g.drawImage(settlementSprite(type,village,fort),0,0);el.dataset.sprite=key;
    }
    el.querySelector('.level').textContent=c.level;el.querySelector('strong').textContent=unitCount(c);
+   el.querySelector('.town-name').textContent=c.name;
    el.title=kind(c)+' '+c.name+' · '+ownerName(c)+' · Гарнизон '+unitCount(c);
    el.setAttribute('aria-label',el.title);el.setAttribute('aria-pressed',String(active));
  });
@@ -144,9 +145,9 @@ function position(el,p,w,h){
  el.hidden=p.x<0 || p.x>w || p.y<0 || p.y>h;
  if(!el.hidden){el.style.left=p.x+'px';el.style.top=p.y+'px';}
 }
-function paintWorld(g,{cell,w,h,x,y,zoom,strategic}){
+function paintWorld(g,{cell,w,h,x,y,zoom,strategic,detailed}){
  const target=city(),home=origin(),bar=$('#actions');
- $('#board').style.setProperty('--piece',Math.max(45,Math.min(118,zoom*9.5))+'px');
+ $('#board').style.setProperty('--piece',Math.max(45,Math.min(118,detailed?zoom:zoom*9.5))+'px');
  const route=(a,b,color)=>{
    g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.setLineDash([5,6]);g.strokeStyle='#283c32ab';g.lineWidth=4;g.stroke();g.lineWidth=2;g.strokeStyle=color;g.stroke();g.setLineDash([]);
  };
@@ -164,7 +165,7 @@ function paintWorld(g,{cell,w,h,x,y,zoom,strategic}){
    const el=markers.get(c.id);if(!el)continue;
    const p=cell(c.x,c.y);position(el,p,w,h);
    if(el.hidden || strategic)continue;
-   if(c.owner || c.id===selected){
+   if(!detailed && (c.owner || c.id===selected)){
      const r=Math.max(20,zoom*(c.owner?4:2.7));
      g.beginPath();
      for(let k=0;k<6;k++){const a=(k+.5)*Math.PI/3;const bx=p.x+r*Math.cos(a),by=p.y+r*.83*Math.sin(a);if(k)g.lineTo(bx,by);else g.moveTo(bx,by);}
@@ -178,7 +179,7 @@ function paintWorld(g,{cell,w,h,x,y,zoom,strategic}){
    if(p.x<0||p.x>w||p.y<0||p.y>h)bar.hidden=true;
    else{bar.hidden=false;const bw=bar.offsetWidth;
      bar.style.left=Math.max(bw/2+5,Math.min(w-bw/2-5,p.x))+'px';
-     bar.style.top=Math.max(65,Math.min(h-115,p.y+Math.min(28,zoom*2.3)))+'px';}
+     bar.style.top=Math.max(65,Math.min(h-115,p.y+(detailed?Math.min(48,zoom*.43+9):Math.min(28,zoom*2.3))))+'px';}
  }
  const now=state.time+performance.now()-syncTime;
  let enemyVisible=false;
@@ -194,7 +195,7 @@ function paintWorld(g,{cell,w,h,x,y,zoom,strategic}){
  setEnemyInView(enemyVisible);
  if(panel==='attack' && home && target)route(cell(home.x,home.y),cell(target.x,target.y),'#fff1bd');
  $('#regioncode').textContent=Math.floor(x)+' · '+Math.floor(y);
- const units=strategic?50:5;$('#scale-text').textContent=units+' переходов';$('#ruler').style.width=(units*zoom)+'px';$('#board').classList.toggle('overview',zoom<7);
+ const units=detailed?1:strategic?50:5;$('#scale-text').textContent=units+(units===1?' переход':' переходов');$('#ruler').style.width=(units*zoom)+'px';$('#board').classList.toggle('overview',zoom<7);
 }
 function render(){
  $('#house-name').textContent=state.name;

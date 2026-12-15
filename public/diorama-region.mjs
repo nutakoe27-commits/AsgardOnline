@@ -1,0 +1,153 @@
+// Convert only the already filtered Chart snapshot. No world generator or server
+// state is consulted here, even when building the far side of a shared edge.
+import * as T from './three.mjs';
+import { col, row, around, distance } from './league-map.mjs';
+import { east, south } from './midgard-projection.mjs';
+import { terrain, heightAt } from './diorama-ground.mjs';
+import { landmarks } from './diorama-villages.mjs';
+import { company } from './diorama-companies.mjs';
+import { props } from './diorama-props.mjs';
+
+const biomes={Grassland:'meadow',Plains:'plain',Forest:'forest',Hill:'hill',Mountain:'mountain',
+  Desert:'desert',Snow:'snow',Tundra:'snow',Coast:'shallow',Ocean:'ocean'};
+const district=k=>Math.floor(row(k)/6)*256+Math.floor(col(k)/6);
+
+export function visualTile(t) {
+  const k=t.k,kind=biomes[t.g] || 'meadow';
+  const site=t.c ? (t.c.capital?'capital':t.c.kind||'city') : t.work?.kind;
+  return {k,col:col(k),row:row(k),x:east(k),z:south(k),kind,water:kind==='shallow'||kind==='ocean',
+    river:!!t.river,road:!!t.work?.road,bridge:!!t.bridge,deposit:site?null:t.n,site,
+    stacked:!!t.units?.length,owner:t.c?.owner??t.work?.owner??t.owner,
+    buildings:t.c?.buildings,construction:t.construction,marker:t.marker};
+}
+
+// A district owns its shared materials and instanced buffers. Do not dispose
+// retained neighbours when invalidating one land parcel.
+function release(root) {
+  root.removeFromParent();
+  const buffers=new Set();
+  root.traverse(o=>{
+    if(o.isInstancedMesh)o.dispose();
+    if(o.geometry)buffers.add(o.geometry);
+    if(o.material)for(const m of [o.material].flat())buffers.add(m);
+  });
+  for(const buffer of buffers)buffer.dispose();
+}
+
+export function region(scene) {
+  const cache=new Map();
+  let input,lookup=new Map(),stamps=new Map(),districts=new Map(),preset;
+  const height=(x,z)=>heightAt(x,z,lookup);
+  function refresh(data,quality,season) {
+    const next=quality+'/'+season;
+    if(input===data && next===preset)return false;
+    input=data;
+    const dirty=new Set(),keys=new Map(),tiles=new Map();
+    for(const [k,t] of data) {
+      if(!t.v || !t.g || t.g==='Fog')continue;
+      const cell=visualTile(t),stamp=JSON.stringify(cell);
+      keys.set(k,stamp);tiles.set(k,cell);
+      if(stamps.get(k)!==stamp)dirty.add(k);
+    }
+    for(const k of stamps.keys())if(!tiles.has(k))dirty.add(k);
+    if(!dirty.size && preset===next)return false;
+    const all=preset!==next || dirty.size>100,changed=new Set();
+    if(!all)for(const k of dirty)for(const n of around(k,2))changed.add(district(n));
+    for(const [id,part] of cache)if(all || changed.has(id)){
+      release(part.root);cache.delete(id);
+    }
+    preset=next;lookup=tiles;stamps=keys;districts=new Map();
+    for(const t of lookup.values()) {
+      t.y=height(t.x,t.z);
+      const id=district(t.k);
+      if(!districts.has(id))districts.set(id,[]);
+      districts.get(id).push(t);
+    }
+    return true;
+  }
+  function display(view,quality,season){
+    const ids=new Set(),visible=[],targets=[],ground=[],parts=[];
+    for(const t of lookup.values()){
+      if(Math.abs(t.x-view.x)>view.spanX+1.2 || Math.abs(t.z-view.z)>view.spanZ+1.6)continue;
+      ids.add(district(t.k));visible.push(input.get(t.k));
+    }
+    for(const [id,part] of cache)part.root.visible=ids.has(id);
+    for(const id of ids) {
+      let part=cache.get(id);
+      if(part)cache.delete(id);
+      else {
+        const cells=districts.get(id),options={quality,season,lookup,heightAt:height};
+        const land=terrain(cells,options),town=landmarks(cells,options),items=props(cells,options);
+        const root=new T.Group();
+        root.add(land.group,town.group,items);scene.add(root);
+        part={root,land,town,items};
+      }
+      cache.set(id,part);
+      parts.push(part);
+      targets.push(part.town.group,part.items);ground.push(...part.land.surfaces);
+    }
+    while(cache.size>ids.size+5){
+      const id=cache.keys().next().value;
+      release(cache.get(id).root);cache.delete(id);
+    }
+    return {targets,ground,visible,animate(time){
+      for(const part of parts){part.land.animate(time);part.town.animate(time)}
+    }};
+  }
+  return {height,refresh,display,cell:k=>lookup.get(k),dispose(){
+    for(const part of cache.values())release(part.root);
+    cache.clear();
+  }};
+}
+
+// Each displayed formation represents its stack. Animate confirmed changes
+// only, never extrapolate the next server order across unseen terrain.
+export function formations(land) {
+  const group=new T.Group(),models=new Map();
+  let walking=false;
+  function update(visible,selected,quality,season,now,still) {
+    const keep=new Set();
+    for(const t of visible) {
+      if(!t.units?.length)continue;
+      const u=t.units.find(unit=>unit.id===selected) || t.units[0];
+      const id=u.id,cell=land.cell(t.k),shared=cell.site||cell.deposit||cell.construction||cell.marker;
+      const kind=u.kind || (u.naval?'drakkar':'levy');
+      const key=[kind,u.owner,quality,season].join('/');
+      keep.add(id);
+      let model=models.get(id);
+      if(model?.key!==key){
+        if(model)release(model.group);
+        model={...company({kind,owner:u.owner,quality,season}),key};
+        group.add(model.group);models.set(id,model);
+      }
+      if(model.k!==t.k){
+        model.from=!still && model.k!=null && land.cell(model.k) && distance(model.k,t.k)===1 ?
+          {pos:model.group.position.clone(),start:now}:null;
+        model.k=t.k;
+      }
+      model.group.userData={unitId:id,k:t.k};
+      model.group.scale.setScalar(shared ? .56:1);
+      const x=cell.x+(shared ? .25:0),z=cell.z+(shared ? .08:0);
+      model.to=new T.Vector3(x,land.height(x,z)+.008,z);
+    }
+    for(const [id,model] of models)if(!keep.has(id)){
+      release(model.group);models.delete(id);
+    }
+  }
+  function animate(time,still){
+    walking=false;
+    for(const m of models.values()) {
+      const p=m.group.position;
+      if(still||time-m.from?.start>=520)m.from=null;
+      if(m.from){
+        const u=Math.max(0,(time-m.from.start)/520);
+        p.lerpVectors(m.from.pos,m.to,u*u*(3-2*u));
+        p.y=land.height(p.x,p.z)+.008;
+        walking=true;
+      }else p.copy(m.to);
+      m.animate(still?0:time/1000,!!m.from);
+    }
+  }
+  return {group,update,animate,position:id=>models.get(id)?.group.position,moving:()=>walking,
+    dispose(){release(group);models.clear()}};
+}

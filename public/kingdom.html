@@ -125,6 +125,15 @@
     </dialog>
     <dialog id="kingdom-settings" aria-labelledby="settings-title">
       <header><h2 id="settings-title">Настройки</h2><form method="dialog"><button>Закрыть</button></form></header>
+      <p><label>Карта <select id="display-mode">
+        <option value="3d">Объёмная · 3D</option><option value="2d">Классическая · 2D</option>
+      </select></label></p>
+      <p id="map-status" role="status"></p>
+      <p><label>Качество 3D <select id="map-quality">
+        <option value="low">Низкое</option><option value="medium">Среднее</option><option value="high">Высокое</option>
+      </select></label></p>
+      <p><label><input id="map-animation" type="checkbox" checked> Анимация карты</label></p>
+      <p><label><input id="show-grid" type="checkbox" checked> Сетка гексов в 3D</label></p>
       <p><label><input id="settings-guide" type="checkbox"> Учебные подсказки</label></p>
       <p><a id="kingdom-mode" href="/?world=kingdom-midgard">Общий мир</a></p>
     </dialog>

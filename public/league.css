@@ -177,7 +177,7 @@ a {
   background: #192b3a;
   isolation: isolate;
 }
-#map {
+#map, #map-3d {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -186,6 +186,12 @@ a {
   cursor: grab;
   touch-action: none;
 }
+#map-3d { pointer-events: none; }
+#map[data-renderer="3d"] ~ :is(#unit-glow, #world-atmosphere) { display: none; }
+#map[data-renderer="3d"] ~ #guide-land.tutor-land { background: rgb(255 225 155 / .16); box-shadow: none; }
+#atlas-display .graphics-option { flex-wrap: wrap; gap: .4rem; padding: .25rem 0; }
+#atlas-display select { max-width: 100%; width: auto; min-height: 42px; }
+#atlas-display #map-status { font-size: .88rem; color: var(--ui-soft); }
 #map:active {
   cursor: grabbing;
 }
@@ -1894,7 +1900,7 @@ footer {
   border: 2px solid #bb9f67;
   background: var(--carved);
 }
-.in-lobby #map {
+.in-lobby #map, .in-lobby #map-3d {
   filter: brightness(0.65) saturate(0.8);
 }
 .in-lobby .lobby-card {

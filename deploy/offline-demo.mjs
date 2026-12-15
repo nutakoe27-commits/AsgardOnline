@@ -1,10 +1,12 @@
 // Bundle the private practice game into a downloadable HTML file using native modules.
+import { mapModules, localImports } from './diorama-modules.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 
 if (!process.argv[2]) throw Error('Укажите путь для HTML-файла.');
 const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 const files = {
+  ...Object.fromEntries([...mapModules, 'league-map', 'diorama-chronicles'].map(name=>[name,'public/'+name+'.mjs'])),
   'game-audio': 'public/game-audio.mjs',
   'action-sounds': 'public/action-sounds.mjs',
   'hover-help': 'public/hover-help.mjs',
@@ -20,13 +22,13 @@ const files = {
 };
 const modules = {};
 function register(name, source) {
-  const code = source.replace(/from (['"])(?:\.\/public\/|\.\/)([\w-]+)\.mjs\1/g, "from 'asgard/$2'");
+  const code = localImports(source.replaceAll('./public/', './'), 'asgard');
   modules['asgard/' + name] = 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
 }
 for (const [name, path] of Object.entries(files)) {
   let code = await read(path);
   if (name === 'game-audio') {
-    for (const file of ['urd.flac', 'fenrir.flac']) {
+    for (const file of ['urd.flac', 'fenrir.flac', 'fjord-watch.flac']) {
       const theme = await readFile(new URL('../public/audio/' + file, import.meta.url));
       code = code.replace('/audio/' + file, 'data:audio/flac;base64,' + theme.toString('base64'));
     }
