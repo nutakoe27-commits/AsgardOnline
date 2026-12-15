@@ -25,6 +25,13 @@ const development = {
   // Limits on the number of settlements (including the seat) and distant posts.
   farm: [1, 3], port: [1, 3], iron: [2, 5], faith: [1, 2], raven: [1, 2], crown: [3, 8],
 };
+export const northSimRules = {
+  simulationVersion: 1, npcStart: origin, npcGoals: development, npcReservePercent: 10,
+  npcDiplomacy: 3, npcPlanning: 5, portOpening: 48, portAnswer: 24, portLease: 72,
+  portDuty: 2, portPrice: 65, portAlliance: 35, portSupport: 20, portMediation: 20,
+  portFood: 30, portSale: 10,
+};
+const rule = (world,key) => world.north?.rules?.[key] ?? northSimRules[key];
 const keys = Object.keys(materials);
 const round = value => Math.round(value * 100) / 100;
 const independent = c => c && !c.lord && !c.subject;
@@ -33,7 +40,7 @@ const store = (a, key, amount) => { a.stock[key] = round(a.stock[key] + amount);
 const clamp = (x, max) => Math.max(0, Math.min(max, x));
 
 export function initClan(base, world) {
-  const [population, units, provisions, timber, stone, iron, silver] = origin[base.kind];
+  const [population, units, provisions, timber, stone, iron, silver] = rule(world,'npcStart')[base.kind];
   const clan = {
     ...base, stock: { provisions, timber, stone, iron, silver }, population,
     warriors: units * companies.levy.people, heavy: 0, buildings: [], growth: 0,
@@ -223,13 +230,13 @@ function production(world, region, c, season, land) {
   if (free && (c.progress?.learned.length ?? 0) < 8) { works.craft++; free--; }
   works.trade += free;
   income.silver += free * (c.buildings.includes('market') ? 3 : 1);
-  if (c.kind === 'port' && region.conflict?.phase === 'blockade') income.silver *= .5;
+  if (c.kind === 'port' && region.conflict?.phase === 'blockade' && !region.conflict.restored) income.silver *= .5;
   c.workers = works;
   c.accounts.knowledge += 1 + works.craft;
   const costs = { provisions: upkeep, timber: 0, stone: 0, iron: 0, silver: 0 };
   // Stop making goods at 90% capacity. Incoming trade can still use the
   // final tenth and is never clipped by the production threshold.
-  for (const key of keys) max[key] = Math.max(c.stock[key], max[key] * .9);
+  for (const key of keys) max[key] = Math.max(c.stock[key], max[key] * (1 - rule(world, 'npcReservePercent') / 100));
   c.stock = storeIncome(c.stock, max, { production: income, consumption: costs });
   c.balance = { ...income, provisions: round(income.provisions - upkeep) };
   c.supply = c.stock.provisions < upkeep ? Math.max(0, (c.supply ?? 3) - 1) : 3;
@@ -344,9 +351,10 @@ function settleRaid(world, region, c) {
   if (!raid || raid.at > world.tick) return;
   delete c.sortie;
   const target = world.north.clans[raid.target];
-  if (!independent(c) || !independent(target) || allied(world, c, target) ||
+  if (!independent(c) || !independent(target) || c.pressure || allied(world, c, target) ||
+      link(c,target).peace > world.tick || link(c,target).border > world.tick ||
       !target.warriors || !c.supply || !route(world, region, c.k, target.k)) return;
-  const won = fight(world, c, target, raid.path);
+  const won = !(target.guardUntil > world.tick) && fight(world, c, target, raid.path);
   const loot = won ? relocate(c, target, 'provisions', Math.min(40, Math.floor(target.stock.provisions / 10)), capacity(c).provisions) : 0;
   accord(target, c, -35);
   link(c, target).peace = link(target, c).peace = world.tick + 48;
@@ -376,7 +384,7 @@ function shipment(world, region, c, option) {
 
 function openRoute(world, region, a, b) {
   const war = region.conflict;
-  if (war && ['blockade', 'war'].includes(war.phase) &&
+  if (war && !war.restored && ['blockade', 'war'].includes(war.phase) &&
       (war.defender === a.id || war.defender === b.id)) return null;
   if (a.sortie?.target === b.id || b.sortie?.target === a.id) return null;
   return route(world, region, a.k, b.k);
@@ -399,7 +407,7 @@ function tradeOffers(world, region, c, group, key, candidates, rejected, starvin
     if (!path) { rejected.push('Торговый путь закрыт'); continue; }
     const hours = journey(world, path);
     const cost = key === 'iron' ? 20 : food ? 15 : 12;
-    const discount = allied(world, c, seller) ? 2 : 0;
+    const discount = allied(world, c, seller) || relation.charter > world.tick ? 2 : 0;
     for (const job of ['buy', 'pact', 'relief']) {
       const relief = job === 'relief';
       const pact = job === 'pact';
@@ -420,12 +428,12 @@ function tradeOffers(world, region, c, group, key, candidates, rejected, starvin
 
 function forageOptions(world, region, c, group, candidates, rejected) {
   const t = c.traits;
-  if (!independent(c) || c.sortie || !c.warriors || !c.supply || c.kind === 'port' ||
+  if (!independent(c) || c.sortie || c.pressure || !c.warriors || !c.supply || c.kind === 'port' ||
       c.kind === 'faith' || c.raidAfter > world.tick || c.stock.provisions < 6 ||
       (region.conflict && region.conflict.phase !== 'peace')) return;
   for (const victim of group) {
     if (victim === c || !independent(victim) || !victim.warriors || victim.sortie ||
-        victim.raidedUntil > world.tick || allied(world, c, victim) || link(c, victim).peace > world.tick ||
+        victim.guardUntil > world.tick || link(c,victim).border > world.tick || victim.raidedUntil > world.tick || allied(world, c, victim) || link(c, victim).peace > world.tick ||
         link(c, victim).regard > 0 || !victim.balance || victim.balance.provisions <= 0) continue;
     const path = route(world, region, c.k, victim.k);
     if (!path || path.length > 14) continue;
@@ -439,7 +447,7 @@ function forageOptions(world, region, c, group, candidates, rejected) {
 }
 
 function expansion(world, region, c, land, candidates, rejected, shortage) {
-  const [townGoal, postGoal] = development[c.kind];
+  const [townGoal, postGoal] = rule(world,'npcGoals')[c.kind];
   const elapsed = world.tick - c.born;
   const buildTown = land.towns.length < townGoal && elapsed >= 48 * land.towns.length &&
     canPay(c.stock, settlementProject.cost);
@@ -498,7 +506,7 @@ function propose(world, region, c, group, land) {
     }
   } else {
     const diplomacy = (age + c.offset) % 2 === 0;
-    const strategy = (age + c.offset) % 5 === 0;
+    const strategy = (age + c.offset) % rule(world,'npcPlanning') === 0;
     if (!threat && !need && !diplomacy && !strategy) return;
     if (need || diplomacy && age >= 12) {
       const key = need ? 'provisions' : c.stock.iron < 15 ? 'iron' : c.stock.timber < 60 ? 'timber' :
@@ -551,10 +559,10 @@ function propose(world, region, c, group, land) {
 }
 
 function diplomacy(world, region, c, group) {
-  const index = Math.floor((world.tick + c.offset) / 3) % group.length;
+  const index = Math.floor((world.tick + c.offset) / rule(world,'npcDiplomacy')) % group.length;
   const other = group[index];
   if (c === other || !independent(c) || !independent(other) || allied(world, c, other) ||
-      c.sortie || other.sortie || !openRoute(world, region, c, other)) return;
+      c.sortie || other.sortie || c.pressure || other.pressure || !openRoute(world, region, c, other)) return;
   const l = link(c, other);
   const rival = c.kind === 'port' && ['iron', 'crown'].includes(other.kind) ||
     other.kind === 'port' && ['iron', 'crown'].includes(c.kind);
@@ -573,15 +581,16 @@ export function simRegion(world, region) {
   const season = timeOfYear(world.tick, world.ticksPerSeason);
   const land = group.map(c => holdings(world, region, c));
   for (const [i, c] of group.entries()) {
+    c.heavy = Math.min(c.heavy,c.warriors);
     admitStock(world, c);
     production(world, region, c, season, land[i]);
     finish(world, region, c);
-    if ((world.tick + c.offset) % 5 === 0) study(world, c, land[i]);
+    if ((world.tick + c.offset) % rule(world,'npcPlanning') === 0) study(world, c, land[i]);
   }
   for (const c of group) settleRaid(world, region, c);
   competition(world, region, group);
   for (const [i, c] of group.entries()) {
-    if ((world.tick + c.offset) % 3 === 0) diplomacy(world, region, c, group);
+    if ((world.tick + c.offset) % rule(world,'npcDiplomacy') === 0) diplomacy(world, region, c, group);
     propose(world, region, c, group, land[i]);
   }
   region.simulated = world.tick;
@@ -598,7 +607,7 @@ function endContest(world, region, text, victor, change) {
   d.outcome = text;
   d.finished = world.tick;
   d.winner = victor;
-  const until = Math.min(world.tick + 72, world.ticksPerSeason * 4);
+  const until = Math.min(world.tick + rule(world,'portLease'), world.ticksPerSeason * 4);
   if (port?.owner === b.id && independent(a) && independent(b) && victor) {
     port.controller = victor;
     port.tollsUntil = until;
@@ -627,7 +636,7 @@ function collectDuties(world, region, site, b) {
   // Trade access is reciprocal. The defeated claimant pays port fees
   // on its exports when the city successfully defended the harbour.
   const source = defender ? a : b;
-  const revenue = Math.min(source.balance.silver, 2);
+  const revenue = Math.min(source.balance.silver, rule(world,'portDuty'));
   const ceiling = attacker || defender ? capacity(owner).silver : capacityOf(world, owner).silver;
   d.tolls = round(d.tolls + relocate(owner, source, 'silver', revenue, ceiling));
 }
@@ -642,39 +651,39 @@ function competition(world, region, group) {
   if (!d || d.phase === 'peace') {
     if (d) collectDuties(world, region, site, b);
     const birth = region.born ?? b.born;
-    region.nextContest ??= birth + 48 + hash(region.seat, birth, world.seed) % 7;
-    if (now < region.nextContest || now + 36 >= world.ticksPerSeason * 4) return;
+    region.nextContest ??= birth + rule(world,'portOpening') + hash(region.seat, birth, world.seed) % 7;
+    if (now < region.nextContest || now + rule(world,'portAnswer') + 12 >= world.ticksPerSeason * 4) return;
     region.nextContest = now + 6;
     if (!independent(b) || site?.owner !== b.id || site.controller || b.sortie) return;
     const power = c => c.traits.ambition + c.traits.aggression * .6 + c.warriors +
       c.traits.trade * .5 - distance(c.k, b.k) - (link(c, b).regard / 4) - Number(c.id === d?.attacker) * 90;
-    const a = group.filter(c => rival(c) && independent(c) && !c.sortie && c.warriors &&
+    const a = group.filter(c => rival(c) && independent(c) && !c.sortie && !c.pressure && c.warriors &&
       !allied(world, c, b) && !(link(c, b).peace > now) && route(world, region, c.k, b.k))
       .sort((left, right) => power(right) - power(left))[0];
     if (!a) return;
     region.conflict = { id: 'harbour-' + region.seat + '-' + now, attacker: a.id, defender: b.id,
-      k: b.k, phase: 'claim', started: now, deadline: now + 24, ends: now + 36,
+      k: b.k, phase: 'claim', started: now, deadline: now + rule(world,'portAnswer'), ends: now + rule(world,'portAnswer') + 12,
       choices: {}, pressure: 0 };
     note(world, region, a.name + ' оспаривают право сбора пошлин в порту ' + label(b.name), b.k, a.id, b.id);
     return;
   }
   const a = world.north.clans[d.attacker];
   if (!independent(a) || !independent(b) || site?.owner !== b.id || site.controller ||
-      world.north.sites[a.k]?.owner !== a.id || allied(world, a, b)) {
+      world.north.sites[a.k]?.owner !== a.id || allied(world, a, b) || link(a,b).peace > now) {
     endContest(world, region, 'Спор о пошлинах снят после смены власти или заключения союза.', null, 2);
     return;
   }
   const time = now - d.started;
-  if (time === 6 || time === 14) {
+  if (time === 6 || time === Math.ceil((d.deadline - d.started) * .58)) {
     d.phase = time === 6 ? 'demand' : 'ultimatum';
     note(world, region, a.name + (time === 6 ? ' требуют' : ' предъявили ультиматум за') +
       ' право сбора пошлин в порту ' + label(b.name), b.k, a.id, b.id);
   }
   if (now < d.deadline) return;
   const hold = () => endContest(world, region, b.name + ' сохраняют порт. ' +
-    a.name + ' платят пошлины три дня.', b.id, -10);
+    a.name + ' платят пошлины ' + rule(world,'portLease') + ' ч.', b.id, -10);
   const win = () => endContest(world, region, a.name + ' контролируют пошлины в порту ' +
-    label(b.name) + ' три дня.', a.id, -25);
+    label(b.name) + ' на ' + rule(world,'portLease') + ' ч.', a.id, -25);
   if (now === d.deadline) {
     const path = route(world, region, a.k, b.k);
     if (!path || !a.warriors || !a.supply) return hold();
@@ -689,7 +698,7 @@ function competition(world, region, group) {
     d.arrives = now + journey(world, path);
     note(world, region, a.name + ' перекрыли торговый путь. Доход порта уменьшился вдвое.', b.k, a.id, b.id);
   } else if (now >= d.deadline + 6 && d.phase === 'blockade' && now >= d.arrives) {
-    if (!a.supply || d.pressure <= -45 || !route(world, region, a.k, b.k)) return hold();
+    if (!a.supply || d.pressure - (d.restored ? 40 : 0) <= -45 || !route(world, region, a.k, b.k)) return hold();
     d.phase = 'war';
     const before = [a.warriors, b.warriors];
     d.victory = fight(world, a, b, d.path);
@@ -714,30 +723,33 @@ export function portChoices(world, region, house) {
   if (p && (!p.contacts[a.id] || !p.contacts[b.id])) return [];
   const restricted = house.arrival?.phase === 'finale' || p?.embargo > world.tick ||
     p?.contacts[a.id]?.war || p?.contacts[b.id]?.war;
+  const aid = rule(world,'portSupport'), mediate = rule(world,'portMediation'), alliance = rule(world,'portAlliance');
+  const food = rule(world,'portFood'), salePrice = rule(world,'portSale'), acquisition = rule(world,'portPrice');
+  const duration = Math.min(rule(world,'portLease'), world.ticksPerSeason * 4 - world.tick);
   const missing = (key, n) => house.stock[key] < n ?
     'Не хватает ресурсов · ' + materials[key] + ' ' + Math.floor(house.stock[key]) + ' / ' + n : null;
   const room = (c, key, n) => c.stock[key] + n > capacity(c)[key] ? 'Склад соседа заполнен.' : null;
   const payment = (n, c) => missing('silver', n) || room(c, 'silver', n);
-  const sale = (c) => missing('provisions', 30) || room(c, 'provisions', 30) ||
-    (c.stock.silver < 10 && 'У покупателей пока нет серебра.') ||
-    (house.stock.silver + 10 > capacityOf(world, house).silver && 'Для серебра нет места на вашем складе.');
+  const sale = (c) => missing('provisions', food) || room(c, 'provisions', food) ||
+    (c.stock.silver < salePrice && 'У покупателей пока нет серебра.') ||
+    (house.stock.silver + salePrice > capacityOf(world, house).silver && 'Для серебра нет места на вашем складе.');
   const result = [];
   function add(id, title, cost, effect, disabled, risk = '') {
     result.push({ id, label: title, cost, detail: 'Спор за пошлины · ' + b.name,
       effect, risk, disabled: (restricted && id !== 'neutral' ? 'Проверьте условия высадки и отношений с участниками.' : disabled) || null });
   }
   for (const [side, c] of [['Attack', a], ['Defence', b]]) {
-    add('aid' + side, 'Поддержать ' + label(c.name), '20 серебра', 'Помочь в споре. Отношение +15.',
-      payment(20, c), 'Отношение другой стороны −10.');
-    add('sell' + side, 'Продать припасы · ' + c.name, '30 провизии', 'Получить 10 серебра. Отношение +5.', sale(c));
+    add('aid' + side, 'Поддержать ' + label(c.name), aid + ' серебра', 'Помочь в споре. Отношение +15.',
+      payment(aid, c), 'Отношение другой стороны −10.');
+    add('sell' + side, 'Продать припасы · ' + c.name, food + ' провизии', 'Получить ' + salePrice + ' серебра. Отношение +5.', sale(c));
   }
-  add('mediate', 'Примирить стороны', '20 серебра', 'Закончить спор. Отношение обеих сторон +15.',
-    missing('silver', 20) || room(a, 'silver', 10) || room(b, 'silver', 10));
-  add('buy', 'Выкупить право сбора', '65 серебра',
-    'Сбор до 2 серебра в час из дохода порта в течение 72 ч.', payment(65, b),
+  add('mediate', 'Примирить стороны', mediate + ' серебра', 'Закончить спор. Отношение обеих сторон +15.',
+    missing('silver', mediate) || room(a, 'silver', mediate/2) || room(b, 'silver', mediate/2));
+  add('buy', 'Выкупить право сбора', acquisition + ' серебра',
+    'Сбор до ' + rule(world,'portDuty') + ' серебра в час из дохода порта в течение ' + duration + ' ч.', payment(acquisition, b),
     'При смене власти право прекращается. Оставьте место в казне.');
-  add('ally', 'Оборонительный союз', '35 серебра', 'Защитить порт на три дня. Отношение защитников +25.',
-    payment(35, b), 'Отношение претендента −15.');
+  add('ally', 'Оборонительный союз', alliance + ' серебра', 'Защитить порт на ' + duration + ' ч. Отношение защитников +25.',
+    payment(alliance, b), 'Отношение претендента −15.');
   add('neutral', 'Остаться в стороне', '', 'Судьбу порта решат соседи.', null);
   return result;
 }
@@ -747,36 +759,37 @@ export function portChoice(world, region, house, id) {
   if (!item || item.disabled) throw Error(item?.disabled || 'Спор уже разрешён или условия изменились.');
   const d = region.conflict;
   const a = world.north.clans[d.attacker], b = world.north.clans[d.defender];
+  const duration = Math.min(rule(world,'portLease'), world.ticksPerSeason * 4 - world.tick);
   const relation = {};
   const c = id.endsWith('Attack') ? a : b;
   const sign = c === a ? 1 : -1;
   d.choices[house.id] = id;
   if (id.startsWith('aid')) {
-    relocate(c, house, 'silver', 20, capacity(c).silver);
+    relocate(c, house, 'silver', rule(world,'portSupport'), capacity(c).silver);
     d.pressure += sign * 50;
     relation[c.id] = 15;
     relation[c === a ? b.id : a.id] = -10;
   } else if (id.startsWith('sell')) {
-    relocate(c, house, 'provisions', 30, capacity(c).provisions);
-    relocate(house, c, 'silver', 10, capacityOf(world, house).silver);
+    relocate(c, house, 'provisions', rule(world,'portFood'), capacity(c).provisions);
+    relocate(house, c, 'silver', rule(world,'portSale'), capacityOf(world, house).silver);
     d.pressure += sign * 5;
     relation[c.id] = 5;
   } else if (id === 'mediate') {
     for (const party of [a, b]) {
-      relocate(party, house, 'silver', 10, capacity(party).silver);
+      relocate(party, house, 'silver', rule(world,'portMediation')/2, capacity(party).silver);
       relation[party.id] = 15;
     }
     endContest(world, region, 'Посредник примирил кланы. Торговый путь открыт без пошлин.', null, 20);
   } else if (id === 'buy') {
-    relocate(b, house, 'silver', 65, capacity(b).silver);
+    relocate(b, house, 'silver', rule(world,'portPrice'), capacity(b).silver);
     relation[b.id] = 10;
-    endContest(world, region, 'Сбор пошлин в порту ' + label(b.name) + ' выкуплен на три дня.', house.id, 0);
+    endContest(world, region, 'Сбор пошлин в порту ' + label(b.name) + ' выкуплен на ' + duration + ' ч.', house.id, 0);
   } else if (id === 'ally') {
-    relocate(b, house, 'silver', 35, capacity(b).silver);
+    relocate(b, house, 'silver', rule(world,'portAlliance'), capacity(b).silver);
     relation[b.id] = 25;
     relation[a.id] = -15;
     const standing = world.north.players?.[house.id]?.contacts[b.id];
-    if (standing) standing.alliance = Math.max(standing.alliance ?? 0, world.tick + 72);
+    if (standing) standing.alliance = Math.max(standing.alliance ?? 0, world.tick + duration);
     endContest(world, region, 'Оборонительный союз остановил спор. Порт сохранил пошлины.', b.id, -10);
   }
   return { text: item.label + '. ' + item.effect, relation, k: d.k };

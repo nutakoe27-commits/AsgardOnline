@@ -5,14 +5,19 @@ import { atlasRoute } from './kingdom-map.mjs';
 import { companiesAt } from './kingdom-index.mjs';
 import { distance } from './league-map.mjs';
 import { generateRegion, regionSeat } from './north-land.mjs';
-import { initClan, npcScore, simRegion } from './north-sim.mjs';
+import { taskTick, taskView, taskRules } from './north-tasks.mjs';
+import { councilRules, councilTick, councilView } from './north-council.mjs';
+import { threatTick, threatView } from './north-raids.mjs';
+import { convoyRules, convoyPulse, convoyView } from './north-convoy.mjs';
+import { mineView, expeditionView, collectMines } from './north-sites.mjs';
+import { initClan, npcScore, simRegion, northSimRules } from './north-sim.mjs';
 import { age, book, ceasefire, clip, context, deed, military, rate, tell, tier } from './north-core.mjs';
 import { offers, deliveries } from './north-economy.mjs';
 
 export function initNorth(w, step, crowns = book.crowns) {
   if (w.north || Object.keys(w.houses).length || w.rules) return;
   const count = Number.isInteger(crowns) ? clip(crowns,0,16) : book.crowns;
-  w.north = { version:1, rules:{...book, crowns:count}, step, clans:{}, regions:{}, sites:{}, players:{}, dirty:{} };
+  w.north = { version:1, rules:{...book, ...northSimRules, ...convoyRules, ...councilRules, ...taskRules, crowns:count}, step, clans:{}, regions:{}, sites:{}, players:{}, dirty:{} };
   for (let seat=1;seat<=count;seat++) materialise(w,seat);
 }
 function materialise(w,seat) {
@@ -66,10 +71,20 @@ export function northPulse(w) {
   const n = w.north;
   if (!n) return;
   for (const actor of Object.keys(n.dirty)) discover(w,w.houses[actor]);
-  if (w.pulse % rate) return;
-  for (const region of Object.values(n.regions)) simRegion(w,region);
+  const hour = !(w.pulse % rate);
+  for (const region of Object.values(n.regions)) {
+    if (hour) {
+      simRegion(w,region);
+      collectMines(w,region);
+      councilTick(w,region);
+      for (const id of region.clans) if (n.clans[id].task) taskTick(w,n.clans[id]);
+    }
+    if (region.convoy || hour) convoyPulse(w,region);
+  }
+  if (!hour) return;
   for (const [actor,p] of Object.entries(n.players)) {
     const h = w.houses[actor];
+    threatTick(w,h,p);
     for (const [id,l] of Object.entries(p.contacts)) deliveries(w,h,p,n.clans[id],l);
   }
 }
@@ -108,11 +123,15 @@ function siteView(x,s,sight) {
     hostile:known.kind === 'camp' || Boolean(c && p.contacts[c.id].war),
     detail:!visible ? 'Последние сведения. Верните разведчиков для осмотра.' :
       (c ? 'Владение · '+c.name+' (ИИ).' : 'Для осмотра подведите дружину.') };
+  const current = n.sites[k];
+  if (current?.kind==='mine' && s.kind==='mine') mineView(x,view,current);
+  if (current && ['barrow','ruin','shrine'].includes(current.kind)) expeditionView(x,view,current);
   return view;
 }
 function contactView(x,c,l,power) {
   const { w,h } = x, actions = [];
   const [offersText,seeks] = offers(x,c,l,actions);
+  taskView(x,c,l,actions);
   const { id,name,kind,k,crest,ruler,traits } = c;
   const personality = ['Воинственный','Предприимчивый','Верный слову','Честолюбивый','Дипломатичный','Осторожный'];
   const order = ['aggression','trade','loyalty','ambition','diplomacy','caution'];
@@ -150,7 +169,12 @@ function catalogue(w,h,started,sight,region) {
     const view = siteView(x,s,sight);
     if (view) sites.push(view);
   }
-  const policies = [];
+  for (const seat of new Set([String(p.seat),...Object.keys(p.regions)])) {
+    const district = n.regions[seat];
+    councilView(x,district,contacts);
+    convoyView(x,district,sites);
+  }
+  const policies = threatView(x,contacts);
   events.sort((a,b)=>Number(b.urgent)-Number(a.urgent) || (a.deadline ?? Infinity)-(b.deadline ?? Infinity));
   const result = { version:n.version,policy:p.policy,policies,contacts,events,sites,
     protectionUntil:x.time(p.joinedPulse/rate+r.safeHours) };

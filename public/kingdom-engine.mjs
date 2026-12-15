@@ -493,6 +493,10 @@ const roadAccess = (world, house, k) => {
   if (!house.seen[k] || rights === 'occupied') return false;
   if (rights !== 'foreign' && rights !== 'contested') return true;
   const holder = holds(world, k);
+  if (world.north?.sites[k]) {
+    const l = world.north.players[house.id]?.contacts[world.north.sites[k].owner];
+    return !!l && (l.pass > world.tick || l.alliance > world.tick);
+  }
   const others = holder ? [holder.occupiedBy ?? holder.house] : Object.values(world.cities)
     .filter((city) => distance(city.k, k) <= settlementTypes[city.kind].influence).map((city) => city.house);
   return others.every((other) => other === house.id || pactWith(world, house.id, other)?.accepted);
@@ -731,6 +735,10 @@ export function kingdomOrder(world, actor, order) {
   const house = entry(world.houses, actor);
   requireOrder(house && order && typeof order === 'object', 'Укажите дом и приказ.');
   requireOrder(!world.result, 'Сезон завершён.');
+  const hired = entry(world.companies, order.unit);
+  if (hired?.house === actor && hired.hired)
+    requireOrder(['march','formation','fortify','cancel-orders','remove-order','move-order'].includes(order.action),
+      'Временная дружина доступна для похода, обороны и действий на Севере.');
   if (order.action === 'renounce-protection') {
     const text = renounceArrivalProtection(world, house);
     event(world, house, 'arrival', text, house.capital);
