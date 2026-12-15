@@ -81,14 +81,16 @@ def scout_and_granary(page, context, origin, clock, output, width):
     expect(selection.get_by_role("button", exact=True, name="Остановить авторазведку")).to_be_visible()
     page.locator("#capital").click()
     selection.get_by_role("button", exact=True, name="Стройка").click()
-    selection.get_by_role("button", name="Амбар", exact=False).click()
+    selection.get_by_role("button", name="Добавить в очередь · Амбар", exact=True).click()
     expect(selection.locator(".city-work")).to_contain_text("Амбар")
 
     advance(clock, initial["pulseMilliseconds"] * 4)
     moved = next(unit for unit in state(context, origin)["companies"] if unit["id"] == scout["id"])
     assert moved["k"] != scout["k"], (scout, moved)
-    expect(page.locator("#return-unit")).to_be_visible()
-    page.locator("#return-unit").click()
+    # The full-height city sheet on phones replaces map controls with its own return button.
+    return_unit = page.locator("#workspace-return" if width < 700 else "#return-unit")
+    expect(return_unit).to_be_visible()
+    return_unit.click()
     expect(selection.get_by_role("heading", name="Разведчики")).to_be_visible()
     expect(selection.get_by_role("button", exact=True, name="Остановить авторазведку")).to_be_visible()
     page.wait_for_function(
@@ -201,6 +203,9 @@ def tab_views(page, origin, output, width):
             expect(page.locator("#surface .realm-panel").first).to_be_visible()
             expect(page.get_by_role("heading", level=1, exact=True, name=heading)).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), route
+            assert page.evaluate("""() => [...document.querySelectorAll('#section-nav, #heading .tabs')].every(
+                t=>t.scrollWidth <= t.clientWidth+1 && [...t.children].every(a=>a.offsetHeight>=44)
+            )"""), route
             if index == 0:
                 page.mouse.move(0, 0)
                 page.screenshot(path=output / f"{section}-{width}.png", animations="disabled")

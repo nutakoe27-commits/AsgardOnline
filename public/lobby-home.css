@@ -511,3 +511,12 @@ a.sigil:hover span, .tidings h2 a:hover { text-decoration: underline; text-under
   .first.seaside .boarding { margin-top: .48em; }
   .first.seaside .boarding .button.primary { padding-block: .29em; }
 }
+
+/* Whole labels, including long Russian subsection names, without a second scroll axis. */
+#section-nav, #heading .tabs { flex-wrap: wrap; overflow: visible; }
+#section-nav a, #heading .tabs a { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
+@media (max-width: 850px) {
+  #section-nav a, #heading .tabs a {
+    flex-grow: 1; font-size: .94rem; padding-inline: .5em;
+  }
+}

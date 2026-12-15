@@ -136,7 +136,6 @@ function navigation(context) {
       && (route !== 'friends' || context.tab !== 'invite');
     return `<a href="#${esc(route)}"${active ? ' aria-current="page"' : ''}>${label}</a>`;
   }).join('');
-  siblings.querySelector('[aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 
 function header(context) {
@@ -226,10 +225,6 @@ async function view({ refresh = false, focus = false, quiet = false } = {}) {
     if (focus) {
       window.scrollTo(0,0);
       $('page-title')?.focus({ preventScroll: true });
-    }
-    if (!quiet) {
-      const current = $('heading').querySelector('.tabs [aria-current]');
-      if (current) current.parentElement.scrollLeft = Math.max(0, current.offsetLeft - current.parentElement.offsetLeft - 8);
     }
   } catch (error) {
     if (ticket !== pendingRoute) return;

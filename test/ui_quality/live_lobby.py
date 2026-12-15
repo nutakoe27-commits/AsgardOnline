@@ -19,8 +19,12 @@ def browse(page, origin, fragment):
 
 
 def world_entry(page, code):
+    if code == "kingdom-midgard":
+        page.locator('#surface a[href="#worlds/world-' + code + '"].primary').click()
+        expect(page.get_by_role("heading", name="Условия высадки", exact=True)).to_be_visible()
     page.locator('#surface a[href$="world=' + code + '"].primary').click()
     expect(page.locator("#selection h2")).to_be_visible()
+    expect(page.locator("#map[data-renderer]")).to_be_visible()
 
 
 def journey(browser, origin, clock, output, width, height):
@@ -45,6 +49,7 @@ def journey(browser, origin, clock, output, width, height):
         iron = state["house"]["capital"] + 1
         page.goto(origin + f"/kingdom?mode=shared&world=kingdom-north&tile={iron}")
         expect(page.get_by_role("heading", name="Железное месторождение")).to_be_visible()
+        expect(page.locator("#map[data-renderer]")).to_be_visible()
         page.get_by_role("link", name="Справка о железной шахте").click()
         expect(page.locator("#context")).to_contain_text("Северный поход")
         expect(page.get_by_role("heading", name="Книга знаний")).to_be_visible()
@@ -54,6 +59,13 @@ def journey(browser, origin, clock, output, width, height):
         page.get_by_role("button", name="Железная шахта", exact=False).click()
         expect(page.get_by_text("В очереди · Железная шахта")).to_be_visible()
         page.wait_for_load_state("networkidle")
+        camera = """() => {
+          const key = Object.keys(localStorage).find(k=>k.startsWith('asgard.kingdom.session.') && k.includes('.kingdom-north.'));
+          const {x,y,zoom,selected} = JSON.parse(localStorage[key]);
+          return [x,y,zoom,selected];
+        }"""
+        before = page.evaluate(camera)
+        assert before[-1] == iron
         page.close()
 
         advance(clock, 45 * 60_000)
@@ -68,7 +80,18 @@ def journey(browser, origin, clock, output, width, height):
         page.screenshot(path=output / f"lobby-{width}.png", full_page=width >= 700, animations="disabled")
         page.get_by_role("link", name="Продолжить игру", exact=True).last.click()
         expect(page.locator("#selection h2")).to_be_visible()
+        expect(page.locator("#map[data-renderer]")).to_be_visible()
         assert "world=kingdom-north" in page.url
+        assert page.evaluate(camera) == before
+        # The journal retains the same target once the away message is read.
+        browse(page, origin, "continue/events")
+        story = page.locator("a.event-row").filter(has_text="Готово: Железная шахта").first
+        assert 'tile=' + str(iron) in story.get_attribute('href')
+        story.tap() if width < 700 else story.click()
+        expect(page.locator("#selection")).to_contain_text("Железная шахта")
+        expect(page.locator("#map[data-renderer]")).to_be_visible()
+        assert "world=kingdom-north" in page.url and page.evaluate(camera)[-1] == iron
+        page.screenshot(path=output / f"mine-event-{width}.png", animations="disabled")
         other = context.request.get(origin + "/api/kingdom/state?world=kingdom-midgard").json()
         assert not other["outposts"], other["outposts"]
 
