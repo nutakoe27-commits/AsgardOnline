@@ -64,8 +64,13 @@ def check(browser, args, w, h):
             photo('offer')
             press(surface.locator('.primary'))
             expect(surface).to_contain_text('Условия высадки')
-            assert ctx.request.post(server + '/api/account/register', data={
-                'name': 'Карл-Северный', 'password': 'test-local-only-landing'}).ok
+            press(surface.locator('a.primary'))
+            press(surface.get_by_role('link', name='Создать аккаунт'))
+            p.get_by_label('Имя игрока').fill('Карл-Северный')
+            p.get_by_label('Пароль').fill('test-local-only-landing')
+            press(surface.get_by_role('button', name='Создать аккаунт'))
+            expect(surface).to_contain_text('Условия высадки')
+            expect(surface.locator('a.primary')).to_have_text('Войти в мир')
             base = '/api/kingdom/session?world='
             assert ctx.request.post(server + base + 'kingdom-midgard', data={}).ok
             p.goto(server)
@@ -92,6 +97,19 @@ def check(browser, args, w, h):
                 loaded()
                 press(menu.locator('a').first)
                 hall('Продолжить игру')
+            press(menu.locator('a').last)
+            expect(surface.locator('.scenario-grid article')).to_have_count(8)
+            photo('lessons')
+            for index in range(8):
+                item = surface.locator('.scenario-grid h2 a').nth(index)
+                label = item.inner_text()
+                press(item)
+                expect(surface.locator('article.solo h2')).to_have_text(label)
+                assert '?lesson=' in surface.locator('a.primary').get_attribute('href')
+                press(surface.get_by_role('link', name='К сценариям'))
+                expect(surface.locator('.scenario-grid article')).to_have_count(8)
+            press(menu.locator('a').first)
+            hall('Продолжить игру')
             for n, key in [(0, 'unit='), (1, 'city=')]:
                 a = surface.locator('.chores .sigil').nth(n)
                 assert key in a.get_attribute('href')

@@ -16,7 +16,7 @@ function preregister(world, account) {
   return account ? '<form data-endpoint="/api/lobby-world/preregister"><input type="hidden" name="world" value="' + esc(world.id) +
     '"><input type="hidden" name="season" value="' + world.season + '">' +
     (world.booked ? '<input type="hidden" name="cancel" value="true">' : '') + '<button class="primary">' +
-    (world.booked ? 'Отменить запись' : 'Записаться') + '</button></form>' : link('Войти для записи', 'account/login', 'primary');
+    (world.booked ? 'Отменить запись' : 'Записаться') + '</button></form>' : link('Войти для записи', 'account/login?next=next-' + encodeURIComponent(world.id), 'primary');
 }
 
 function entryTerms(entry) {
@@ -65,9 +65,10 @@ function worldDetails(world, data, upcoming) {
   const victory = ruleValues[rules?.victory] || 'Место по славе в конце сезона';
   const fields = [['Карта', ruleValues[rules?.mapType] || 'Северный атлас'], ['Размер', ruleValues[rules?.size] || 'Общий мир'],
     ['Условия победы', victory], ['Дипломатия', ruleValues[rules?.diplomacy] || 'По правилам сезона']];
-  const entry = upcoming ? preregister(world, data.account) :
+  const entry = world.reservedFull ? '<p>Свободные места временно зарезервированы. Проверьте другие миры или запись на новый сезон.</p>' + link('Другие миры','worlds/open') :
+    upcoming ? preregister(world, data.account) :
     world.accessible || world.player && !world.finished ?
-      (data.account ? open(world) : link('Войти', 'account/login', 'primary')) :
+      (data.account ? open(world) : link('Войти', 'account/login?next=world-' + encodeURIComponent(world.id), 'primary')) :
       data.upcoming.some(({ id }) => id === world.id) ?
         link('Запись на следующий сезон', 'worlds/next-' + world.id, 'primary') : '<p>Высадка сейчас закрыта.</p>';
   const listing = upcoming ? 'worlds/upcoming' : world.engine === 'league' ? 'worlds/legacy' : 'worlds/open';

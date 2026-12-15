@@ -34,20 +34,26 @@ export async function api(path, body) {
   return result;
 }
 
-function accountView(tab) {
+function accountView(tab, _data, { query }) {
+  // A sign-in from the world catalogue returns to that offer. Never redirect
+  // outside the catalogue or auto-enrol the newly authenticated account.
+  const next = query.get('next');
+  const offer = next && (catalogue.worlds.some(w => 'world-' + w.id === next) ||
+    catalogue.upcoming.some(w => 'next-' + w.id === next)) ? next : null;
+  const back = offer ? 'worlds/' + offer : 'continue';
   if (catalogue.account) return '<section class="panel stack"><h2>' + esc(catalogue.account.name) +
     '</h2><p>Вы вошли в игровой аккаунт.</p><div class="toolbar">' + link('Мои саги','sagas','primary') +
     '<form data-endpoint="/api/account/logout" data-next="continue"><button>Выйти</button></form></div></section>';
   const registration = tab === 'register';
   const display = registration ? 'Создать аккаунт' : 'Войти';
   return '<section class="panel stack account-auth"><h2>' + (registration ? 'Регистрация' : 'Вход в Асгард') +
-    '</h2><form class="stack" data-endpoint="/api/account/' + (registration ? 'register' : 'login') + '" data-next="continue">' +
+    '</h2><form class="stack" data-endpoint="/api/account/' + (registration ? 'register' : 'login') + '" data-next="' + esc(back) + '">' +
     '<label class="field"><span>Имя игрока</span><input name="name" autocomplete="username" minlength="3" maxlength="32" required></label>' +
     '<label class="field"><span>Пароль</span><input type="password" name="password" autocomplete="' +
     (registration ? 'new-password' : 'current-password') + '" minlength="8" maxlength="128" required></label>' +
     (registration ? '<details><summary>Привязать прежний дом</summary><label class="field"><span>Ключ дома</span><input name="key" type="password" autocomplete="off" maxlength="32"></label></details>' : '') +
     '<div class="toolbar"><button class="primary">' + display + '</button>' +
-    link(registration ? 'Уже есть аккаунт' : 'Создать аккаунт', 'account/' + (registration ? 'login' : 'register')) + '</div></form></section>';
+    link(registration ? 'Уже есть аккаунт' : 'Создать аккаунт', 'account/' + (registration ? 'login' : 'register') + (offer ? '?next=' + encodeURIComponent(offer) : '')) + '</div></form></section>';
 }
 
 const pages = { ...worldPages(), friends: friendsPage(), ...accountPages(), ...realmPages(),

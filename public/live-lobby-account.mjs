@@ -1,3 +1,4 @@
+import { lessonView } from './lobby-lessons.mjs';
 import { badge, esc, externalLink, facts, icon, link, table } from './live-lobby-view.mjs';
 import { HOUR, STEP, col, row } from './league-map.mjs';
 import { buildingPrerequisite } from './kingdom-engine.mjs';
@@ -294,10 +295,6 @@ const searchable = (item, path) => '<li data-search-item="' + esc(item.title + '
   '">' + symbol(item.art) + '<div><h3>' + esc(item.title) + '</h3><p class="muted">' + esc(item.detail) +
   '</p></div>' + link('Открыть', path) + '</li>';
 
-function lessonDone(id) {
-  try { return localStorage.getItem('asgard.lobby.lesson.' + id) === 'done'; } catch { return false; }
-}
-
 function book(tab, context) {
   const mode = context?.id === 'guide' || globalThis.location?.hash.startsWith('#guide') ? 'guide' : 'book';
   const base = (next) => scoped(mode + '/' + next, contextQuery(context));
@@ -308,11 +305,7 @@ function book(tab, context) {
     '</ul><p data-search-empty hidden>По вашему запросу ничего не найдено.</p></div>');
   if (tab.startsWith('lesson-')) {
     const lesson = lessons.find((item) => item.id === tab.slice(7));
-    return lesson ? '<div class="grid-2">' + panel(lesson.title, '<p>' + esc(lesson.detail) + '</p>' +
-      '<p class="muted">Учебные приказы действуют в отдельном мире на этом устройстве.</p><div class="toolbar">' +
-      externalLink(lessonDone(lesson.id) ? 'Продолжить тренировку' : 'К тренировке',
-        '/kingdom?lesson=' + encodeURIComponent(lesson.id), 'primary') + link('К сценариям', base('lessons')) +
-      '</div>', lesson.art) + '<div class="world-art art-coast lesson-art" aria-hidden="true"></div></div>' :
+    return lesson ? lessonView(lessons, base, context.landing, lesson) :
       panel('Сценарий не найден', link('К сценариям', base('lessons')));
   }
   if (tab.startsWith('article-') || ['iron', 'mine', 'scout'].includes(tab)) {
@@ -328,12 +321,7 @@ function book(tab, context) {
     '</div><div class="grid-2">' + [...new Set(articles.map((item) => item.section))]
       .map((section) => panel(section, '<ul class="account-rows">' + articles.filter((item) => item.section === section)
         .map((item) => searchable(item, base('article-' + item.id))).join('') + '</ul>')).join('') + '</div></div>';
-  return '<div class="grid-2 book-layout">' + panel('Практические сценарии', '<ul class="account-rows">' +
-    lessons.map((item) => '<li>' + symbol(item.art) + '<div><h3>' + esc(item.title) + '</h3><p class="muted">' +
-      esc(item.detail) + '</p></div>' + link(lessonDone(item.id) ? 'Пройдено' : 'Открыть', base('lesson-' + item.id)) + '</li>').join('') + '</ul>', 'book') +
-    '<div class="stack"><div class="world-art art-coast lesson-art" aria-hidden="true"></div>' +
-    panel('Энциклопедия', '<p>Здания, отряды, ресурсы, традиции, боги и игровые правила.</p><div class="toolbar">' +
-      link('К справочнику', base('encyclopedia')) + link('Найти статью', base('search'), 'primary') + '</div>', 'knowledge') + '</div></div>';
+  return lessonView(lessons, base, context.landing);
 }
 
 function shop(tab, items) {
@@ -489,7 +477,7 @@ if (typeof document !== 'undefined') {
 
 export function accountPages() {
   const page = (title, tabs, load, render) => ({ title, tabs, load, render });
-  const bookTabs = tabs({ lessons:'Сценарии', encyclopedia:'Энциклопедия', search:'Поиск' });
+  const bookTabs = tabs({ lessons:'Обучение', encyclopedia:'Энциклопедия', search:'Поиск' });
   return {
     sagas: page('Мои саги', tabs({ profile:'Профиль', chronicle:'Летопись', achievements:'Достижения', collection:'Коллекция', stats:'Статистика' }),
       async (api) => {

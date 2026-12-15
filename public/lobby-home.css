@@ -447,3 +447,32 @@ a.sigil:hover span, .tidings h2 a:hover { text-decoration: underline; text-under
   .saga-end .next-saga { order: -1; display: flex; flex-direction: column; }
   .saga-end .boarding { order: -1; margin: 0; }
 }
+
+/* Practical scenarios use one lightweight sheet, separate from the 3D map. */
+.lessons, .scenario-grid, .lesson-lead, .scenario { display: grid; gap: 16px; }
+.lessons { gap: 12px; }
+.lesson-lead { grid-template-columns: minmax(150px, 22%) minmax(0,1fr); align-items: center; margin-bottom: 12px; }
+.lesson-lead img { width: 100%; max-height: 180px; object-fit: contain; }
+.lesson-lead > div { max-width: 700px; }
+.lesson-lead h2 { font-size: clamp(1.86rem, 3.25vw, 2.4rem); margin-block: .16em; }
+.lessons .toolbar { gap: 6px 15px; margin-top: 12px; }
+.lessons .soft { font-weight: 550; }
+.scenario-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%, 470px),1fr)); }
+.scenario { grid-template-columns: minmax(78px, .31fr) minmax(0, 1fr); align-items: start; padding: 18px; }
+.scenario .vignette {
+  aspect-ratio: 4/3; align-self: start;
+  background: url('/art/lobby-lessons.svg') var(--column) var(--row) / 400% 200% no-repeat;
+}
+.scenario h2 { font-size: 1.48rem; margin-bottom: .28em; }
+.scenario h2 a { color: var(--ink); text-decoration: none; display: flex; align-items: center; min-height: 44px; }
+.scenario h2 a:hover { color: var(--teal); text-decoration: underline; }
+.scenario p + p { margin-top: .52em; }
+.scenario.solo { max-width: 880px; padding: var(--gutter); }
+.scenario.solo h2 { margin-top: .5em; }
+@media (max-width: 620px) {
+  .lesson-lead, .scenario { display: block; padding: 14px; }
+  .lesson-lead img, .scenario .vignette { width: 76px; height: auto; float: right; margin-left: 6px; }
+  .scenario h2, .scenario h2 a { font-size: 1.36rem; }
+  .scenario .toolbar { gap: 6px 12px; }
+  .scenario-grid { gap: 12px; }
+}
