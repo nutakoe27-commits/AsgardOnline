@@ -184,6 +184,14 @@ export function kingdomMapHint(k, pick, context) {
     return hint(project?.label || 'Аванпост', position + ' · ' + (post.house === actor ? 'Ваш аванпост' : 'Чужой аванпост'),
       outpostEffect(post.kind), ...ownLines, post.pvpProtection, 'Нажмите, чтобы открыть карточку земли.');
   }
+  if (tile.north) {
+    const site = tile.north;
+    const known = visible && site.visible !== false;
+    return hint((site.name || 'Объект Севера') + ' · ' + position,
+      known ? site.detail : 'Вне обзора. Верните разведчиков, чтобы обновить сведения.',
+      deposits[terrain.resource] && ('На земле также есть ресурс · ' + deposits[terrain.resource] + '.'),
+      'Нажмите на гекс, чтобы открыть карточку.');
+  }
   const work = terrainWork(terrain.ground, terrain.resource);
   const project = work && outposts[work.project];
   return hint((deposits[terrain.resource] || landNames[terrain.ground] || 'Земля') + ' · ' + position,
@@ -231,6 +239,17 @@ function controlHint(element, context) {
   const name = data.helpName || element.getAttribute('aria-label') || element.querySelector('strong, :scope > span:not([aria-hidden])')?.textContent ||
     element.textContent.trim();
   if (data.help) return hint(name, data.help);
+  if (data.northEvent) return hint('Дела Севера', 'Показывает условия события, срок ответа и доступные решения.');
+  if (data.north) return hint(name, {
+    clan: 'Открывает сведения о правителе, интересах и отношениях с вашим кланом.',
+    event: 'Показывает обстоятельства и возможные ответы. Для отправки понадобится подтверждение.',
+    policy: 'Задаёт правило на время вашего отсутствия. Действует до следующего изменения.',
+    site: 'Показывает возможные действия на этом гексе, их цену и результат.',
+    tile: 'Показывает место на карте.',
+    review: 'Откроет проверку условий. Пока вы не подтвердите ответ, ресурсы останутся у вас.',
+    confirm: 'Отправляет решение в общий мир. Проверьте цену и возможные последствия.',
+    back: 'Вернуться без отправки решения.',
+  }[data.north]);
   if (data.material) return resourceHint(data.material, context);
   if (data.order) return projectHint(data.order, data.kind, context.house);
   if (data.layer) return hint(name, layers[data.layer]);

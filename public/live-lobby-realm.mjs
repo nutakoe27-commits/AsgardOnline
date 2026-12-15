@@ -98,7 +98,8 @@ function records(headers, rows, caption, message) {
 function eventRows(context, list, iconName = 'journal') {
   return '<ul class="realm-summary">' + list.map((item) => '<li>' + icon(iconName) + '<div>' +
     title(item.text, 'Игровой час ' + (item.tick + 1)) + '</div>' +
-    (item.canLocate && valid(item.k) ? mapLink(context, 'На карте', { tile: item.k }) : '') + '</li>').join('') + '</ul>';
+    (item.north ? mapLink(context, 'К соседу', { north: item.north, tile: item.canLocate && valid(item.k) ? item.k : null }) :
+      item.canLocate && valid(item.k) ? mapLink(context, 'На карте', { tile: item.k }) : '') + '</li>').join('') + '</ul>';
 }
 
 function citySpec(city) {
@@ -184,16 +185,24 @@ function kingdom(tab, data, context) {
       mapLink(context, 'К настройке', { city: place.k, tab: 'automation' })]), 'Текущие приоритеты', 'Поселений пока нет.')),
   panel('Правитель', '<p>' + esc(titles[data.house.title]?.label) + '</p>' + link('Титулы', 'development/titles', 'primary')) +
     priorityPanel(data, places));
+  const calls = data.north?.events?.filter(e => e.urgent && (!e.deadline || e.deadline > data.now)) ?? [];
+  const warnings = calls.length ? '<ul class="realm-summary">' + calls.map(e =>
+    '<li data-warning>' + icon('alert') + '<div>' + title(e.title, e.body) +
+    (e.deadline ? `<small data-until="${e.deadline}">${atTime(e.deadline, data)}</small>` : '') + '</div>' +
+    mapLink(context, 'К решению', { north: e.id, tile: e.k }) + '</li>').join('') + '</ul>' : '';
   const urgent = data.house.events.filter((event) => ['battle', 'war', 'raid', 'siege', 'blocked'].includes(event.kind)).slice(0, 3);
   const issues = projects.filter(({ city: place, index }) => index === 0 && (place.productionHold || place.occupiedBy));
   const next = projects.filter(({ due }) => due !== null).sort((a, b) => a.due - b.due).slice(0, 4);
   return '<div class="stack">' + arrivalPanel(data) + facts([['Города', city.length], ['Деревни', villages.length], ['Аванпосты', posts.length],
     ['Жители', value(population)], ['Управление', value(admin.used) + ' / ' + value(admin.capacity)]]) +
-    columns(panel('Требуют решения', (urgent.length ? eventRows(context, urgent, 'alert') : '') +
+    columns(panel('Требуют решения', warnings + (urgent.length ? eventRows(context, urgent, 'alert') : '') +
       (issues.length ? table(['Заказ', 'Причина', 'Карта'], issues.map(({ city: place, item, state }) =>
         [esc(item.label), esc(state), mapLink(context, 'К заказу', { city: place.k })]), 'Остановленные заказы') : '') +
-      (!urgent.length && !issues.length ? empty('Срочных дел нет.') : '') +
+      (!calls.length && !urgent.length && !issues.length ? empty('Срочных дел нет.') : '') +
       (free.length ? '<p>' + free.length + ' без текущей стройки.</p>' + link('Свободные очереди', 'realm/construction') : '')) +
+      (data.north ? panel('Живой Север', '<div class="toolbar">' +
+        mapLink(context, 'Соседи · ' + data.north.contacts.length, { pane: 'diplomacy' }) +
+        mapLink(context, 'Рейтинги', { pane: 'kingdom', tab: 'ratings' }) + '</div>') : '') +
       panel('Поселения', townList(context, places.slice(0, 4)) + '<div class="toolbar">' +
         link('Все города', 'realm/cities') + link('Деревни', 'realm/villages') + '</div>'),
     adminPanel + panel('Ближайшие завершения', (next.length ? '<ul class="realm-flat">' + next.map(({ item, city, eta }) =>

@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
-import { editor, midgardSpeeds, midgardWorldSettings, worldSettings, worldSpeed } from './world.mjs';
+import { editor, midgardCrowns, midgardSpeeds, midgardWorldSettings, worldSettings, worldSpeed } from './world.mjs';
 import { access, fail } from './access.mjs';
 import { arrivalDays, arrivalHours } from '../public/kingdom-arrival.mjs';
 
@@ -108,8 +108,12 @@ export function startCRM({ db, hall, worlds, traffic, tutorials, releases, body,
           if (!['kingdom', 'league'].includes(engine) || engine === 'kingdom' && !worlds)
             throw fail(400, 'Неизвестный движок публичного мира.');
           const settings = engine === 'kingdom' ? midgardWorldSettings(input) : worldSettings(input);
-          const change = JSON.stringify({ type: 'launch', ...(engine === 'kingdom' && { engine }), ...settings });
-          if (prior && prior.change !== change) throw fail(409, 'Номер операции уже использован.');
+          const launch = { type: 'launch', ...(engine === 'kingdom' && { engine }), ...settings };
+          const change = JSON.stringify(launch);
+          // A retry of a pre-upgrade launch may lack only the default AI count.
+          if (prior && prior.change !== change && !(engine === 'kingdom' && settings.crowns === midgardCrowns.value &&
+              prior.change === JSON.stringify({ ...launch, crowns: undefined })))
+            throw fail(409, 'Номер операции уже использован.');
           const registry = engine === 'kingdom' ? worlds : hall;
           const id = prior?.world ?? registry.createWorld(settings, (world, at) => {
             insert.run(at, user.login, world, 1, input.request, change, JSON.stringify({ name: settings.title }));
@@ -192,7 +196,7 @@ export function startCRM({ db, hall, worlds, traffic, tutorials, releases, body,
         data = {accounts:releases.search(q.get('q') || '')};
       else if (pathname === '/api/worlds/options') {
         if (user.role !== 'owner') throw fail(403,'Для запуска сервера нужна роль владельца.');
-        data = worlds ? { engine: 'kingdom', speeds: midgardSpeeds, seasonDays: arrivalDays, protectionHours: arrivalHours } :
+        data = worlds ? { engine: 'kingdom', speeds: midgardSpeeds, crowns: midgardCrowns, seasonDays: arrivalDays, protectionHours: arrivalHours } :
           { speed: worldSpeed, fields: editor({}, 'world', 0).fields, builds: releases?.builds() || [] };
       }
       else if (pathname === '/api/users') data = hall.users(q.get('q') || '',number(q.get('page')||0,0,1000000));

@@ -10,7 +10,11 @@ function realTime(hours) {
 }
 
 export function launchForm(view, options, { box, confirm }) {
-  const { speeds, seasonDays, protectionHours } = options;
+  const { speeds, seasonDays, protectionHours, crowns } = options;
+  const opponents = Array.from({ length: crowns.max - crowns.min + 1 }, (_, i) => {
+    const n = i + crowns.min;
+    return '<option value="' + n + '"' + (n === crowns.value ? ' selected' : '') + '>' + n + '</option>';
+  }).join('');
   view.innerHTML = '<form id="create-world">' + box('Публичный мир Мидгарда',
     '<div class="form-pair">' +
     '<label>Название<input name="title" maxlength="48" placeholder="Например, Альвхейм" required></label>' +
@@ -18,8 +22,11 @@ export function launchForm(view, options, { box, confirm }) {
       '<option value="' + speed + '">×' + speed + '</option>').join('') + '</select></label>' +
     '<label>Начало сезона<select name="opening"><option value="now">Сразу после запуска</option>' +
     '<option value="scheduled">По расписанию</option></select></label>' +
+    '<label>ИИ-королевства<select name="crowns" aria-label="ИИ-королевства" aria-describedby="crowns-help">' + opponents + '</select></label>' +
     '<label id="opening-date" hidden>Дата и время открытия<input type="datetime-local" name="startsAt" disabled>' +
     '<small>Время на вашем устройстве</small></label></div>' +
+    '<p id="crowns-help">ИИ-королевства участвуют в борьбе за победу и не занимают места игроков. ' +
+    'При выборе 0 в мире остаются вольные города, местные кланы и налётчики.</p>' +
     '<p class="time-preview" role="status"></p>') +
     box('Доступ игроков', '<div class="admissions"><label class="check"><input type="checkbox" name="admissions" checked>' +
       'Принимать новые кланы</label></div><p>При открытом приёме игроки могут записаться до начала сезона.</p>') +
@@ -60,14 +67,16 @@ export function launchForm(view, options, { box, confirm }) {
       return;
     }
     const admissions = fields.admissions.checked;
+    const count = Number(fields.crowns.value);
     const start = startsAt ?? Date.now();
     const summary = [
       '«' + title + '» · Мидгард · ×' + speed,
       'Открытие · ' + (startsAt === null ? 'сразу после запуска' : timeFormat.format(startsAt)),
       'Конец первого сезона · ' + (startsAt === null ? 'ориентировочно ' : '') + timeFormat.format(start + seasonDays * 24 * hour / speed),
       timing(speed),
+      'ИИ-королевства · ' + count,
       'Принимать новые кланы · ' + (admissions ? 'да' : 'нет'),
     ];
-    confirm({ title, speed, startsAt, admissions, request: crypto.randomUUID() }, summary.join('\n'));
+    confirm({ title, speed, startsAt, admissions, crowns: count, request: crypto.randomUUID() }, summary.join('\n'));
   };
 }

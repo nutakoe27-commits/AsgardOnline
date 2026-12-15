@@ -326,6 +326,7 @@ function loadShared(snapshot) {
   ]));
   sharedSnapshot = snapshot;
   northSites = new Map((snapshot.north?.sites ?? []).map(site => [site.k, site]));
+  document.body.toggleAttribute('data-living-north', !!snapshot.north);
   house = snapshot.house;
   actor = house.id;
   world = { tick: snapshot.tick, ticksPerSeason: snapshot.ticksPerSeason, weather: snapshot.weather, houses: { [actor]: house },
@@ -2376,7 +2377,9 @@ async function handleNorth(button) {
           go(scout.k, 'unit', scout.id);
           return;
         }
-        northPage = northUI.linkedPage(sharedSnapshot.north, event?.clan);
+        const updated = sharedSnapshot.north;
+        // An expedition or assembly can have a second step or an ongoing tally.
+        northPage = northUI.linkedPage(updated, page.id) ?? northUI.linkedPage(updated, event?.clan);
       }
       announce(house.events[0]?.id !== lastEvent ? house.events[0]?.text : 'Решение принято.');
     }

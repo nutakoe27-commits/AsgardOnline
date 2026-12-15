@@ -365,6 +365,13 @@ function midgardWorldPage(d) {
       ['Новым кланам', d.admissions ? 'Вступление разрешено по правилам сезона' : 'Вступление закрыто владельцем'],
     ['Игроки онлайн', num(d.online.players)],
   ]);
+  const north = d.mode === 'private' ? '' : box('Живой Север', d.north ? table(['Показатель', 'Значение'], [
+    ['Версия правил', num(d.north.version)],
+    ['ИИ-королевства', num(d.north.crowns)],
+    ['Местные кланы и города', num(d.north.clans - d.north.crowns)],
+    ['Заселённые регионы', num(d.north.regions)],
+  ]) + '<p>ИИ не входит в число игроков онлайн и не занимает места для высадки.</p>' :
+    '<p>Сезон продолжается по прежним правилам. «Живой Север» появится в следующем сезоне.</p>');
   const seats = '<div class="metrics">' + metric('Кланы в сезоне', num(d.count), 'Лимит · ' + num(d.limit)) + '</div>';
   const search = '<form id="search" class="filters"><label>Название клана<input name="q" maxlength="80" value="' +
     escape(query) + '"></label><button>Найти</button></form>';
@@ -387,7 +394,7 @@ function midgardWorldPage(d) {
   }
   const previous = d.latestResults?.length ? box('Завершённые сезоны', table(['Сезон', 'Завершение', 'Кланы'],
     d.latestResults.map((r) => [num(r.season), date(r.finished), num(r.count)]))) : '';
-  $('view').innerHTML = seats + box('Состояние сезона', facts) + list + manage + previous;
+  $('view').innerHTML = seats + box('Состояние сезона', facts) + north + list + manage + previous;
   detail = d;
 }
 function worldPage(d) {
@@ -543,7 +550,8 @@ function audit(d) {
       r.type==='admissions' ? (r.value ? 'Приём открыт' : 'Приём закрыт') : '—','Подтверждено владельцем'
   ] : r.type === 'launch' ? [
     date(r.at),escape(r.actor),'<a href="#world/'+encodeURIComponent(r.world)+'">'+escape(r.name)+'</a>',
-    'Запуск сервера', (r.engine === 'kingdom' ? 'Мидгард · ' : 'Лига · ') + '×'+num(r.speed), 'Создан публичный мир'
+    'Запуск сервера', (r.engine === 'kingdom' ? 'Мидгард · ' : 'Лига · ') + '×'+num(r.speed) +
+      (r.engine === 'kingdom' && r.crowns != null ? ' · ИИ-королевства · ' + num(r.crowns) : ''), 'Создан публичный мир'
   ] : [
     date(r.at),
     escape(r.actor),

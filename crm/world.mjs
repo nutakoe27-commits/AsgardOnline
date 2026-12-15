@@ -28,6 +28,13 @@ const fields = {
 };
 export const worldSpeed = { min: 1, max: 240, value: 1 };
 export const midgardSpeeds = [1, 2, 5, 10, 20, 60];
+export const midgardCrowns = { min: 0, max: 16, value: 1 };
+
+export function worldCrowns(count = midgardCrowns.value) {
+  if (!Number.isInteger(count) || count < midgardCrowns.min || count > midgardCrowns.max)
+    throw Error('Укажите целое число ИИ-королевств от 0 до 16.');
+  return count;
+}
 export function worldTitle(value) {
   const title =
     typeof value === 'string' ? value.normalize('NFKC').trim().replace(/\s+/gu, ' ') : '';
@@ -44,7 +51,7 @@ export function midgardWorldSettings(input) {
   if (typeof admissions !== 'boolean') throw Error('Укажите, принимаются ли новые кланы.');
   if (Object.hasOwn(input, 'rules') || Object.hasOwn(input, 'rulesBuild'))
     throw Error('Для Мидгарда действуют текущие правила игры. Обновите форму нового сервера.');
-  return { title, speed, startsAt, admissions };
+  return { title, speed, startsAt, admissions, crowns: worldCrowns(input.crowns) };
 }
 export function worldSettings(input) {
   const title=worldTitle(input.title);

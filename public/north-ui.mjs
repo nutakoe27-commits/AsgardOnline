@@ -23,7 +23,7 @@ const button = (action, ref, text, attrs = '') =>
 const words = value => Array.isArray(value) ? value.join(', ') : value;
 const fact = (name, value) => value != null && words(value) !== '' ?
   `<div><dt>${name}</dt><dd>${esc(words(value))}</dd></div>` : '';
-const tileLink = k => Number.isInteger(k) ? button('tile', k, 'На карте') : '';
+const tileLink = (k, label = 'На карте') => Number.isInteger(k) ? button('tile', k, label) : '';
 const timer = time => Number.isFinite(time) ? `<time data-eta="${time}"></time>` : '';
 const deadline = time => Number.isFinite(time) ?
   `<span class="north-time">Осталось ${timer(time)} · до ${new Date(time).toLocaleString('ru-RU', {
@@ -169,7 +169,7 @@ function history(c) {
 const goBack = label => button('back', '', '‹ ' + label);
 function message(e) {
   return `<h2>${esc(e.title)}</h2>${deadline(e.deadline)}
-    <p>${esc(e.body)}</p>${e.consequence ? `<p class="north-block">Без ответа · ${esc(e.consequence)}</p>` : ''}`;
+    <p>${esc(e.body)}</p>${e.actions?.length && e.consequence ? `<p class="north-block">Без ответа · ${esc(e.consequence)}</p>` : ''}`;
 }
 export function workspace(north, page, preview, icon, now) {
   const { entry, actions, label } = context(north, page);
@@ -178,7 +178,8 @@ export function workspace(north, page, preview, icon, now) {
   const clan = type === 'clan';
   const contact = clan ? entry : byId(north.contacts, entry?.clan ?? entry?.owner);
   const back = goBack(preview ? 'К вариантам' : 'К списку');
-  const top = `<div class="north-bar">${back}${!preview ? tileLink(entry?.k) : ''}</div>`;
+  const target = clan && entry?.goalK !== entry?.k ? tileLink(entry?.goalK, 'К цели') : '';
+  const top = `<div class="north-bar">${back}${!preview ? target + tileLink(entry?.k) : ''}</div>`;
   const wrap = html => `<section class="north north-workspace">${top}${html}</section>`;
   if (!actions || (entry && !active(entry, now)))
     return wrap('<p role="status">Предложение или объект больше недоступны. Проверьте текущие события в журнале.</p>');

@@ -157,12 +157,23 @@ function sagaDetail(archive, tab, context, locale, publishable) {
       '">Скачать карточку PNG</button></div>');
   }
   const map = sagaImage(record.map);
+  const north = record.north ? panel('Рейтинги Севера', ['human', 'mixed', 'pve'].map((key, index) => {
+    const category = ['Игроки', 'Все кланы', 'Дела Севера'][index];
+    const rows = record.north[key] ?? [];
+    return rows.length ? table(['Место', 'Клан', 'Очки'],
+      rows.map(row => [esc(row.rank), esc(row.name) + (row.self ? ' · Вы' : row.npc ? ' · ИИ' : ''), esc(row.score)]),
+      category) : '';
+  }).join(''), 'crown') : '';
+  const deeds = record.north ? record.deeds?.filter(d => d.deed?.startsWith('north-')) : null;
+  const achievements = deeds?.length ? panel('Живой Север', rowItems(deeds.map(d => ({
+    title: d.text, detail: 'Игровой час ' + d.tick + (d.glory ? ' · Слава +' + d.glory : ''), art: 'journal',
+  }))), 'journal') : '';
   const events = (record.events ?? record.deeds ?? []).slice(0, 40);
   return '<div class="stack"><div>' + link('К летописи', 'sagas/chronicle') + '</div><div class="grid-2"><div class="stack">' +
     panel(name, '<p class="muted">' + esc(worldName(record)) + ' · сезон ' + record.season + ' · завершён</p>' + facts(stats()) +
       (publishable ? '<div>' + link('Поделиться сагой', archiveLink(record, 'share'), 'primary') + '</div>' :
         empty('Приватность профиля закрывает публикацию карточки.')), 'crown') +
-    panel('Главные события', events.length ? rowItems(events.map((event) => ({ title: event.text,
+    achievements + north + panel('Главные события', events.length ? rowItems(events.map((event) => ({ title: event.text,
       detail: Number.isSafeInteger(event.tick) ? 'Игровой час ' + event.tick : '', art: 'journal' }))) :
       empty('События этого сезона не попали в архив.'), 'journal') + '</div><div class="stack">' +
     panel('Итоговая карта', map ? '<img class="saga-map" alt="Разведанные окрестности владений" src="' + map +
@@ -282,6 +293,14 @@ const articles = [
   ...Object.entries(gods).map(([id, item]) => ({ id, title: item.label, section: 'Пантеон', art: 'gods',
     detail: item.rite + ' · ' + ruleCost({ [item.material]: item.amount }) + ' · благосклонность ' + item.favour +
       ' · базовая длительность ' + item.duration + ' и восстановление ' + item.cooldown + ' игровых часов. ' + item.effect })),
+  { id: 'north-meeting', title: 'Как встретить соседей', section: 'Живой Север', art: 'map',
+    detail: 'Первая высадка проходит на учебной карте. В публичном мире отправьте разведчиков за туман войны. Откройте найденное поселение или раздел «Дипломатия». Отметка «ИИ» отличает независимый клан от другого игрока. Соседи меняют запасы, интересы и цели даже в ваше отсутствие.' },
+  { id: 'north-trade', title: 'Обмен и поручения', section: 'Живой Север', art: 'resource',
+    detail: 'Узнайте, что нужно соседу и что он предлагает. Местный обмен с ИИ возможен до открытия рынка. Ограничения на торговлю с игроками сохраняются. Проверьте цену, срок и результат перед подтверждением. Взятое поручение нужно выполнить вовремя.' },
+  { id: 'north-talk', title: 'Отношения и споры', section: 'Живой Север', art: 'journal',
+    detail: 'Отношение к вам меняется от −100 до +100. Доверие зависит от выполненных обещаний. Спор за землю повышает напряжённость даже у друзей. Откройте «Переговоры» и изучите мирные варианты. В «Сведениях» видны причины последних изменений, в «Военных действиях» — условия конфликта.' },
+  { id: 'north-raid', title: 'Предупреждения и защита', section: 'Живой Север', art: 'army',
+    detail: 'Защита от игроков и защита от первого набега ИИ действуют отдельно. В первые 24 игровых часа возможны встречи и поручения. До первого набега придёт предупреждение. Время на ответ указано в реальных часах и минутах. В «Дипломатии» откройте «В ваше отсутствие» и решите, как встречать угрозы без вас.' },
   { id: 'movement', title: 'Маршрут и игровое время', section: 'Механики', art: 'map',
     detail: 'Основной переход длится ' + STEP / 60_000 + ' минут при обычной скорости. За игровой час проходит ' + HOUR / STEP +
       ' переходов. Дороги, переправы и занятые проходы меняют срок. Перед подтверждением карта показывает маршрут и ожидаемое прибытие.' },

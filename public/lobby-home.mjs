@@ -143,12 +143,30 @@ export function eventPriority({ kind, text }) {
   return kind === 'diplomacy' ? 6 : 7;
 }
 
+function activeWarnings(north, now) {
+  return [...new Map((north?.urgent ?? []).filter(e => !e.deadline || e.deadline > now)
+    .map(e => [e.id, e])).values()];
+}
+
+function northLink(w, id, k) {
+  return w.play + '&north=' + encodeURIComponent(id) + (Number.isInteger(k) ? '&tile=' + k : '');
+}
+
+function warnings(w, now, details = false) {
+  return activeWarnings(w.player.north, now).map(event =>
+    `<a class="event-row critical" href="${esc(northLink(w, event.id, event.k))}" data-warning>
+      <span><strong>${esc(event.title)}</strong>${details ? `<small>${esc(event.body)}</small>` : ''}
+      ${event.deadline ? `<small>На ответ · ${clock(event.deadline, now)}</small>` : ''}</span>${sign('chevron')}</a>`
+  ).join('');
+}
+
 function dispatches(w, all = false) {
   const p = w.player;
   const recent = new Set(p.recent);
   const items = all ? p.events : p.events.filter(e => recent.has(e.id))
     .sort((a,b) => eventPriority(a) - eventPriority(b)).slice(0, 3);
   const target = e => {
+    if (e.north) return northLink(w, e.north, e.canLocate ? e.k : undefined);
     if (e.canLocate) return w.play + '&tile=' + e.k;
     if (e.kind === 'diplomacy') return w.play + '&pane=diplomacy';
     const rank = eventPriority(e);
@@ -191,12 +209,16 @@ function chores(w, now) {
   const town = queues.length ? w.play + '&city=' + queues[0].k + '&tab=construction' :
     sorted[0]?.tab === 'army' ? recruit : build;
   const blocked = sorted.filter(item => item.blocked);
+  const north = w.player.north;
   return `<section class="folio chores"><h2>${sign('orders')}Поручения</h2>
+    ${warnings(w, now)}
     <div class="seal-row">
       ${stat('army','Свободные дружины',units.length,unit)}
       ${stat('time','Свободные очереди',queues.length,town)}
       <a class="button" href="#${esc(scoped('realm/overview',w.id))}">К королевству ${sign('arrow')}</a>
     </div>
+    ${north ? `<a class="order-row" href="${esc(w.play)}&amp;pane=diplomacy">
+      <span>Соседи · ${esc(north.contacts)}</span><span>Королевства ИИ · ${esc(north.crowns)}</span>${sign('chevron')}</a>` : ''}
     ${blocked.length ? '<p class="critical">Заказы приостановлены · ' + blocked.length + '</p>' : ''}
     ${sorted.slice(0,3).map(o => `<a class="order-row" href="${esc(w.play)}&amp;city=${o.city}&amp;tab=${esc(o.tab)}">
       <span>${esc(o.name)} · ${esc(o.label)}</span>
@@ -252,7 +274,7 @@ export function renderHome(tab, { catalogue: data }, context) {
   const w = data.resume;
   if (tab === 'events' && w?.player?.events) return `<section class="panel stack">
     <div class="split"><h1 id="page-title" tabindex="-1">События · ${esc(w.title)}</h1>
-    <a class="button" href="#continue">К сводке</a></div>${dispatches(w,true)}</section>`;
+    <a class="button" href="#continue">К сводке</a></div>${warnings(w, data.now, true)}${dispatches(w,true)}</section>`;
   if (w?.player) return reign(data, context.realmNav);
   if (data.lastSaga) return finale(data, data.lastSaga);
   const landing = context.landing;

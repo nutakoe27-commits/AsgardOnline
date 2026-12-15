@@ -364,6 +364,8 @@ function refreshTimers() {
   if (!catalogue || document.hidden) return;
   const now = catalogue.now + performance.now() - fetchedAt;
   for (const node of $('surface').querySelectorAll('[data-until]')) {
+    const warning = node.closest('[data-warning]');
+    if (warning && Number(node.dataset.until) <= now) warning.hidden = true;
     const text = remaining(Number(node.dataset.until) - now);
     if (text !== node.textContent) node.textContent = text;
   }

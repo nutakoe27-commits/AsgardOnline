@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { worldTitle } from './crm/world.mjs';
+import { worldCrowns, worldTitle } from './crm/world.mjs';
 import { problem } from './hall-store.mjs';
 import { kingdomService } from './kingdom-store.mjs';
 import { HOUR } from './public/league-map.mjs';
@@ -33,6 +33,13 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
       admissions INTEGER NOT NULL CHECK(admissions IN (0,1))
     );
   `);
+  // Keep the seven-column registry usable by pre-upgrade staff tools. A missing
+  // companion row means the default for the next new season. Existing checkpoint
+  // contents, including games without Living North, are never rewritten here.
+  db.exec(`CREATE TABLE IF NOT EXISTS kingdom_public_north (
+    world TEXT PRIMARY KEY REFERENCES kingdom_public_worlds(id) ON DELETE CASCADE,
+    crowns INTEGER NOT NULL CHECK(typeof(crowns)='integer' AND crowns BETWEEN 0 AND 16)
+  )`);
   const visits = db.prepare('SELECT world,season,visited,seen FROM lobby_world_visits WHERE actor=? ORDER BY visited DESC,rowid DESC');
   // Two entries can share a millisecond. A new rowid breaks the tie, while
   // a polling acknowledgement never promotes another already-open tab.
@@ -45,7 +52,9 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
   const unbook = db.prepare('DELETE FROM lobby_preorders WHERE actor=? AND world=? AND season=?');
   const services = new Map(publicWorlds.map((options) => [options.id, kingdomService(db, clock, options.step,
     { ...options, startsAt: initialEpoch(origins[options.id]) })]));
-  const definitions = db.prepare('SELECT * FROM kingdom_public_worlds ORDER BY starts_at,id');
+  const definitions = db.prepare(`SELECT w.*, n.crowns FROM kingdom_public_worlds w
+    LEFT JOIN kingdom_public_north n ON n.world=w.id ORDER BY w.starts_at,w.id`);
+  const insertNorth = db.prepare('INSERT INTO kingdom_public_north (world,crowns) VALUES (?,?)');
   const insertWorld = db.prepare('INSERT INTO kingdom_public_worlds VALUES (?,?,?,?,?,?,?)');
   const updateWorld = db.prepare('UPDATE kingdom_public_worlds SET title=?, name_key=?, admissions=? WHERE id=?');
   const managed = new Map();
@@ -56,9 +65,9 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
   const matches = new Map();
   const archived = db.prepare('SELECT 1 FROM kingdom_world_history WHERE world=? AND season=1');
 
-  function managedService({ id, title, speed, starts_at: startsAt, seed, admissions }) {
+  function managedService({ id, title, speed, starts_at: startsAt, seed, admissions, crowns }) {
     return kingdomService(db, clock, HOUR / speed, { id, title, mode: speed > 1 ? 'swift' : 'classic',
-      startsAt, seed, admissions: Boolean(admissions), arrival: true, scaledArrival: true });
+      startsAt, seed, crowns: crowns ?? worldCrowns(), admissions: Boolean(admissions), arrival: true, scaledArrival: true });
   }
 
   function titleKey(title, except) {
@@ -89,10 +98,11 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
     const nameKey = titleKey(title);
     const row = { id: 'kingdom-' + randomUUID(), title, name_key: nameKey,
       speed: settings.speed, starts_at: settings.startsAt ?? now, seed: randomInt(0x1_0000_0000),
-      admissions: Number(settings.admissions) };
+      admissions: Number(settings.admissions), crowns: worldCrowns(settings.crowns) };
     const game = managedService(row);
     recordChange(() => {
       insertWorld.run(row.id, row.title, row.name_key, row.speed, row.starts_at, row.seed, row.admissions);
+      insertNorth.run(row.id, row.crowns);
       recordLaunch(row.id, now);
     });
     managed.set(row.id, row);
