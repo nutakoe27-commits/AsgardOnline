@@ -36,7 +36,7 @@ a, button { -webkit-tap-highlight-color: #315e5c25; touch-action: manipulation; 
 .folio h2 > .lobby-sign, .folio h3 > .lobby-sign { width: 1.29em; height: 1.29em; margin-right: .38em; vertical-align: -.31em; }
 .folio :is(a,button):focus-visible, .mast :focus-visible { outline: 3px solid #18535a; outline-offset: 2px; }
 .home {
-  width: var(--page); margin: auto; line-height: 1.36; font-size: clamp(1.01rem,1.13vw,1.35rem);
+  width: min(100%, var(--page)); margin: auto; line-height: 1.36; font-size: clamp(1.01rem,1.13vw,1.35rem);
   overflow-wrap: anywhere;
 }
 .home h1 { font-size: clamp(3rem,3.98vw,4.6rem); line-height: 1.04; letter-spacing: -.033em; text-wrap: balance; }
@@ -76,4 +76,230 @@ a, button { -webkit-tap-highlight-color: #315e5c25; touch-action: manipulation; 
   .folio { border-radius: 12px; }
   .home h1 { font-size: clamp(2.12rem,7.8vw,3rem); }
   .kicker { font-size: .68rem; letter-spacing: .114em; }
+}
+
+/* The guest, returning student and unlanded ruler each get one invitation. */
+[data-home] main { max-width: none; padding: 0 0 max(24px,env(safe-area-inset-bottom)); }
+.seaside {
+  display: grid; grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr);
+  grid-template-rows: auto auto; align-content: center;
+  width: min(91%, 1600px); min-height: calc(96svh - var(--head));
+  padding: clamp(36px,6vh,86px) 0; gap: 1.6em 1em;
+}
+.seaside .overture { align-self: end; }
+.seaside .overture h1 { font-size: clamp(3rem,4.52vw,5.3rem); }
+.seaside .overture h1 + p { max-width: 33em; line-height: 1.5; margin-top: 1em; }
+.fjord { width: 106%; max-width: none; justify-self: end; height: auto; grid-area: 1/2/3/3; align-self: center; pointer-events: none; }
+.lesson-intro { align-self: start; border-top: 1px solid var(--trim); padding-top: 1.25em; max-width: 34em; }
+.lesson-intro h2 { font-size: clamp(1.76rem,2.1vw,2.6rem); margin-bottom: .36em; }
+.lesson-intro h2 .lobby-sign { width: 1em; height: 1em; color: var(--brass); vertical-align: -.1em; margin-right: .25em; }
+.lesson-intro p { line-height: 1.54; }
+.boarding, .byways { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.24em; }
+.boarding { margin-top: 1.3em; }
+.boarding .button.primary { min-height: 55px; font-size: 1.09em; padding-inline: 1.6em; }
+.byways { margin-top: .66em; font-size: .86em; }
+.home .chapter { font-size: .98em; font-weight: 650; color: var(--teal); margin-bottom: .35em; }
+.learning progress { margin: .7em 0 1.2em; }
+.last-done { margin-bottom: .6em; font-size: .9em; }
+.last-done .lobby-sign, .protection .lobby-sign { margin-right: .42em; }
+.learning summary { cursor: pointer; min-height: 44px; padding: .6em 0; color: var(--muted); font-weight: 580; }
+.learning details { font-size: .91em; margin-top: .5em; }
+.protection { margin-top: .6em; }
+.seal-row { display: flex; flex-wrap: wrap; align-items: center; gap: .55em 1em; }
+.sigil { display: flex; gap: .76em; align-items: center; text-decoration: none; color: var(--ink); min-width: 0; min-height: 44px; }
+.sigil span { font-size: .86em; font-weight: 450; display: grid; gap: .16em; min-width: 0; }
+.sigil strong { font: bold 1.45em/1.14 var(--rubric); font-variant-numeric: lining-nums; }
+.sigil .lobby-sign { width: 2em; height: 2em; }
+a.sigil:hover span, .tidings h2 a:hover { text-decoration: underline; text-underline-offset: .17em; }
+:is(.founder, .saga-end) .seal-row { justify-content: space-between; margin-block: 1.2em; }
+.founder .sigil { gap: .38em; }
+.founder .sigil .lobby-sign { width: 1.44em; height: 1.44em; }
+.saga-end {
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--gutter);
+  width: min(90%,1500px); padding: 6vh 0;
+}
+.saga-end .overture { grid-column: 1 / -1; }
+.fin, .next-saga { display: grid; align-content: center; gap: .6em; padding: 2em; }
+.fin img { width: 42%; height: auto; justify-self: center; }
+
+/* Active kingdom. Keep DOM order for the narrow layout and keyboard navigation. */
+.reign {
+  display: grid; grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+  grid-template-areas: 'intro season' 'hearth season' 'news shortcuts' 'work shortcuts';
+  position: relative; gap: var(--gutter);
+  padding: clamp(32px,3vw,60px) 0 0 min(11.5vw,210px);
+}
+.reign::before {
+  content: ''; pointer-events: none; position: absolute;
+  top: clamp(32px,3vw,60px); left: max(-2vw, -40px); width: min(13.4vw,245px); aspect-ratio: 224/600;
+  background: url('/art/lobby-wyrm.svg') top left / contain no-repeat; opacity: .53;
+}
+.reign .overture { grid-area: intro; padding: .07em .7em .4em; }
+.reign .overture h1 + p, .saga-end .overture h1 + p { margin-top: .55em; font-size: 1.02em; }
+.hearth {
+  grid-area: hearth; padding: .92em; display: grid; column-gap: 1em;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: center;
+}
+.hearth img { grid-area: 1/1/3/2; width: 100%; height: auto; align-self: end; }
+.clan { position: relative; padding-left: 1em; }
+.clan::before { content: ''; position: absolute; left: -.85em; top: .44em; bottom: -.37em; border-left: 1px solid var(--trim); }
+.clan p { font-size: .94em; }
+.clan p:first-child { color: #236357; font-weight: 550; }
+.clan h2 { font-size: clamp(2.07rem,2.45vw,2.85rem); line-height: 1.22; margin-bottom: .08em; }
+.clan .seal-row { margin-top: .58em; column-gap: 2em; }
+.clan .sigil { gap: .83em; }
+.sail { display: grid; grid-template-columns: 1.52fr 1fr; gap: 1em; margin-top: 1em; }
+.sail .button { padding-inline: .33em; }
+.sail .button:not(.primary) { font-size: .91em; }
+.almanac {
+  grid-area: season; margin: clamp(30px,4vw,90px) 0 1em .6em; display: flex; gap: .64em;
+  flex-direction: column; justify-content: center; padding: 1.35em 1.65em;
+  border-radius: 17px 11px; position: relative;
+}
+.season-title { display: flex; align-items: flex-start; gap: 1em; }
+.season-title .lobby-sign { width: 2.32em; height: 2.32em; }
+.season-title p { margin-top: .38em; }
+.day-count { font: bold 1.47em/1.08 var(--rubric); color: var(--muted); margin: .12em 0 0 .45em; }
+.day-count strong { font-size: 2.18em; color: var(--ink); }
+.almanac .seal-row { margin-top: .7em; padding-block: 1.14em .75em; border-top: 1px solid var(--fine); justify-content: space-between; }
+.almanac .sigil { align-items: start; gap: .58em; }
+.almanac .sigil strong, .chores .sigil strong { font-size: 1.66em; }
+.tidings { grid-area: news; min-height: 6.76em; padding-block: .9em; }
+.tidings.still { background: url('/art/lobby-hills.svg') right .36em bottom / 40% auto no-repeat, #fff8ea80; }
+.tidings.still p { max-width: 64%; }
+.tidings h2 a { display: inline-flex; gap: .4em; align-items: center; color: inherit; text-decoration: none; min-height: 44px; }
+.tidings h2 span {
+  font: 660 .62em/1.24 system-ui,sans-serif; text-align: center; padding: .14em .5em;
+  border-radius: 7px; background: #fae3b2; border: 1px solid #c29957;
+}
+.tidings p { margin-top: .4em; font-size: .93em; }
+.chores { grid-area: work; padding-block: .71em; }
+.chores .seal-row { margin: .62em 0 .1em; justify-content: space-between; }
+.chores .button { font-size: .94em; padding-inline: 1em; }
+.news-list { padding: 0; list-style-type: none; }
+.news-list li + li { margin: 0; }
+.event-row, .order-row {
+  display: flex; justify-content: space-between; align-items: center; min-height: 44px; gap: .62em;
+  text-decoration: none; color: var(--ink); border-top: 1px solid var(--fine); padding: .5em .18em;
+  font-size: .92em;
+}
+.event-row small { display: block; }
+.critical, .home p.critical { color: var(--danger); }
+.order-row span:first-child { flex: 1; }
+.order-row span + span { max-width: 49%; }
+.event-row:hover, .order-row:hover { background-color: var(--pale); }
+.shortcuts { grid-area: shortcuts; padding: .68em; }
+.shortcuts h2 { margin: 0 0 .76em .44em; display: flex; align-items: center; }
+.shortcuts > div { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .85em .62em; }
+.shortcuts a {
+  display: flex; align-items: center; gap: .35em; padding: .64em .42em; min-height: 4.12em;
+  border-radius: 9px; text-decoration: none; border: 1px solid var(--trim);
+  font-size: .84em; color: var(--ink); line-height: 1.22;
+}
+.shortcuts a:hover { background: #f2e7d0; border-color: var(--gold); }
+.shortcuts a:active { background: var(--selected); }
+.shortcuts a .lobby-sign:first-child { width: 1.91em; height: 1.91em; }
+.shortcuts .sign-chevron { width: .89em; height: 1em; margin-left: auto; }
+@media (max-width: 1510px) {
+  .shortcuts .sign-chevron { display: none; }
+  .reign { padding-left: 8.6vw; }
+  .reign::before { width: 10.1vw; }
+  .shortcuts a { gap: .36em; }
+  .shortcuts a .lobby-sign:first-child { width: 1.78em; height: 1.78em; }
+  .sail { gap: .55em; }
+}
+@media (max-width: 1290px) {
+  .reign { padding-left: 0; }
+  .reign::before { display: none; }
+  .hearth { grid-template-columns: minmax(0, .7fr) minmax(0, 2fr); gap: .55em; }
+  .sail { margin-top: .5em; }
+  .clan .seal-row { gap: .68em; }
+  .clan::before { left: -.17em; }
+  .almanac { padding: 1.05em; margin: 1em 0 0; }
+  .shortcuts .sign-chevron { display: none; }
+  .chores .sigil, .almanac .sigil { gap: .4em; }
+  .reign .overture { padding-inline: .1em; }
+}
+@media (max-width: 1100px) {
+  .shortcuts > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .chores .seal-row { display: grid; grid-template-columns: 1fr 1fr; }
+  .chores .button { grid-column: 1/-1; }
+  .sail { grid-column: 1/-1; }
+  .hearth img { grid-area: 1/1; align-self: center; }
+  .almanac .seal-row { display: grid; grid-template-columns: repeat(3,1fr); }
+  .almanac .sigil { display: block; }
+  .seaside { width: 94%; }
+  .seaside .overture h1 { font-size: 3rem; }
+  .seaside .kicker { font-size: .66em; }
+  .boarding { gap: 6px 12px; }
+}
+@media (max-width: 850px) {
+  [data-home] main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .reign, .saga-end, .seaside { display: flex; flex-direction: column; padding: 24px 0 0; gap: 12px; }
+  .seaside, .saga-end, .reign { max-width: 620px; width: min(100%, var(--page)); margin: auto; }
+  .seaside .overture { align-self: center; text-align: center; }
+  .seaside .kicker, .seaside .overture h1 + p, .reign .overture h1 + p, .reign .kicker { display: none; }
+  .seaside .overture h1 { font-size: clamp(2.16rem,7.8vw,3rem); }
+  .seaside { min-height: 0; align-items: center; }
+  .seaside .lesson-intro { max-width: none; width: 100%; padding: 0 .3em; border: none; }
+  .fjord { align-self: center; width: 100%; max-height: clamp(150px,28svh,325px); object-fit: contain; }
+  .learning .fjord, .founder .fjord { max-height: clamp(102px,21svh,225px); }
+  .lesson-intro p { line-height: 1.41; }
+  .boarding .button.primary { width: 100%; padding-inline: .43em; min-height: 50px; }
+  .boarding, .byways { justify-content: center; gap: 0 1.2em; }
+  .boarding { margin-top: .82em; }
+  .boarding small { padding-top: 6px; }
+  .byways { margin-top: .21em; font-size: .92em; }
+  .first .byways .login-again { display: none; }
+  .lesson-intro h2 { font-size: 1.78rem; }
+  .founder .seal-row { display: grid; grid-template-columns: 1fr 1fr; margin: .5em 0; }
+  .founder .sigil { gap: .66em; }
+  .fin, .next-saga { padding: 1em; }
+  .saga-end .kicker { display: none; }
+  .hearth { grid-template-columns: 1fr 2fr; }
+  .reign .overture h1 { font-size: 1.85rem; text-align: center; }
+  .reign .clan h2 { font-size: 1.7rem; }
+  .clan p { font-size: .9rem; }
+  .sigil .lobby-sign { width: 1.72em; height: 1.72em; }
+  .sail { grid-template-columns: 1.38fr 1fr; }
+  .sail .button { font-size: .96rem; }
+  .home .sail .button:not(.primary) { font-size: .94rem; }
+  .tidings { min-height: 0; }
+  .tidings.still { padding-right: 21%; background-size: 27% auto; }
+  .tidings.still p { max-width: none; }
+  .shortcuts { padding: 1em; }
+  .shortcuts h2 { margin-left: 0; }
+  .shortcuts .sign-chevron { display: inline-block; }
+  .shortcuts a { padding-inline: .65em; font-size: .94em; gap: .62em; }
+  .almanac { margin: 0; }
+  .almanac .sigil { display: flex; }
+  .day-count { margin: 0; font-size: 1.28em; }
+  .day-count strong { font-size: 1.8em; }
+}
+@media (max-width: 520px) {
+  .clan .seal-row { gap: 5px 12px; }
+  .clan .sigil { gap: 4px; min-height: 32px; }
+  .clan .sigil .lobby-sign { width: 1.35em; height: 1.35em; }
+  .clan .sigil span { font-size: .8em; }
+  .clan .sigil strong { font-size: 1.16em; }
+  .hearth { grid-template-columns: minmax(0, .7fr) minmax(0, 1.65fr); }
+  .clan { padding-left: .55em; }
+  .clan p:first-child { font-size: .78rem; }
+  .sail .lobby-sign:not(.sign-play), .shortcuts .sign-chevron { display: none; }
+  .almanac .sigil { display: block; }
+  .almanac .seal-row { padding-block: .8em 0; }
+  .chores .sigil { gap: .32em; }
+  .chores .sigil span { font-size: .83em; }
+  .tidings.still { background-image: none; padding-right: 1em; }
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  .seaside { display: grid; grid-template-columns: 1fr 36%; max-width: none; padding-top: 14px; }
+  .seaside .overture h1 { font-size: 1.71rem; }
+  .seaside h1 br { display: none; }
+  .seaside .overture, .seaside .boarding, .seaside .byways { text-align: left; justify-content: start; }
+  .seaside .fjord { max-height: 48vh; align-self: start; }
+  .seaside .lesson-intro { padding-top: 0; border: 0; }
+  .seaside .overture h1 + p, .seaside .kicker { display: none; }
+  .seaside .lesson-intro p { font-size: .9rem; }
+  .boarding .button.primary { min-height: 44px; }
 }

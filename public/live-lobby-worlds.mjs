@@ -1,4 +1,4 @@
-import { companies } from './kingdom-war.mjs';
+import { renderHome } from './lobby-home.mjs';
 import { date, esc, externalLink, facts, icon, link, remaining, badge, table, scoped } from './live-lobby-view.mjs';
 
 const modes = { classic: 'Классический сезон', swift: 'Ускоренный сезон', private: 'Матч с друзьями' };
@@ -10,87 +10,6 @@ const open = (world) => externalLink(world.player ? 'Продолжить игр
 const ruleValues = { fame: 'Слава', straits: 'Контроль проливов', capitals: 'Захват столиц', teams: 'Два альянса',
   open: 'Свободные договоры', off: 'Отключено', myth: 'Пантеон', classic: 'Основной атлас', coast: 'Побережье',
   archipelago: 'Архипелаг', valleys: 'Речные долины', small: 'Малая карта', medium: 'Средняя карта', large: 'Большая карта' };
-
-function queueLink(world, command) {
-  return externalLink('К заказу', world.play + '&city=' + command.city + '&tab=' + encodeURIComponent(command.tab));
-}
-
-function visibleLink(world, entry) {
-  return world.engine === 'kingdom' && entry.canLocate ? world.play + '&tile=' + entry.k : '';
-}
-
-function eventList(world, events, blank) {
-  if (!events.length) return '<p class="muted">' + esc(blank) + '</p>';
-  const content = events.map((entry) => {
-    const symbol = ['war', 'battle', 'blocked'].includes(entry.kind) ? 'alert' : entry.kind === 'completion' ? 'building' : 'journal';
-    const target = visibleLink(world, entry);
-    const text = icon(symbol) + '<span><strong>' + esc(entry.text) + '</strong><small>Игровой час ' + (entry.tick + 1) + '</small></span>';
-    return target ? '<li><a class="event-row" href="' + esc(target) + '">' + text + icon('chevron') + '</a></li>' :
-      '<li><div class="event-row">' + text + '</div></li>';
-  }).join('');
-  return '<ul class="event-list">' + content + '</ul>';
-}
-
-function landscape(world) {
-  const tiles = world.player?.preview?.tiles ?? [];
-  if (!tiles.length) return '<div class="resume-map art-fjord" role="img" aria-label="Иллюстрация мира"></div>';
-  return '<div class="resume-map live-preview" role="img" aria-label="Окрестности столицы"><div>' + tiles.map(({ x, y, ground }) =>
-    '<i class="tile-' + esc(ground.toLowerCase()) + '" style="--x:' + Number(x) + ';--y:' + Number(y) + '"></i>').join('') +
-    '</div><span>' + esc(world.player.name) + '</span></div>';
-}
-
-function arrivalBadge(arrival) {
-  if (!arrival || !arrival.protectedUntil && !arrival.boostPercent && !arrival.finale) return '';
-  return badge(arrival.finale ? 'Участник финала' : arrival.protectedUntil ? 'Прибывший клан' : 'Догоняющее развитие', 'good');
-}
-
-function renderContinue(tab, { catalogue: data }, context) {
-  const world = data.resume;
-  if (!data.account) return '<section class="panel stack welcome"><h2>Войдите в Асгард</h2><p>Здесь появятся ваши миры, приказы и события с последнего визита.</p>' +
-    '<div class="toolbar">' + link('Войти', 'account/login', 'primary') + link('Выбрать мир', 'worlds/open') +
-    externalLink('Открыть тренировку', '/kingdom') + '</div></section>';
-  if (!world) return '<section class="panel stack welcome"><h2>У вас пока нет активного королевства</h2>' +
-    '<p>Займите место в открытом мире или посмотрите, когда начнётся новый сезон.</p><div class="toolbar">' +
-    link('Открытые миры', 'worlds/open', 'primary') + link('Скоро открытие', 'worlds/upcoming') + link('Мои саги', 'sagas/chronicle') + '</div></section>';
-
-  const player = world.player;
-  const dayLength = 86_400_000 / (world.speed || 1);
-  const days = world.entry?.totalDays ?? Math.max(1, Math.round((world.end - world.start) / dayLength));
-  const day = world.entry?.day ?? Math.max(1, Math.min(days, 1 + Math.floor((data.now - world.start) / dayLength)));
-  const stats = player.stats;
-  const title = world.mode === 'private' ? 'До конца матча' : 'До конца сезона';
-  if (tab === 'events') return '<section class="panel stack"><div class="split"><h2>События · ' + esc(world.title) + '</h2>' +
-    link('К сводке', 'continue') + '</div>' + eventList(world, player.events ?? [], 'В журнале пока нет записей.') + '</section>';
-  const activity = player.events ? '<section class="panel stack activity"><div class="split"><h2>С прошлого визита ' +
-    badge(String(player.newEvents)) + '</h2>' + link('Все события', 'continue/events') + '</div>' +
-    eventList(world, player.events.filter((entry) => player.recent?.includes(entry.id)).slice(0, 5), 'С прошлого визита новых событий нет.') +
-    (player.threats.length ? '<h3>Военные сообщения</h3>' + eventList(world, player.threats.slice(0, 2), '') : '') +
-    '</section>' : '<section class="panel stack"><h2>Журнал сезона</h2><p>Откройте карту, чтобы посмотреть события этой лиги.</p>' + open(world) + '</section>';
-  const actions = world.engine === 'kingdom' ? '<section class="panel stack realm-shortcuts"><div><h2>Управление королевством</h2>' +
-    '<p class="muted">' + esc(world.title) + '</p></div><ul>' + context.realmNav.slice(1).map(([id, title, art]) =>
-      '<li><a href="#' + esc(scoped(id, world.id)) + '">' + icon(art) + '<span>' + esc(title) + '</span>' + icon('chevron') + '</a></li>').join('') +
-    '</ul></section>' : '';
-  const work = player.orders ? '<section class="panel stack"><div class="split"><h2>Поручения</h2>' +
-    link('К королевству', scoped('realm/construction', world.id)) + '</div>' +
-    facts([['Свободные дружины', player.freeUnits.length], ['Свободные очереди', player.freeQueues.length]]) +
-    (player.freeUnits.length ? '<div class="toolbar">' + player.freeUnits.slice(0, 4).map((unit) =>
-      externalLink(unit.name || companies[unit.kind]?.label || 'Дружина', world.play + '&unit=' + encodeURIComponent(unit.id))).join('') + '</div>' : '') +
-    (player.orders.length ? table(['Заказ', 'Владение', 'Срок', 'Карта'], player.orders.slice(0, 5).map((entry) =>
-      [esc(entry.label), esc(entry.name), esc(entry.blocked || (entry.eta ? remaining(entry.eta - data.now) : 'Ожидает')), queueLink(world, entry)]))
-      : '<p class="muted">Активных строительных заказов нет.</p>') + '</section>' : '';
-  return '<div class="continue-grid"><section class="panel resume">' + landscape(world) +
-    '<div class="resume-info"><p class="eyebrow">' + (world.visited ? 'Последний посещённый мир' : 'Активный мир') + '</p><h2>' +
-    esc(player.name) + '</h2><p class="muted">' + esc(world.title) + ' · сезон ' + world.season +
-    '<span class="phone-season">' + esc(title + ' · ' + remaining(world.end - data.now)) + '</span></p>' +
-    arrivalBadge(player.arrival) +
-    (player.title ? facts([['Титул', esc(player.title)], ...(player.rank ? [['Место в рейтинге', player.rank]] : [])]) : '') +
-    '<div class="toolbar">' + open(world) + link('Выбрать мир', 'worlds/mine') + '</div></div></section>' +
-    '<section class="panel stack season-card"><h2>Сезон в мире «' + esc(world.title) + '»</h2><p>' + esc(title) + ' ' +
-    remaining(world.end - data.now) + '</p>' + (world.mode !== 'private' ?
-      '<p class="season-day">' + day + ' <small>/ ' + days + '</small></p><progress value="' + day + '" max="' + days + '" aria-label="День сезона"></progress>' : '') +
-    (stats ? facts([['Поселения', stats.settlements], ['Дружины', stats.companies], ['Жители', stats.population]]) : '') +
-    '</section><div class="stack">' + activity + work + '</div>' + actions + '</div>';
-}
 
 function preregister(world, account) {
   if (world.admissions === false && !world.booked) return '<p>Запись на высадку закрыта владельцем мира.</p>';
@@ -202,7 +121,7 @@ function renderWorlds(tab, { catalogue: data, ranking, observed }) {
 
 export function worldPages() {
   return {
-    continue: { title: 'Продолжить игру', render: renderContinue },
+    continue: { title: 'Лобби', render: renderHome },
     worlds: { title: 'Миры', tabs: [['mine','Мои миры'],['open','Открытые миры'],['upcoming','Скоро открытие'],
       ['archive','Архив'],['legacy','Прежние лиги']],
       async load(api, tab, { catalogue }) {

@@ -1,8 +1,9 @@
-import { esc, externalLink, icon, link, scoped } from './live-lobby-view.mjs';
+import { remaining, esc, externalLink, icon, link, scoped } from './live-lobby-view.mjs';
 import { worldPages } from './live-lobby-worlds.mjs';
 import { friendsPage } from './live-lobby-friends.mjs';
 import { accountPages } from './live-lobby-account.mjs';
 import { bindRealmDevelopment, realmPages } from './live-lobby-realm.mjs';
+import { loadLanding, saveLanding, importGuestLanding } from './landing-save.mjs';
 import { applyCosmetics } from './lobby-preferences.mjs';
 
 const lobbyNav = [
@@ -18,6 +19,7 @@ const authModes = ['login', 'register'];
 const cataloguePath = '/api/lobby-world/catalogue';
 const $ = (id) => document.getElementById(id);
 let catalogue;
+let fetchedAt;
 let pendingRoute = 0;
 let pollTimer;
 let noticeTimer;
@@ -101,6 +103,7 @@ function navEntry([id, label, art], context, shortLabel) {
 
 function header(context) {
   const { id, page, tab, query, isRealm, world, details } = context;
+  document.documentElement.toggleAttribute('data-home', id === 'continue' && tab !== 'events');
   const items = isRealm ? realmNav : lobbyNav;
   const footer = isRealm ? link('Вернуться в лобби', 'continue') : catalogue.resume?.engine === 'kingdom' ?
     link('К управлению королевством', scoped('realm', catalogue.resume.id)) : link('Открытые миры', 'worlds/open');
@@ -126,7 +129,8 @@ function header(context) {
     '</span>' + switcher;
   $('account-chip').href = catalogue.account ? '#account' : '#account/login';
   $('account-chip').innerHTML = icon('home') + '<span>' + esc(catalogue.account?.name ?? 'Войти') + '</span>' + icon('chevron');
-  $('heading').innerHTML = '<div class="heading-line"><div><h1 id="page-title" tabindex="-1">' + esc(page.title) + '</h1></div>' +
+  $('heading').hidden = id === 'continue';
+  $('heading').innerHTML = id === 'continue' ? '' : '<div class="heading-line"><div><h1 id="page-title" tabindex="-1">' + esc(page.title) + '</h1></div>' +
     (isRealm && details?.player ? externalLink('К карте', context.map({ tile: query.get('tile'), unit: query.get('unit'),
       city: query.get('city'), tab: query.get('tab') })) : '') +
     '</div>' + (page.tabs ? '<nav class="tabs" aria-label="Вкладки раздела">' + page.tabs.map(([key, title]) =>
@@ -164,9 +168,12 @@ async function view({ refresh = false, focus = false, quiet = false } = {}) {
       const loaded = await api(cataloguePath);
       if (ticket !== pendingRoute) return;
       catalogue = loaded;
+      fetchedAt = performance.now();
       applyCosmetics(catalogue.appearance);
     }
     const context = realmContext(route);
+    if (['continue','book','guide'].includes(route.id)) context.landing = await loadLanding(catalogue);
+    if (ticket !== pendingRoute) return;
     currentContext = context;
     if (!quiet) header(context);
     const isPlaying = context.details?.player;
@@ -178,6 +185,10 @@ async function view({ refresh = false, focus = false, quiet = false } = {}) {
       link('К мирам','worlds/open','primary') + '</section>' :
       route.page.render(route.tab, data ?? { catalogue }, context);
     $('surface').innerHTML = html;
+    if (context.id === 'continue') {
+      document.title = ($('page-title')?.textContent.trim() || 'Лобби') + ' · Асгард Онлайн';
+      refreshTimers();
+    }
     bindRealmDevelopment($('surface'), data, context);
     if (context.isRealm) for (const anchor of $('surface').querySelectorAll('a[href^="#"]')) {
       const fragment = anchor.getAttribute('href').slice(1);
@@ -188,7 +199,7 @@ async function view({ refresh = false, focus = false, quiet = false } = {}) {
     }
     if (focus) {
       window.scrollTo(0,0);
-      $('page-title').focus({ preventScroll: true });
+      $('page-title')?.focus({ preventScroll: true });
     }
     if (!quiet) {
       const current = $('heading').querySelector('.tabs [aria-current]');
@@ -249,6 +260,7 @@ document.addEventListener('submit', async (event) => {
       if (!endpoint.startsWith('/api/')) throw Error('Действие недоступно.');
       const values = Object.fromEntries(new FormData(form));
       result = await api(endpoint, values);
+      if (endpoint === '/api/account/register') await importGuestLanding(result);
     }
     if (route !== pendingRoute) return;
     status(form.dataset.success || 'Сохранено.');
@@ -274,9 +286,35 @@ document.addEventListener('click', (event) => {
   if (target.matches('.skip')) { event.preventDefault(); $('main').focus(); }
   if (target.id === 'show-nav') $('navigation').showModal();
   if (target.matches('#navigation a')) $('navigation').close();
+  if (target.hasAttribute('data-skip-course') && !busy) skipCourse(target);
   if (target.hasAttribute('data-retry')) view({ refresh: true, focus: true });
 });
-window.addEventListener('hashchange', () => view({ focus: true }));
+async function skipCourse(button) {
+  busy = true;
+  button.disabled = true;
+  try {
+    // The catalogue is a summary. Reload the checkpoint before changing its
+    // status, otherwise skipping from the lobby would erase the training world.
+    const save = await loadLanding();
+    if (save.status !== 'completed') await saveLanding({ status: 'skipped' });
+    await view({ refresh: true, focus: true });
+  } catch (error) {
+    status(error.message, true);
+  } finally { busy = false; button.disabled = false; }
+}
+
+function refreshTimers() {
+  if (!catalogue || document.hidden) return;
+  const now = catalogue.now + performance.now() - fetchedAt;
+  for (const node of $('surface').querySelectorAll('[data-until]')) {
+    const text = remaining(Number(node.dataset.until) - now);
+    if (text !== node.textContent) node.textContent = text;
+  }
+}
+setInterval(refreshTimers, 15000);
+document.addEventListener('visibilitychange', refreshTimers);
+window.addEventListener('pageshow', event => { if (event.persisted) view({ refresh: true }); });
+window.addEventListener('hashchange', () => view({ focus: true, refresh: parseRoute().id === 'continue' && Boolean(catalogue) }));
 document.addEventListener('change', (event) => {
   if (event.target.id !== 'active-world' || !currentContext?.isRealm) return;
   const { id, tab } = currentContext;

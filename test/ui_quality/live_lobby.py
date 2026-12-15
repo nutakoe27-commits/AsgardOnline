@@ -34,8 +34,8 @@ def journey(browser, origin, clock, output, width, height):
         page.get_by_label("Имя игрока").fill(account)
         page.get_by_label("Пароль").fill("test-asgard-local-only")
         page.get_by_role("button", name="Создать аккаунт").click()
-        expect(page.get_by_role("heading", name="У вас пока нет активного королевства")).to_be_visible()
-        page.get_by_role("link", name="Открытые миры", exact=True).first.click()
+        expect(page.get_by_role("heading", name="Первая высадка")).to_be_visible()
+        page.get_by_role("link", name="Выбрать мир", exact=True).click()
         world_entry(page, "kingdom-midgard")
 
         advance(clock, 1)
