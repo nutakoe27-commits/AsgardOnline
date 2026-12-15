@@ -36,7 +36,7 @@ def benchmark(page):
     page.mouse.down()
     result=page.evaluate("""async()=>{
       const m=document.querySelector('#map'), box=m.getBoundingClientRect();
-      const gl=document.querySelector('#map-3d').getContext('webgl2');
+      const gl=document.querySelector('#map').atlas.gl();
       const ext=gl.getExtension('WEBGL_debug_renderer_info');
       const check=()=>m.atlas.metrics();
       let start,prev,base,first,now,dt=[];
@@ -55,7 +55,7 @@ def benchmark(page):
       const last=check(), frames=last.frames-base.frames;
       dt.sort((a,b)=>a-b);
       return {gpu:ext&&gl.getParameter(ext.UNMASKED_RENDERER_WEBGL),
-        quality:last.quality,visible:last.shown,frames,seconds:(now-first)/1000,
+        quality:last.quality,readback:last.readback,visible:last.shown,frames,seconds:(now-first)/1000,
         fps:+(1000*frames/(now-first)).toFixed(1),p95ms:+dt[Math.floor(.95*dt.length)].toFixed(1),
         pixels:[gl.drawingBufferWidth,gl.drawingBufferHeight],triangles:last.triangles,draws:last.calls};
     }""")
@@ -111,7 +111,7 @@ def run(browser, html, out, engine, w, h, dpr):
     p.reload()
     p.wait_for_function("document.querySelector('#map')?.atlas?.metrics()?.quality==='low'")
     assert not p.evaluate(atlas+'.metrics().animated')
-    loss=p.evaluate("""()=>{const ext=document.querySelector('#map-3d').getContext('webgl2')
+    loss=p.evaluate("""()=>{const ext=document.querySelector('#map').atlas.gl()
       .getExtension('WEBGL_lose_context');if(!ext)return false;ext.loseContext();return true}""")
     if loss:
         expect(p.locator('#map')).to_have_attribute('data-renderer','2d')
@@ -124,6 +124,39 @@ def run(browser, html, out, engine, w, h, dpr):
     assert not errors,errors
     p.close()
     return dict(engine=engine,version=browser.version,w=w,h=h,dpr=dpr,loss=loss,**stats)
+
+
+def presentation_failure(browser,html):
+    # Reproduce broken GL-to-compositor transfer while retaining valid GL pixels.
+    p=browser.new_page(offline=True,viewport={'width':390,'height':844},has_touch=True,is_mobile=True)
+    p.set_default_timeout(10000)
+    p.add_init_script("""{
+      const draw=CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage=function(src,...args){
+        if (this.canvas.width===8 && this.canvas.height===8 && src instanceof HTMLCanvasElement
+          && src.getContext('webgl2')) return;
+        return draw.call(this,src,...args);
+      };
+    }""")
+    p.goto(html.resolve().as_uri()+'?inspect3d=1')
+    p.wait_for_function("document.querySelector('#map')?.atlas?.metrics()?.readback")
+    for w,h in [(390,844),(740,390)]:
+        p.set_viewport_size(dict(width=w,height=h))
+        p.wait_for_function("""()=>{
+          const c=document.querySelector('#map-3d'),ctx=c.getContext('2d');
+          if (!ctx || c.width!==c.clientWidth || c.height!==c.clientHeight) return false;
+          const data=ctx.getImageData(0,0,c.width,c.height).data;
+          let lit=0,all=0;
+          for(let i=0;i<data.length;i+=4*373) {
+            all++;
+            if(data[i]+data[i+1]+data[i+2]>90)lit++;
+          }
+          return lit>all*.8;
+        }""")
+    select_mode(p,'2d')
+    select_mode(p,'3d')
+    assert p.evaluate("document.querySelector('#map').atlas.metrics().readback")
+    p.close()
 
 
 def main():
@@ -147,6 +180,7 @@ def main():
         for engine in (['chromium','webkit'] if args.webkit else ['chromium']):
             options={'executable_path':args.chromium,'args':['--enable-gpu','--use-angle=metal']} if engine=='chromium' else {}
             with getattr(pw,engine).launch(**options) as browser:
+                presentation_failure(browser,args.html)
                 for w,h,dpr in [(1440,900,2),(390,844,3),(360,780,3)]:
                     result=run(browser,args.html,args.output,engine,w,h,dpr)
                     print(json.dumps(result),flush=True)

@@ -4,7 +4,7 @@ import { region, formations } from './diorama-region.mjs';
 import { mistTexture } from './map-mist.mjs';
 import { drawAtlas } from './midgard-ink.mjs';
 
-export function createScene(chart,canvas,gl,fail) {
+export function createScene(chart,canvas,gl,fail,present) {
   const renderer=new T.WebGLRenderer({canvas,context:gl,alpha:false,antialias:true});
   const scene=new T.Scene();
   const parchment=new T.CanvasTexture(mistTexture());
@@ -41,6 +41,7 @@ export function createScene(chart,canvas,gl,fail) {
     companies.animate(now,frozen);
     if(companies.moving())renderer.shadowMap.needsUpdate=true;
     renderer.render(scene,camera);
+    present?.();
   }
   function tick(now){
     raf=0;
@@ -62,7 +63,7 @@ export function createScene(chart,canvas,gl,fail) {
     p=view();
     const {w,h,x,z,scale,cos,sin,level,spanX,spanZ}=p;
     const low=chart.quality==='low',high=chart.quality==='high';
-    const limit=compact.matches?(low?1:1.6):(low?1:2);
+    const limit=present?1:compact.matches?(low?1:1.6):(low?1:2);
     const nextRatio=Math.min(devicePixelRatio||1,limit,Math.sqrt((high?4200000:2600000)/(w*h)));
     if(ratio!==nextRatio || canvas.width!==Math.floor(w*ratio) || canvas.height!==Math.floor(h*ratio)){
       ratio=nextRatio;renderer.setPixelRatio(ratio);renderer.setSize(w,h,false);
@@ -163,8 +164,8 @@ export function createScene(chart,canvas,gl,fail) {
     }
     zoomFrame=requestAnimationFrame(step);
   }
-  return {draw,pick,point,pan,zoom,cancelZoom,stream,view,center:()=>nearestTile(chart.x/SQ,chart.y/SQ),
-    metrics:()=>({quality,season:chart.weather,ratio,calls:renderer.info.render.calls,
+  return {gl,draw,pick,point,pan,zoom,cancelZoom,stream,view,center:()=>nearestTile(chart.x/SQ,chart.y/SQ),
+    metrics:()=>({quality,readback:!!present,season:chart.weather,ratio,calls:renderer.info.render.calls,
       triangles:renderer.info.render.triangles,...renderer.info.memory,shown:current?.visible.length,
       frames:renderer.info.render.frame,zoom:chart.z,animated:!still()}),
     dispose(){
