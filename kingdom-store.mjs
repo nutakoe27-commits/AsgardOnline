@@ -1,3 +1,4 @@
+import { initNorth, landNorth, afterOrder, northPulse, northView, northOrder, northLobby, ratings } from './public/north-server.mjs';
 import { randomInt } from 'node:crypto';
 import { problem } from './hall-store.mjs';
 import { kingdomPersistence } from './kingdom-persistence.mjs';
@@ -112,6 +113,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
     const world = { ...newKingdomWorld(mapSeed, maxTicks / 4), season, revision, pulse: 0,
       ...(room && { rules: room.rules, rosterSize: room.memberIds.length }), ...(arrivals && { arrivals }),
       ...(scaledArrival && { scaledArrival }) };
+    if (!room) initNorth(world,step,options.crowns);
     for (const [index, member] of (room?.members ?? []).entries())
       foundHouse(world, member.player, index + 1, member.name);
     return world;
@@ -169,6 +171,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
       const saga = { name, title, glory, place, ...(finale && { finale }),
         deeds: house.progress?.deeds ?? [], relics: Object.values(house.relics ?? {}),
         victories: house.progress?.practice.battles ?? 0, stats: houseStats(world, house),
+        ...(world.north && {north:ratings(world,house)}),
         events: house.events, map: sagaMap(world, house) };
       saveSaga(world.season, house.id, JSON.stringify(saga));
     }
@@ -179,6 +182,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
       world.pulse++;
       if (world.pulse % marchStride === 0 && world.pulse * pulseMs <= duration) kingdomMarch(world);
       if (world.pulse % tickStride === 0 && world.pulse * pulseMs <= duration) kingdomTick(world, false);
+      if (world.north) northPulse(world);
       if (room) {
         const objectives = advanceMatchObjectives(world, Math.min(duration, world.pulse * pulseMs));
         if (objectives?.winner || world.pulse === maxPulses) finishKingdom(world, true);
@@ -329,6 +333,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
         ...(house.progress?.deeds && { progress: { ...house.progress, deeds: house.progress.deeds.map(locatable) } }) }, forecast,
       trade: marketView(world, actor, (k) => sight.has(k) && (!region || distance(k, region.center) <= region.radius), Boolean(options?.hub)),
       divineSight: divineSight(world, house), result: world.result,
+      ...(world.north && {north:northView(world,house,state.started,sight,region)}),
       ...(room && { match: matchOverview(world, actor, sight) }),
       rituals: Object.fromEntries(Object.keys(gods).map((kind) => [kind,
         world.rules?.mythology === false ? 'Мифология выключена правилами матча.' : ritualStatus(world, house, kind)])),
@@ -353,6 +358,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
 
   function settle(world, actor, { seat, name, arrival }) {
     const house = foundHouse(world, actor, seat, name, arrival);
+    landNorth(world,house,seat);
     world.nextSeat = seat + 1;
     if (world.arrivals) {
       house.lastActiveTick = world.tick;
@@ -363,7 +369,9 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
   function applyOrder(world, actor, command) {
     const house = world.houses[actor];
     expireArrivalEconomy(world, house);
-    kingdomOrder(world, actor, command);
+    if (command.action === 'north') northOrder(world,house,command);
+    else kingdomOrder(world, actor, command);
+    afterOrder(world,house);
     if (world.arrivals) house.lastActiveTick = world.tick;
   }
 
@@ -584,6 +592,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
     return { ...details, player: { name: world.cities[house.capital]?.name, title: titles[house.title].label,
       rank: rank || null, capital: house.capital, stats: houseStats(world, house), preview: { tiles: preview },
       ...(house.arrival && { arrival: describeArrival(state, stamp, house) }),
+      ...(world.north && {north:northLobby(world,house,state.started)}),
       politics: (world.wars ? Object.keys(world.wars) : []).filter((pair) => pair.split('/').includes(actor)).length,
       freeUnits: units.filter((unit) => !unit.orders.length && !unit.autoScout).map(({ id, kind, k, name }) => ({ id, kind, k, name })),
       freeQueues: cities.filter((city) => !city.occupiedBy && !city.queue.length).map(({ k, name }) => ({ k, name })),
@@ -611,7 +620,8 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
       return { id: house.id, name: world.cities[house.capital]?.name ?? house.id, title: titles[house.title].label,
         companies, glory, population, settlements };
     });
-    return { ...lobbyView(state, stamp), players };
+    return { ...lobbyView(state, stamp), players, ...(world.north && {north:{version:world.north.version,
+      crowns:world.north.rules.crowns, regions:Object.keys(world.north.regions).length, clans:Object.keys(world.north.clans).length}}) };
   }
 
   function setWorldSettings(settings) {

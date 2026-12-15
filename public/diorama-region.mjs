@@ -7,6 +7,7 @@ import { terrain, heightAt } from './diorama-ground.mjs';
 import { landmarks } from './diorama-villages.mjs';
 import { company } from './diorama-companies.mjs';
 import { props } from './diorama-props.mjs';
+import { northPiece } from './north-map.mjs';
 
 const biomes={Grassland:'meadow',Plains:'plain',Forest:'forest',Hill:'hill',Mountain:'mountain',
   Desert:'desert',Snow:'snow',Tundra:'snow',Coast:'shallow',Ocean:'ocean'};
@@ -14,11 +15,12 @@ const district=k=>Math.floor(row(k)/6)*256+Math.floor(col(k)/6);
 
 export function visualTile(t) {
   const k=t.k,kind=biomes[t.g] || 'meadow';
-  const site=t.c ? (t.c.capital?'capital':t.c.kind||'city') : t.work?.kind;
+  const north=t.north && northPiece(t);
+  const site=t.c ? (t.c.capital?'capital':t.c.kind||'city') : t.work?.kind ?? north?.site;
   return {k,col:col(k),row:row(k),x:east(k),z:south(k),kind,water:kind==='shallow'||kind==='ocean',
-    river:!!t.river,road:!!t.work?.road,bridge:!!t.bridge,deposit:site?null:t.n,site,
-    stacked:!!t.units?.length,owner:t.c?.owner??t.work?.owner??t.owner,
-    buildings:t.c?.buildings,construction:t.construction,marker:t.marker};
+    river:!!t.river,road:!!t.work?.road,bridge:!!t.bridge,deposit:site?null:t.n??north?.deposit,site,
+    stacked:!!t.units?.length,owner:t.c?.owner??t.work?.owner??(north?.site ? 2 : t.owner),
+    buildings:t.c?.buildings,construction:t.construction,marker:t.marker??north?.marker};
 }
 
 // A district owns its shared materials and instanced buffers. Do not dispose

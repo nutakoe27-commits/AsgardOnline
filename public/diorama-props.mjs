@@ -124,6 +124,29 @@ function stones({rock,box,high,snow}){
     rock(0x2a867f,.074,.134,.072,pose(0,.083,.044));
 }
 
+function barrow({round,box,snow,high}) {
+    // Turf mound, stone-lined entrance and a carved rune at the crest.
+    round(0x75614c,.31,.16,.28,pose(0,.01,0));
+    round(snow ? 0xf0f4eb : 0x7e9855,.30,.15,.26,pose(0,.053,0));
+    for (const side of [-1,1]) box(0x908676,.067,.145,.12,pose(side*.082,.075,.209));
+    box(0x312f30,.107,.116,.08,pose(0,.064,.218));
+    box(0xb7aa8e,.25,.055,.113,pose(0,.15,.209));
+    box(0x606a6b,.12,.233,.066,pose(0,.25,-.04,0,0,.12));
+    if (high) box(gold,.016,.083,.01,pose(-.005,.305,-.005,0,0,.12));
+}
+
+function ruins({box,rock,snow}) {
+    // Broken L-shaped curtain wall. The gaps remain open at strategic zoom.
+    for (let i=0;i<5;i++) {
+        const h=[.12,.21,.17,.34,.29][i];
+        box(0x827665,.103,h,.103,pose(i*.10-.2,h/2,-.14));
+        box(snow ? 0xe9f3f5 : 0xaca48f,.106,.039,.11,pose(i*.10-.2,h,-.14));
+    }
+    for (let i=0;i<3;i++) box(0x8c806f,.10,.26-.075*i,.095,pose(.20,.12-.037*i,i*.10-.04));
+    rock(0xbdb097,.116,.107,.11,pose(-.114,.012,.16));
+    rock(0x746e64,.08,.096,.134,pose(.014,.02,.089,.2,.4));
+}
+
 function wagon({box,rod,round,high}){
     box(bark,.43,.086,.222,pose(0,.115,0));
     box(oak,.40,.044,.243,pose(0,.17,0));
@@ -176,7 +199,8 @@ export function props(tiles,{quality='medium',season='spring',heightAt}={}) {
         }else if(t.construction){
             place(scaffold,0,0,1,-.33);
         }else if(t.marker?.[0]==='sites'){
-            place(stones,0,0,1,-.34);
+            const model=t.marker[1]==='Barrow' ? barrow : t.marker[1]==='North ruins' ? ruins : stones;
+            place(model,0,0,1,-.34);
         }else if(t.deposit==='Iron'||t.deposit==='Stone'){
             place(mineral,0,0,1,-.21,t.deposit==='Iron');
         }else if(t.deposit==='Cattle'||t.deposit==='Sheep'){

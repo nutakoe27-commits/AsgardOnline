@@ -23,6 +23,7 @@ import { marketView } from './kingdom-trade.mjs';
 import { blessing, divineSight, gods, pantheonOf, questAvailable, questStatus, ritualDuration, ritualStatus, sacredPlace } from './kingdom-season.mjs';
 import { automationOf, priorities, repairQuote } from './kingdom-automation.mjs';
 import { laws, pactWith, warAim } from './kingdom-pacts.mjs';
+import * as northUI from './north-ui.mjs';
 import { KingdomClient } from './kingdom-client.mjs';
 import { marchOptions, marchPulses } from './kingdom-route.mjs';
 import { buildingEffect, installKingdomHints } from './kingdom-hints.mjs';
@@ -109,6 +110,8 @@ const display = (amount) => number.format(amount);
 let world;
 let house;
 let sharedSnapshot;
+let northSites = new Map();
+let northPage, northPreview;
 let pending = false;
 let selected;
 let selectedUnit;
@@ -232,6 +235,7 @@ const managementTabs = () => ({ city: cityTab, kingdom: kingdomTab, commerce: co
   diplomacy: diplomacyTab, pantheon: pantheonTab, development: developmentTab });
 const sceneState = () => ({ view, layer, mapView, selected, selectedUnit, lastUnit, tabs: managementTabs(),
   knowledge: isDevelopment() ? knowledgeView.kind : undefined, x: chart.x, y: chart.y, zoom: chart.z,
+  north: view === 'diplomacy' ? northPage : undefined,
   deskSize: desk.dataset.size, deskHidden: desk.hidden && !isDevelopment() });
 function rememberSession() {
   const record = JSON.stringify({ ...sceneState(), cityTab, lastReadEvent, latestEvent: house.events[0]?.id });
@@ -255,8 +259,12 @@ function updateNavigation(from) {
   if (from === undefined || restoringNavigation) return;
   const state = sceneState();
   const address = new URL(location.href);
-  for (const key of ['pane', 'tab', 'knowledge', 'tile', 'city', 'unit']) address.searchParams.delete(key);
+  for (const key of ['pane', 'tab', 'knowledge', 'tile', 'city', 'unit', 'north']) address.searchParams.delete(key);
   if (Object.hasOwn(screenNames, view)) address.searchParams.set('pane', view);
+  if (state.north?.id != null) {
+    address.searchParams.set('north', state.north.id);
+    if (state.north.type === 'site') address.searchParams.set('tile', state.north.id);
+  }
   const tab = state.tabs[view];
   if (tab && (Object.hasOwn(screenNames, view) || view === 'city')) address.searchParams.set('tab', tab);
   if (view === 'city') address.searchParams.set('city', selected);
@@ -272,6 +280,8 @@ function restoreNavigation(state) {
   clearTargeting();
   material = null;
   view = state.view;
+  northPage = state.north;
+  northPreview = undefined;
   if (layers.includes(state.layer)) changeLayer(state.layer);
   mapView = state.mapView;
   const unit = world.companies[state.selectedUnit];
@@ -315,6 +325,7 @@ function loadShared(snapshot) {
     item[key], item.foreign ? { ...item, house: item.house || 'foreign' } : item,
   ]));
   sharedSnapshot = snapshot;
+  northSites = new Map((snapshot.north?.sites ?? []).map(site => [site.k, site]));
   house = snapshot.house;
   actor = house.id;
   world = { tick: snapshot.tick, ticksPerSeason: snapshot.ticksPerSeason, weather: snapshot.weather, houses: { [actor]: house },
@@ -389,6 +400,7 @@ function mapSnapshot() {
     const terrain = known ? terrainAt(k) : null;
     const tile = { k, g: terrain?.ground ?? 'Fog', v: known, objective: known && objectives.has(k) };
     if (!known) return tile;
+    if (northSites.has(k)) tile.north = northSites.get(k);
     tile.rememberedOnly = !visible.has(k);
     const mapped = world.cities[k];
     const city = mapped && (mapped.house === actor || shared || visibleTo(world, house, k)) ? mapped : null;
@@ -593,7 +605,7 @@ function selectMapObject(k, object, unit) {
   if (view === 'unit' && unit?.house === actor) lastUnit = unit.id;
   if (matchMedia('(max-width: 700px)').matches) {
     if (view === 'city' && world.cities[k]?.house === actor) setDeskSize('full');
-    else if (desk.dataset.size === 'full') setDeskSize('half');
+    else if (desk.dataset.size === 'full' || northSites.has(k)) setDeskSize('half');
   }
   announce();
   render();
@@ -627,18 +639,20 @@ function applyLinkedLocation() {
   if (linkedUnit && !company || linkedCity !== undefined && world.cities[linkedCity]?.house !== actor)
     announce('Объект по ссылке больше недоступен.');
   let pane = navigation.get('pane');
+  const linkedNorth = northUI.linkedPage(sharedSnapshot?.north, navigation.get('north'), linkedTile);
+  if (linkedNorth) pane = 'diplomacy';
   if (pane === 'commerce' && tab === 'diplomacy') pane = 'diplomacy';
   if (pane === 'saga' || world.result?.match) openDevelopment('saga');
   else if (pane === 'development') {
     openDevelopment(['studies', 'traditions', 'title', 'heroes', 'saga'].includes(tab) ? tab : 'studies', navigation.get('knowledge'));
   } else if (Object.hasOwn(screenNames, pane)) {
-    if (pane === 'kingdom' && ['overview', 'holdings', 'orders'].includes(tab)) kingdomTab = tab;
+    if (pane === 'kingdom' && Object.hasOwn(kingdomTabs, tab)) kingdomTab = tab;
     if (pane === 'commerce' && ['overview', 'market', 'population', 'routes', 'contracts'].includes(tab))
       commerceTab = tab === 'contracts' ? 'routes' : tab;
     if (pane === 'army' && ['units', 'orders', 'mobilization'].includes(tab)) armyTab = tab;
     if (pane === 'diplomacy' && ['neighbors', 'offers', 'agreements', 'wars'].includes(tab)) diplomacyTab = tab;
     if (pane === 'pantheon' && ['gods', 'rites', 'shrines'].includes(tab)) pantheonTab = tab;
-    openPane(pane);
+    openPane(pane, undefined, linkedNorth);
   }
   restoringNavigation = false;
 }
@@ -1473,7 +1487,8 @@ function openDevelopment(tab = developmentTab, kind) {
 }
 
 const commerceTabs = { overview: 'Обзор', market: 'Рынок', population: 'Население', routes: 'Торговые маршруты' };
-const kingdomTabs = { overview: 'Обзор', holdings: 'Владения', orders: 'Строительство' };
+const kingdomTabs = { overview: 'Обзор', holdings: 'Владения', orders: 'Строительство',
+  ...(sharedSnapshot?.north?.ratings ? { ratings: 'Рейтинги' } : {}) };
 let commerceTab = Object.hasOwn(commerceTabs, savedSession.tabs?.commerce) ? savedSession.tabs.commerce : 'overview';
 let kingdomTab = Object.hasOwn(kingdomTabs, savedSession.tabs?.kingdom) ? savedSession.tabs.kingdom : 'overview';
 let openResource;
@@ -1657,12 +1672,15 @@ function diplomacyCard() {
     (known.length ? '<ul class="trade-list">' + known.map((contact) =>
       '<li><strong>' + esc(contact.name) + '</strong> · ' + (contact.pact?.accepted ? 'Союзник' : 'Противник') + '</li>').join('') + '</ul>' : '');
   const tabs = workspaceTabs('Дипломатия', { neighbors: 'Соседи', offers: 'Предложения', agreements: 'Договоры', wars: 'Войны' }, diplomacyTab, 'diplomacy-tab');
-  if (!known.length) {
+  const north = sharedSnapshot?.north;
+  if (north && northPage) return northUI.workspace(north, northPage, northPreview, icon, clockNow());
+  const directory = northUI.directory(north, diplomacyTab, clockNow());
+  if (!known.length && !north?.contacts?.length && (!directory || diplomacyTab === 'neighbors')) {
     const scouts = ownUnits().filter((unit) => companies[unit.kind].canAutoScout);
     const scout = scouts.find(unitIdle) ?? scouts[0];
     const next = scout ? unitMapLink(scout, unitIdle(scout) ? 'К разведчикам' : 'Показать разведчиков') :
       `<button class="primary" data-locate="${house.capital}" data-object="city" data-queue-tab="army">К набору разведчиков</button>`;
-    return tabs + `<article class="workspace-empty"><i class="${icon('map')}" aria-hidden="true"></i><h2>Соседи не обнаружены</h2>
+    return tabs + directory + `<article class="workspace-empty"><i class="${icon('map')}" aria-hidden="true"></i><h2>Соседи не обнаружены</h2>
       <p>Разведайте земли за пределами известных гексов. После встречи с другим кланом здесь появятся его отношения и доступные соглашения.</p>${next}</article>`;
   }
   const filtered = known.filter((contact) => diplomacyTab === 'neighbors' ||
@@ -1671,7 +1689,8 @@ function diplomacyCard() {
   const empty = { offers: 'Открытые предложения появятся здесь. Вы можете предложить соглашение во вкладке «Соседи».',
     agreements: 'Принятых соглашений пока нет. Откройте «Соседи», чтобы посмотреть доступные условия.',
     wars: 'Сейчас клан ни с кем не воюет.' };
-  return tabs + (filtered.length ? '<ul class="workspace-cards diplomacy-cards">' + filtered.map((contact) => {
+  if (directory && !filtered.length) return tabs + directory;
+  return tabs + directory + (filtered.length ? '<ul class="workspace-cards diplomacy-cards">' + filtered.map((contact) => {
     const action = !contact.atWar ? 'war' : contact.truce && contact.truce !== actor ? 'accept-truce' : 'offer-truce';
     const labels = { war: 'Объявить войну', 'accept-truce': 'Принять перемирие', 'offer-truce': 'Предложить перемирие' };
     const pact = contact.pact;
@@ -1851,6 +1870,7 @@ function councilOverview({ cities, posts, work }) {
     return text ? [realmItem((key === 'provisions' && provisionsShortage() ? 'Мало провизии' : 'Сокращается запас · ' + label), text,
       `<button data-action="realm-resource" data-kind="${key}">К запасам</button>`)] : [];
   });
+  decisions.unshift(...northUI.decisions(sharedSnapshot?.north, clockNow(), realmItem));
   decisions.unshift(...hostileNearby.map((unit) => realmItem('У владений · ' + (companies[unit.kind]?.label ?? 'Противник'),
     display(unit.people) + ' воинов на видимом гексе', realmAction('На карте', unit.k, 'unit', { unit: unit.id }))));
   decisions.push(...unique.map((event) => realmItem(event.text, '', eventLink(event))),
@@ -1884,7 +1904,8 @@ function kingdomCard() {
   const cities = ownCities();
   const posts = Object.values(world.outposts).filter((post) => post.house === actor);
   const work = cities.flatMap((city) => cityWorkRows(city).map((row) => ({ ...row, city })));
-  const panel = kingdomTab === 'holdings' ? holdingsCard(cities, posts) : kingdomTab === 'orders' ?
+  const panel = kingdomTab === 'ratings' && sharedSnapshot?.north?.ratings ? northUI.ratings(sharedSnapshot.north.ratings) :
+    kingdomTab === 'holdings' ? holdingsCard(cities, posts) : kingdomTab === 'orders' ?
     realmOrders(work, 'Текущие заказы', 'Очереди поселений свободны.') : councilOverview({ cities, posts, work });
   return workspaceTabs('Разделы королевства', kingdomTabs, kingdomTab, 'kingdom-tab') +
     `<div class="realm-screen" data-kingdom-panel="${kingdomTab}">${panel}</div>`;
@@ -1949,6 +1970,7 @@ function selectionCard() {
   const unit = currentUnit();
   const units = tileUnits(selected);
   const city = inView(world.cities[selected]) ? world.cities[selected] : null;
+  const site = northSites.get(selected);
   let picker = '';
   if (city || units.length) {
     const names = units.map((item) => item.name || companies[item.kind].label);
@@ -1958,7 +1980,7 @@ function selectionCard() {
       return ['unit', repeated ? name + ' · ' + (names.slice(0, index).filter((entry) => entry === name).length + 1) : name, item.id];
     });
     const labels = [
-      ['land', 'Земля'],
+      ['land', site?.name || 'Земля'],
       ...(city ? [['city', city.name]] : []),
       ...labelled,
     ];
@@ -1968,7 +1990,7 @@ function selectionCard() {
   }
   if (view === 'city' && city) return picker + cityCard(city);
   if (view === 'unit' && unit) return picker + unitCard(unit);
-  return picker + landCard(selected);
+  return picker + northUI.siteCard(sharedSnapshot?.north, site, icon, clockNow()) + landCard(selected);
 }
 
 const seasonMarks = { 'Весна': '✿', 'Лето': '☀', 'Осень': '❧', 'Зима': '❄' };
@@ -1983,6 +2005,24 @@ function renderAlert() {
   const latest = entries.find((event) => event.id > (lastReadEvent ?? 0) && importantEvents.has(event.kind)) ?? entries[0];
   const nextId = latest?.id > (lastReadEvent ?? 0) ? latest.id : undefined;
   const card = $('events');
+  const north = sharedSnapshot?.north;
+  const urgentNorth = northUI.urgentEvent(north, clockNow());
+  const firstContact = north?.events?.find(e => e.intro && (!e.deadline || e.deadline > clockNow()));
+  const prompt = urgentNorth ?? (!nextId || !importantEvents.has(latest.kind) ? firstContact : null);
+  if (prompt) {
+    clearTimeout(alertTimer);
+    alertEvent = undefined;
+    card.hidden = false;
+    $('event-heading').textContent = prompt.title;
+    $('event-teaser').textContent = urgentNorth ? 'Требует решения' : 'Как начать разведку';
+    $('open-journal').toggleAttribute('data-unread', true);
+    $('critical-alert').hidden = !urgentNorth || !Object.hasOwn(screenNames, view) ||
+      view === 'diplomacy' && northPage?.id === String(prompt.id);
+    $('critical-alert').textContent = prompt.title;
+    for (const id of ['events', 'critical-alert']) $(id).dataset.northEvent = prompt.id;
+    return;
+  }
+  for (const id of ['events', 'critical-alert']) delete $(id).dataset.northEvent;
   if (nextId !== alertEvent || nextId === undefined) {
     clearTimeout(alertTimer);
     alertEvent = nextId;
@@ -2000,14 +2040,15 @@ function renderAlert() {
   $('open-journal').toggleAttribute('data-unread', !!entries[0] && entries[0].id > (lastReadEvent ?? 0));
 }
 
-const firstUseTips = { city: 'Выберите здание, чтобы увидеть его эффект, цену и требования перед заказом.',
+const firstUseTips = { diplomacy: 'Откройте соседа, чтобы увидеть его цели. Проверьте цену, срок и риск перед подтверждением.',
+  city: 'Выберите здание, чтобы увидеть его эффект, цену и требования перед заказом.',
   commerce: 'Выберите ресурс в обзоре, чтобы узнать, откуда он поступает и на что расходуется.',
   army: 'Откройте дружину на карте, чтобы выбрать цель. Очередь приказов можно проверить здесь.',
   pantheon: 'Выберите бога, чтобы узнать условия ритуала и проверить свободное место для благословения.' };
 let firstUseKey;
 function renderFirstUse() {
   if (landing || trainingLesson) return;
-  const tip = firstUseTips[view];
+  const tip = view === 'diplomacy' && (!sharedSnapshot?.north || northPage) ? null : firstUseTips[view];
   firstUseKey = tip && sessionKey() + '.guide.' + view;
   let seen = false;
   try { seen = firstUseKey && localStorage.getItem(firstUseKey) === '1'; } catch {}
@@ -2026,6 +2067,12 @@ function updateClock() {
   const now = clockNow();
   for (const eta of document.querySelectorAll('[data-eta]'))
     eta.textContent = duration(Number(eta.dataset.eta) - now);
+  for (const button of document.querySelectorAll('[data-north][data-until]')) {
+    if (Number(button.dataset.until) <= now) {
+      button.disabled = true;
+      button.textContent = 'Срок истёк';
+    }
+  }
   for (const progress of document.querySelectorAll('[data-eta-progress]'))
     progress.value = Math.max(0, progress.max - (Number(progress.dataset.etaProgress) - now));
 }
@@ -2109,6 +2156,7 @@ function render() {
   panel.parentElement.dataset.pane = view;
   const current = document.activeElement;
   const focused = panel.contains(current) && current?.matches('button') ? [...Object.entries(current.dataset)] : [];
+  panel.classList.toggle('has-north-site', view === 'land' && northSites.has(selected));
   if (!isDevelopment()) panel.innerHTML = selectionCard();
   if ($('unit-detail') && detail) showUnitDetails(true);
   if (focused.length) {
@@ -2277,9 +2325,78 @@ function focusSelection() {
   (heading ?? $('map')).focus({ preventScroll: true });
 }
 
+function refreshNorth(focus) {
+  render();
+  $('selection').scrollTop = 0;
+  updateNavigation(view);
+  if (focus) {
+    const target = $('selection').querySelector(focus);
+    if (target) { target.focus({ preventScroll: true }); target.scrollIntoView({ block: 'nearest' }); return; }
+  }
+  $('workspace-heading').focus({ preventScroll: true });
+}
+
+function northBack() {
+  if (northPreview) {
+    northPreview = undefined;
+    refreshNorth('.north-choices');
+  } else {
+    northPage = undefined;
+    refreshNorth('.workspace-tabs [aria-pressed=true]');
+  }
+}
+
+async function handleNorth(button) {
+  const north = sharedSnapshot?.north;
+  if (!north || pending || button.disabled) return;
+  const { north: type, ref: id, group } = button.dataset;
+  announce();
+  if (type === 'tile') { go(Number(id), 'land'); return; }
+  if (type === 'back') { northBack(); return; }
+  if (type === 'review') {
+    northPreview = northUI.review(north, northPage, id);
+    refreshNorth('[data-north=confirm]');
+    return;
+  }
+  if (type === 'confirm') {
+    const page = northPage;
+    const action = northUI.reviewedAction(north, page, northPreview, clockNow());
+    if (!action) { refreshNorth(); return; }
+    northPreview = undefined;
+    button.disabled = true;
+    const lastEvent = house.events[0]?.id;
+    const completed = await order(action.command);
+    if (!completed) await client.refresh();
+    if (view !== 'diplomacy' || page !== northPage) return;
+    if (completed) {
+      if (page.type === 'event') {
+        const event = north.events.find(e => String(e.id) === page.id);
+        const scout = event?.intro && action.id === 'guide' && world.companies[event.unit];
+        if (scout?.house === actor) {
+          go(scout.k, 'unit', scout.id);
+          return;
+        }
+        northPage = northUI.linkedPage(sharedSnapshot.north, event?.clan);
+      }
+      announce(house.events[0]?.id !== lastEvent ? house.events[0]?.text : 'Решение принято.');
+    }
+    refreshNorth();
+    return;
+  }
+  if (['clan', 'site', 'event', 'policy'].includes(type)) {
+    openPane('diplomacy', undefined, { type, id, group });
+    if (group) {
+      const area = $('selection').querySelector('.north-choices');
+      area?.focus({ preventScroll: true });
+      if (area && matchMedia('(max-width: 960px)').matches) area.scrollIntoView({ block: 'start' });
+    }
+  }
+}
+
 $('selection').onclick = async ({ target }) => {
   const button = target.closest('button');
   if (!button || (button.form && button.type === 'submit')) return;
+  if (button.dataset.north) return handleNorth(button);
   const { action, cityTab: tab, view: object, order: type, kind, job, delta,
     market: marketAction, commerceTab: tradeTab, kingdomTab: councilTab, resourceDetail, ritual, locate,
     armyFilter: filter, pact, company, index, to } = button.dataset;
@@ -2588,12 +2705,14 @@ function closeExtraNavigation() {
   $('more-nav').setAttribute('aria-expanded', 'false');
 }
 
-function openPane(next, tab) {
+function openPane(next, tab, north) {
   if (!chart) return;
   const from = captureNavigation();
   material = null;
   clearTargeting();
   view = next;
+  northPage = north;
+  northPreview = undefined;
   if (next === 'commerce' && tab) commerceTab = tab;
   closeExtraNavigation();
   desk.hidden = false;
@@ -2772,6 +2891,11 @@ document.addEventListener('keydown', (event) => {
       document.querySelector('dialog[open]')) return;
   const item = shortcuts[event.code];
   if (item && $(item)) { event.preventDefault(); $(item).click(); }
+  if (event.key === 'Escape' && view === 'diplomacy' && northPage) {
+    event.preventDefault();
+    northBack();
+    return;
+  }
   if (event.key === 'Escape' && ritualTarget) { event.preventDefault(); openPane('pantheon'); return; }
   if (event.key === 'Escape' && (marching || attacking || expedition)) {
     clearTargeting();
@@ -2803,6 +2927,8 @@ function eventKey(event) {
 }
 
 function eventLink(event) {
+  if (event.north && sharedSnapshot?.north?.contacts?.some(c => c.id === event.north))
+    return `<button data-north="clan" data-ref="${esc(event.north)}">К соседу</button>`;
   if (!valid(event.k) || !(event.canLocate ?? !!house.seen[event.k])) return '';
   return '<button data-action="event-location" data-event-tile="' + event.k + '">На карте</button>';
 }
@@ -2821,18 +2947,28 @@ function openJournal(onlyNew = false) {
   const shortage = provisionsShortage()
     ? '<li><strong>Требует внимания</strong> · запасов провизии меньше чем на четыре игровых часа.</li>' : '';
   $('journal-title').textContent = onlyNew ? 'С прошлого визита' : 'События королевства';
-  $('event-list').innerHTML = shortage + [...recent.values()].map((item) =>
+  $('event-list').innerHTML = shortage + northUI.journal(sharedSnapshot?.north, clockNow()) + [...recent.values()].map((item) =>
     `<li>${item.id > unreadAfter ? '<span class="journal-new">Новое</span> · ' : ''}Час ${item.tick + 1} ·
     ${esc(item.text)}${item.count > 1 ? ' · ×' + item.count : ''} ${eventLink(item)}</li>`).join('');
   lastReadEvent = house.events[0]?.id;
   rememberSession();
   renderAlert();
   $('journal').showModal();
+  updateClock();
 }
-$('events').onclick = () => openJournal();
-$('critical-alert').onclick = () => openJournal();
+$('events').onclick = $('critical-alert').onclick = ({ currentTarget }) => {
+  const id = currentTarget.dataset.northEvent;
+  if (id) openPane('diplomacy', undefined, { type: 'event', id });
+  else openJournal();
+};
 $('open-journal').onclick = () => openJournal();
 $('event-list').onclick = ({ target }) => {
+  const north = target.closest('button[data-north]');
+  if (north) {
+    $('journal').close();
+    handleNorth(north);
+    return;
+  }
   const button = target.closest('button[data-event-tile]');
   if (!button) return;
   $('journal').close();
@@ -2924,6 +3060,7 @@ if (chart) {
     $('lobby-management').href = '/lobby#realm/overview' + scope;
     $('lobby-management').hidden = false;
     $('open-encyclopedia').href = '/lobby#guide/encyclopedia' + scope;
+    $('north-help').hidden = !sharedSnapshot.north;
   } else {
     setInterval(runTrainingClock, 1000);
     document.addEventListener('visibilitychange', runTrainingClock);
@@ -2965,6 +3102,7 @@ if (client && chart) {
     }
     if (changed) inspection = undefined;
     if (newSeason) {
+      northPage = northPreview = undefined;
       view = 'city';
       lastUnit = undefined;
       lastReadEvent = undefined;

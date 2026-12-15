@@ -59,7 +59,7 @@ for (const name of [
   ...(kingdom ? ['kingdom-arrival', 'kingdom-protection'] : []),
   ...(kingdom ? ['kingdom-map', 'kingdom-match', 'kingdom-economy', 'kingdom-engine', 'kingdom-index', 'kingdom-progress',
     'kingdom-development', 'kingdom-knowledge', 'kingdom-war', 'kingdom-trade', 'kingdom-season', 'kingdom-automation',
-    'kingdom-heroes', 'kingdom-pacts', 'kingdom-client', 'kingdom-scout', 'kingdom-route', 'kingdom-hints',
+    'kingdom-heroes', 'kingdom-pacts', 'kingdom-client', 'kingdom-scout', 'kingdom-route', 'kingdom-hints', 'north-ui',
     'live-lobby-training', 'landing-course', 'landing-save', 'lobby-preferences', 'lobby-rules', 'kingdom'] : []),
 ]) {
   let code = localImports(await read('public/' + name + '.mjs'), 'atlas')
@@ -77,7 +77,7 @@ for (const name of [
 let css = kingdom ? (await read('public/map-art.css')) + '\n' + (await read('public/kingdom.css')) +
   '\n' + (await read('public/kingdom-city-ui.css')) + '\n' + (await read('public/kingdom-realm.css')) +
   '\n' + (await read('public/kingdom-hints.css')) + '\n' + (await read('public/kingdom-development.css')) +
-  '\n' + (await read('public/kingdom-knowledge.css')) + '\n' + (await read('public/lobby-preferences.css')) :
+  '\n' + (await read('public/kingdom-knowledge.css')) + '\n' + (await read('public/north-ui.css')) + '\n' + (await read('public/lobby-preferences.css')) :
   (await read('public/league.css')) +
   '\n' +
   (await read('public/hover-help.css')) +

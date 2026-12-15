@@ -1,0 +1,77 @@
+/* Living North shares the paper, ink and button states of the kingdom desk. */
+.north, .north-profile, .north-choices, .north-check, .north-choice, .north-history,
+.north-ratings article { display: grid; align-content: start; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+.north button { min-width: 0; min-height: 44px; overflow-wrap: anywhere; }
+.north button.primary:focus-visible { outline-color: #ffe0a6; outline-offset: -5px; }
+.north button:active:not(:disabled) { box-shadow: inset 0 2px 3px #142f3c38; }
+.north h2 { font-size: 1.28rem; line-height: 1.2; }
+.north h3 { font-size: 1.06rem; }
+.north-site { padding-bottom: 12px; border-bottom: 1px solid var(--line); font-size: .93rem; }
+.north-site .north-head p { font-size: .84rem; }
+.north-bar, .north-row, .north-head { display: flex; align-items: center; gap: 10px; text-align: left; }
+.north-bar { flex-wrap: wrap; justify-content: space-between; }
+.north-row > span { flex: 1; min-width: 0; }
+.north-row small, .north-head p, .north-history p { display: block; color: var(--muted); font-size: .92rem; }
+.north-row b { font-size: 1.45rem; color: var(--focus); }
+.north-head h2 { margin: 3px 0; }
+.north-crest { flex: 0 0 48px; width: 48px; height: auto; }
+.north-head .north-crest { width: 60px; flex-basis: 60px; }
+.north-list, .north-ratings { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,290px),1fr)); gap: 9px; }
+.north-invite { display: grid; align-content: center; text-align: start; gap: 3px; border-inline-start: 4px solid var(--focus); }
+.north-invite:only-child { justify-self: stretch; }
+.north-urgent, .north-block { color: #77331b; background: #f5e1c2; border-inline-start: 4px solid #924729; }
+.north-block { padding: 7px 10px; font-size: .92rem; }
+.north-time { display: block; color: var(--warn); font-variant-numeric: tabular-nums; font-size: .9rem; }
+.north-workspace { margin-inline: auto; width: min(1110px,100%); }
+.north-spread { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: clamp(14px,2.4vw,36px); }
+.north-profile, .north-check { padding: clamp(12px,1.8vw,22px); border-block: 1px solid var(--line); background: var(--panel); }
+.north-check { width: min(600px,100%); margin: 0 auto; }
+.north-profile .north-menu button:not(.primary,[aria-pressed='true']):not(:hover) { background: var(--paper); }
+.north-choices { gap: 0; }
+.north-choices > :is(h2,.north-list) { margin-bottom: 12px; }
+.north-choices:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.north-choice, .north-history { padding-block: 14px; border-top: 1px solid var(--line); gap: 8px; }
+.north-choice button { justify-self: start; }
+.north-history ul { padding-inline-start: 1.3rem; }
+.north-history li + li { margin-top: 6px; }
+.north-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.north-menu button { display: flex; align-items: center; gap: 5px; text-align: start; font-size: .89rem; padding: 5px 7px; }
+.north-menu i { flex: 0 0 21px; height: 21px; }
+.north-menu .primary i { filter: brightness(0) invert(96%) sepia(20%); }
+.north-gauges { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 15px; }
+.north-gauges > div { position: relative; font-size: .85rem; padding-bottom: 12px; }
+.north-gauges dt { color: var(--muted); margin-right: 34px; }
+.north-gauges dd { position: absolute; inset: 0; font-weight: bold; text-align: right; }
+.north meter { width: 100%; height: 12px; display: block; }
+.north meter::-webkit-meter-bar { background: var(--raised); border: none; }
+.north meter::-webkit-meter-optimum-value { background: var(--focus); }
+.north meter.tension::-webkit-meter-optimum-value { background: #9f4d2e; }
+
+.north-facts { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; }
+.north-facts:empty { display: none; }
+.north-facts > div { display: grid; grid-template-columns: minmax(86px,30%) 1fr; gap: 5px; font-size: .93rem; }
+.north-facts dt { color: var(--muted); }
+.north-facts dd { font-weight: 580; text-align: start; }
+.north-ratings ol { list-style: none; padding: 0; }
+.north-ratings li { display: flex; justify-content: space-between; gap: 10px; padding: 8px; border-top: 1px solid var(--rule); }
+.north-self { background: var(--active); }
+@media (max-width: 960px) {
+  .north-spread { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 700px) {
+  .north-site { gap: 8px; }
+  .north-site .north-crest { width: 40px; flex-basis: 40px; }
+  .north-profile { gap: 9px; }
+  .north-choice button { justify-self: stretch; }
+  .north-menu button { font-size: .85rem; padding: 4px 5px; }
+}
+@media (max-width: 366px) {
+  .north-menu button i { display: none; }
+  .north-gauges { font-size: .95rem; gap: 5px 10px; }
+  .north-gauges > div { font-size: .78rem; }
+}
+
+@media (max-width: 700px) {
+  .kingdom-desk[data-size='compact'][data-format='context'] #selection.has-north-site > .north-site { display: grid; }
+  .kingdom-desk[data-size='compact'] #selection.has-north-site .north-site > :not(:is(.north-head, .north-menu, .north-list, h2, button)) { display: none; }
+}

@@ -66,7 +66,7 @@ export function buildingStorage(kind, house) {
     buildings[kind]?.storage;
 }
 
-function capacityOf(world, house, cities = citiesOf(world, house)) {
+export function capacityOf(world, house, cities = citiesOf(world, house)) {
   const capacity = storageCapacity(cities);
   const granaries = cities.filter((city) => city.buildings.includes('granary')).length;
   capacity.provisions += granaries * granaryBonus(house);
@@ -86,6 +86,7 @@ function settlement(house, k, name, kind, population, recruited = 0) {
 }
 
 function reveal(world, house, k, radius) {
+  if (world.north?.players[house.id]) world.north.dirty[house.id] = true;
   let newPlots = 0;
   for (const n of around(k, radius)) {
     if (house.seen[n] || !matchTile(world.rules, n)) continue;
@@ -240,6 +241,8 @@ export function visibilityOf(world, house) {
 }
 
 export function plotRights(world, k, house) {
+  const territory = world.north?.sites[k];
+  if (territory) return territory.controller === house.id ? 'owned' : 'foreign';
   const holder = holds(world, k);
   if (holder?.occupiedBy) return holder.occupiedBy === house.id ? 'occupied' : 'foreign';
   if (holder) return holder.house === house.id ? 'owned' : 'foreign';
@@ -296,7 +299,9 @@ export function administration(world, house) {
     sum + settlementTypes[city.kind].admin + (city.kind === 'capital' ? 0 : extra), 0);
   const posts = ownedOutposts(world, house.id)
     .reduce((sum, post) => sum + (outposts[post.kind].admin || 1), 0);
-  const used = settlements + posts;
+  const north = world.north;
+  const annexe = north?.players[house.id]?.subjects.filter(id => north.clans[id].subject === 'annex').length || 0;
+  const used = settlements + posts + (annexe ? annexe * north.rules.annex : 0);
   return { capacity, used, efficiency: Math.max(35, 100 - 2 * Math.max(0, used - capacity)) };
 }
 
@@ -1029,7 +1034,7 @@ export function previewBattle(world, actor, attacking, target) {
   return battlePreview(world, attacker, defender, hexes > 1);
 }
 
-function takeLoss(world, unit, count) {
+export function takeLoss(world, unit, count) {
   unit.people -= count;
   unit.morale = Math.max(30, unit.morale - count * 5);
   unit.experience = Math.min(20, unit.experience + (unit.people ? 2 : 0));
@@ -1247,6 +1252,8 @@ function stopScoutAdvance(world, house, unit, status, reason, retryIn = 0) {
 function scoutReady(world, house, unit) {
   const danger = around(unit.k, companyVision(world, unit)).some((k) => {
     const site = holds(world, k);
+    const claim = world.north?.sites[k];
+    if (claim && (claim.kind === 'camp' || world.north.players[house.id]?.contacts[claim.owner]?.war)) return true;
     return (site && enemyOf(world, house.id, site.occupiedBy ?? site.house)) ||
       companiesAt(world, k).some((other) => enemyOf(world, house.id, other.house));
   });

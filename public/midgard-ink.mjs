@@ -1,6 +1,7 @@
 // Strategic information stays sharp at native display scale, independent of GPU resolution.
 import { edgeNeighbour, col, row } from './league-map.mjs';
 import { east, south, SQ } from './midgard-projection.mjs';
+import { drawNorthInk } from './north-map.mjs';
 const ink='#102f38', cream='#fff4d7', gold='#ffe090';
 const deposits={Iron:'Железо',Stone:'Камень',Fish:'Рыба',Wheat:'Зерно',Cattle:'Скот',Sheep:'Овцы'};
 const corners=Array.from({length:6},(_,i)=>[Math.sin(i*Math.PI/3)/SQ,-Math.cos(i*Math.PI/3)/SQ]);
@@ -28,7 +29,7 @@ function ribbon(a,chart,label,x,y,maxWidth) {
 export function drawAtlas(a,chart,p,top,companies,data) {
   const {w,h,scale}=p, aiming=chart.targeting, far=scale<54;
   const grid=new Path2D(), own=new Path2D(), other=new Path2D(), fog=new Path2D();
-  const destinations=new Set(chart.exits), labels=[];
+  const destinations=new Set(chart.exits), labels=[], north=[];
   const selected=chart.focus, goal=chart.plan?.path?.at(-1);
   let focus, target;
   const side=Math.min(4,Math.max(1,Math.ceil(scale/44)));
@@ -69,6 +70,7 @@ export function drawAtlas(a,chart,p,top,companies,data) {
     if (k===goal) target=path;
     if (!t.v) continue;
     if (aiming && (k===selected || destinations.has(k) || chart.plan?.path?.includes(k))) continue;
+    if (t.north) north.push({t,sx:u,sy:v});
     const active=k===selected;
     const text=t.c?.name || (t.marker?.[0]==='units' ? 'Караван' : t.objective ? 'Цель' :
       t.outpost && (!far || active) ? t.outpost : chart.layer==='resources' ? deposits[t.n] : '');
@@ -103,5 +105,6 @@ export function drawAtlas(a,chart,p,top,companies,data) {
     a.font=(label.active?'bold 13px':'600 12px')+' system-ui,sans-serif';
     ribbon(a,chart,label,label.x,label.y,Math.min(w-14, Math.max(90,scale*1.7),185));
   }
+  drawNorthInk(a,chart,north,scale,p.sin);
   a.restore();
 }

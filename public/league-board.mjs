@@ -1,4 +1,5 @@
 import { setEnemyInView } from './game-audio.mjs';
+import { drawNorthInk, northPiece } from './north-map.mjs';
 import { drawStandard, standards, troopGroups, troopSide } from './troop-signals.mjs';
 import { baseForPiece, citySymbol, groundSymbol } from './plot-materials.mjs';
 import { taskName } from './orders-desk.mjs';
@@ -832,6 +833,7 @@ export class Chart {
       badges = new Path2D(),
       cooldowns = new Path2D(),
       objects = [],
+      north = [],
       lands = [],
       borders = new Map(),
       habitat = new Map(),
@@ -909,7 +911,9 @@ export class Chart {
       const displayTile =
         t || (this.preview && freeTown(k) ? { k, v: true, c: { owner: 0, name: 'Бирка' } } : null);
       const site = displayTile?.v ? (displayTile.c || displayTile.camp || displayTile.village) : displayTile?.remembered;
+      if (t?.north && t.v) north.push({ t, sx, sy });
       const symbol = displayTile && (displayTile.marker || groundSymbol(displayTile, site) ||
+        (t?.north && northPiece(t)?.symbol) ||
         (flat && displayTile.v && displayTile.ford && !site ? ['sites', 'Ford'] : null));
       const fieldMark = symbol && (symbol[0] === 'resources' || symbol[0] === 'improvements');
       const base = fieldMark ? null : baseForPiece(site ? ['sites'] : symbol);
@@ -1372,6 +1376,7 @@ export class Chart {
       a.restore();
     }
     for (const badge of this.standards) drawStandard(a, badge, badges);
+    drawNorthInk(a, this, north, SQ * z);
     if (this.glow) paintUnitGlows(this.glow, el, dpr, unitGlows, badges, cooldowns);
     setEnemyInView(enemyVisible);
     this.atmosphere.update(ambient, z, habitat);

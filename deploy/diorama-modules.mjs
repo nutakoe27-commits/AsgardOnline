@@ -2,7 +2,7 @@
 export const mapModules = [
   'three-core', 'three', 'map-mist', 'diorama-ground', 'diorama-grove',
   'diorama-villages', 'diorama-companies', 'diorama-props', 'diorama-region',
-  'midgard-projection', 'midgard-ink', 'midgard-scene', 'midgard-display'
+  'midgard-projection', 'midgard-ink', 'midgard-scene', 'midgard-display', 'north-map'
 ];
 
 export const localImports = (source, prefix) => source
