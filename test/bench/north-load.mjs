@@ -31,7 +31,7 @@ function summary(values) {
 async function caseRun(count, speed, directory) {
   assert.ok(Number.isInteger(count) && count >= 0 && count <= 1000);
   assert.ok([1, 2, 5, 10, 20, 60].includes(speed));
-  assert.ok(Number.isInteger(hours) && hours >= 1 && hours <= 700);
+  assert.ok(Number.isInteger(hours) && hours >= 1 && hours <= 720);
   const { kingdomService } = await import(pathToFileURL(join(source, 'kingdom-store.mjs')));
   const { HOUR, STEP } = await import(pathToFileURL(join(source, 'public/league-map.mjs')));
   const path = join(directory, 'world.sqlite');
