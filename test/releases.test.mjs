@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { request } from 'node:http';
@@ -293,4 +293,35 @@ test('two releases deliver complete separate clients, stable cohorts and durable
   assert.equal((await state()).pins[0].player, a);
   // Deploying another container image on the existing volume only installs its client.
   assert.equal(releaseStore(db, lib, candidateDir).forPlayer(null).id, stable);
+});
+
+test('installed build promotion checks the reviewed revision and build before clearing assignments', (t) => {
+  const temp = mkdtempSync(join(tmpdir(), 'asgard-promotion-'));
+  const db = new DatabaseSync(join(temp, 'world.sqlite'));
+  t.after(() => {
+    db.close();
+    rmSync(temp, { recursive: true, force: true });
+  });
+  const source = join(root, 'public');
+  const library = join(temp, 'releases');
+  db.exec('CREATE TABLE accounts(player TEXT PRIMARY KEY, name TEXT NOT NULL)');
+  const store = releaseStore(db, library, source);
+  const old = join(temp, 'old');
+  cpSync(source, old, { recursive: true });
+  writeFileSync(join(old, 'menu.html'), '<p>Previous client</p>');
+  const previous = stageBuild(db, library, old, 'Исходная сборка');
+  store.change('admin', { action: 'publish', build: previous, request: randomUUID(), revision: 1, reason: 'Исходная раздача' });
+  const promote = (revision, id) => spawnSync(process.execPath, [join(root, 'crm/publish-installed.mjs'), String(revision), id],
+    { encoding: 'utf8', env: { ...process.env, ASGARD_DATA: temp } });
+  for (const [rev, id] of [[1, store.installed], [2, previous]]) {
+    const result = promote(rev, id);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Публикация отменена/);
+    assert.equal(store.settings().stable, previous);
+  }
+  const ok = promote(2, store.installed);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(ok.stdout.trim(), store.installed);
+  assert.equal(store.settings().stable, store.installed);
+  assert.equal(store.settings().rev, 3);
 });

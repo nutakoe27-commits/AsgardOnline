@@ -10,6 +10,11 @@ try {
   const source = fileURLToPath(new URL('../public/', import.meta.url));
   const releases = releaseStore(db, join(dir, 'releases'), source, process.env.ASGARD_BUILD_REF);
   const policy = releases.settings();
+  // A concurrent CRM change must be caught before publishing. change() also
+  // checks this revision inside its write transaction.
+  const [expectedRevision, expectedBuild] = process.argv.slice(2);
+  if (expectedRevision != null && (String(policy.rev) !== expectedRevision || releases.installed !== expectedBuild))
+    throw Error('Сборка или правила раздачи изменились во время проверки. Публикация отменена.');
   if (policy.stable !== releases.installed || policy.rollout || policy.pins.length) {
     releases.change('deploy', {
       action: 'publish',
