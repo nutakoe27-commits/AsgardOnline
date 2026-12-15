@@ -361,6 +361,8 @@ export function supplyReserve(world, house, unit) {
     (heroFrom(world, unit)?.specialty === 'sea' || follows(house, 'sailors') || hasMastery(house, 'pilots')) ? 4 : 3;
 }
 
+const townSupplyRadius = 4;
+
 function hasSupply(world, house, unit, towns, posts, blocked) {
   if (blocked.has(unit.k)) return false;
   const nearbyDepot = posts.some((post) => operating(post) &&
@@ -375,7 +377,7 @@ function hasSupply(world, house, unit, towns, posts, blocked) {
   return towns.some((city) => {
     if (blocked.has(city.k)) return false;
     const direct = distance(city.k, unit.k);
-    if (direct <= 4) return supplyRoute(world, unit.k, city.k, house.id, blocked);
+    if (direct <= townSupplyRadius) return supplyRoute(world, unit.k, city.k, house.id, blocked);
     return direct <= 8 && world.roads?.[unit.k] && supplyRoute(world, unit.k, city.k, house.id, blocked, 8);
   });
 }
@@ -1250,9 +1252,25 @@ function survey(world, house, unit) {
 
 const scoutPulse = (world) => world.pulse ?? world.tick;
 
+// Scouts at home sweep the nearest settlement, including after the first
+// guided march. Beyond normal resupply range, use the expedition's starting
+// hex instead. Keep it through waits, pauses and checkpoint restoration.
+function surveyAnchor(world, house, unit) {
+  if (unit.autoScout?.anchor != null) return unit.autoScout.anchor;
+  let anchor = unit.k, nearest = townSupplyRadius + 1;
+  for (const city of citiesOf(world, house)) {
+    const steps = distance(city.k, unit.k);
+    if (!city.occupiedBy && steps < nearest) {
+      nearest = steps;
+      anchor = city.k;
+    }
+  }
+  return anchor;
+}
+
 function stopScoutAdvance(world, house, unit, status, reason, retryIn = 0) {
   if (unit.autoScout?.reason !== reason) event(world, house, 'blocked', 'Авторазведка: ' + reason, unit.k);
-  unit.autoScout = { status, reason, ...(retryIn && { retryAt: scoutPulse(world) + retryIn }) };
+  unit.autoScout = { status, reason, anchor: surveyAnchor(world, house, unit), ...(retryIn && { retryAt: scoutPulse(world) + retryIn }) };
   trackCompanyOrders(world, unit);
   return false;
 }
@@ -1279,16 +1297,17 @@ function scoutPassage(world, house, k) {
 function prepareScout(world, house, unit) {
   if (!scoutReady(world, house, unit)) return false;
   const sight = visibilityOf(world, house);
+  const anchor = surveyAnchor(world, house, unit);
   const route = planScoutRoute(house, unit, companiesOf(world, house), (scout) => companyVision(world, scout),
     (k) => navigable(world, unit, k) && (!sight.has(k) || scoutPassage(world, house, k)),
-    world.rules?.mapType ? (k) => matchTile(world.rules, k) : undefined);
+    world.rules?.mapType ? (k) => matchTile(world.rules, k) : undefined, anchor);
   if (!route) {
     const passages = neighbours(unit.k).filter((k) => house.seen[k] && navigable(world, unit, k));
     if (passages.length && passages.every((k) => !scoutPassage(world, house, k)))
       return stopScoutAdvance(world, house, unit, 'waiting', 'Проход занят. Разведчики ждут.', 2);
     return stopScoutAdvance(world, house, unit, 'waiting', 'Нет безопасного пути к новым землям.', 12);
   }
-  unit.autoScout = { status: 'moving', ...route };
+  unit.autoScout = { status: 'moving', anchor, ...route };
   return true;
 }
 

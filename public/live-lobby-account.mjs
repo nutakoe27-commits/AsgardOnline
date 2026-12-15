@@ -282,7 +282,7 @@ const articles = [
   ...Object.entries(companies).map(([id, item]) => ({ id, title: item.label, section: 'Отряды', art: 'army',
     detail: [item.people + ' бойцов', 'Атака ' + item.attack, 'Защита ' + item.defence, 'Провизия за час ' + item.upkeep,
       item.cost && ruleCost(item.cost), item.building && 'Постройка · ' + buildings[item.building]?.label,
-      item.canAutoScout && 'Поддерживает авторазведку. При видимой угрозе продвижение приостанавливается.'].filter(Boolean).join(' · ') })),
+      item.canAutoScout && 'Авторазведка открывает ближние земли вокруг места старта. При видимой угрозе отряд останавливается.'].filter(Boolean).join(' · ') })),
   ...Object.entries(materials).map(([id, title]) => ({ id: 'material-' + id, title, section: 'Ресурсы', art: 'resource',
     detail: Object.values(outposts).filter((entry) => entry.material === id).map((entry) => entry.label).join(', ') ||
       'Обмен через рынок и торговые договоры.' })),

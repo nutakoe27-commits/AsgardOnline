@@ -2,6 +2,7 @@ import { around, distance, MAX_WAYPOINTS, neighbours } from './league-map.mjs';
 
 const localRange = 32;
 const searchLimit = 2048;
+const ringDetour = 4;
 const surveyFrontiers = new WeakMap();
 
 function updateFrontier(seen, fringe, k) {
@@ -45,11 +46,13 @@ function pathTo(parents, goal) {
   return { goal, path: path.reverse().slice(0, MAX_WAYPOINTS) };
 }
 
-// Like the previous scoutRoute, compare nearby observation points by new
-// ground revealed per step. Only mapped tiles can become route steps.
-function nearbyScoutRoute(from, range, enter, newLand) {
+// Score missing tiles, not the distance of the observation point. Looking
+// back into a gap from the edge of a lake can be better than moving inland.
+// Four extra steps are worth taking to finish a closer ring. Limit the
+// detour and prefer views revealing several tiles when costs are similar.
+function nearbyScoutRoute(from, anchor, range, enter, newLand) {
   const parents = new Map([[from, null]]);
-  let frontier = [from], best, bestScore = 0, horizon = localRange;
+  let frontier = [from], best, bestScore = Infinity, horizon = localRange;
   for (let depth = 1; depth <= horizon && frontier.length && parents.size < searchLimit; depth++) {
     const next = [];
     for (const previous of frontier) {
@@ -57,11 +60,17 @@ function nearbyScoutRoute(from, range, enter, newLand) {
         if (parents.has(k) || !enter(k)) continue;
         parents.set(k, previous);
         next.push(k);
-        const score = around(k, range).filter(newLand).length / depth;
-        if (score > bestScore) {
+        let ring = Infinity, gain = 0;
+        for (const n of around(k, range)) {
+          if (!newLand(n)) continue;
+          ring = Math.min(ring, distance(anchor, n));
+          gain++;
+        }
+        const score = ringDetour * ring + depth - Math.min(6, gain) / 3;
+        if (score < bestScore) {
           best = k;
           bestScore = score;
-          horizon = Math.min(horizon, depth + 2);
+          horizon = Math.min(horizon, depth + ringDetour);
         }
       }
     }
@@ -94,7 +103,7 @@ function routeToGap(from, gap, range, enter) {
   return null;
 }
 
-export function planScoutRoute(house, unit, companions, range, passable, inWorld = () => true) {
+export function planScoutRoute(house, unit, companions, range, passable, inWorld = () => true, anchor = unit.k) {
   const traffic = scoutTraffic(unit, companions, range);
   const sight = range(unit);
   const newLand = (k) => !house.seen[k] && !traffic.coverage.has(k) && inWorld(k);
@@ -104,7 +113,7 @@ export function planScoutRoute(house, unit, companions, range, passable, inWorld
       passability.set(k, Boolean(house.seen[k]) && !traffic.lanes.has(k) && passable(k));
     return passability.get(k);
   };
-  const local = nearbyScoutRoute(unit.k, sight, enter, newLand);
+  const local = nearbyScoutRoute(unit.k, anchor, sight, enter, newLand);
   if (local) return local;
   const far = [];
   for (const k of frontiers(house.seen)) {

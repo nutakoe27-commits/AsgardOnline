@@ -7,7 +7,9 @@ import test from 'node:test';
 import { kingdomService } from '../kingdom-store.mjs';
 import { cityInfluence, foundHouse, kingdomMarch, kingdomOrder, kingdomTick, newKingdomWorld, visibleTo } from '../public/kingdom-engine.mjs';
 import { clearCompany, indexKingdom, ownedCompanies, placeCompany, scoutingCompanies } from '../public/kingdom-index.mjs';
-import { around, col, distance, neighbours, row, tile } from '../public/league-map.mjs';
+import { planScoutRoute } from '../public/kingdom-scout.mjs';
+import { initNorth, landNorth, northPulse } from '../public/north-server.mjs';
+import { around, col, distance, HOUR, neighbours, row, STEP, tile } from '../public/league-map.mjs';
 
 function kingdom() {
   const world = newKingdomWorld(571, 180);
@@ -22,6 +24,43 @@ function kingdom() {
   };
   return { world, house, scout, order, toggle, pulse };
 }
+
+test('one scout surveys all sides of a northern landing before striking out into distant fog', () => {
+  for (const seed of [571, 1, 200, 401, 619, 1024]) {
+    const world = Object.assign(newKingdomWorld(seed, 180), { season: 1, pulse: 0 });
+    indexKingdom(world, cityInfluence);
+    initNorth(world, HOUR);
+    const house = foundHouse(world, 'clan', 1, 'Храфнхейм');
+    landNorth(world, house, 1);
+    const [scout] = ownedCompanies(world, house.id);
+    kingdomOrder(world, house.id, { action: 'auto-scout', unit: scout.id, enabled: true });
+    while (world.pulse < 24) {
+      assert.ok(scout.autoScout.path?.every((k) => house.seen[k]));
+      world.pulse++;
+      kingdomMarch(world);
+      if (world.pulse % (HOUR / STEP) === 0) kingdomTick(world, false, northPulse);
+      else northPulse(world);
+    }
+    assert.ok(around(house.capital, 4).every((k) => house.seen[k]), 'inner gaps on seed ' + seed);
+    assert.ok(around(house.capital, 5).filter((k) => house.seen[k]).length >= 83, 'outer gaps on seed ' + seed);
+    assert.ok(distance(house.capital, scout.k) <= 8, 'long straight route on seed ' + seed);
+  }
+});
+
+test('a nearby pocket takes priority over an outward march unless a companion is covering it', () => {
+  const anchor = tile(100, 100), gap = tile(102, 100);
+  const scout = { k: tile(105, 100), orders: [] };
+  const seen = Object.fromEntries(around(anchor, 7).filter((k) => k !== gap).map((k) => [k, true]));
+  const passable = (k) => {
+    assert.ok(seen[k], 'never inspect terrain in the fog');
+    return true;
+  };
+  const route = (others) => planScoutRoute({ seen }, scout, others, () => 2, passable, undefined, anchor);
+  const first = route([]);
+  assert.ok(distance(first.goal, gap) <= 2);
+  const second = route([{ orders: [], autoScout: first }]);
+  assert.ok(distance(second.goal, anchor) >= 6);
+});
 
 test('two recruited scouts share territory and survey different directions without adding manual orders', () => {
   const { world, house, scout, order, toggle, pulse } = kingdom();
@@ -38,6 +77,8 @@ test('two recruited scouts share territory and survey different directions witho
   for (const explorer of [scout, second]) toggle(explorer);
   assert.equal(scout.autoScout.status, 'moving');
   assert.equal(second.autoScout.status, 'moving');
+  assert.equal(scout.autoScout.anchor, house.capital);
+  assert.equal(second.autoScout.anchor, house.capital);
   assert.notEqual(scout.autoScout.goal, second.autoScout.goal);
   assert.ok([scout, second].every((unit) => unit.autoScout.path.every((k) => house.seen[k])));
   for (let i = 0; i < 7; i++) pulse();
