@@ -128,6 +128,7 @@ const art = {
 };
 function worldUnavailable(error) {
   client.stop();
+  document.dispatchEvent(new CustomEvent('asgard-visit', { detail: 'hall' }));
   const notice = document.createElement('dialog');
   notice.setAttribute('aria-labelledby', 'world-unavailable');
   const title = document.createElement('h2');
@@ -154,6 +155,7 @@ if (shared) {
     const direct = navigation.get('north');
     if (/^north-[0-9]{1,4}-[a-z]{1,16}$/.test(direct)) client.setNorth(direct);
     loadShared(await client.enter());
+    document.dispatchEvent(new CustomEvent('asgard-visit', { detail: worldId }));
     selected = house.capital;
   } catch (error) {
     if (error.status === 410 || error.status === 404) worldUnavailable(error);

@@ -657,5 +657,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
   }
 
   return { enter, state, order, inspect, preview, archive, archives, rankings, inspectLobby, inspectAdmin,
+    // A visit must not start a world or advance its simulation.
+    hasPlayer: (actor) => Boolean(active && Object.hasOwn(active.world.houses, actor)),
     setWorldSettings, leaders, maintain, checkpoint, retire };
 }

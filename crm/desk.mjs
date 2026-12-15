@@ -128,7 +128,11 @@ function header(title, crumb, controls = '', refresh = true) {
   $('crumb').textContent = crumb;
   $('controls').innerHTML = controls + (refresh ? button('Обновить', 'refresh') : '');
 }
-function worldCards(worlds) {
+const onlineValue = (world, counts, key = 'players') =>
+  '<span data-online-world="' + escape(world) + '" data-online-count="' + key + '">' + num(counts?.[key] ?? 0) + '</span>';
+
+function worldCards(worlds, areas) {
+  const presence = new Map(areas.map((a) => [a.area, a]));
   if (!worlds.length) return empty('Публичных миров пока нет.');
   return (
     '<div class="worlds">' +
@@ -150,6 +154,8 @@ function worldCards(worlds) {
           ' / ' +
           num(w.limit) +
           '</strong></div>' +
+          '<div class="world-count"><span>Игроки онлайн</span><strong>' +
+          onlineValue(w.id, presence.get(w.id)) + '</strong></div>' +
           '<progress aria-label="Заполнение мира" value="' +
           w.count +
           '" max="' +
@@ -337,7 +343,7 @@ function overview(d) {
     ) +
     '</div>' +
     '<h2>Публичные миры</h2>' +
-    worldCards(d.worlds);
+    worldCards(d.worlds, d.areas);
   chartData = d.series;
   drawChart();
 }
@@ -358,7 +364,7 @@ function worlds(d, r) {
   });
   $('view').innerHTML =
     '<h2>Публичные миры</h2>' +
-    worldCards(d.worlds) +
+    worldCards(d.worlds, d.areas) +
     box(
       'Матчи с друзьями',
       (rooms.length
@@ -390,7 +396,7 @@ function midgardWorldPage(d) {
     ['Конец сезона', date(d.end)],
     d.mode === 'private' ? ['Вступление', 'Доступно участникам матча'] :
       ['Новым кланам', d.admissions ? 'Вступление разрешено по правилам сезона' : 'Вступление закрыто владельцем'],
-    ['Игроки онлайн', num(d.online.players)],
+    ['Игроки онлайн', onlineValue(d.id, d.online)],
   ]);
   const north = d.mode === 'private' ? '' : box('Живой Север', d.north ? table(['Показатель', 'Значение'], [
     ['Версия правил', num(d.north.version)],
@@ -521,8 +527,8 @@ function worldPage(d) {
     table(
       ['Показатель', 'Значение'],
       [
-        ['Игроки онлайн', num(d.online.players)],
-        ['Открытые браузеры', num(d.online.browsers)],
+        ['Игроки онлайн', onlineValue(worldId, d.online)],
+        ['Открытые браузеры', onlineValue(worldId, d.online, 'browsers')],
         ['Начало', date(s.realStart)],
         ['Завершение', date(s.realEnd)],
       ],
@@ -1144,9 +1150,24 @@ $('apply').onclick = async () => {
 };
 window.addEventListener('hashchange', () => { $('confirm').close(); draft = null; render({ reset: true }); });
 window.addEventListener('resize', drawChart);
-setInterval(() => {
-  if (user && !document.hidden && ['', '#overview'].includes(location.hash)) render();
-}, 45000);
+// Update only the numbers while the owner is editing a world or confirming an action.
+async function refreshOnline() {
+  if (!user || document.hidden) return;
+  if (['', '#overview'].includes(location.hash)) return render();
+  const counters = document.querySelectorAll('[data-online-world]');
+  if (!counters.length) return;
+  try {
+    const areas = new Map((await api('online')).map((a) => [a.area, a]));
+    for (const node of counters) {
+      const { onlineWorld, onlineCount } = node.dataset;
+      node.textContent = num(areas.get(onlineWorld)?.[onlineCount] ?? 0);
+    }
+  } catch {
+    // Preserve the last reading on transient connection failures.
+  }
+}
+setInterval(refreshOnline, 45000);
+document.addEventListener('visibilitychange', refreshOnline);
 enter().catch((e) => {
   gate();
   if (e.message !== 'Войдите в CRM.') $('login-error').textContent = e.message;

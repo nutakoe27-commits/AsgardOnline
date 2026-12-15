@@ -118,7 +118,7 @@ const server=http.createServer(async(req,res)=>{
           res.writeHead(204,{'Cache-Control':'no-store'});res.end();return;
         }
         let area=input.area;
-        if(!['hall','archive','training'].includes(area) && !hall.isPublic(area) &&
+        if(!['hall','archive','training'].includes(area) && !hall.isPublic(area) && !(actor && worlds.hasPlayer(area,actor)) &&
             !(actor && typeof area==='string' && area.length===36 && db.prepare('SELECT 1 FROM match_members WHERE match=? AND player=?').get(area,actor))) area='hall';
         traffic.record(visitor,input.source,area,actor || null,new URL(req.headers.origin).hostname);
       }

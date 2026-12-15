@@ -208,6 +208,7 @@ export function startCRM({ db, hall, worlds, traffic, tutorials, releases, body,
         : tutorials.report(number(q.get('days') || 7,1,90),q.get('audience') || 'all',number(q.get('page') || 0,0,1000000));
       else if (pathname === '/api/archive') data = hall.archive.browse(q.get('world'),Number(q.get('season')),number(q.get('page')||0,0,1000000));
       else if (pathname === '/api/staff') data = { staff: auth.staff(token) };
+      else if (pathname === '/api/online') data = traffic.areas();
       else if (pathname === '/api/overview') {
         const days = number(q.get('days') || 7, 1, 90);
         const report = traffic.report(days),

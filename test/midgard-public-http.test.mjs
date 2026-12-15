@@ -48,6 +48,40 @@ async function create(server, owner, settings) {
   return expectHTTP(await server.crm('/api/worlds', settings, owner), 201).id;
 }
 
+test('online counts follow joined Midgard worlds, deduplicate accounts and expire after two minutes', async (t) => {
+  const local = await fixture(t);
+  const server = await local.start({ admin: true });
+  const owner = await staff(server, 'owner', 'owner');
+  const account = await server.account('Фьорд');
+  const second = expectHTTP(await server.crm('/api/worlds', launch('Утёс'), owner), 201).id;
+  const visitor = (await server.call('/')).cookie;
+  const firstBrowser = visitor + '; ' + account;
+  const otherBrowser = (await server.call('/lobby')).cookie + '; ' + account;
+  const beat = async (area, cookie = firstBrowser) => expectHTTP(await server.call('/api/visit', { area }, cookie), 204);
+  const online = async (world) => expectHTTP(await server.crm('/api/world?world=' + world, undefined, owner)).online;
+  const summary = async () => expectHTTP(await server.crm('/api/overview', undefined, owner));
+  await beat(publicWorld, visitor);
+  assert.deepEqual((await summary()).online, { browsers: 1, players: 0 });
+  await beat(publicWorld);
+  assert.equal((await online(publicWorld)).players, 0, 'not a member');
+  await enter(server, publicWorld, account);
+  await beat(publicWorld);
+  await beat(publicWorld);
+  assert.deepEqual(await online(publicWorld), { browsers: 1, players: 1 });
+  await enter(server, second, account);
+  await beat(second);
+  await beat(second, otherBrowser);
+  assert.equal((await online(publicWorld)).players, 0);
+  assert.deepEqual(await online(second), { browsers: 2, players: 1 });
+  assert.deepEqual((await summary()).areas, expectHTTP(await server.crm('/api/online', undefined, owner)));
+  expectHTTP(await server.crm('/api/online'), 401);
+  await local.advance(119000);
+  assert.equal((await online(second)).players, 1);
+  await local.advance(1001);
+  assert.deepEqual((await summary()).online, { browsers: 0, players: 0 });
+  assert.equal((await online(second)).players, 0);
+});
+
 test('CRM publishes scheduled and open Midgard worlds, with durable independent RTS orders', async (t) => {
   const local = await fixture(t);
   const server = await local.start({ admin: true });

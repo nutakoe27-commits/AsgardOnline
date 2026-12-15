@@ -84,6 +84,10 @@ export function trafficStore(db, clock = Date.now) {
       throw e;
     }
   }
+  const byArea = db.prepare(
+    'SELECT area,count(*) browsers,count(DISTINCT account) players FROM crm_visits WHERE seen>? GROUP BY area ORDER BY browsers DESC',
+  );
+  const areas = (now = clock()) => byArea.all(now - 2 * minute);
   function report(days) {
     maintain();
     const now = clock(),
@@ -119,11 +123,7 @@ export function trafficStore(db, clock = Date.now) {
       series,
       sources,
       unique: db.prepare('SELECT count(DISTINCT visitor) n FROM crm_audience WHERE day>=?').get(first).n,
-      areas: db
-        .prepare(
-          'SELECT area,count(*) browsers,count(DISTINCT account) players FROM crm_visits WHERE seen>? GROUP BY area ORDER BY browsers DESC',
-        )
-        .all(now - 2 * minute),
+      areas: areas(now),
     };
   }
   const areaOnline = db.prepare(
@@ -132,6 +132,7 @@ export function trafficStore(db, clock = Date.now) {
   return {
     record,
     report,
+    areas,
     visitor,
     maintain,
     onlineIn(area) {

@@ -94,6 +94,7 @@ export async function fixture(t) {
       assert.match(path, /^\//);
       const method = body === undefined ? 'GET' : 'POST';
       const headers = { ...(cookie && { cookie }), ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        ...(path === '/api/visit' && { Origin: 'http://127.0.0.1:' + port }),
         ...(crm && { Host: adminHost, Origin: 'https://' + adminHost }) };
       const req = request({ host: '127.0.0.1', port: crm ? adminPort : port, agent, path, method, headers }, (res) => {
         const chunks = [];

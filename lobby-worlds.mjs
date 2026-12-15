@@ -375,5 +375,6 @@ export function lobbyWorlds(db, hall, clock = Date.now, origins = {}) {
   }
 
   return { realm, catalogue, enter, record, preregister, archive, archiveFor, rankings, progress, maintain, checkpoint,
+    hasPlayer: (id, actor) => services.get(id)?.hasPlayer(actor) ?? false,
     createWorld, adminWorlds, adminWorld, lifecycle, isRetired: (id) => retired.has(id) };
 }

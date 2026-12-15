@@ -2,20 +2,22 @@ import { retryTutorialReports } from './tutorial-stats.mjs';
 // Send only the referring hostname. Heartbeats follow visible tabs, including guests in the hall.
 if (/^https?:$/.test(location.protocol) && !document.documentElement.hasAttribute('data-training')) {
   const query = new URLSearchParams(location.search);
-  const area = query.has('training')
-    ? 'training'
-    : location.pathname === '/play'
-      ? query.get('world') || 'classic'
-      : location.pathname === '/'
-        ? 'hall'
-        : 'archive';
+  // The shared map reports its world only after the server accepts the session.
+  function initialArea() {
+    if (location.pathname === '/kingdom') return query.get('mode') === 'shared' ? null : 'training';
+    if (query.has('training')) return 'training';
+    if (location.pathname === '/play') return query.get('world') || 'classic';
+    if (location.pathname === '/' || location.pathname === '/lobby') return 'hall';
+    return 'archive';
+  }
+  let area = initialArea();
   let source = '';
   try {
     source = new URL(document.referrer).hostname;
   } catch {}
-  let pending = false;
+  let pending = false, changed = false;
   async function beat() {
-    if (document.hidden || pending) return;
+    if (!area || document.hidden || pending) return;
     pending = true;
     try {
       const response = await fetch('/api/visit', {
@@ -30,8 +32,17 @@ if (/^https?:$/.test(location.protocol) && !document.documentElement.hasAttribut
       // A failed heartbeat can be retried when the visible tab next checks in.
     } finally {
       pending = false;
+      if (changed) {
+        changed = false;
+        beat();
+      }
     }
   }
+  document.addEventListener('asgard-visit', (event) => {
+    area = event.detail;
+    if (pending) changed = true;
+    else beat();
+  });
   retryTutorialReports();
   window.addEventListener('online', retryTutorialReports);
   beat();

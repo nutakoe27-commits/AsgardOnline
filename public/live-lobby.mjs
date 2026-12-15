@@ -21,6 +21,7 @@ let pendingRoute = 0;
 let pollTimer;
 let noticeTimer;
 let currentContext;
+let visitArea = 'hall';
 let busy = false;
 
 export async function api(path, body) {
@@ -220,6 +221,11 @@ async function view({ refresh = false, focus = false, quiet = false } = {}) {
     currentContext = context;
     if (!quiet) header(context);
     const isPlaying = context.details?.player && !context.details.finished;
+    const area = context.isRealm && isPlaying ? context.world : 'hall';
+    if (area !== visitArea) {
+      visitArea = area;
+      document.dispatchEvent(new CustomEvent('asgard-visit', { detail: area }));
+    }
     const restricted = context.isRealm && context.id !== 'guide' && !isPlaying;
     const data = restricted ? null : await route.page.load?.(api, route.tab, context);
     if (ticket !== pendingRoute) return;
@@ -308,6 +314,10 @@ document.addEventListener('submit', async (event) => {
       if (!endpoint.startsWith('/api/')) throw Error('Действие недоступно.');
       const values = Object.fromEntries(new FormData(form));
       result = await api(endpoint, values);
+      if (['/api/account/login', '/api/account/register', '/api/account/logout'].includes(endpoint)) {
+        visitArea = 'hall';
+        document.dispatchEvent(new CustomEvent('asgard-visit', { detail: visitArea }));
+      }
       if (endpoint === '/api/account/register') await importGuestLanding(result);
     }
     if (route !== pendingRoute) return;
