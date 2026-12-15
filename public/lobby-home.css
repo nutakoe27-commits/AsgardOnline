@@ -1,0 +1,79 @@
+:root {
+  --rubric: Georgia, 'Times New Roman', serif;
+  --gold: #b58b42;
+  --brass: #946317;
+  --trim: #cab798;
+  --selected: #cad8c8;
+  --panel: #fff8ea;
+  --muted: #405958;
+  --head: clamp(72px, 4.7vw, 84px);
+  --gutter: clamp(16px, 1.35vw, 26px);
+  --page: min(96vw, 1790px);
+}
+:root[data-asgard-contrast="high"] { --trim: #847052; }
+body {
+  background: radial-gradient(ellipse at 42% 34%, #fff8ecaa, transparent 75%),
+    linear-gradient(113deg, #fff8ee66, transparent 52%, #fffaef66), var(--paper);
+  min-height: 100dvh;
+}
+h1, h2, .inscription { font-family: var(--rubric); font-weight: bold; color: var(--ink); }
+a, button { -webkit-tap-highlight-color: #315e5c25; touch-action: manipulation; }
+.lobby-sign {
+  color: var(--teal); display: inline-block; vertical-align: middle; flex: none;
+  width: 1.52em; height: 1.52em; stroke-linejoin: round;
+}
+.sign-chevron, .sign-arrow, .sign-down { width: 1.2em; height: 1.2em; stroke-width: 2; }
+.sign-people, .sign-house, .sign-gods, .sign-wisdom, .sign-orders { fill: currentColor; fill-opacity: .56; }
+.sign-realm, .sign-world, .sign-crown, .sign-cup, .sign-time { fill: currentColor; fill-opacity: .12; }
+:is(.sign-crown, .sign-cup, .sign-time, .sign-sun, .sign-orders, .sign-events) { color: var(--brass); }
+.sign-play { fill: currentColor; width: 1.1em; stroke-width: 1; }
+.lobby-sign:is(.sign-rune,.sign-play,.sign-crest), .primary .lobby-sign { color: inherit; }
+.folio {
+  background: linear-gradient(110deg, #fffdf424, #eed6aa15), color-mix(in srgb, var(--panel) 46%, transparent);
+  padding: var(--gutter); border: 1px solid var(--trim); border-radius: 15px; min-width: 0;
+}
+.folio h2, .folio h3 { font: bold clamp(1.48rem,1.72vw,2rem)/1.14 var(--rubric); letter-spacing: -.024em; }
+.folio h2 > .lobby-sign, .folio h3 > .lobby-sign { width: 1.29em; height: 1.29em; margin-right: .38em; vertical-align: -.31em; }
+.folio :is(a,button):focus-visible, .mast :focus-visible { outline: 3px solid #18535a; outline-offset: 2px; }
+.home {
+  width: var(--page); margin: auto; line-height: 1.36; font-size: clamp(1.01rem,1.13vw,1.35rem);
+  overflow-wrap: anywhere;
+}
+.home h1 { font-size: clamp(3rem,3.98vw,4.6rem); line-height: 1.04; letter-spacing: -.033em; text-wrap: balance; }
+.kicker {
+  display: flex; align-items: center; gap: 1.04em; font-size: .79em; font-weight: 500;
+  letter-spacing: .164em; text-transform: uppercase; margin-bottom: .48em;
+}
+.kicker::after, .kicker::before { content: ''; width: 2.5em; border-top: 1.5px solid var(--brass); }
+.home p { color: var(--muted); text-wrap: pretty; }
+.home :is(a, button) { font-weight: 590; }
+.home .button, .lessons .button {
+  background: transparent; gap: .55em; min-height: max(44px, 2.76em); padding: .5em .84em;
+  border: 1px solid #ae9264; border-radius: 8px; line-height: 1.21; color: var(--ink);
+  transition: background-color var(--speed), border-color var(--speed), box-shadow var(--speed);
+}
+.home .button:hover, .lessons .button:hover { background-color: #f4e5c7; border-color: #936c39; }
+.home .button.primary, .lessons .button.primary {
+  background: linear-gradient(#ffffff16, #102d2b46), var(--teal); border-color: #214943;
+  color: #fffaec; box-shadow: inset 0 1px #ffffff22, 0 1px 2px #594d3226; font-weight: 650;
+}
+.home .button.primary:hover, .lessons .button.primary:hover { background-color: #194945; }
+.home .button:active, .lessons .button:active { box-shadow: inset 0 2px 6px #15272e4a; }
+.home .soft, .lessons .soft {
+  color: var(--teal); background: transparent; text-decoration: underline; text-underline-offset: .2em;
+  border: none; padding: 6px 3px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
+}
+.home .soft:hover, .lessons .soft:hover { color: var(--ink); text-decoration-thickness: 2px; }
+.home progress, .lessons progress {
+  display: block; width: 100%; height: .83em; appearance: none; border: 0; border-radius: 2em;
+  background: #e8ddc8; color: var(--teal); accent-color: var(--teal);
+}
+:is(.home,.lessons) progress::-webkit-progress-bar { background-color: transparent; }
+:is(.home,.lessons) progress::-webkit-progress-value { background: linear-gradient(95deg, #2c605c, #407d72); border-radius: 2em; }
+:is(.home,.lessons) progress::-moz-progress-bar { background: var(--teal); border-radius: 2em; }
+@media (max-width: 850px) {
+  :root { --page: calc(100% - 28px); --gutter: 16px; --head: 58px; }
+  .folio { border-radius: 12px; }
+  .home h1 { font-size: clamp(2.12rem,7.8vw,3rem); }
+  .kicker { font-size: .68rem; letter-spacing: .114em; }
+}
