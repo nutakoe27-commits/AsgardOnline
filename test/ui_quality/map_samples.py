@@ -1,7 +1,6 @@
-"""Profile the old training atlas or the genuine Midgard pilot (--midgard)."""
+"""Capture actual atlas hexes with controlled visible layers and time a pan over the training capital."""
 import argparse
 import base64
-import hashlib
 import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -113,49 +112,11 @@ def run(origin, dest, binary, verify):
         browser.close()
 
 
-def midgard(source, dest, binary, verify, widths):
-    """Reproduce the 12-pass player test. A narrow viewport is still a desktop benchmark."""
-    dest.mkdir(parents=True, exist_ok=True)
-    sizes = {1440: 900, 390: 844}
-    digest = hashlib.sha256(source.read_bytes()).hexdigest()
-    with sync_playwright() as pw, pw.chromium.launch(executable_path=binary) as browser:
-        for width in widths:
-            phone = width == 390
-            with browser.new_context(viewport=dict(width=width, height=sizes[width]), offline=True,
-                                     is_mobile=phone, has_touch=phone, device_scale_factor=2 if phone else 1,
-                                     accept_downloads=True) as context:
-                page = context.new_page()
-                page.goto(source.resolve().as_uri())
-                page.locator('#fjord-tools').click()
-                with page.expect_download(timeout=360_000) as download:
-                    page.locator('#fjord-test').click()
-                    page.locator('#fjord-result:not(:empty)').wait_for(timeout=350_000)
-                    print(page.locator('#fjord-result').inner_text(), flush=True)
-                path = dest / f'perf-{width}.json'
-                download.value.save_as(path)
-                result = json.loads(path.read_text())
-                (dest / f'perf-{width}.sha256').write_text(digest + '\n')
-                assert result['environment']['viewport'] == [width, sizes[width]]
-                assert not result['smoke'] and result['repetitions'] == 3
-                assert len(result['runs']) == 12 and len(result['summary']) == 4
-                assert all(row['durationMs'] >= 20_000 for row in result['runs'])
-                assert not result['environment']['physicalDeviceVerified']
-                if verify and not phone:
-                    for row in result['summary']:
-                        if row['mode'] == '2.5D':
-                            assert row['frameMs']['p95'] <= 20, row
-
-
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("origin", help="Server URL, or a built fjord HTML file with --midgard")
+    parser.add_argument("origin")
     parser.add_argument("directory",type=Path)
     parser.add_argument("--executable")
     parser.add_argument("--check",action="store_true")
-    parser.add_argument("--midgard", action="store_true", help="Run the same comparison available on a phone")
-    parser.add_argument("--width", type=int, choices=[1440,390], help="Run one Midgard viewport")
     args=parser.parse_args()
-    if args.midgard:
-        midgard(Path(args.origin), args.directory, args.executable, args.check, [args.width] if args.width else [1440,390])
-    else:
-        run(args.origin.rstrip("/"),args.directory,args.executable,args.check)
+    run(args.origin.rstrip("/"),args.directory,args.executable,args.check)

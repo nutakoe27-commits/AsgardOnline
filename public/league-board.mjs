@@ -119,14 +119,7 @@ export class Chart {
       if (this.pointers.size === 2) {
         const others = [...this.pointers.entries()].filter(([id]) => id !== e.pointerId)[0][1];
         const len = (a) => Math.hypot(a[0] - others[0], a[1] - others[1]);
-        if (this.cameraControl !== 'keyboard' && len(old) > 5) {
-          if (this.relief) {
-            // Keep the world point under the moving midpoint, including a two-finger pan.
-            this.x -= (p[0] - old[0]) / (2 * this.z);
-            this.y -= (p[1] - old[1]) / (2 * this.z * this.pitch);
-            this.zoom(len(p) / len(old), (p[0] + others[0]) / 2, (p[1] + others[1]) / 2);
-          } else this.zoom(len(p) / len(old));
-        }
+        if (this.cameraControl !== 'keyboard' && len(old) > 5) this.zoom(len(p) / len(old));
         this.dragged = true;
       } else {
         const dx = p[0] - old[0],
@@ -134,7 +127,7 @@ export class Chart {
         if (Math.hypot(p[0] - this.dragOrigin[0], p[1] - this.dragOrigin[1]) > 4) this.dragged = true;
         if (this.dragged && this.cameraControl !== 'keyboard') {
           this.x -= dx / this.z;
-          this.y -= dy / (this.z * this.pitch);
+          this.y -= dy / this.z;
           this.clamp();
           this.draw();
         }
@@ -193,12 +186,6 @@ export class Chart {
       else if (e.key === '-') this.zoom(1 / 1.2);
     };
   }
-  get relief() {
-    return this.kingdomAtlas && !this.art.schematic && this.fjord?.enabled ? this.fjord : null;
-  }
-  get pitch() {
-    return this.relief?.pitch ?? 1;
-  }
   clamp() {
     this.x = Math.max(0, Math.min(SQ * (SIZE - 0.5), this.x));
     this.y = Math.max(0, Math.min(1.5 * (SIZE - 1), this.y));
@@ -218,7 +205,6 @@ export class Chart {
     if (k >= 0) this.onPan(k);
   }
   pickAt(x, y) {
-    if (this.relief) return this.relief.pick(this, x, y);
     const standard = this.standards?.find(b =>
       Math.abs(x - b.x) <= b.w / 2 + 2 && Math.abs(y - b.y) <= b.h / 2 + 2);
     if (standard) return { k: standard.k, standard };
@@ -231,21 +217,22 @@ export class Chart {
   hit(x, y) {
     return nearest(
       this.x + (x - this.el.clientWidth / 2) / this.z,
-      this.y + (y - this.el.clientHeight / 2) / (this.z * this.pitch)
+      this.y + (y - this.el.clientHeight / 2) / this.z
     );
   }
   zoom(f, mx = this.el.clientWidth / 2, my = this.el.clientHeight / 2) {
     const old = this.z;
     this.z = Math.max(16, Math.min(80, old * f));
     this.x += (mx - this.el.clientWidth / 2) * (1 / old - 1 / this.z);
-    this.y += (my - this.el.clientHeight / 2) * (1 / old - 1 / this.z) / this.pitch;
+    this.y += (my - this.el.clientHeight / 2) * (1 / old - 1 / this.z);
     this.clamp();
     this.draw();
     this.shifted();
   }
-  screenPoint(k, w = this.el.clientWidth, h = this.el.clientHeight) {
+  screenPoint(k) {
     const [x, y] = center(k);
-    return [(x - this.x) * this.z + w / 2, (y - this.y) * this.z * this.pitch + h / 2];
+    return [(x - this.x) * this.z + this.el.clientWidth / 2,
+      (y - this.y) * this.z + this.el.clientHeight / 2];
   }
   go(k) {
     if (this.arena && distance(this.arena.center, k) > this.arena.radius) return;
@@ -280,9 +267,9 @@ export class Chart {
     const points = [origin, ...goals].map(center);
     const xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
     const left = Math.min(...xs), right = Math.max(...xs), high = Math.min(...ys), low = Math.max(...ys);
-    this.z = Math.max(16, Math.min(this.z, width / (right - left + 3), (bottom - top) / ((low - high) * this.pitch + 3)));
+    this.z = Math.max(16, Math.min(this.z, width / (right - left + 3), (bottom - top) / (low - high + 3)));
     this.x = (left + right) / 2 + (rect.width - width) / (2 * this.z);
-    this.y = (high + low) / 2 + (rect.height - top - bottom) / (2 * this.z * this.pitch);
+    this.y = (high + low) / 2 + (rect.height - top - bottom) / (2 * this.z);
     this.clamp();
     this.draw();
     this.shifted();
@@ -308,13 +295,12 @@ export class Chart {
     if (newSnapshot && sameWorld && !document.hidden && !this.atmosphere.motion.matches) {
       const positions = new Map();
       for (const t of prior.values())
-        if (t.v && !t.rememberedOnly) for (const unit of t.units || []) positions.set(unit.id, t.k);
+        if (t.v) for (const unit of t.units || []) positions.set(unit.id, t.k);
       for (const t of this.data.values()) {
-        const previous = prior.get(t.k);
-        if (!t.v || t.rememberedOnly || !previous?.v || previous.rememberedOnly) continue;
+        if (!t.v || !prior.get(t.k)?.v) continue;
         for (const unit of t.units || []) {
           const from = positions.get(unit.id);
-          if (from != null && this.data.get(from)?.v && !this.data.get(from)?.rememberedOnly && distance(from, t.k) === 1)
+          if (from != null && this.data.get(from)?.v && distance(from, t.k) === 1)
             this.trails.push({
               from,
               to: t.k,
@@ -360,7 +346,10 @@ export class Chart {
     g.clearRect(0, 0, w, h);
     if (!show) return;
     const now = this.routeNow ?? this.s.season.now;
-    const point = (k) => this.screenPoint(k, w, h);
+    const point = (k) => {
+      const [x, y] = center(k);
+      return [(x - this.x) * this.z + w / 2, (y - this.y) * this.z + h / 2];
+    };
     const labels = [];
     const army = this.s?.me?.units || [];
     const selected = army.find((u) => u.id === this.unit);
@@ -432,9 +421,7 @@ export class Chart {
       g.restore();
     };
     for (const u of army) {
-      if (u.id === this.unit || !u.itinerary?.length) continue;
-      const leg = this.relief ? { path: u.itinerary.flatMap(order => order.path) } : u.itinerary[0];
-      drawLeg(u.k, leg, 0, false, false, u);
+      if (u.id !== this.unit && u.itinerary?.length) drawLeg(u.k, u.itinerary[0], 0, false, false, u);
     }
     let from = selected?.k;
     for (const [i, leg] of (selected?.itinerary || []).entries()) {
@@ -515,19 +502,17 @@ export class Chart {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    // Sight may be lost between the order update and the next animation frame.
-    const visible = k => {
-      const tile = this.data.get(k);
-      return tile?.v && !tile.rememberedOnly;
-    };
     this.bursts = this.bursts.filter(
-      (e) => now - e.born < 1450 && visible(e.from) && visible(e.to)
+      (e) => now - e.born < 1450 && this.data.get(e.from)?.v && this.data.get(e.to)?.v
     );
     const reduce = document.documentElement.dataset.asgardMotion === 'reduced' ||
       matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const screen = (k) => this.screenPoint(k, w, h);
+    const screen = (k) => {
+      const [x, y] = center(k);
+      return [w / 2 + (x - this.x) * this.z, h / 2 + (y - this.y) * this.z];
+    };
     this.trails = this.trails.filter(
-      (m) => !reduce && now - m.born < 950 && visible(m.from) && visible(m.to)
+      (m) => !reduce && now - m.born < 950 && this.data.get(m.from)?.v && this.data.get(m.to)?.v
     );
     for (const move of this.trails) {
       const t = (now - move.born) / 950,
@@ -733,7 +718,7 @@ export class Chart {
       }
     }
     const vw = ((this.el.clientWidth / (this.z * 1.732)) * w) / span,
-      vh = ((this.el.clientHeight / (this.z * 1.5 * this.pitch)) * h) / span;
+      vh = ((this.el.clientHeight / (this.z * 1.5)) * h) / span;
     a.strokeStyle = '#e8d8af';
     a.lineWidth = 1;
     a.strokeRect(((cx - left) * w) / span - vw / 2, ((cy - top) * h) / span - vh / 2, vw, vh);
@@ -795,19 +780,6 @@ export class Chart {
       el.height = Math.round(h * dpr);
     }
     a.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (this.relief) {
-      this.banners = [];
-      this.standards = [];
-      this.figures = [];
-      a.save();
-      const enemy = this.relief.paint(this, w, h, dpr);
-      a.restore();
-      setEnemyInView(enemy);
-      this.paintRoutes();
-      this.overview();
-      return;
-    }
-    this.fjord?.stop();
     paintMist(a, w, h, z, this.x, this.y);
     const px = (x, y) => [
       (SQ * (x + (y % 2) * 0.5) - this.x) * z + w / 2,

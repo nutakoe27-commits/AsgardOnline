@@ -7,19 +7,16 @@ const startingQuarry = (k) => col(k) % 32 === 18 && row(k) % 32 === 17;
 
 export function ground(k, seed, rules) {
   if (rules?.mapType) return matchGround(rules, seed, k);
-  if (rules?.trainingTiles?.[k]) return rules.trainingTiles[k].ground;
   return startingQuarry(k) ? 'Hill' : atlasGround(k, seed);
 }
 
 export function resource(k, seed, rules) {
   if (rules?.mapType) return matchResource(rules, seed, k);
-  if (rules?.trainingTiles?.[k]) return rules.trainingTiles[k].resource;
   return startingQuarry(k) ? 'Stone' : atlasResource(k, seed);
 }
 
 export function river(k, seed, rules) {
-  if (rules?.mapType) return matchRiver(rules, seed, k);
-  return rules?.trainingTiles?.[k]?.river ?? atlasRiver(k, seed);
+  return rules?.mapType ? matchRiver(rules, seed, k) : atlasRiver(k, seed);
 }
 
 // Bound detours and traversal so a distant request cannot scan the full atlas.

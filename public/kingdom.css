@@ -397,29 +397,3 @@ dialog p + p { margin-top: 8px; }
   #resources button { gap: 2px; }
   #open-help { display: none; }
 }
-
-/* Only the opt-in Midgard map study creates these controls. */
-.fjord-controls, .fjord-options, .fjord-panel form { display:flex; align-items:center; gap:4px; }
-.fjord-controls { position:absolute; top:12px; left:9px; }
-.fjord-live { top:auto; left:auto; right:8px; bottom:10px; }
-.fjord-controls button, .fjord-panel button, .fjord-status button { min-height:44px; min-width:44px; padding:6px 12px; }
-.fjord-controls button { font-size:14px; background:var(--paper); border:1px solid #9a8b66; box-shadow:0 2px 4px #253c3924; }
-.fjord-controls [aria-pressed=true], .fjord-panel button[aria-pressed=true] { color:#fff9e6; background:#275754; border-color:#173f40; font-weight:700; }
-.fjord-panel, .fjord-status { width:min(390px,94vw); max-height:90dvh; padding:18px; border:1px solid #887455; border-radius:8px; background:#f8efdc; color:#142f3c; }
-.fjord-panel form { justify-content:space-between; }
-.fjord-panel h2 { margin:0; font-size:1.35rem; }
-.fjord-panel fieldset { border:0; margin:0 0 12px; padding:0; }
-.fjord-panel legend { padding:0 0 6px; font-weight:650; }
-.fjord-panel p { margin:10px 0 14px; line-height:1.4; }
-.fjord-panel hr { border:0; border-top:1px solid #b8b4a0; margin:16px 0; }
-.fjord-panel output { display:block; white-space:pre-line; line-height:1.7; font-size:13px; }
-.fjord-options button { flex:1; }
-.fjord-panel > button { width:100%; }
-.fjord-panel a { color:#225553; }
-.fjord-status[open] { margin:auto auto 12px; display:flex; align-items:center; justify-content:space-between; padding:6px 12px; }
-.fjord-status::backdrop { background:transparent; }
-@media (max-width:700px) {
-  .fjord-controls { left:5px; top:6px; }
-  .fjord-controls button { padding:5px 9px; font-size:13px; }
-  .fjord-live { top:auto; left:auto; right:5px; bottom:55px; }
-}

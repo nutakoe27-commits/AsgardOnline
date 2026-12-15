@@ -15,14 +15,12 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 
-def choose_offset(page, zoom, dx, dy, *, pitch=1, touch=False):
-    """Offsets are in hex widths and rows. Supply the expected pitch, independently of Chart."""
+def choose_offset(page, zoom, dx, dy):
     canvas = page.locator("#map")
     bounds = canvas.bounding_box()
-    select = canvas.tap if touch else canvas.click
-    select(position={
+    canvas.click(position={
         "x": bounds["width"] / 2 + dx * math.sqrt(3) * zoom,
-        "y": bounds["height"] / 2 + dy * 1.5 * zoom * pitch,
+        "y": bounds["height"] / 2 + dy * 1.5 * zoom,
     })
 
 
