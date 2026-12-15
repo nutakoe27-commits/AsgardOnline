@@ -29,6 +29,7 @@ import { buildingEffect, installKingdomHints } from './kingdom-hints.mjs';
 import { bindKnowledge, chooseKnowledge, newKnowledgeView, renderKnowledge } from './kingdom-knowledge.mjs';
 import { matchPolicy, matchTile } from './kingdom-match.mjs';
 import { lobbyOptions } from './lobby-rules.mjs';
+import { beginLanding, consumeRestartRequest } from './landing-course.mjs';
 import { lessonFrom, lessonObjective, newKingdomLesson } from './live-lobby-training.mjs';
 import { accountPreferences, applyCosmetics, deviceChanges, deviceSettings, mapShortcuts, permittedNotification, supportedLocale } from './lobby-preferences.mjs';
 import { beginSoundAction, sound } from './game-audio.mjs';
@@ -42,6 +43,32 @@ const shared = location.protocol !== 'file:' && navigation.get('mode') === 'shar
 const worldId = navigation.get('world') || 'kingdom-midgard';
 const trainingLesson = shared ? null : lessonFrom(navigation.get('lesson'));
 const storageKey = 'asgard.kingdom.training.1' + (trainingLesson ? '.' + trainingLesson : '');
+let landing;
+if (!shared && !trainingLesson && navigation.get('course') === 'landing') {
+  try {
+    landing = await beginLanding();
+  } catch (error) {
+    $('entry-error').textContent = 'Не удалось прочитать учебную партию. Проверьте соединение и обновите страницу.';
+    $('entry-error').hidden = false;
+    document.querySelector('main').inert = true;
+    throw error;
+  }
+}
+function restartLesson() {
+  if (!trainingLesson || !confirm('Начать этот сценарий заново? Текущая учебная партия будет заменена.')) return;
+  try {
+    localStorage.removeItem(storageKey);
+    localStorage.removeItem('asgard.kingdom.session.' + trainingLesson);
+  } catch {}
+  location.replace('/kingdom?lesson=' + trainingLesson);
+}
+if (trainingLesson) {
+  if (consumeRestartRequest()) restartLesson();
+  // Keep the objective reachable when the map is replaced by a workspace.
+  const strip = $('practice-guide');
+  strip.classList.add('scenario-strip');
+  $('landing-course').after(strip);
+}
 const client = shared ? new KingdomClient({ world: worldId, visit: '1' }) : null;
 function navigationTile(key) {
   const value = navigation.get(key);
@@ -56,8 +83,9 @@ function rulebook(article, place) {
 }
 let device = deviceSettings();
 let shortcuts = mapShortcuts(device);
-const trainingSpeed = 60;
-const trainingPulse = STEP / trainingSpeed;
+const trainingDefault = landing ? 100 : 60;
+let trainingSpeed = trainingDefault;
+let trainingPulse = STEP / trainingSpeed;
 const pulsesPerHour = HOUR / STEP;
 let nextTrainingPulse = Date.now() + trainingPulse;
 const clockNow = () => client?.serverNow() ?? Date.now();
@@ -111,9 +139,11 @@ if (shared) {
   }
 } else {
   $('kingdom-mode').hidden = location.protocol === 'file:';
-  try { world = JSON.parse(localStorage.getItem(storageKey)); } catch {}
+  if (landing) world = landing.world;
+  else try { world = JSON.parse(localStorage.getItem(storageKey)); } catch {}
   if (world?.version !== 1 || !world.houses?.[actor]) {
     world = trainingLesson ? newKingdomLesson(trainingLesson) : newKingdomTraining();
+    if (trainingLesson) save();
   }
   world.pulse ??= world.tick * pulsesPerHour;
   house = world.houses[actor];
@@ -129,7 +159,8 @@ const currentUnit = () => world.companies[selectedUnit]?.k === selected && inVie
 const sessionKey = () => 'asgard.kingdom.session.' + (shared ?
   actor + '.' + (worldId === 'kingdom-midgard' ? '' : worldId + '.') + sharedSnapshot.season : (trainingLesson || 'training'));
 let savedSession = {};
-if (world) {
+if (landing) savedSession = world.landing.session ?? {};
+else if (world) {
   try { savedSession = JSON.parse(localStorage.getItem(sessionKey())) || {}; } catch {}
 }
 const deskSizes = ['compact', 'half', 'full'];
@@ -173,7 +204,7 @@ let diplomacyTab = ['neighbors', 'offers', 'agreements', 'wars'].includes(savedS
 let pantheonTab = ['gods', 'rites', 'shrines'].includes(savedSession.tabs?.pantheon) ? savedSession.tabs.pantheon : 'gods';
 let practiceHidden = false;
 let practiceAction = null;
-try { practiceHidden = localStorage.getItem('asgard.kingdom.hide-guide') === '1'; } catch {}
+if (!trainingLesson && !landing) try { practiceHidden = localStorage.getItem('asgard.kingdom.hide-guide') === '1'; } catch {}
 
 const chart = world ? new Chart($('map'), pick, (k) => {
   client?.setViewport(k,chart.relief?.view().radius);
@@ -205,6 +236,11 @@ const sceneState = () => ({ view, layer, mapView, selected, selectedUnit, lastUn
 function rememberSession() {
   const record = JSON.stringify({ ...sceneState(), cityTab, lastReadEvent, latestEvent: house.events[0]?.id });
   if (record === lastSessionRecord) return;
+  if (landing) {
+    world.landing.session = JSON.parse(record);
+    lastSessionRecord = record;
+    return;
+  }
   try { localStorage.setItem(sessionKey(), record); lastSessionRecord = record; } catch {}
 }
 
@@ -390,6 +426,7 @@ function mapSnapshot() {
       if (supply !== undefined) tile.overlay = supply > 50 ? '#286951' : '#aa593d';
     }
     if (layer === 'trade' && caravan) tile.overlay = caravan.kind === 'blocked' ? '#a14533' : '#a67936';
+    if (landing && landing.target() === k && !chart.targeting) tile.overlay = '#f6bc48';
     return tile;
   });
   return { season: { number: sharedSnapshot?.season ?? 1, now: clockNow() }, me: {
@@ -411,9 +448,11 @@ function drawMap() {
     attacking && world.companies[attacking] ? attackTargets(world.companies[attacking]).map((unit) => unit.k) : [];
   showMarchPreview(marchTarget ?? marchHover);
   chart.update(mapSnapshot(), true);
+  landing?.mark(chart);
 }
 
 function save() {
+  if (landing) return landing.save();
   try { localStorage.setItem(storageKey, JSON.stringify(world)); }
   catch { announce('Браузер закрыл доступ к сохранениям. Не закрывайте вкладку до конца партии.'); }
 }
@@ -536,12 +575,14 @@ async function pick(k, piece, city = false) {
     render();
     return;
   }
-  const object = (city || !piece) && inView(world.cities[k]) ? 'city' : unit ? 'unit' : 'land';
+  const object = (city || !piece || (landing && world.landing.step === 1 && k === house.capital)) && inView(world.cities[k]) ? 'city' : unit ? 'unit' : 'land';
   selectMapObject(k, object, unit);
   updateNavigation(view);
 }
 
+let openedLandingCapital = false;
 function selectMapObject(k, object, unit) {
+  if (landing && k === house.capital && object === 'city') openedLandingCapital = true;
   material = null;
   desk.hidden = false;
   showPlotBuilding = false;
@@ -1965,6 +2006,7 @@ const firstUseTips = { city: 'Выберите здание, чтобы увид
   pantheon: 'Выберите бога, чтобы узнать условия ритуала и проверить свободное место для благословения.' };
 let firstUseKey;
 function renderFirstUse() {
+  if (landing || trainingLesson) return;
   const tip = firstUseTips[view];
   firstUseKey = tip && sessionKey() + '.guide.' + view;
   let seen = false;
@@ -1988,7 +2030,39 @@ function updateClock() {
     progress.value = Math.max(0, progress.max - (Number(progress.dataset.etaProgress) - now));
 }
 
+// A temporary multiplier belongs to this order in this local tutorial.
+// Never persist the multiplier or carry it over to the next task.
+let boostedOrder;
+function waitingOrder() {
+  if (!landing || world.landing.folded || world.result || desk.hidden || marching || attacking || expedition) return;
+  const step = world.landing.step;
+  if (step !== 3 && step !== 6) return;
+  for (const town of ownCities()) {
+    const item = town.queue.find(row => step === 3 ? row.kind === 'mine' : row.action === 'recruit');
+    if (!item || cityProjectHold(world, house, town)) continue;
+    if (material) return step === 3 && material === 'iron' ? item : undefined;
+    if (view === 'city' && selected === town.k && (cityTab === 'construction' || step === 6 && cityTab === 'army')) return item;
+    if (step === 3 && view === 'land' && selected === item.plot) return item;
+    // During a march the selected hex is updated after all due pulses.
+    if (step === 6 && view === 'unit' && world.companies[selectedUnit]?.kind === 'scout') return item;
+  }
+}
+function setWaitingSpeed(item, now = Date.now()) {
+  const remaining = Math.max(0, nextTrainingPulse - now) / trainingPulse;
+  boostedOrder = item;
+  trainingSpeed = trainingDefault * (item ? 5 : 1);
+  trainingPulse = STEP / trainingSpeed;
+  nextTrainingPulse = now + remaining * trainingPulse;
+}
+if (landing) $('landing-boost').onclick = () => {
+  const active = boostedOrder;
+  runTrainingClock();
+  setWaitingSpeed(active ? undefined : waitingOrder());
+  render();
+};
+
 function render() {
+  if (boostedOrder && waitingOrder() !== boostedOrder) setWaitingSpeed();
   forecast = shared ? sharedSnapshot.forecast : resourceForecast(world, house, { detail: true });
   bookResources();
   const season = world.weather ?? forecast.season.label;
@@ -2044,8 +2118,8 @@ function render() {
   }
   if (isDevelopment()) renderDevelopment();
   else renderWorkspaceAction(panel, $('desk-action'), workspacePrimaryActions[view]);
-  updateClock();
   renderPractice();
+  updateClock();
   drawMap();
   refreshHints?.();
   rememberSession();
@@ -2077,7 +2151,64 @@ function firstSteps() {
   };
 }
 
+// The coach only navigates. Orders still pass through the same buttons,
+// validation and real-time engine as a free training session.
+let landingFrame;
+function focusLanding({ k, locate, object, id, tab, building, knowledge, material: stock }) {
+  if (stock) {
+    $('resources').querySelector('[data-material="' + stock + '"]').click();
+    return;
+  }
+  if (knowledge) {
+    openDevelopment('studies', knowledge);
+    return;
+  }
+  cancelAnimationFrame(landingFrame);
+  const x = chart.x, y = chart.y;
+  if (locate) {
+    clearTargeting();
+    closeExtraNavigation();
+    view = 'land';
+    desk.hidden = true;
+    material = null;
+    chart.go(k);
+    render();
+  } else {
+    if (tab) cityTab = tab;
+    if (building) selectCityBuilding(k, building);
+    go(k, object, id);
+  }
+  const dx = chart.x - x, dy = chart.y - y;
+  if ((!dx && !dy) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const start = performance.now();
+  function animate(now) {
+    if (chart.pointers.size) return;
+    const t = Math.min(1, (now - start) / 420);
+    const ease = 1 - (1 - t) ** 3;
+    chart.x = x + dx * ease;
+    chart.y = y + dy * ease;
+    drawMap();
+    if (t < 1) landingFrame = requestAnimationFrame(animate);
+    else chart.shifted();
+  }
+  animate(start);
+}
+
 function renderPractice() {
+  if (landing) {
+    landing.render({
+      canBoost: Boolean(waitingOrder()), boosting: Boolean(boostedOrder),
+      openedCapital: openedLandingCapital,
+      forecast, work: cityWorkRows, refresh: render, focus: focusLanding, marching, hasTarget: marchTarget !== null,
+      selected, view, material, scout: ownUnits().find(unit => unit.kind === 'scout'),
+      building: () => {
+        const town = world.cities[house.capital];
+        return Object.values(cityCatalog).flatMap(group => group.kinds)
+          .find(kind => !town.buildings.includes(kind) && cityBuildingStatus(town, kind).state === 'ready');
+      },
+    });
+    return;
+  }
   const guide = $('practice-guide');
   if (trainingLesson) {
     const lesson = lessonObjective(world, house);
@@ -2085,19 +2216,23 @@ function renderPractice() {
     guide.hidden = practiceHidden;
     $('practice-task').textContent = lesson.title + ' · ' + (lesson.done ? 'Выполнено.' :
       world.result ? 'Учебное время истекло.' : lesson.detail);
-    $('practice-action').textContent = lesson.done ? 'К книге знаний' : world.result ? 'Начать заново' : lesson.next.label;
+    $('practice-action').textContent = lesson.done ? 'К обучению' : world.result ? 'Начать заново' : lesson.next.label;
     if (lesson.done) {
       try { localStorage.setItem('asgard.lobby.lesson.' + trainingLesson, 'done'); } catch {}
       practiceAction = () => { location.href = '/#book/lessons'; };
     } else if (world.result) {
-      practiceAction = () => {
-        try { localStorage.removeItem(storageKey); localStorage.removeItem(sessionKey()); } catch {}
-        location.reload();
-      };
+      practiceAction = restartLesson;
     } else {
       practiceAction = () => {
         const { next } = lesson;
-        if (next.pane) { openPane(next.pane, next.tab); return; }
+        if (next.pane) {
+          if (next.pane === 'pantheon') {
+            pantheonTab = 'rites';
+            chosenGod = 'freyr';
+          }
+          openPane(next.pane, next.tab === 'contracts' ? 'routes' : next.tab);
+          return;
+        }
         if (next.city) cityTab = next.city;
         go(next.tile, next.city ? 'city' : next.unit ? 'unit' : 'land', next.unit);
       };
@@ -2119,11 +2254,14 @@ $('practice-action').onclick = () => practiceAction?.();
 function setPracticeGuide(show) {
   practiceHidden = !show;
   $('settings-guide').checked = show;
-  try { localStorage.setItem('asgard.kingdom.hide-guide', show ? '0' : '1'); } catch {}
-  renderPractice();
+  if (!trainingLesson && !landing) try { localStorage.setItem('asgard.kingdom.hide-guide', show ? '0' : '1'); } catch {}
+  if (landing) {
+    world.landing.folded = !show;
+    render();
+  } else renderPractice();
 }
 $('practice-dismiss').onclick = () => setPracticeGuide(false);
-$('settings-guide').checked = !practiceHidden;
+$('settings-guide').checked = landing ? !world.landing.folded : !practiceHidden;
 $('settings-guide').onchange = ({ target }) => setPracticeGuide(target.checked);
 $('open-help').onclick = () => $('kingdom-help').showModal();
 $('open-settings').onclick = () => $('kingdom-settings').showModal();
@@ -2292,6 +2430,7 @@ $('selection').onclick = async ({ target }) => {
   if (councilTab) kingdomTab = councilTab;
   if (filter) armyFilter = filter;
   if (object) {
+    if (landing && selected === house.capital && object === 'city') openedLandingCapital = true;
     if (view !== object || selectedUnit !== company) editQueue = false;
     view = object;
     if (company) selectedUnit = company;
@@ -2624,6 +2763,7 @@ grip.onkeydown = (event) => {
 $('close-desk').onclick = () => {
   if (Object.hasOwn(screenNames, view)) { returnToMap(); return; }
   desk.hidden = true;
+  if (landing) render();
   $('map').focus({ preventScroll: true });
   rememberSession();
 };
@@ -2700,21 +2840,38 @@ $('event-list').onclick = ({ target }) => {
 };
 const editingSelection = () => document.activeElement?.matches('#selection :is(input, select, textarea), #development-content :is(input, select, textarea)');
 let trainingDirty = false;
+let landingPause;
 function runTrainingClock() {
   const now = Date.now();
+  if (landing) {
+    if (landing.paused()) return;
+    if (document.hidden) {
+      if (boostedOrder) {
+        setWaitingSpeed(undefined, now);
+        trainingDirty = true;
+      }
+      landingPause ??= now;
+      return;
+    }
+    if (landingPause) nextTrainingPulse += now - landingPause;
+    landingPause = null;
+  }
   if (!world.result && now >= nextTrainingPulse) {
     const followed = view === 'unit' ? currentUnit() : null;
     while (!world.result && now >= nextTrainingPulse) {
       world.pulse++;
       kingdomMarch(world);
-      if (world.pulse % pulsesPerHour === 0) kingdomTick(world, false);
+      if (world.pulse % pulsesPerHour === 0) {
+        kingdomTick(world, false);
+        if (boostedOrder && waitingOrder() !== boostedOrder) setWaitingSpeed(undefined, nextTrainingPulse);
+      }
       nextTrainingPulse += trainingPulse;
     }
     if (followed && (!world.companies[followed.id] || !inView(followed))) {
       view='land'; selectedUnit=undefined; clearTargeting();
     } else if (followed && followed.k !== selected) chart.go(selected = followed.k);
-    if (world.result) openDevelopment('saga');
-    save();
+    if (world.result && !landing) openDevelopment('saga');
+    if (!landing) save();
     trainingDirty = true;
   }
   if (trainingDirty && !document.hidden && !editingSelection()) {
@@ -2772,6 +2929,11 @@ if (chart) {
     document.addEventListener('visibilitychange', runTrainingClock);
   }
   await attachDisplay(chart,drawMap);
+  if (landing) {
+    $('map').addEventListener('pointerdown', () => cancelAnimationFrame(landingFrame));
+    $('map').addEventListener('wheel', () => cancelAnimationFrame(landingFrame));
+    new ResizeObserver(() => landing.mark(chart)).observe($('map'));
+  }
   if (chart.relief && !Number.isFinite(savedSession.zoom)) {
     chart.z=Math.max(16,Math.min(170,(matchMedia('(max-width:700px)').matches ? 43 : 69)*device.zoom/100));
     chart.shifted();

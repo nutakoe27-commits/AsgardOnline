@@ -29,6 +29,53 @@
         <button id="open-settings" type="button" aria-label="Настройки" title="Настройки" aria-controls="kingdom-settings"><i aria-hidden="true">⚙</i></button>
       </div>
     </header>
+    <section id="landing-course" aria-label="Первая высадка" hidden>
+      <div class="landing-heading">
+        <small>Первая высадка</small>
+        <span id="landing-progress"></span>
+        <progress id="landing-meter" aria-label="Этап обучения" max="7"></progress>
+      </div>
+      <div class="landing-goal">
+        <strong id="landing-title" aria-live="polite"></strong><small id="landing-note" role="status"></small>
+        <p><span id="landing-task"></span> <b id="landing-time" hidden></b></p>
+      </div>
+      <button id="landing-go" class="primary" type="button"></button>
+      <button id="landing-boost" type="button" aria-pressed="false" hidden>Ускорить ×5</button>
+      <button id="landing-help" type="button" aria-controls="landing-info" aria-haspopup="dialog">Подсказка</button>
+      <button id="landing-fold" type="button" aria-controls="landing-task" aria-expanded="true" aria-label="Свернуть обучение">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18" aria-hidden="true"><path d="M3 13l7-7 7 7"/></svg>
+      </button>
+    </section>
+    <dialog id="landing-info" class="landing-page" aria-labelledby="landing-tip-title">
+      <header><h2 id="landing-tip-title"></h2><button type="button" id="landing-close" aria-label="Закрыть подсказку">×</button></header>
+      <p id="landing-tip"></p>
+      <div class="landing-links">
+        <button id="landing-lobby" type="button" class="primary">Сохранить и выйти</button>
+        <button id="landing-skip-step" type="button">Пропустить этап</button>
+        <button id="landing-restart" type="button">Начать заново</button>
+        <button id="landing-skip" type="button">Пропустить курс</button>
+      </div>
+    </dialog>
+    <dialog id="landing-final" class="landing-page" aria-labelledby="landing-world-title">
+      <header><h2 id="landing-world-title">Общий мир Мидгарда</h2><button type="button" id="landing-return" aria-label="Вернуться в тренировку">×</button></header>
+      <p id="landing-recruits"></p>
+      <p><b>Время идёт, пока вас нет.</b> В общем мире дружины выполняют приказы, строители работают, запасы расходуются. Перед выходом проверьте снабжение и доход провизии.</p>
+      <p><b>У сезона есть срок.</b> Сверяйте дату завершения в списке миров. В начале высадки защита временно запрещает взаимные нападения кланов. Следите за её таймером в королевстве.</p>
+      <p><b>Рядом другие игроки.</b> Ищите соседей, торгуйте и заключайте договоры. Здесь время ускорено. Учебная партия останавливается при выходе, в общий мир её ресурсы не попадают.</p>
+      <button id="landing-finish" class="primary" type="button">Завершить обучение</button>
+      <section id="landing-summary" hidden>
+        <small id="landing-count"></small>
+        <h2>Вы готовы основать своё королевство</h2>
+        <div class="landing-links">
+          <button id="landing-worlds" class="primary" type="button">Выбрать игровой мир</button>
+          <button id="landing-replay" type="button">Пройти ещё раз</button>
+        </div>
+      </section>
+    </dialog>
+    <dialog id="landing-conflict" class="landing-page" aria-label="Продолжение обучения">
+      <p>На другом устройстве есть более свежая запись. Здесь обучение приостановлено, чтобы сохранить ваш прогресс.</p>
+      <button type="button" id="landing-reload">Загрузить сохранение</button>
+    </dialog>
     <p id="entry-error" role="status" hidden></p>
     <button id="critical-alert" type="button" aria-controls="journal" hidden></button>
     <main>
@@ -49,6 +96,9 @@
         <canvas id="march-routes" aria-hidden="true"></canvas>
         <canvas id="combat-effects" aria-hidden="true"></canvas>
         <button id="events" type="button" aria-controls="journal" aria-label="События королевства"><i data-art="bell" aria-hidden="true"></i><span><b id="event-heading">События</b><small id="event-teaser"></small></span><span class="event-arrow" aria-hidden="true">›</span></button>
+        <span id="landing-marker" aria-hidden="true" hidden>
+          <svg width="26" height="32" viewBox="0 0 26 32"><path d="M2 3h22v13L13 30 2 16Z" fill="#315e5c" stroke="#fff4cc" stroke-width="2"/><path d="m7 11 6 7 6-7" fill="none" stroke="#f8d78a" stroke-width="3"/></svg>
+        </span>
         <section id="practice-guide" aria-label="Учебная задача" hidden>
           <p id="practice-task"></p>
           <button id="practice-action" type="button">Показать</button>
