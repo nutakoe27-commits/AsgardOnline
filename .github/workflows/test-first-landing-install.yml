@@ -1,0 +1,138 @@
+name: Rehearse First Landing in an isolated Docker project
+'on':
+  push:
+    branches: [feature/first-landing-check]
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test release, old and new players and rollback on a disposable runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose version
+          python3 -B -u - <<'PY'
+          """Only run on an empty ephemeral Ubuntu runner. Never connects to a public game."""
+          import importlib.util
+          import json
+          import os
+          import subprocess
+          import uuid
+          from http.client import HTTPConnection
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+
+          assert os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'
+          spec = importlib.util.spec_from_file_location('game', Path.cwd() / 'deploy/update_game.py')
+          game = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(game)
+          name = game.SERVICE
+          compose = game.COMPOSE
+          output = game.output
+          assert not output('docker', 'ps', '-aq', '--filter', 'label=com.docker.compose.project=asgard-online')
+          assert 'asgard-online_world' not in output('docker','volume','ls','--format','{{.Name}}').splitlines()
+          os.environ['ASGARD_PROXY_NETWORK']='landing-test-' + uuid.uuid4().hex[:12]
+          game.run('docker','network','create',os.environ['ASGARD_PROXY_NETWORK'])
+          main = output('git','rev-parse','HEAD')
+          game.verify_checkout(main)
+
+          def address():
+              cid = output(*compose, 'ps', '-q', name)
+              nets = json.loads(output('docker','inspect','--format','{{json .NetworkSettings.Networks}}',cid))
+              return nets[os.environ['ASGARD_PROXY_NETWORK']]['IPAddress']
+
+          # The runner has no public reverse proxy. Talk to its private game and CRM
+          # ports using the original Host values. All site and API assertions still run.
+          def request(domain, path, body=None, cookie=None):
+              assert domain in [game.GAME, game.shared['CRM']]
+              http = HTTPConnection(address(),3102 if domain==game.shared['CRM'] else 3000,timeout=10)
+              headers = {'Host':domain,'Content-Type':'application/json'}
+              if cookie: headers['Cookie']=cookie
+              try:
+                  http.request('GET' if body is None else 'POST',path,json.dumps(body) if body is not None else None,headers)
+                  response=http.getresponse()
+                  return response.status,response.read().decode(),response.getheader('Set-Cookie','').split(';')[0]
+              finally:
+                  http.close()
+
+          def private_http(domain,path,*,status=False):
+              code,content,_=request(domain,path)
+              if status: return str(code)
+              if code != 200: raise RuntimeError(f'{path} HTTP {code}')
+              return content
+
+          game.https=private_http
+          game.wait_for_sites.__globals__['https']=private_http
+
+          def api(path,body=None,cookie=None):
+              code,text,key=request(game.GAME,path,body,cookie)
+              assert code==200, (path,code,text[:120])
+              return json.loads(text),key
+
+          def player(n):
+              info,key=api('/api/account/register',{'name':'FjordTest'+str(n),'password':uuid.uuid4().hex})
+              assert key.startswith('asgard=')
+              state,_=api('/api/kingdom/session',{},key)
+              return key,state['season'],state['house']['capital']
+
+          def queue(user):
+              cookie, season, capital=user
+              result,_=api('/api/kingdom/order',{'request':str(uuid.uuid4()),'season':season,'command':{'action':'build','city':capital,'kind':'granary'}},cookie)
+              verify(user)
+
+          def verify(user):
+              key,season,capital=user
+              state,_=api('/api/kingdom/state',None,key)
+              assert state['house']['capital']==capital and state['season']==season
+              city=next(c for c in state['cities'] if c['k']==capital)
+              assert [i['kind'] for i in city['queue']]==['granary']
+              entries,_=api('/api/lobby-world/catalogue',None,key)
+              assert entries['resume']['id']=='kingdom-midgard'
+
+          with TemporaryDirectory() as work:
+              previous=Path(work)/'previous'
+              previous.mkdir()
+              game.BACKUPS=Path(work)/'snapshots'
+              game.BACKUPS.mkdir()
+              game.LAST=game.BACKUPS/'latest'
+              old=Path(work)/'old.tar'
+              game.run('git','archive','--output',str(old),'0d41a17b09413c0ca31a7659315d3eb611b06814')
+              game.run('tar','-xf',str(old),'-C',str(previous))
+              subprocess.run([*compose,'up','-d','--build','--wait','--wait-timeout','90',name],cwd=previous,check=True)
+              release_before=api('/api/release')[0]['build']
+              assert release_before=='606c5f064257dff0d8a475086836c94b'
+              original_volume=game.configuration()[0]
+              initial=player(1)
+              queue(initial)
+              print('Previous build',release_before,'volume',original_volume,'queued a granary.')
+              game.update(main)
+              assert game.configuration()[0]==original_volume
+              new_id=game.client_id()
+              assert api('/api/release')[0]['build']==new_id
+              assert 'id="hall-nav"' in private_http(game.GAME,'/')
+              verify(initial)
+              assert api('/api/lobby-account/landing',None,initial[0])[0]['legacy']
+              second=player(2)
+              queue(second)
+              print('New build',new_id,'old player restored. New player and second granary accepted.')
+              game.rollback(game.BACKUPS/game.LAST.read_text())
+              assert game.configuration()[0]==original_volume
+              assert api('/api/release')[0]['build']==release_before
+              verify(initial)
+              verify(second)
+              print('Rollback kept both sessions, cities, seasons, orders and the same volume.')
+              game.update(main)
+              verify(initial)
+              verify(second)
+              assert api('/api/release')[0]['build']==new_id
+              assert game.configuration()[0]==original_volume
+              print('Second upgrade kept all progress in the isolated Docker environment.')
+          PY
