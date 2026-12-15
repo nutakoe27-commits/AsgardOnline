@@ -29,9 +29,12 @@ test('the hall opens the kingdom client and classic bookmarks keep their own URL
   assert.ok(port);
   const origin = 'http://127.0.0.1:' + port;
   const lobby = await (await fetch(origin + '/')).text();
-  assert.match(lobby, /id="rail-nav"/);
+  assert.match(lobby, /id="hall-nav"/);
+  assert.match(lobby, /id="phone-nav"/);
+  assert.match(lobby, /id="identity"/);
+  assert.doesNotMatch(lobby, /id="rail-nav"/);
   assert.match(lobby, /src="[^"]+\/live-lobby\.mjs"/);
-  assert.match(await (await fetch(origin + '/lobby')).text(), /id="rail-nav"/);
+  assert.match(await (await fetch(origin + '/lobby')).text(), /id="hall-nav"/);
   const menu = await (await fetch(origin + '/?legacy=1')).text();
   const launchers = menu.match(/<nav id="sections"[^>]*>([\s\S]*?)<\/nav>/)[1];
   assert.deepEqual([...launchers.matchAll(/href="([^"]+)"/g)].map(match => match[1]),

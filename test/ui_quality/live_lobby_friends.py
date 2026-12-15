@@ -95,7 +95,8 @@ def journey(browser, origin, clock, output, width, height):
         assert a["pulseMilliseconds"] == 20_000 and a["step"] == 12 * 60_000
         assert a["end"] - a["started"] == HOUR
         page.goto(origin + "/kingdom?mode=shared&world=" + match + "&pane=pantheon")
-        expect(selection).to_contain_text("Мифология выключена правилами матча.")
+        pantheon = page.get_by_role("complementary", name="Пантеон")
+        expect(pantheon).to_contain_text("Мифология выключена правилами матча.")
 
         next_time = clock.with_suffix(".next")
         next_time.write_text(str(a["end"]))
@@ -105,8 +106,9 @@ def journey(browser, origin, clock, output, width, height):
         page.goto(origin + "/lobby#friends/room-" + match)
         expect(page.get_by_text("Завершён", exact=False)).to_be_visible()
         page.get_by_role("link", name="Открыть итоги матча").click()
-        expect(selection.get_by_role("heading", name="Итоги матча")).to_be_visible()
-        expect(selection.get_by_text("Первое место разделили", exact=False)).to_be_visible()
+        development = page.get_by_role("region", name="Развитие клана")
+        expect(development.get_by_role("heading", name="Итоги матча")).to_be_visible()
+        expect(development.get_by_text("Первое место разделили", exact=False)).to_be_visible()
         page.screenshot(path=output / f"friends-results-{width}.png", animations="disabled")
         assert re.search(r"pane=saga", page.url)
 

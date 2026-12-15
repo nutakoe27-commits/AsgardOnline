@@ -6,6 +6,7 @@ import { bindRealmDevelopment, realmPages } from './live-lobby-realm.mjs';
 import { loadLanding, saveLanding, importGuestLanding } from './landing-save.mjs';
 import { applyCosmetics } from './lobby-preferences.mjs';
 import { sign } from './lobby-ink.mjs';
+import { guideUrl, landingStatus } from './landing-guide.mjs';
 
 const realmNav = [
   ['map','Карта','map'], ['realm','Моё королевство','home'], ['armies','Армии','army'],
@@ -182,6 +183,11 @@ function showError(error, route) {
 
 async function view({ refresh = false, focus = false, quiet = false } = {}) {
   const ticket = ++pendingRoute;
+  // The original atlas used these bookmarks to resume its own tutorial.
+  if (['#lessons', '#learn'].includes(location.hash)) {
+    location.replace(guideUrl);
+    return;
+  }
   const route = parseRoute();
   clearTimeout(pollTimer);
   if (!quiet) {
@@ -211,6 +217,15 @@ async function view({ refresh = false, focus = false, quiet = false } = {}) {
       route.page.render(route.tab, data ?? { catalogue }, context);
     $('surface').innerHTML = html;
     if (context.id === 'continue') {
+      if (context.tab !== 'events' && landingStatus() === 'paused') {
+        const previous = document.createElement('a');
+        previous.id = 'gate-learn';
+        previous.className = 'soft';
+        previous.href = guideUrl;
+        previous.textContent = 'Продолжить прежнее обучение в Северном атласе';
+        const host = $('surface').querySelector('.byways, .chores, .next-saga, .hearth');
+        host?.append(previous);
+      }
       document.title = ($('page-title')?.textContent.trim() || 'Лобби') + ' · Асгард Онлайн';
       refreshTimers();
     }

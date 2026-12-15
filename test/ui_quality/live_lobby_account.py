@@ -37,7 +37,9 @@ def verify_device_controls(page, origin, width):
     expect(page.locator("#practice-guide")).to_contain_text("Освоение территорий")
     assert not page.evaluate('import("/settings.mjs").then(({ detailedGraphics }) => detailedGraphics)')
     session = 'JSON.parse(localStorage.getItem("asgard.kingdom.session.territory"))'
-    assert page.evaluate(session + ".zoom") == (35 if width > 700 else 31) * 1.25
+    renderer = page.locator("#map").get_attribute("data-renderer")
+    base_zoom = {"2d": (35, 31), "3d": (69, 43)}[renderer]
+    assert page.evaluate(session + ".zoom") == base_zoom[0 if width > 700 else 1] * 1.25
     if width < 700:
         expect(page.get_by_role("complementary", name="Выбранный объект")).to_have_attribute("data-size", "half")
     page.locator("#resources button").first.focus()

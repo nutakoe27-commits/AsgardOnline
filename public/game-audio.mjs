@@ -20,6 +20,7 @@ function readLevels() {
 }
 let levels = readLevels();
 let context, buses, enemyVisible = false, danger = false, transitionTimer;
+let leaving = false;
 let actionCount = 0, lastCue = '', lastAt = -Infinity, awake = false;
 for (const layer of layers) {
   layer.offset = 0;
@@ -60,7 +61,7 @@ const stopTheme = () => layers.forEach(stopLayer);
 function startLayer(layer) {
   if (layer.source) return;
   if (!layer.buffer) {
-    if (layer.loading || layer.retryAfter > Date.now()) return;
+    if (leaving || layer.loading || layer.retryAfter > Date.now()) return;
     layer.loading = true;
     fetch(layer.url).then(response => {
       if (!response.ok) throw Error('theme');
@@ -121,6 +122,9 @@ function wake() {
     if (!Audio) return;
     if (!context) {
       context = new Audio();
+      // WebKit can resolve resume() between beforeunload and pagehide, when it
+      // already rejects new fetches. Keep playing until sleep() saves the offset.
+      window.addEventListener('beforeunload', () => { leaving = true; });
       buses = Object.fromEntries(Object.keys(defaults).map((key) => {
         const bus = context.createGain();
         bus.gain.value = 0;
@@ -130,6 +134,7 @@ function wake() {
       updateGains();
       context.addEventListener('statechange', syncTheme);
     }
+    leaving = false; // pageshow, or new input if the navigation was cancelled.
     awake = true;
     if (context.state !== 'running') context.resume().then(syncTheme).catch(() => {});
     else syncTheme();
