@@ -2036,7 +2036,7 @@ let boostedOrder;
 function waitingOrder() {
   if (!landing || world.landing.folded || world.result || desk.hidden || marching || attacking || expedition) return;
   const step = world.landing.step;
-  if (step !== 3 && step !== 6) return;
+  if ((step !== 3 && step !== 6) || world.landing.skipped.includes(step)) return;
   for (const town of ownCities()) {
     const item = town.queue.find(row => step === 3 ? row.kind === 'mine' : row.action === 'recruit');
     if (!item || cityProjectHold(world, house, town)) continue;
