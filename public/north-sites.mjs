@@ -14,6 +14,7 @@ export function grantMine(w,h,s,share,until,method) {
   s.delivered = 0;
   const p = w.north.players[h.id];
   p.disputes[s.k] = 'settled';
+  if (p.contacts[s.owner]?.dispute?.k===s.k) delete p.contacts[s.owner].dispute;
   const text = 'Права на добычу · '+method+'. Доля '+share+'%.';
   tell(w,h,text,s.k);
   deed(w,h,'mine','Железо Севера · '+method+'.',s.k);
@@ -75,7 +76,7 @@ export function mineView(x,view,s) {
   view.detail = 'Жила даёт '+r.revenue+' железа в час. Право на добычу отдельно от владения землёй. '+
     (l?'Обсудите условия с соседями.':'Найдите владельца или помогите земледельцам построить амбар.');
   if (!l || p.disputes[k]==='waived') return;
-  const closed = allowed(x,partner,l) || owner.lord && owner.lord!==h.id && 'Сменился хозяин участка. Найдите другую шахту.';
+  const closed = allowed(x,partner,l) || p.contacts[owner.id]?.war && 'Завершите войну мирным договором.' || owner.lord && owner.lord!==h.id && 'Сменился хозяин участка. Найдите другую шахту.';
   function add(id,label,fields,run) {
     view.actions.push(choice('mine/'+k+'/'+id,{id,group:'talk',label,...fields,disabled:closed || fields.disabled || null},
       run,[s.owner,s.leases||0,owner.lord||'',partner.id,fields.version||0].join('-')));
@@ -109,9 +110,10 @@ export function mineView(x,view,s) {
   });
   add('yield','Уступить жилу',{effect:'Снять свою претензию до конца сезона. Отношение +10.'},()=>{
     p.disputes[k]='waived';
+    if (known?.dispute?.k===k) delete known.dispute;
     shift(w,h,partner,'Владение признано.',10,8,-20);
   });
-  if (known) add('contest','Оспорить право',{effect:'Напряжённость +20. Новые действия откроются в переговорах.',
+  if (known && !l.dispute) add('contest','Оспорить право',{effect:'Напряжённость +20. Новые действия откроются в переговорах.',
     risk:'Если стороны не договорятся, возможен конфликт.',disabled:p.disputes[k]==='claim' && 'Претензия уже заявлена. Перейдите к клану.'},()=>{
     p.disputes[k]='claim';
     l.dispute = {k,stage:1,at:w.tick};

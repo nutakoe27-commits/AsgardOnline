@@ -1,13 +1,15 @@
 // Regional decisions are shared. Diplomatic consequences are personal:
 // only an identified envoy can sign a charter with a human player.
 import { arrivalProtected } from './kingdom-protection.mjs';
-import { storageCapacity } from './kingdom-economy.mjs';
+import { freeWorkers, storageCapacity } from './kingdom-economy.mjs';
+import { kingdomOrder, plotWork, resourceForecast } from './kingdom-engine.mjs';
+import { ownedCities } from './kingdom-index.mjs';
 import { hash } from './league-map.mjs';
 import { allowed, deed, due, live, missing, pay, shift, tell } from './north-core.mjs';
 import { portChoices, portChoice } from './north-sim.mjs';
 
 export const councilRules = {
-  councilVersion:1, thingOpening:30, thingHours:24, thingInterval:96, thingPact:72,
+  councilVersion:1, foodWarningHours:24, thingOpening:30, thingHours:24, thingInterval:96, thingPact:72,
   shortageOpening:96, shortageHours:24, shortageLot:60, shortageInterval:96,
   barrowAlarm:24, expeditionHours:24,
 };
@@ -265,7 +267,45 @@ function shortageView(x,region,contacts) {
 }
 
 export function councilView(x,region,contacts) {
+  if (region.seat === x.p.seat) foodWarning(x);
   thingView(x,region,contacts);
   portView(x,region,contacts);
   shortageView(x,region,contacts);
+}
+
+function foodWarning(x) {
+  const {w,h,choice,notice} = x;
+  if (w.result) return;
+  const forecast = x.forecast ?? resourceForecast(w,h);
+  const deficit = forecast.consumption.provisions - forecast.production.provisions;
+  if (deficit <= 0 || h.stock.provisions >= deficit * rule(w,'foodWarningHours')) return;
+  const cities = ownedCities(w,h.id).filter(c => !c.occupiedBy);
+  let best = null;
+  for (const city of cities) {
+    const unassigned = freeWorkers(city);
+    if (!unassigned || city.automation?.workers) continue;
+    const productive = plotWork(w,h,city,cities).reduce((sum,plot) =>
+      sum + (plot.job === 'farming' && plot.yield > 0 ? plot.workers || 1 : 0),0);
+    const extra = Math.min(unassigned,productive-city.workers.farming);
+    if (extra > 0 && (!best || extra > best.extra)) best = {city,extra};
+  }
+  const time = Math.max(0,Math.floor(h.stock.provisions/deficit));
+  const body = 'Расход превышает добычу на '+Number(deficit.toFixed(2))+' в час. '+
+    (time ? 'Запаса хватит примерно на '+time+' ч.' : 'Запаса меньше чем на час.');
+  const actions = [];
+  if (best) {
+    const {city,extra} = best;
+    const count = city.workers.farming+extra;
+    actions.push(choice('food-workers',{
+      id:'farmers',group:'tasks',label:'Назначить свободных жителей',primary:true,
+      detail:city.name+' · в хозяйство перейдут '+extra+'.',
+      effect:'В хозяйстве будет занято '+count+'. Другие работы сохранятся.',
+    },()=>{
+      kingdomOrder(w,h.id,{action:'workers',city:city.k,job:'farming',count});
+      tell(w,h,'В хозяйстве занято '+count+' жителей. Проверьте новый баланс провизии.',city.k);
+    },[city.k,city.workers.farming,count].join('-')));
+  }
+  notice('food-reserve','Не хватает провизии',body,best?.city.k ?? h.capital,null,actions,null,
+    best ? 'Дополнительные работники увеличат добычу со следующего часа.' :
+      'Перераспределите жителей, постройте ферму или закупите провизию.',time<6 && !!best);
 }

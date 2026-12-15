@@ -27,6 +27,16 @@ export function pactWith(world, a, b) {
 }
 
 const claimHours = 6;
+
+// Northern claims are personal objectives. Reuse the same hold clock without
+// inserting an AI identifier into human wars, transfer tables or PvP truces.
+export function claimClock(from,to,k) {
+  return { from,to,k,held:0,required:claimHours };
+}
+export function advanceClaim(aim,holding) {
+  aim.held = holding ? Math.min(aim.required,aim.held+1) : 0;
+  return aim.held >= aim.required;
+}
 export const warAim = (world, a, b) => world.warAims?.[keyOf(a, b)] ?? null;
 
 function closestTown(world, actor, k) {
@@ -39,12 +49,23 @@ export function declareClaim(world, attacker, defender, k) {
   need(post?.house === defender.id && !post.occupiedBy && closestTown(world, attacker.id, k),
     'Для спора о владении выберите свободный аванпост у своего поселения.');
   requireUnprotectedPvP(world, attacker.id, defender.id);
-  (world.warAims ??= {})[keyOf(attacker.id, defender.id)] = {
-    from: attacker.id, to: defender.id, k, held: 0, required: claimHours,
-  };
+  (world.warAims ??= {})[keyOf(attacker.id, defender.id)] = claimClock(attacker.id,defender.id,k);
 }
 
-export function endWar(world, a, b) {
+export function endWar(world, a, b, contact) {
+  if (contact?.war) {
+    const target = world.north.sites[contact.war.k];
+    if (target?.occupiedBy === a) delete target.occupiedBy;
+    if (target?.blockedBy === a) {
+      delete target.blockedBy;
+      delete target.blockedUntil;
+    }
+    const rival = world.north.clans[b];
+    if (rival?.counterpart === a) delete rival.counterpart;
+    delete contact.war;
+    delete contact.dispute;
+    return;
+  }
   const key = keyOf(a, b);
   delete world.wars?.[key];
   delete world.truces?.[key];
@@ -73,11 +94,7 @@ export function resolveWarAims(world, notify) {
     }
     const garrison = companiesAt(world, aim.k).some((unit) => unit.house === aim.from && unit.supply);
     const town = closestTown(world, attacker.id, aim.k);
-    if (post.occupiedBy !== aim.from || !garrison || !town) {
-      aim.held = 0;
-      continue;
-    }
-    if (++aim.held < aim.required) continue;
+    if (!advanceClaim(aim,post.occupiedBy === aim.from && garrison && town)) continue;
     transferOutpost(world, post, attacker.id, town.k);
     delete post.occupiedBy;
     endWar(world, attacker.id, defender.id);

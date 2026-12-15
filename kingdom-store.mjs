@@ -333,7 +333,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
         ...(house.progress?.deeds && { progress: { ...house.progress, deeds: house.progress.deeds.map(locatable) } }) }, forecast,
       trade: marketView(world, actor, (k) => sight.has(k) && (!region || distance(k, region.center) <= region.radius), Boolean(options?.hub)),
       divineSight: divineSight(world, house), result: world.result,
-      ...(world.north && {north:northView(world,house,state.started,sight,region)}),
+      ...(world.north && {north:northView(world,house,state.started,sight,region,forecast)}),
       ...(room && { match: matchOverview(world, actor, sight) }),
       rituals: Object.fromEntries(Object.keys(gods).map((kind) => [kind,
         world.rules?.mythology === false ? 'Мифология выключена правилами матча.' : ritualStatus(world, house, kind)])),

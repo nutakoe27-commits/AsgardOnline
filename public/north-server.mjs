@@ -3,21 +3,25 @@
 import { kingdomOrder, visibilityOf } from './kingdom-engine.mjs';
 import { atlasRoute } from './kingdom-map.mjs';
 import { companiesAt } from './kingdom-index.mjs';
+import { divineSight } from './kingdom-season.mjs';
 import { distance } from './league-map.mjs';
 import { generateRegion, regionSeat } from './north-land.mjs';
+import { warRules, warView, warTick } from './north-war.mjs';
+import { authorityRules, diplomacyView, domainTick } from './north-authority.mjs';
 import { taskTick, taskView, taskRules } from './north-tasks.mjs';
 import { councilRules, councilTick, councilView } from './north-council.mjs';
 import { threatTick, threatView } from './north-raids.mjs';
 import { convoyRules, convoyPulse, convoyView } from './north-convoy.mjs';
 import { mineView, expeditionView, collectMines } from './north-sites.mjs';
-import { initClan, npcScore, simRegion, northSimRules } from './north-sim.mjs';
+import { ratings } from './north-ratings.mjs';
+import { initClan, simRegion, northSimRules } from './north-sim.mjs';
 import { age, book, ceasefire, clip, context, deed, military, rate, tell, tier } from './north-core.mjs';
 import { offers, deliveries } from './north-economy.mjs';
 
 export function initNorth(w, step, crowns = book.crowns) {
   if (w.north || Object.keys(w.houses).length || w.rules) return;
   const count = Number.isInteger(crowns) ? clip(crowns,0,16) : book.crowns;
-  w.north = { version:1, rules:{...book, ...northSimRules, ...convoyRules, ...councilRules, ...taskRules, crowns:count}, step, clans:{}, regions:{}, sites:{}, players:{}, dirty:{} };
+  w.north = { version:1, rules:{...book, ...northSimRules, ...convoyRules, ...councilRules, ...taskRules, ...warRules, ...authorityRules, crowns:count}, step, clans:{}, regions:{}, sites:{}, players:{}, dirty:{} };
   for (let seat=1;seat<=count;seat++) materialise(w,seat);
 }
 function materialise(w,seat) {
@@ -30,7 +34,8 @@ function materialise(w,seat) {
     clans.push({ k, id, name:'Двор Севера ' + seat, kind:'crown', crest:'crown', ruler:'Сигурд', traits });
     sites.push({k, kind:'town', owner:id});
   }
-  for (const c of clans) n.clans[c.id] = initClan({...c,seat},w);
+  for (const c of clans) n.clans[c.id] = initClan({...c,seat,category:{
+    farm:'clan',iron:'clan',port:'freeCity',raven:'raider',faith:'guardian',crown:'kingdom'}[c.kind]},w);
   for (const s of sites) n.sites[s.k] = s;
   return n.regions[seat] = { seat, center, guide, clans:clans.map(c=>c.id), sites:sites.map(s=>s.k),
     born:w.tick, candidates };
@@ -49,8 +54,8 @@ function discover(w,h) {
     const seat = regionSeat(k);
     if (!n.regions[seat]) materialise(w,seat);
     const s = n.sites[k];
-    if (!s || !h.seen[k]) continue;
     p.regions[seat] = true;
+    if (!s || !h.seen[k]) continue;
     if (p.known[k]?.owner !== s.owner || p.known[k]?.kind !== s.kind)
       p.known[k] = { k, kind:s.kind, owner:s.owner ?? null };
     if (!['town','camp'].includes(s.kind) || !s.owner || p.contacts[s.owner]) continue;
@@ -72,9 +77,12 @@ export function northPulse(w) {
   if (!n) return;
   for (const actor of Object.keys(n.dirty)) discover(w,w.houses[actor]);
   const hour = !(w.pulse % rate);
+  const updated = new Set();
   for (const region of Object.values(n.regions)) {
     if (hour) {
+      const count = region.sites.length;
       simRegion(w,region);
+      if (region.sites.length!==count) updated.add(region.seat);
       collectMines(w,region);
       councilTick(w,region);
       for (const id of region.clans) if (n.clans[id].task) taskTick(w,n.clans[id]);
@@ -84,8 +92,15 @@ export function northPulse(w) {
   if (!hour) return;
   for (const [actor,p] of Object.entries(n.players)) {
     const h = w.houses[actor];
+    if (updated.size && (updated.has(p.seat) || Object.keys(p.regions).some(key=>updated.has(Number(key)))))
+      discover(w,h);
     threatTick(w,h,p);
-    for (const [id,l] of Object.entries(p.contacts)) deliveries(w,h,p,n.clans[id],l);
+    for (const [id,l] of Object.entries(p.contacts)) {
+      const c=n.clans[id];
+      warTick(w,h,c,l);
+      domainTick(w,h,c,l);
+      deliveries(w,h,p,c,l);
+    }
   }
 }
 
@@ -140,27 +155,19 @@ function contactView(x,c,l,power) {
   const view = { id,name,kind,k,crest,ruler,personality:person,relation:l.relation,trust:l.trust,
     tension:l.tension,deterrence:Math.round(deterrence/10)*10,reason:l.log[0],offers:offersText,seeks,priority:c.plan,defends:c.kind === 'port' ? 'Гавань и торговые дороги' : c.kind === 'faith' ? 'Святилища' : c.kind === 'iron' ? 'Железные жилы' : 'Земли поселения',
     actions,log:l.log,status:tier(l),atWar:Boolean(l.war),hasAgreement:Boolean(l.contract || ceasefire(w,l) || c.lord === h.id) };
+  view.category=c.category;
+  view.kindLabel={farm:'Клан земледельцев',iron:'Клан кузнецов',port:'Вольный порт',raven:'Налётчики',faith:'Хранители святилищ',crown:'Королевство'}[c.kind];
+  diplomacyView(x,c,l,view);
+  warView(x,c,l,view);
   return view;
 }
 
-export function ratings(w,h) {
-  const rows = Object.values(w.houses).filter(a => a.arrival?.phase !== 'finale').map(a=>({
-    self:a.id===h.id,npc:false,name:w.cities[a.capital].name,score:a.accounts.glory,points:w.north.players[a.id]?.pve || 0 }));
-  const ai = [];
-  for (let seat=1;seat<=w.north.rules.crowns;seat++) {
-    const c = w.north.clans['north-'+seat+'-crown'];
-    ai.push({name:c.name,npc:true,score:npcScore(w,c)});
-  }
-  function top(values) {
-    return values.sort((a,b)=>b.score-a.score || a.name.localeCompare(b.name,'ru')).map((v,i)=>({...v,rank:i+1}))
-      .filter((v,i)=>i<10 || v.self);
-  }
-  return { human:top(rows), mixed:top([...rows,...ai]), pve:top(rows.map(a=>({...a,score:a.points}))) };
-}
+export { ratings };
 
-function catalogue(w,h,started,sight,region) {
+function catalogue(w,h,started,sight,region,forecast) {
   const x = context(w,h,started);
   x.sight = sight;
+  x.forecast=forecast;
   const { n,p,r,events } = x;
   introduction(x,sight);
   const sites = [], contacts = [], power = military(w,h);
@@ -169,19 +176,31 @@ function catalogue(w,h,started,sight,region) {
     const view = siteView(x,s,sight);
     if (view) sites.push(view);
   }
+  // A raven's vision is temporary. Do not persist the sighting or allow a
+  // bargain with a court the player's scouts have never met.
+  for (const k of divineSight(w,h)) {
+    const s = n.sites[k];
+    if (!s || p.known[k]) continue;
+    sites.push({k,kind:s.kind,visible:true,owner:null,name:names[s.kind],actions:[],
+      detail:'Временное зрение Одина. Отправьте разведчиков, чтобы установить контакт.'});
+  }
   for (const seat of new Set([String(p.seat),...Object.keys(p.regions)])) {
     const district = n.regions[seat];
     councilView(x,district,contacts);
     convoyView(x,district,sites);
   }
   const policies = threatView(x,contacts);
+  if (p.threat) {
+    const action = contacts.find(item=>item.id===p.threat.clan)?.actions.find(item=>item.id==='camp');
+    if (action) events.find(e=>e.id==='raid-'+p.threat.clan)?.actions.push(action);
+  }
   events.sort((a,b)=>Number(b.urgent)-Number(a.urgent) || (a.deadline ?? Infinity)-(b.deadline ?? Infinity));
   const result = { version:n.version,policy:p.policy,policies,contacts,events,sites,
     protectionUntil:x.time(p.joinedPulse/rate+r.safeHours) };
   return {result,map:x.map};
 }
-export function northView(w,h,started,sight,region) {
-  const {result} = catalogue(w,h,started,sight,region);
+export function northView(w,h,started,sight,region,forecast) {
+  const {result} = catalogue(w,h,started,sight,region,forecast);
   result.ratings = ratings(w,h);
   return result;
 }

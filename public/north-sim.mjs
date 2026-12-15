@@ -27,7 +27,7 @@ const development = {
 };
 export const northSimRules = {
   simulationVersion: 1, npcStart: origin, npcGoals: development, npcReservePercent: 10,
-  npcDiplomacy: 3, npcPlanning: 5, portOpening: 48, portAnswer: 24, portLease: 72,
+  npcDiplomacy: 3, npcPlanning: 5, npcScoutOpening: 96, portOpening: 48, portAnswer: 24, portLease: 72,
   portDuty: 2, portPrice: 65, portAlliance: 35, portSupport: 20, portMediation: 20,
   portFood: 30, portSale: 10,
 };
@@ -202,9 +202,9 @@ function production(world, region, c, season, land) {
   const income = { provisions: 0, timber: 0, iron: 0, stone: 0, silver: 0 };
   const works = { farming: 0, logging: 0, mining: 0, trade: 0, building: 0, craft: 0 };
   const max = capacity(c);
-  const civilians = c.population - c.warriors;
+  const civilians = c.population - c.warriors - (c.patrol ? companies.scout.people : 0);
   const troops = Math.ceil(c.warriors / companies.levy.people);
-  const upkeep = civilians + troops * (companies.levy.upkeep + Number(season.id === 'winter'));
+  const upkeep = civilians + (c.patrol ? companies.scout.upkeep * 1.25 : 0) + troops * (companies.levy.upkeep + Number(season.id === 'winter'));
   let free = Math.max(0, civilians - (c.project?.people || 0));
   const harvest = season.harvest / 100;
   const reserve = c.kind === 'farm' ? 480 : 200;
@@ -230,7 +230,9 @@ function production(world, region, c, season, land) {
   if (free && (c.progress?.learned.length ?? 0) < 8) { works.craft++; free--; }
   works.trade += free;
   income.silver += free * (c.buildings.includes('market') ? 3 : 1);
-  if (c.kind === 'port' && region.conflict?.phase === 'blockade' && !region.conflict.restored) income.silver *= .5;
+  const home = world.north.sites[c.k];
+  if ((home?.blockedUntil > world.tick && home.blockedBy) ||
+      (c.kind === 'port' && region.conflict?.phase === 'blockade' && !region.conflict.restored)) income.silver *= .5;
   c.workers = works;
   c.accounts.knowledge += 1 + works.craft;
   const costs = { provisions: upkeep, timber: 0, stone: 0, iron: 0, silver: 0 };
@@ -239,6 +241,9 @@ function production(world, region, c, season, land) {
   for (const key of keys) max[key] = Math.max(c.stock[key], max[key] * (1 - rule(world, 'npcReservePercent') / 100));
   c.stock = storeIncome(c.stock, max, { production: income, consumption: costs });
   c.balance = { ...income, provisions: round(income.provisions - upkeep) };
+  // Only an open grain offer is visible to other planners, not the income
+  // ledger or the total stock behind an offer.
+  c.offersGrain = c.stock.provisions >= 150 && c.balance.provisions > 0;
   c.supply = c.stock.provisions < upkeep ? Math.max(0, (c.supply ?? 3) - 1) : 3;
   const housing = settlementTypes.capital.housing + Number(c.buildings.includes('longhouse')) * buildings.longhouse.housing +
     (land.towns.length - 1) * settlementTypes.settlement.housing;
@@ -265,7 +270,8 @@ function finish(world, region, c) {
   if (p.left > 0) return;
   delete c.project;
   if (p.job === 'train') {
-    c.warriors += p.people;
+    if (p.kind === 'scout') c.patrol = { k:c.k, known:around(c.k,3), explored:0, next:world.tick+1 };
+    else c.warriors += p.people;
     if (p.kind === 'spears') c.heavy += p.people;
     practise(c, 'companies');
     honour(c, 'first-company', 8);
@@ -426,18 +432,28 @@ function tradeOffers(world, region, c, group, key, candidates, rejected, starvin
   }
 }
 
+// Planners estimate garrisons from public clan type and visible defences.
+// Only the referee uses actual numbers, equipment, morale and supply in fight.
+function expectedGuard(world, c) {
+  return {
+    id:'estimate', house:c.id, kind:'levy', k:c.k, morale:80, supply:3, formation:'line',
+    people:rule(world,'npcStart')[c.kind][1] * companies.levy.people,
+    fortified:c.buildings.includes('palisade'),
+  };
+}
+
 function forageOptions(world, region, c, group, candidates, rejected) {
   const t = c.traits;
-  if (!independent(c) || c.sortie || c.pressure || !c.warriors || !c.supply || c.kind === 'port' ||
+  if (!independent(c) || c.counterpart || c.sortie || c.pressure || !c.warriors || !c.supply || c.kind === 'port' ||
       c.kind === 'faith' || c.raidAfter > world.tick || c.stock.provisions < 6 ||
       (region.conflict && region.conflict.phase !== 'peace')) return;
   for (const victim of group) {
-    if (victim === c || !independent(victim) || !victim.warriors || victim.sortie ||
+    if (victim === c || !independent(victim) || victim.pressure || victim.counterpart || victim.sortie ||
         victim.guardUntil > world.tick || link(c,victim).border > world.tick || victim.raidedUntil > world.tick || allied(world, c, victim) || link(c, victim).peace > world.tick ||
-        link(c, victim).regard > 0 || !victim.balance || victim.balance.provisions <= 0) continue;
+        link(c, victim).regard > 0 || !victim.offersGrain) continue;
     const path = route(world, region, c.k, victim.k);
     if (!path || path.length > 14) continue;
-    const guard = marchUnit(victim, victim.k, victim.buildings.includes('palisade'));
+    const guard = expectedGuard(world, victim);
     const estimate = battlePreview(world, marchUnit(c, path.at(-2) ?? c.k), guard, false);
     if (estimate.attacker[1] >= c.warriors) { rejected.push('Слишком силён гарнизон'); continue; }
     const risk = estimate.attacker[1] / c.warriors;
@@ -492,7 +508,7 @@ function propose(world, region, c, group, land) {
     const sheet = training ? companies[kind] : buildings[kind];
     if (!training && c.buildings.includes(kind)) return;
     if (requirement && !knows(c, requirement)) return;
-    if (training && (c.population - c.warriors < sheet.people + 6 || (sheet.building && !c.buildings.includes(sheet.building)))) return;
+    if (training && (c.population - c.warriors - (c.patrol ? companies.scout.people : 0) < sheet.people + 6 || (sheet.building && !c.buildings.includes(sheet.building)))) return;
     if (!canPay(c.stock, sheet.cost)) { rejected.push('Не хватает материалов · ' + sheet.label); return; }
     const expense = Object.values(sheet.cost).reduce((a, b) => a + b, 0);
     candidates.push({ job: training ? 'train' : 'build', kind, label: sheet.label, sheet,
@@ -528,6 +544,8 @@ function propose(world, region, c, group, land) {
         idea('spears', recruitment + 15);
         idea('levy', recruitment);
       }
+      if (c.kind === 'crown' && age >= rule(world,'npcScoutOpening') && !c.counterpart &&
+          !c.patrol && !c.expedition && c.supply && independent(c)) idea('scout', 65 + t.ambition * .2);
       if (age >= 10) expansion(world, region, c, land, candidates, rejected, need);
     }
   }
@@ -585,6 +603,7 @@ export function simRegion(world, region) {
     admitStock(world, c);
     production(world, region, c, season, land[i]);
     finish(world, region, c);
+    if (c.patrol) surveyNorth(world, c);
     if ((world.tick + c.offset) % rule(world,'npcPlanning') === 0) study(world, c, land[i]);
   }
   for (const c of group) settleRaid(world, region, c);
@@ -654,10 +673,10 @@ function competition(world, region, group) {
     region.nextContest ??= birth + rule(world,'portOpening') + hash(region.seat, birth, world.seed) % 7;
     if (now < region.nextContest || now + rule(world,'portAnswer') + 12 >= world.ticksPerSeason * 4) return;
     region.nextContest = now + 6;
-    if (!independent(b) || site?.owner !== b.id || site.controller || b.sortie) return;
+    if (!independent(b) || b.counterpart || site?.owner !== b.id || site.controller || b.sortie) return;
     const power = c => c.traits.ambition + c.traits.aggression * .6 + c.warriors +
       c.traits.trade * .5 - distance(c.k, b.k) - (link(c, b).regard / 4) - Number(c.id === d?.attacker) * 90;
-    const a = group.filter(c => rival(c) && independent(c) && !c.sortie && !c.pressure && c.warriors &&
+    const a = group.filter(c => rival(c) && independent(c) && !c.counterpart && !c.sortie && !c.pressure && c.warriors &&
       !allied(world, c, b) && !(link(c, b).peace > now) && route(world, region, c.k, b.k))
       .sort((left, right) => power(right) - power(left))[0];
     if (!a) return;
@@ -668,7 +687,7 @@ function competition(world, region, group) {
     return;
   }
   const a = world.north.clans[d.attacker];
-  if (!independent(a) || !independent(b) || site?.owner !== b.id || site.controller ||
+  if (!independent(a) || !independent(b) || a.counterpart || b.counterpart || site?.owner !== b.id || site.controller ||
       world.north.sites[a.k]?.owner !== a.id || allied(world, a, b) || link(a,b).peace > now) {
     endContest(world, region, 'Спор о пошлинах снят после смены власти или заключения союза.', null, 2);
     return;
@@ -676,20 +695,20 @@ function competition(world, region, group) {
   const time = now - d.started;
   if (time === 6 || time === Math.ceil((d.deadline - d.started) * .58)) {
     d.phase = time === 6 ? 'demand' : 'ultimatum';
-    note(world, region, a.name + (time === 6 ? ' требуют' : ' предъявили ультиматум за') +
-      ' право сбора пошлин в порту ' + label(b.name), b.k, a.id, b.id);
+    note(world, region, 'Клан ' + label(a.name) + (time === 6 ? ' требует право сбора пошлин в порту ' :
+      ' предъявил ультиматум владельцам порта ') + label(b.name), b.k, a.id, b.id);
   }
   if (now < d.deadline) return;
-  const hold = () => endContest(world, region, b.name + ' сохраняют порт. ' +
-    a.name + ' платят пошлины ' + rule(world,'portLease') + ' ч.', b.id, -10);
-  const win = () => endContest(world, region, a.name + ' контролируют пошлины в порту ' +
+  const hold = () => endContest(world, region, 'Клан ' + label(b.name) + ' сохранил порт. Клан ' +
+    label(a.name) + ' платит пошлины ' + rule(world,'portLease') + ' ч.', b.id, -10);
+  const win = () => endContest(world, region, 'Клан ' + label(a.name) + ' получил право сбора пошлин в порту ' +
     label(b.name) + ' на ' + rule(world,'portLease') + ' ч.', a.id, -25);
   if (now === d.deadline) {
     const path = route(world, region, a.k, b.k);
     if (!path || !a.warriors || !a.supply) return hold();
     const provision = Math.ceil(a.warriors / 6) * companies.levy.upkeep * (6 + journey(world, path));
     const intent = a.traits.aggression + a.traits.ambition - a.traits.caution * .5 +
-      (a.warriors - b.warriors) * 3 + d.pressure - (b.buildings.includes('palisade') ? 10 : 0);
+      (a.warriors - expectedGuard(world,b).people) * 3 + d.pressure - (b.buildings.includes('palisade') ? 10 : 0);
     if (a.stock.provisions < provision || intent < 12) return hold();
     if (intent > 190 && b.traits.caution > 70) return win();
     store(a, 'provisions', -provision);
@@ -717,7 +736,7 @@ export function portChoices(world, region, house) {
       !house.seen[d.k]) return [];
   const a = world.north.clans[d.attacker];
   const b = world.north.clans[d.defender];
-  if (!independent(a) || !independent(b) || world.north.sites[d.k]?.owner !== b.id ||
+  if (!independent(a) || !independent(b) || a.counterpart || b.counterpart || world.north.sites[d.k]?.owner !== b.id ||
       world.north.sites[a.k]?.owner !== a.id || world.north.sites[d.k].controller) return [];
   const p = world.north.players?.[house.id];
   if (p && (!p.contacts[a.id] || !p.contacts[b.id])) return [];
@@ -793,4 +812,64 @@ export function portChoice(world, region, house, id) {
     endContest(world, region, 'Оборонительный союз остановил спор. Порт сохранил пошлины.', b.id, -10);
   }
   return { text: item.label + '. ' + item.effect, relation, k: d.k };
+}
+
+// Crown scouts are paid for, recruited and supplied like the human light
+// company. Only their own observations are eligible for exploration credit.
+// They stop before an occupied tile. No other army's orders are inspected.
+function surveyNorth(world, c) {
+  const patrol = c.patrol;
+  if (!patrol || !independent(c) || c.counterpart || !c.supply || world.tick < patrol.next) return;
+  const known = new Set(patrol.known);
+  const options = [];
+  const blocked = k => !known.has(k) || !!world.cities[k] || companiesAt(world,k).length > 0;
+  const homeward = patrol.explored >= 60 || distance(c.k,patrol.k) >= 10;
+  if (homeward && patrol.k === c.k) {
+    c.expedition = { explored:patrol.explored, returned:world.tick };
+    delete c.patrol;
+    return;
+  }
+  for (const k of known) {
+    if (homeward && k !== c.k || !homeward && distance(c.k,k) > 10 || blocked(k)) continue;
+    const g = ground(k,world.seed,world.rules);
+    if (water(g) || g === 'Mountain') continue;
+    const unseen = around(k,2).filter(h => !known.has(h)).length;
+    if (!homeward && !unseen) continue;
+    options.push({ k, score: unseen*2 - distance(patrol.k,k) - distance(c.k,k)/5 });
+  }
+  options.sort((a,b) => b.score-a.score || a.k-b.k);
+  let path;
+  for (const option of options) {
+    path = atlasRoute(world,patrol.k,option.k,{limit:12,blocked});
+    if (path?.length) break;
+  }
+  if (!path?.length) {
+    patrol.next = world.tick + 12;
+    return;
+  }
+  // Aggregate at most twelve legal movement pulses in one game hour.
+  while (journey(world,path) > 1) path.pop();
+  for (const k of path) {
+    patrol.k = k;
+    for (const h of around(k,2)) {
+      if (known.has(h)) continue;
+      known.add(h);
+      patrol.explored++;
+      practise(c,'explored');
+    }
+    const site = world.north.sites[k];
+    if (site?.kind === 'ruin' && !c.deeds.includes('lore')) {
+      c.accounts.knowledge += 8;
+      honour(c,'lore',10);
+    } else if (site?.kind === 'shrine' && c.stock.silver >= 10 && !c.deeds.includes('shrine')) {
+      store(c,'silver',-10);
+      honour(c,'shrine',10);
+    }
+  }
+  patrol.known = [...known];
+  for (const milestone of [5,15,30,60]) {
+    if (patrol.explored >= milestone) honour(c,'surveyed-'+milestone,8);
+  }
+  patrol.next = world.tick + 1;
+  c.plan = homeward ? 'Разведчики возвращаются к столице' : 'Исследует границы своих земель';
 }

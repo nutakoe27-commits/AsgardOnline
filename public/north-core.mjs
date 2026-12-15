@@ -1,5 +1,6 @@
 // Public worlds only. Quantities in hours unless the name contains Pulse.
 // Every region, contract and price book is checkpointed with its season.
+import { createHash } from 'node:crypto';
 import { capacityOf } from './kingdom-engine.mjs';
 import { materials } from './kingdom-economy.mjs';
 import { commemorate } from './kingdom-progress.mjs';
@@ -14,7 +15,7 @@ export const book = {
   purchase: 65, lease: 72, pact: 72, tribute: 5, annex: 5, courtHours: 24, warHours: 72,
   terms: { coins: 20, safe: 30, mine: 60, vassal: 90 }, discovery: 5, glory: 10,
 };
-export const clip = (value, min = 0, max = 100) => Math.min(max, Math.max(min, Math.round(value)));
+export const clip = (value, min = 0, max = 100) => Math.min(max, Math.max(min, Math.round(value))) + 0;
 export const due = (w, hours) => Math.min(w.ticksPerSeason * 4, w.tick + hours);
 export const age = (w, p) => (w.pulse - p.joinedPulse) / rate;
 export const hours = (w, tick) => Math.max(0, tick - w.tick);
@@ -72,7 +73,9 @@ export function context(w, h, started = 0) {
   // current actor's catalogue; never interpret prices, rewards or ids from a POST.
   function choice(key, item, apply, revision = '') {
     const { until, ...fields } = item;
-    const token = [w.season, p.rev, until || 0, revision].join('.');
+    const token = createHash('sha256').update(JSON.stringify([
+      w.seed,w.season,n.version,h.id,p.rev,key,until ?? 0,revision,fields.cost,fields.effect,fields.terms,fields.risk,
+    ])).digest('base64url');
     const command = { action: 'north', key, token };
     const option = { ...fields, command, ...(until && { deadline: time(until) }) };
     if (map.has(key)) throw Error('Повтор действия ' + key);

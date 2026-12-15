@@ -258,7 +258,7 @@ function outpostInRange(world, city, k) {
   return distance(k, city.k) <= reach && (land(world, k) || ground(k, world.seed, world.rules) === 'Coast');
 }
 
-function plotWork(world, house, city, cities) {
+export function plotWork(world, house, city, cities) {
   if (city.occupiedBy) return [];
   const work = [];
   const plots = new Set([
