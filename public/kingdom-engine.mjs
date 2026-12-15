@@ -1387,7 +1387,7 @@ export function kingdomMarch(world) {
   }
 }
 
-export function kingdomTick(world, moveCompanies = true) {
+export function kingdomTick(world, moveCompanies = true, settleHour) {
   if (world.result || world.tick >= finalTick(world)) return world;
   if (moveCompanies) kingdomMarch(world);
   wakeDraugr(world);
@@ -1446,6 +1446,8 @@ export function kingdomTick(world, moveCompanies = true) {
     if (house && unit.loot) unloadSpoils(world, house, unit, capacity);
   }
   world.tick++;
+  // Include all final-hour deeds before seasonalTick freezes the standings.
+  settleHour?.(world);
   seasonalTick(world, event);
   return world;
 }

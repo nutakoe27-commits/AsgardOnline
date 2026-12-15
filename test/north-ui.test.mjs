@@ -116,3 +116,33 @@ test('conflict target is separate from the village and an answered assembly no l
   assert.match(result, /Ваше решение · Посредничество/);
   assert.doesNotMatch(result, /Без ответа|Подтвердить/);
 });
+
+test('short deadlines distinguish minutes from seconds and never go negative', () => {
+  for (const [ms, label] of [[-1, '0 с'], [100, '1 с'], [41000, '41 с'], [61000, '1 мин 1 с'],
+    [3599000, '59 мин 59 с'], [3600000, '1 ч 0 мин']]) assert.equal(ui.countdown(ms), label);
+  assert.match(ui.journal(snapshot(), now), /data-north-clock/);
+});
+
+test('a distant contact stays in the directory, requests details only while open, and has no stale commands', () => {
+  const n = snapshot();
+  const c = n.contacts[0];
+  const page = { type: 'clan', id: c.id, group: 'trade' };
+  const reviewed = ui.review(n, page, 'gift');
+  assert.equal(ui.focusedContact(n, page), undefined);
+  c.compact = true;
+  assert.equal(ui.focusedContact(n), undefined);
+  assert.equal(ui.focusedContact(n, page), c.id);
+  assert.equal(ui.focusedContact(n, null, n.sites[0]), c.id);
+  assert.match(ui.directory(n, 'neighbors', now), /Дом/);
+  assert.equal(ui.reviewedAction(n, page, reviewed, now), undefined);
+  const loading = ui.workspace(n, page, reviewed, icon, now);
+  assert.match(loading, /Загружаем/);
+  assert.doesNotMatch(loading, /Подтвердить|Проверить условия/);
+  assert.match(ui.workspace(n, page, null, icon, now, true), /data-north="retry"/);
+  assert.match(ui.siteCard(n, n.sites[0], icon, now), /Загружаем/);
+  c.compact = false;
+  n.focus = c.id;
+  assert.equal(ui.focusedContact(n, page), c.id);
+  assert.match(ui.workspace(n, page, null, icon, now), /Проверить условия/);
+  assert.equal(ui.focusedContact(n, { type: 'policy' }), undefined);
+});

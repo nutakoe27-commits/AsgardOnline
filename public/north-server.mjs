@@ -6,7 +6,7 @@ import { companiesAt } from './kingdom-index.mjs';
 import { divineSight } from './kingdom-season.mjs';
 import { distance } from './league-map.mjs';
 import { generateRegion, regionSeat } from './north-land.mjs';
-import { warRules, warView, warTick } from './north-war.mjs';
+import { warRules, warView, warTick, checkOccupations } from './north-war.mjs';
 import { authorityRules, diplomacyView, domainTick } from './north-authority.mjs';
 import { taskTick, taskView, taskRules } from './north-tasks.mjs';
 import { councilRules, councilTick, councilView } from './north-council.mjs';
@@ -70,11 +70,13 @@ function discover(w,h) {
   delete n.dirty[h.id];
 }
 export function afterOrder(w,h) {
+  if (w.north?.occupations) checkOccupations(w);
   if (w.north?.dirty[h.id]) discover(w,h);
 }
 export function northPulse(w) {
   const n = w.north;
   if (!n) return;
+  checkOccupations(w);
   for (const actor of Object.keys(n.dirty)) discover(w,w.houses[actor]);
   const hour = !(w.pulse % rate);
   const updated = new Set();
@@ -143,6 +145,7 @@ function siteView(x,s,sight) {
   if (current && ['barrow','ruin','shrine'].includes(current.kind)) expeditionView(x,view,current);
   return view;
 }
+const kindLabels={farm:'Клан земледельцев',iron:'Клан кузнецов',port:'Вольный порт',raven:'Налётчики',faith:'Хранители святилищ',crown:'Королевство'};
 function contactView(x,c,l,power) {
   const { w,h } = x, actions = [];
   const [offersText,seeks] = offers(x,c,l,actions);
@@ -156,7 +159,7 @@ function contactView(x,c,l,power) {
     tension:l.tension,deterrence:Math.round(deterrence/10)*10,reason:l.log[0],offers:offersText,seeks,priority:c.plan,defends:c.kind === 'port' ? 'Гавань и торговые дороги' : c.kind === 'faith' ? 'Святилища' : c.kind === 'iron' ? 'Железные жилы' : 'Земли поселения',
     actions,log:l.log,status:tier(l),atWar:Boolean(l.war),hasAgreement:Boolean(l.contract || ceasefire(w,l) || c.lord === h.id) };
   view.category=c.category;
-  view.kindLabel={farm:'Клан земледельцев',iron:'Клан кузнецов',port:'Вольный порт',raven:'Налётчики',faith:'Хранители святилищ',crown:'Королевство'}[c.kind];
+  view.kindLabel=kindLabels[c.kind];
   diplomacyView(x,c,l,view);
   warView(x,c,l,view);
   return view;
@@ -164,14 +167,42 @@ function contactView(x,c,l,power) {
 
 export { ratings };
 
-function catalogue(w,h,started,sight,region,forecast) {
+export function inspectNorth(w,h,k) {
+  const x = context(w,h);
+  const known=x.p.known[k];
+  if (!known || !h.seen[k]) return null;
+  const sight=visibilityOf(w,h);
+  if (!sight.has(k)) return null;
+  x.sight=sight;
+  const site=siteView(x,known,sight);
+  if (!site) return null;
+  const {kind,name,owner,contested,detail,hostile}=site;
+  return {kind,name,owner,contested,detail,hostile};
+}
+
+function catalogue(w,h,started,sight,region,forecast,requested) {
   const x = context(w,h,started);
   x.sight = sight;
   x.forecast=forecast;
   const { n,p,r,events } = x;
   introduction(x,sight);
   const sites = [], contacts = [], power = military(w,h);
-  for (const [id,l] of Object.entries(p.contacts)) contacts.push(contactView(x,n.clans[id],l,power));
+  const focus = requested && Object.hasOwn(p.contacts,requested) ? requested : null;
+  const knownContacts=Object.entries(p.contacts);
+  // Distant acquaintances keep their directory entry. A live negotiation, an
+  // open commitment or the selected clan always has a complete order catalogue.
+  for (const [id,l] of knownContacts) {
+    const c=n.clans[id];
+    if (knownContacts.length<=8 || id===focus || !l.met || l.dispute || l.war || l.contract || l.hire ||
+        c.task?.actor===h.id || c.lord===h.id || p.threat?.clan===id || ceasefire(w,l) ||
+        c.firstDeal?.actor===h.id && !l.built || sight.has(c.k) || region && distance(c.k,region.center)<=region.radius) {
+      contacts.push(contactView(x,c,l,power));
+    } else {
+      const {name,kind,k,crest,ruler,category}=c;
+      contacts.push({id,name,kind,k,crest,ruler,category,kindLabel:kindLabels[kind],compact:true,actions:[],
+        relation:l.relation,trust:l.trust,tension:l.tension,status:tier(l),hasAgreement:false,atWar:false});
+    }
+  }
   for (const s of Object.values(p.known)) {
     const view = siteView(x,s,sight);
     if (view) sites.push(view);
@@ -195,18 +226,24 @@ function catalogue(w,h,started,sight,region,forecast) {
     if (action) events.find(e=>e.id==='raid-'+p.threat.clan)?.actions.push(action);
   }
   events.sort((a,b)=>Number(b.urgent)-Number(a.urgent) || (a.deadline ?? Infinity)-(b.deadline ?? Infinity));
-  const result = { version:n.version,policy:p.policy,policies,contacts,events,sites,
+  const result = { version:n.version,focus,policy:p.policy,policies,contacts,events,sites,
     protectionUntil:x.time(p.joinedPulse/rate+r.safeHours) };
   return {result,map:x.map};
 }
-export function northView(w,h,started,sight,region,forecast) {
-  const {result} = catalogue(w,h,started,sight,region,forecast);
+export function northView(w,h,started,sight,region,forecast,requested) {
+  const {result} = catalogue(w,h,started,sight,region,forecast,requested);
+  if (w.result) {
+    result.events=[];
+    result.policies=[];
+    for (const v of [...result.contacts,...result.sites]) v.actions=[];
+  }
   result.ratings = ratings(w,h);
   return result;
 }
 export function northOrder(w,h,command) {
   if (!w.north || w.result) throw Error('Сезон для этих переговоров недоступен.');
-  const {map} = catalogue(w,h,0,visibilityOf(w,h));
+  const requested=typeof command.key==='string' ? command.key.split('/',1)[0] : null;
+  const {map} = catalogue(w,h,0,visibilityOf(w,h),null,null,requested);
   const entry = map.get(command.key);
   if (!entry || command.token !== entry.option.command.token)
     throw Error('Условия изменились. Откройте свежие предложения.');
@@ -216,7 +253,7 @@ export function northOrder(w,h,command) {
 }
 export function northLobby(w,h,started) {
   const p = w.north.players[h.id];
-  const urgent = catalogue(w,h,started,visibilityOf(w,h)).result.events.filter(e=>e.urgent)
+  const urgent = w.result ? [] : catalogue(w,h,started,visibilityOf(w,h)).result.events.filter(e=>e.urgent)
     .map(({id,k,title,body,deadline})=>({id,k,title,body,deadline}));
   return {contacts:Object.keys(p.contacts).length,crowns:w.north.rules.crowns,urgent};
 }

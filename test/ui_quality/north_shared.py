@@ -152,6 +152,9 @@ def check_sizes(browser, output, state, link, clan):
             review = '[data-north="review"][data-ref="exchange"]'
             page.locator(review).first.wait_for()
             shot("meeting")
+            for action in page.locator('[data-north="review"]:enabled').all():
+                action.click(trial=True)
+                assert action.get_attribute("aria-label")
             press(review)
             confirm = page.locator('[data-north="confirm"]')
             confirm.wait_for()

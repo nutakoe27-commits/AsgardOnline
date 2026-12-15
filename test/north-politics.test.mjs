@@ -102,6 +102,7 @@ test('border war: one supplied objective, a 65-point budget and the same settlem
   const proposal=id=>contact('iron').actions.find(a=>a.id===id);
   assert.ok(!proposal('peace-coins').disabled && !proposal('peace-safe').disabled);
   assert.ok(proposal('peace-mine-coins').disabled);
+  assert.match(proposal('peace-vassal').disabled,/90/);
   assert.throws(()=>northOrder(w,h,proposal('peace-mine-coins').command),/80/);
   decide('peace-mine');
   assert.ok(!l.war && !target.occupiedBy && !target.blockedBy);
@@ -137,3 +138,17 @@ test('losing supply resets the hold, peace gives no repeated payouts, every type
     if(goal==='conquest') assert.equal(administration(w,h).used,before+5);
   }
 })
+
+test('leaving for a single pulse voids control even if the same garrison returns',()=>{
+  const {w,h,l,target,advance,go,u,contact}=mobilise('border');
+  advance(10);
+  const old=contact('iron').actions.find(a=>a.id==='peace-mine').command;
+  go(h.capital,u);
+  advance(10.1);
+  go(target.k,u);
+  assert.equal(l.war.held,0);
+  assert.equal(l.war.points.hold,0);
+  assert.ok(!target.occupiedBy && !target.blockedBy);
+  assert.throws(()=>northOrder(w,h,old),/изменились|удерживайте/);
+  assert.ok(!target.controller);
+});

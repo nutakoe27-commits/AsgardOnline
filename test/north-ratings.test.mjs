@@ -82,19 +82,45 @@ test('scores, archive formation, new seasons and world reload invalidate only th
   assert.equal(own(read().human).score, 91);
 });
 
+test('equal scores are resolved by deeds and then actor id, without publishing either', () => {
+  const w = fixture();
+  for (const h of Object.values(w.houses)) {
+    h.accounts.glory = 10;
+    h.progress = { deeds: [] };
+    w.north.players[h.id].pve = 1;
+  }
+  w.houses.actor2.progress.deeds.push({ deed: 'scout' });
+  w.cities[2].name = 'Ясень';
+  w.cities[1].name = 'Юг';
+  const crown = w.north.clans['north-1-crown'];
+  crown.earned = 10;
+  crown.deeds = [{}, {}];
+  const view = ratings(w, w.houses.actor1);
+  for (const rows of [view.human, view.pve]) {
+    assert.equal(rows[0].name, 'Ясень');
+    assert.equal(own(rows).rank, 2);
+  }
+  assert.equal(view.mixed[0].npc, true);
+  assert.equal(own(view.mixed).rank, 3);
+  assert.doesNotMatch(JSON.stringify(view), /actor|deeds|north-1-crown/);
+});
+
 test('the season archive records each viewer once and stays separate across a restart and relaunch', () => {
   const db = new DatabaseSync(':memory:');
   try {
     let now = 0;
     const service = () => kingdomService(db, () => now, HOUR, { startsAt: 0, seed: 571, crowns: 1 });
     const first = service();
-    const players = { a: 'Север', b: 'Юг' };
+    const players = { a: 'Ярл', b: 'Аск' };
     for (const [id, name] of Object.entries(players)) first.enter(id, name);
+    for (const id of Object.keys(players))
+      assert.equal(own(first.state(id).north.ratings.human).rank, first.inspectLobby(id).player.rank);
     now = PERIOD;
     first.maintain();
     const archived = first.archive('a')[0].north;
     for (const [id, name] of Object.entries(players)) {
       const boards = first.archive(id)[0].north;
+      assert.equal(own(boards.human).rank, first.archive(id)[0].place);
       for (const board of Object.values(boards)) {
         assert.equal(personal(board).length, 1);
         assert.equal(own(board).name, name);

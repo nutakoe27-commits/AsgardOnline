@@ -20,6 +20,7 @@ export class KingdomClient {
 
   async request(kind, { query = {}, body } = {}) {
     const visit = globalThis.document?.hidden ? undefined : this.visit;
+    const generation = this.generation;
     const params = new URLSearchParams(Object.entries({ world: this.world, visit, ...query })
       .filter(([, value]) => value !== undefined));
     const response = await this.fetch(prefix + kind + (params.size ? '?' + params : ''), {
@@ -29,10 +30,12 @@ export class KingdomClient {
       }),
     });
     const time = response.headers.get('X-Asgard-Time');
-    if (time && Number.isSafeInteger(Number(time))) this.offset = Number(time) - this.clock();
-    if (response.status === 304) return null;
-    const result = await response.json();
-    if (response.ok) return result;
+    const result = response.status === 304 ? null : await response.json();
+    if (result?.world && this.world && result.world !== this.world)
+      throw Object.assign(Error('Мир изменился. Вернитесь к списку миров.'), { status: 409 });
+    if (generation === this.generation && time && Number.isSafeInteger(Number(time)))
+      this.offset = Number(time) - this.clock();
+    if (response.ok || response.status === 304) return result;
     const error = Error(result.error || 'Мир временно недоступен.');
     error.status = response.status;
     throw error;
@@ -41,20 +44,26 @@ export class KingdomClient {
   serverNow() { return this.clock() + this.offset; }
 
   apply(snapshot, generation) {
-    if (!snapshot || generation !== this.generation) return;
-    if (this.snapshot && snapshot.revision < this.snapshot.revision) return;
-    const redraw = this.snapshot?.revision !== snapshot.revision ||
-      this.snapshot?.region?.center !== snapshot.region?.center || this.snapshot?.region?.radius !== snapshot.region?.radius;
+    if (!snapshot || generation !== this.generation) return false;
+    const prior = this.snapshot;
+    if (prior && (snapshot.season < prior.season ||
+      snapshot.season === prior.season && snapshot.revision < prior.revision)) return false;
+    const focus = snapshot.north?.focus ?? undefined;
+    if (focus && focus !== this.viewport.north) return false;
+    // A detail request can return at exactly the same world revision and camera position.
+    const redraw = prior?.season !== snapshot.season || prior?.revision !== snapshot.revision ||
+      (prior?.north?.focus ?? undefined) !== focus ||
+      prior?.region?.center !== snapshot.region?.center || prior?.region?.radius !== snapshot.region?.radius;
     this.snapshot = snapshot;
     if (redraw) this.onSnapshot?.(snapshot);
+    return true;
   }
 
   async enter() {
     const generation = this.generation;
     const snapshot = await this.request('session', { query: this.viewport, body: {} });
-    if (generation === this.generation && this.viewport.center === undefined)
-      this.viewport.center = snapshot.region?.center ?? snapshot.house.capital;
-    this.apply(snapshot, generation);
+    if (!this.apply(snapshot, generation)) throw Error('Мир изменился. Обновите страницу.');
+    this.viewport.center ??= snapshot.region?.center ?? snapshot.house.capital;
     return snapshot;
   }
 
@@ -67,6 +76,7 @@ export class KingdomClient {
 
   stop() {
     this.running = false;
+    this.generation++;
     clearTimeout(this.timer);
     this.onSnapshot = this.onError = undefined;
   }
@@ -79,7 +89,16 @@ export class KingdomClient {
 
   setViewport(center, radius = defaultRadius) {
     if (this.viewport.center === center && this.viewport.radius === radius) return;
-    this.viewport = { center, radius };
+    this.updateViewport({ center, radius });
+  }
+
+  setNorth(id) {
+    if (this.viewport.north === id) return;
+    this.updateViewport({ north: id });
+  }
+
+  updateViewport(changes) {
+    this.viewport = { ...this.viewport, ...changes };
     this.generation++;
     this.needsState = true;
     this.schedule(120);
@@ -92,15 +111,17 @@ export class KingdomClient {
     const generation = this.generation;
     const query = { ...this.viewport };
     const region = this.snapshot?.region;
-    if (region && region.center === query.center && region.radius === query.radius)
+    if (region && region.center === query.center && region.radius === query.radius &&
+        (this.snapshot.north?.focus ?? undefined) === query.north)
       query.revision = this.snapshot.revision;
     try {
       this.apply(await this.request('state', { query }), generation);
     } catch (error) {
+      if (generation !== this.generation) return;
       if (error.status === 404 && this.snapshot?.nextSeason && this.serverNow() >= this.snapshot.nextSeason) {
         try { await this.enter(); }
         catch (failure) { this.onError?.(failure); }
-      } else if (generation === this.generation) this.onError?.(error);
+      } else this.onError?.(error);
     } finally {
       this.pending = false;
       this.schedule(this.needsState ? 120 : refreshDelay + Math.random() * 650);
@@ -109,11 +130,12 @@ export class KingdomClient {
 
   async order(command) {
     const generation = this.generation;
+    const world = this.world;
     const options = { query: this.viewport, body: { request: this.requestId(), season: this.snapshot?.season, command } };
     let snapshot;
     try { snapshot = await this.request('order', options); }
     catch (error) {
-      if (error.status && error.status < 500) throw error;
+      if (world !== this.world || this.running === false || error.status && error.status < 500) throw error;
       snapshot = await this.request('order', options);
     }
     this.apply(snapshot, generation);

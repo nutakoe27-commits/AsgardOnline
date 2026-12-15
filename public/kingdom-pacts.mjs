@@ -55,6 +55,8 @@ export function declareClaim(world, attacker, defender, k) {
 export function endWar(world, a, b, contact) {
   if (contact?.war) {
     const target = world.north.sites[contact.war.k];
+    if (world.north.occupations?.[contact.war.k]?.actor === a)
+      delete world.north.occupations[contact.war.k];
     if (target?.occupiedBy === a) delete target.occupiedBy;
     if (target?.blockedBy === a) {
       delete target.blockedBy;
@@ -137,6 +139,7 @@ export function diplomaticOrder(world, house, order, atWar, notify) {
         'Нужны мир и титул великого ярла.');
     }
     if (type === 'vassal') {
+      need(!world.north?.players[opponent.id]?.subjects.length, 'Сначала освободите подчинённые кланы Севера.');
       need(titles[house.title].capacity > titles[opponent.title].capacity &&
         !Object.values(pacts).some((item) => item.type === 'vassal' && item.accepted && item.to === opponent.id),
       'Предложить подчинение можно дому с меньшим титулом, у которого нет сюзерена.');
@@ -167,6 +170,7 @@ export function diplomaticOrder(world, house, order, atWar, notify) {
   }
   need(!atWar(world, house.id, opponent.id), 'Прекратите войну перед подписанием.');
   if (present.type === 'vassal') {
+    need(!world.north?.players[house.id]?.subjects.length, 'Сначала освободите подчинённые кланы Севера.');
     need(!Object.values(pacts).some((item) => item.type === 'vassal' && item.accepted && item.to === house.id) &&
       titles[opponent.title].capacity > titles[house.title].capacity,
     'Для вассального договора больше не выполнены условия.');

@@ -79,6 +79,32 @@ function start(x,c,l,k,goal) {
   shift(w,h,c,'Ограниченный конфликт · '+goals[goal][0]+'.',-35,-15,30);
 }
 
+function garrison(w,actor,k) {
+  return companiesAt(w,k).some(u=>u.house===actor && u.people>0 && u.supply>0 && u.kind!=='scout' && !u.hired);
+}
+
+// Only occupied objectives are indexed. A round trip between hourly ticks
+// must break continuous control even if the same unit is back by the next hour.
+export function checkOccupations(w) {
+  const active=w.north.occupations;
+  if (!active) return;
+  for (const [k,{actor,rival}] of Object.entries(active)) {
+    const s=w.north.sites[k], a=w.north.players[actor]?.contacts[rival]?.war;
+    if (a?.k===Number(k) && s && garrison(w,actor,a.k)) continue;
+    if (s?.occupiedBy===actor) delete s.occupiedBy;
+    if (s?.blockedBy===actor) {
+      delete s.blockedBy;
+      delete s.blockedUntil;
+    }
+    if (a?.k===Number(k)) {
+      a.held=0;
+      a.points.hold=a.points.occupation=0;
+      tell(w,w.houses[actor],'Контроль прерван. Верните снабжённую дружину на цель и заново начните удержание.',a.k);
+    }
+    delete active[k];
+  }
+}
+
 export function warTick(w,h,c,l) {
   const a=l.war, r=w.north.rules;
   if (!a) {
@@ -91,7 +117,7 @@ export function warTick(w,h,c,l) {
     return end(w,h,c,l,'Цель утрачена. Претензия снята.');
   if (ceasefire(w,l) || w.result || w.tick>=a.until)
     return end(w,h,c,l,'Конфликт завершён без взысканий.');
-  const guard = companiesAt(w,a.k).some(u=>u.house===h.id && u.supply && u.kind!=='scout' && !u.hired);
+  const guard = garrison(w,h.id,a.k);
   const holding = guard && s.occupiedBy===h.id;
   if (advanceClaim(a,holding)) a.points.hold=r.holdPoints;
   else if (!holding) {
@@ -112,8 +138,9 @@ export function warTick(w,h,c,l) {
 
 function peaceTerms(x,c,l,a,s,add) {
   const {w,h,r}=x;
+  const held = s?.occupiedBy===h.id && garrison(w,h.id,a.k);
   const values = [['coins'],['safe'],['safe','coins']];
-  if (a.goal==='border') values.push(['mine'],['mine','coins']);
+  if (a.goal==='border') values.push(['mine'],['mine','coins'],['vassal']);
   if (a.goal==='raid') values.unshift(['loot']);
   if (a.goal==='trade') values.unshift(['route']);
   if (a.goal==='tribute') values.unshift(['vassal']);
@@ -126,13 +153,15 @@ function peaceTerms(x,c,l,a,s,add) {
       mine:'Вся добыча до конца сезона. Земля остаётся у прежнего владельца.',
       vassal:'Дань до '+r.tribute+' серебра в сутки.',annex:'Управление +'+r.annex+'. Доход от владения.',
       route:'Равные цены на 120 ч.',loot:loot+' провизии.'};
-    const disabled = points(a)<need ? 'Нужно '+need+' очков, есть '+points(a)+'. Выиграйте бой или удерживайте цель.' :
+    const disabled = a.goal==='border' && list.includes('vassal') ?
+      'Подчинение требует '+need+' очков и захвата города в войне за дань. Здесь решается пограничный спор.' :
+      points(a)<need ? 'Нужно '+need+' очков, есть '+points(a)+'. Выиграйте бой или удерживайте цель.' :
       list.includes('coins') && (c.stock.silver<r.indemnity && 'У соседа недостаточно серебра. Выберите мир без выплаты.' ||
         full(x,'silver',r.indemnity)) ||
       list.includes('loot') && (!loot && 'Нет припасов для захвата.' || full(x,'provisions',loot)) ||
-      list.includes('mine') && (!a.points.hold || s.controller) && 'Необходимо удерживать свободную шахту.' ||
+      list.includes('mine') && (!held || !a.points.hold || s.controller) && 'Необходимо удерживать свободную шахту.' ||
       list.includes('route') && !a.points.blockade && 'Нужна фактическая блокада торгового пути.' ||
-      (list.includes('annex') || list.includes('vassal')) && (!a.points.occupation || c.lord) && 'Необходим контроль поселения.';
+      (list.includes('annex') || list.includes('vassal')) && (!held || !a.points.occupation || c.lord) && 'Необходим контроль поселения.';
     add('peace-'+list.join('-'),name,{cost:need+' очков войны',effect:list.map(t=>facts[t]).join(' '),
       terms:'Мир наступит сразу. Остаток счёта сгорает.',disabled},()=>{
       for (const t of list) {
@@ -221,11 +250,15 @@ export function warView(x,c,l,v) {
   const onSite=u?.k===k;
   const control = unitBlock || !onSite && 'Поставьте дружину непосредственно на цель.' ||
     !b.battle && c.warriors>0 && 'Сначала одержите победу над гарнизоном.';
+  function track() {
+    (n.occupations??={})[k]={actor:h.id,rival:c.id};
+  }
   if (!occupying) add('hold','Удерживать цель',{until:a.until,disabled:control || s.occupiedBy && 'Земля уже занята.',
     effect:'За шесть часов удержания +35.'+(s.kind!=='mine'?' Оккупация в войне ещё +25.':''),
-    detail:'Нужны припасы на все шесть часов. Проложите дорогу или постройте лагерь поблизости.'},()=>{s.occupiedBy=h.id;});
+    detail:'Нужны припасы на все шесть часов. Проложите дорогу или постройте лагерь поблизости.'},()=>{track(); s.occupiedBy=h.id;});
   if (!b.blockade) add('blockade','Перекрыть путь',{until:a.until,disabled:control,
     effect:'После часа блокады +10. Производство на участке остановится на шесть часов.'},()=>{
+    track();
     s.blockedUntil=due(w,6);
     s.blockedBy=h.id;
   });

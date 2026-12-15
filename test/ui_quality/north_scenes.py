@@ -186,10 +186,15 @@ class Scenes:
             assert paid["house"]["stock"]["timber"] == start["house"]["stock"]["timber"] - 30
             assert paid["house"]["stock"]["provisions"] == start["house"]["stock"]["provisions"] + 60
             assert contact(paid, farm["id"])["relation"] == farm["relation"] + 12
-            self.press("#close-desk")
-            self.press("#return-unit")
-            self.page.locator(".unit-heading").first.wait_for()
-            assert self.page.evaluate("history.state.asgard.selectedUnit") == guide["unit"]
+            def back_to_scout(data):
+                current = next(u for u in data["companies"] if u["id"] == guide["unit"])
+                self.press("#workspace-return")
+                self.page.locator(".unit-heading").first.wait_for()
+                selected = self.page.evaluate("history.state.asgard")
+                assert selected["selectedUnit"] == current["id"] and selected["selected"] == current["k"]
+                return current["k"]
+
+            scout_k = back_to_scout(paid)
             self.capture("03-return")
             for _ in range(10):
                 self.step(hour)
@@ -219,15 +224,24 @@ class Scenes:
         with shared_server(self.args, self.data, self.clock) as self.origin:
             assert any(c["kind"] == "raven" for c in self.state()["north"]["contacts"])
         edit_fixture(self.data, self.realm, threat)
+        self.step(3 * hour)  # Return to the warning with under an hour left at ×10.
         with shared_server(self.args, self.data, self.clock) as self.origin:
             initial = self.state()
             stock = initial["house"]["stock"]
+            # Restart uses a fresh localhost port (separate browser storage).
+            # Select the scout on this origin before following a lobby warning.
+            self.show("&unit=" + guide["unit"], ".unit-heading")
             self.page.goto(self.origin + "/lobby#continue")
             self.page.locator("[data-warning]").first.wait_for()
             self.capture("08-alert")
             self.press("[data-warning]")
             self.page.locator('[data-ref="defer"]').first.wait_for()
             self.capture("09-ultimatum")
+            assert "мин " in self.page.locator(".north-time").first.inner_text()
+            assert " с" in self.page.locator(".north-time").first.inner_text()
+            assert back_to_scout(initial) != scout_k
+            self.capture("09-threat-return")
+            self.press("#events[data-north-event]")
             peace = self.decide("defer", "09-ultimatum")
             assert not any(e["id"].startswith("raid-") for e in peace["north"]["events"])
             assert peace["house"]["stock"] == stock
@@ -241,7 +255,7 @@ class Scenes:
             voted = self.event("thing-", "mediation", "12-thing")
             assert any("Ваше решение · Посредничество" in e["body"] for e in voted["north"]["events"])
             assert any("Великий тинг" in e["text"] for e in voted["house"]["events"])
-            self.step(17 * hour)
+            self.step(14 * hour)
             assert self.state()["tick"] == 54
             self.page.goto("about:blank")
 

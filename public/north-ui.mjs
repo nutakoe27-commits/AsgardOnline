@@ -24,7 +24,13 @@ const words = value => Array.isArray(value) ? value.join(', ') : value;
 const fact = (name, value) => value != null && words(value) !== '' ?
   `<div><dt>${name}</dt><dd>${esc(words(value))}</dd></div>` : '';
 const tileLink = (k, label = 'На карте') => Number.isInteger(k) ? button('tile', k, label) : '';
-const timer = time => Number.isFinite(time) ? `<time data-eta="${time}"></time>` : '';
+export function countdown(ms) {
+  const seconds = Math.max(0, Math.ceil(ms / 1000));
+  const minutes = Math.floor(seconds / 60);
+  if (minutes >= 60) return `${Math.floor(minutes / 60)} ч ${minutes % 60} мин`;
+  return minutes ? `${minutes} мин ${seconds % 60} с` : `${seconds} с`;
+}
+const timer = time => Number.isFinite(time) ? `<time data-north-clock data-eta="${time}"></time>` : '';
 const deadline = time => Number.isFinite(time) ?
   `<span class="north-time">Осталось ${timer(time)} · до ${new Date(time).toLocaleString('ru-RU', {
     day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
@@ -39,13 +45,25 @@ export function linkedPage(north, id, tile) {
   if (byId(north.contacts, id)) return { type: 'clan', id };
   if (north.sites?.some(s => s.k === tile && String(s.id ?? s.k) === id)) return { type: 'site', id: tile };
 }
+// Request details only for the open contact. Keep it pinned over viewport changes
+// while viewing the same profile to avoid oscillating between summary and detail.
+export function focusedContact(north, page, site) {
+  const id = page?.type === 'clan' ? page.id : site?.kind === 'town' ? site.owner : null;
+  if (!north || !id) return;
+  const c = byId(north.contacts, id);
+  if (c && (c.compact || c.id === north.focus)) return c.id;
+}
+function loadingContact(c, failed) {
+  return failed ? '<p role="alert">Не удалось загрузить условия. Проверьте соединение.</p>' +
+    button('retry', c.id, 'Повторить') : '<p role="status">Загружаем условия клана…</p>';
+}
 function context(north, page) {
   const { type, id, group } = page;
   if (type === 'policy') return { actions: north.policies, label: 'В ваше отсутствие' };
   const entry = type === 'clan' ? byId(north.contacts, id) : type === 'event' ? byId(north.events, id) :
     north.sites?.find(s => s.k === Number(id));
   if (!entry) return {};
-  const actions = (entry.actions ?? []).filter(a => type !== 'clan' || a.group === group);
+  const actions = (entry.compact ? [] : entry.actions ?? []).filter(a => type !== 'clan' || a.group === group);
   return { entry, actions, label: entry.title ?? entry.name };
 }
 
@@ -108,7 +126,7 @@ export function journal(north, now) {
   return (north?.events ?? []).filter(e => active(e, now)).map(e =>
     `<li class="north">${invitation(e)}</li>`).join('');
 }
-export function siteCard(north, site, icon, now) {
+export function siteCard(north, site, icon, now, failed) {
   if (!site) return '';
   const c = byId(north.contacts, site.owner);
   const events = (north.events ?? []).filter(e => e.k === site.k || (c && site.kind === 'town' && e.clan === c.id));
@@ -119,7 +137,7 @@ export function siteCard(north, site, icon, now) {
     ${site.contested ? '<p class="north-block">Спорная земля. Проверьте претензии соседей перед решением.</p>' : ''}
     ${invites(events, now)}
     ${site.actions?.length ? button('site', site.k, 'Действия на гексе', 'class="primary"') : ''}
-    ${town ? menu(c, icon) : c ? button('clan', c.id, 'Клан · ' + esc(c.name)) : ''}</section>`;
+    ${town ? c.compact ? loadingContact(c, failed) : menu(c, icon) : c ? button('clan', c.id, 'Клан · ' + esc(c.name)) : ''}</section>`;
 }
 export function directory(north, tab, now) {
   if (!north) return '';
@@ -141,18 +159,18 @@ export function directory(north, tab, now) {
     ${html ? `<div class="north-list">${html}</div>` : ''}</section>` : '';
 }
 
-function actionFacts(a) {
+function actionFacts(a, parentDeadline) {
   return `${a.detail ? `<p>${esc(a.detail)}</p>` : ''}<dl class="north-facts">
     ${fact('Цена', a.cost)}${fact('Результат', a.effect)}${fact('Риск', a.risk)}
-    ${fact('Обязательства', a.terms)}</dl>${deadline(a.deadline)}`;
+    ${fact('Обязательства', a.terms)}</dl>${parentDeadline === a.deadline ? '' : deadline(a.deadline)}`;
 }
 
-function choices(actions, north, now, policy) {
+function choices(actions, north, now, policy, parentDeadline) {
   return actions.map(a => {
     const current = policy && a.id === north.policy;
     const block = current ? 'Выбрано' : !active(a, now) ? 'Срок истёк' : a.disabled;
     return `<article class="north-choice"><h3>${esc(a.label)}</h3>
-      ${actionFacts(a)}
+      ${actionFacts(a, parentDeadline)}
       ${block ? `<p class="north-block">${esc(block)}</p>` : ''}
       ${a.command ? button('review', a.id, 'Проверить условия', `aria-label="Проверить условия · ${esc(a.label)}"
         ${block ? `disabled data-help="${esc(block)}"` : ''} class="${a.primary ? 'primary' : ''}"`) : ''}</article>`;
@@ -171,7 +189,7 @@ function message(e) {
   return `<h2>${esc(e.title)}</h2>${deadline(e.deadline)}
     <p>${esc(e.body)}</p>${e.actions?.length && e.consequence ? `<p class="north-block">Без ответа · ${esc(e.consequence)}</p>` : ''}`;
 }
-export function workspace(north, page, preview, icon, now) {
+export function workspace(north, page, preview, icon, now, failed) {
   const { entry, actions, label } = context(north, page);
   const { type, group } = page;
   const policy = type === 'policy';
@@ -183,6 +201,8 @@ export function workspace(north, page, preview, icon, now) {
   const wrap = html => `<section class="north north-workspace">${top}${html}</section>`;
   if (!actions || (entry && !active(entry, now)))
     return wrap('<p role="status">Предложение или объект больше недоступны. Проверьте текущие события в журнале.</p>');
+  if (clan && entry.compact)
+    return wrap(`<article class="north-profile">${brief(entry)}${loadingContact(entry, failed)}</article>`);
   if (preview) {
     const a = reviewedAction(north, page, preview, now);
     if (!a) return wrap('<p role="alert">Условия изменились. Вернитесь к вариантам и проверьте новую цену и срок.</p>');
@@ -192,7 +212,7 @@ export function workspace(north, page, preview, icon, now) {
       ${button('confirm', a.id, 'Подтвердить · ' + esc(a.label), `class="primary"
         ${Number.isFinite(until) ? `data-until="${until}"` : ''}`)}</article>`);
   }
-  const options = choices(actions, north, now, policy);
+  const options = choices(actions, north, now, policy, type === 'event' ? entry.deadline : undefined);
   if (clan) {
     const events = (north.events ?? []).filter(e => e.clan === contact.id);
     const groupTitle = Object.hasOwn(groups, group) ? groups[group][0] : 'Дела клана';

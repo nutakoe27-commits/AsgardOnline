@@ -1,4 +1,4 @@
-import { initNorth, landNorth, afterOrder, northPulse, northView, northOrder, northLobby, ratings } from './public/north-server.mjs';
+import { inspectNorth, initNorth, landNorth, afterOrder, northPulse, northView, northOrder, northLobby, ratings } from './public/north-server.mjs';
 import { randomInt } from 'node:crypto';
 import { problem } from './hall-store.mjs';
 import { kingdomPersistence } from './kingdom-persistence.mjs';
@@ -181,8 +181,8 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
     while (world.pulse < pulse && !(room && world.result)) {
       world.pulse++;
       if (world.pulse % marchStride === 0 && world.pulse * pulseMs <= duration) kingdomMarch(world);
-      if (world.pulse % tickStride === 0 && world.pulse * pulseMs <= duration) kingdomTick(world, false);
-      if (world.north) northPulse(world);
+      if (world.pulse % tickStride === 0 && world.pulse * pulseMs <= duration) kingdomTick(world, false, world.north ? northPulse : undefined);
+      else if (world.north) northPulse(world);
       if (room) {
         const objectives = advanceMatchObjectives(world, Math.min(duration, world.pulse * pulseMs));
         if (objectives?.winner || world.pulse === maxPulses) finishKingdom(world, true);
@@ -333,7 +333,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
         ...(house.progress?.deeds && { progress: { ...house.progress, deeds: house.progress.deeds.map(locatable) } }) }, forecast,
       trade: marketView(world, actor, (k) => sight.has(k) && (!region || distance(k, region.center) <= region.radius), Boolean(options?.hub)),
       divineSight: divineSight(world, house), result: world.result,
-      ...(world.north && {north:northView(world,house,state.started,sight,region,forecast)}),
+      ...(world.north && {north:northView(world,house,state.started,sight,region,forecast,options?.north)}),
       ...(room && { match: matchOverview(world, actor, sight) }),
       rituals: Object.fromEntries(Object.keys(gods).map((kind) => [kind,
         world.rules?.mythology === false ? 'Мифология выключена правилами матча.' : ritualStatus(world, house, kind)])),
@@ -501,7 +501,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
     const post = world.outposts[k];
     const roadCity = world.cities[post?.house === actor ? post.city : house.capital];
     const questReason = facts.sacred && questStatus(world, house, k);
-    return { ...facts, rights: plotRights(world, k, house), cityId, plans, roadCityId: roadCity?.k ?? null,
+    return { ...facts, ...(world.north && {north:inspectNorth(world,house,k)}), rights: plotRights(world, k, house), cityId, plans, roadCityId: roadCity?.k ?? null,
       roads: roadCity && !roadCity.occupiedBy ? roadPlan(world, house, roadCity, k) : null,
       questAvailable: Boolean(facts.sacred) && !questReason, questReason };
   }
@@ -634,9 +634,10 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
     const ranked = Object.values(world.houses).filter((house) => !isArrivalFinalist(house)).map((house) => ({
       name: world.cities[house.capital]?.name ?? house.id,
       glory: house.accounts.glory, title: titles[house.title].label, deeds: house.progress?.deeds.length ?? 0,
-    })).sort((a, b) => b.glory - a.glory || b.deeds - a.deeds || a.name.localeCompare(b.name, 'ru'));
+      id: house.id,
+    })).sort((a, b) => b.glory - a.glory || b.deeds - a.deeds || a.id.localeCompare(b.id));
     return { season: world.season, finished: calendar(state, stamp).finished,
-      rows: ranked.slice(0, 10), awards: structuredClone(world.result?.awards ?? []) };
+      rows: ranked.slice(0, 10).map(({id,...entry})=>entry), awards: structuredClone(world.result?.awards ?? []) };
   }
 
   function maintain() {

@@ -85,7 +85,9 @@ function kingdomViewport(query,conditional) {
   const radius=kingdomInteger(query,'radius',4,20)??12;
   const revision=conditional&&center!==undefined&&query.has('radius')?
     kingdomInteger(query,'revision',0,Number.MAX_SAFE_INTEGER):undefined;
-  return {center,radius,revision,hub:query.get('hub')==='1'};
+  const north=query.get('north');
+  return {center,radius,revision,hub:query.get('hub')==='1',
+    ...(/^north-[0-9]{1,4}-[a-z]{1,16}$/.test(north) && {north})};
 }
 async function body(req,limit=2048) {
   const parts=[];

@@ -45,8 +45,8 @@ export function bind(w) {
     while (w.pulse<Math.round(tick*12)) {
       w.pulse++;
       kingdomMarch(w);
-      if (w.pulse%12===0) kingdomTick(w,false);
-      northPulse(w);
+      if (w.pulse%12===0) kingdomTick(w,false,northPulse);
+      else northPulse(w);
     }
   }
   return {w,h,n,p,d,clan,site,view,contact,select,act,go,addArmy,advance};

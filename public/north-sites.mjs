@@ -1,4 +1,5 @@
 import { capacityOf, takeLoss } from './kingdom-engine.mjs';
+import { ownedCompanies } from './kingdom-index.mjs';
 import { gainRegard } from './kingdom-season.mjs';
 import { battlePreview, battleResult } from './kingdom-war.mjs';
 import { practise } from './kingdom-progress.mjs';
@@ -18,11 +19,16 @@ export function grantMine(w,h,s,share,until,method) {
   const text = 'Права на добычу · '+method+'. Доля '+share+'%.';
   tell(w,h,text,s.k);
   deed(w,h,'mine','Железо Севера · '+method+'.',s.k);
-  practise(h,'mines');
+  if (method!=='Обмен участков' && !p.awards['mine-'+s.k]) {
+    p.awards['mine-'+s.k]=true;
+    practise(h,'mines');
+  }
 }
 function releaseMine(w,s) {
   const h = w.houses[s.controller];
   if (h) tell(w,h,'Права на добычу завершены. Получено железа · '+s.delivered+'.',s.k);
+  delete s.watch;
+  delete s.full;
   delete s.controller;
   delete s.share;
   delete s.leaseType;
@@ -34,6 +40,11 @@ export function collectMines(w,region) {
     const s = w.north.sites[k];
     if (s?.kind!=='mine' || !s.controller || !w.houses[s.controller]) continue;
     const h = w.houses[s.controller], c = w.north.clans[s.owner];
+    if (s.watch && !ready({units:ownedCompanies(w,h.id)},k)) {
+      tell(w,h,'Караул ушёл или исчерпал припасы. Оплата за охрану прекращена.',k);
+      releaseMine(w,s);
+      continue;
+    }
     if (c && !s.occupiedBy && !(s.blockedUntil>w.tick)) {
       // The independent economy omits a leased mine. The same ore cannot be
       // harvested again by another claimant, or by the plot worker system.
@@ -54,7 +65,7 @@ export function mineView(x,view,s) {
   const owner = n.clans[s.owner];
   if (!owner) return;
   const sponsor = n.clans['north-'+owner.seat+'-farm'];
-  const friend = sponsor?.firstDeal?.actor===h.id && sponsor.firstBuild!=null && p.contacts[sponsor.id];
+  const friend = !p.awards['split-'+k] && sponsor?.firstDeal?.actor===h.id && sponsor.firstBuild!=null && p.contacts[sponsor.id];
   const known = p.contacts[s.owner];
   const partner = known ? owner : friend && sponsor;
   const l = partner && p.contacts[partner.id];
@@ -88,7 +99,10 @@ export function mineView(x,view,s) {
       (owner.stock.timber>990 && 'Нет места у владельца. Предложите серебро.'))},()=>{
     if (!friend) pay(h,owner,'timber',10);
     grantMine(w,h,s,50,until,'Совместная разработка');
-    shift(w,h,partner,'Спор о железе улажен.',10,5,-12);
+    if (!p.awards['split-'+k]) {
+      p.awards['split-'+k]=true;
+      shift(w,h,partner,'Спор о железе улажен.',10,5,-12);
+    }
   });
   const price = r.purchase;
   add('buy','Выкупить право добычи',{cost:price+' серебра',effect:'Вся добыча · '+r.revenue+' в час.',terms,
@@ -96,7 +110,7 @@ export function mineView(x,view,s) {
     pay(h,owner,'silver',price);
     grantMine(w,h,s,100,until,'Выкуп');
   });
-  const other = Object.keys(p.disputes).map(key=>n.sites[key]).find(site=>site?.controller===h.id && site.k!==k);
+  const other = Object.keys(p.disputes).map(key=>n.sites[key]).find(site=>site?.controller===h.id && !site.watch && site.k!==k);
   add('swap','Обменять участки',{detail:'Перенести свои действующие права с другой жилы. Срок и доля сохранятся.',
     version:other?.k, disabled:!other && 'Сначала получите права на другую жилу.'},()=>{
     const {share,expires} = other;
@@ -104,9 +118,13 @@ export function mineView(x,view,s) {
     grantMine(w,h,s,share,expires,'Обмен участков');
   });
   add('watch','Охранять разработки',{detail:'Разместите боевую дружину с припасами у жилы.',
-    effect:'Вся добыча на 24 ч.',disabled:!ready(x,k) && 'Подведите боевую дружину на соседний гекс.'},()=>{
+    effect:'Вся добыча до 24 ч. Выплаты прекратятся при уходе караула или потере снабжения.',disabled:!ready(x,k) && 'Подведите боевую дружину на соседний гекс.'},()=>{
     grantMine(w,h,s,100,due(w,24),'Плата за охрану');
-    shift(w,h,partner,'Выставлен караул.',12,5,-5);
+    s.watch=true;
+    if (!p.awards['watch-'+k]) {
+      p.awards['watch-'+k]=true;
+      shift(w,h,partner,'Выставлен караул.',12,5,-5);
+    }
   });
   add('yield','Уступить жилу',{effect:'Снять свою претензию до конца сезона. Отношение +10.'},()=>{
     p.disputes[k]='waived';

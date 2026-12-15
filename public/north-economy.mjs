@@ -8,7 +8,7 @@ const stockLimit = (c,k) => storageCapacity([c])[k];
 const fair = { provisions: 1, timber: 2, stone: 3, iron: 5, silver: 4 };
 const surplus = { farm: 'provisions', iron: 'iron', port: 'silver', crown: 'stone', faith: 'stone', raven: 'iron' };
 function tradeLot(c, r, ally) {
-  const opening = c.kind === 'farm' && !c.buildings.includes('granary') && !c.firstDeal &&
+  const opening = c.kind === 'farm' && !c.buildings.includes('granary') && c.project?.kind!=='granary' && !c.firstDeal &&
     c.stock.timber < 70 && c.stock.provisions >= r.ration + 50;
   if (opening) return { give:'provisions', take:'timber', qty:r.exchange, back:r.ration, opening };
   // Do not subsidise a circular trade between two courts. Sell only a surplus,
@@ -123,7 +123,16 @@ export function offers(x,c,l,actions) {
 function endContract(w,h,c,l,success) {
   const d = l.contract;
   if (!d) return;
-  c.stock[d.give] += d.reserve;
+  if (d.reserve>0) {
+    // When the warehouse refills before cancellation, retain the deposit
+    // separately until the ordinary production pass frees storage space.
+    const returned=Math.min(d.reserve,Math.max(0,stockLimit(c,d.give)-c.stock[d.give]));
+    c.stock[d.give]+=returned;
+    if (returned<d.reserve) {
+      c.returns??={};
+      c.returns[d.give]=(c.returns[d.give]||0)+d.reserve-returned;
+    }
+  }
   delete l.contract;
   if (success) {
     shift(w,h,c,'Все поставки выполнены.',15,12,-10);

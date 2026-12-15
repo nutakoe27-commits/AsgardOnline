@@ -4,8 +4,9 @@ import { npcScore } from './north-sim.mjs';
 // loaded after a rollback/restart have their own object identity. Never persist
 // derived rankings or the identity of the viewer in a world checkpoint.
 const cached = new WeakMap();
-const names = new Intl.Collator('ru');
-const byScore = (a, b) => b.score - a.score || names.compare(a.name, b.name);
+// Tie-breaks follow the official season ranking and the player's lobby place.
+// The internal id and deed count are never sent to other viewers.
+const byScore = (a, b) => b.score - a.score || b.deeds - a.deeds || a.id.localeCompare(b.id);
 
 function board(rows) {
   rows.sort(byScore);
@@ -25,12 +26,14 @@ function standings(w) {
   for (const house of Object.values(w.houses)) {
     if (house.id === w.trainingTrader || house.arrival?.phase === 'finale') continue;
     players.push({ id: house.id, npc: false, name: w.cities[house.capital]?.name ?? 'Дом без столицы',
-      score: house.accounts.glory, points: w.north.players[house.id]?.pve ?? 0 });
+      score: house.accounts.glory, deeds: house.progress?.deeds?.length ?? 0,
+      points: w.north.players[house.id]?.pve ?? 0 });
   }
   const ai = [];
   for (let seat = 1; seat <= w.north.rules.crowns; seat++) {
-    const clan = w.north.clans['north-' + seat + '-crown'];
-    if (clan?.kind === 'crown') ai.push({ name: clan.name, npc: true, score: npcScore(w, clan) });
+    const id = 'north-' + seat + '-crown', clan = w.north.clans[id];
+    if (clan?.kind === 'crown') ai.push({ id, name: clan.name, npc: true, score: npcScore(w, clan),
+      deeds: clan.deeds?.length ?? 0 });
   }
 
   const human = board(players);

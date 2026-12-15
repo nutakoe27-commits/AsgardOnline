@@ -202,6 +202,12 @@ function production(world, region, c, season, land) {
   const income = { provisions: 0, timber: 0, iron: 0, stone: 0, silver: 0 };
   const works = { farming: 0, logging: 0, mining: 0, trade: 0, building: 0, craft: 0 };
   const max = capacity(c);
+  if (c.returns) for (const [key,reserve] of Object.entries(c.returns)) {
+    const released=Math.min(reserve,Math.max(0,max[key]-c.stock[key]));
+    store(c,key,released);
+    if (released>=reserve) delete c.returns[key];
+    else c.returns[key]=round(reserve-released);
+  }
   const civilians = c.population - c.warriors - (c.patrol ? companies.scout.people : 0);
   const troops = Math.ceil(c.warriors / companies.levy.people);
   const upkeep = civilians + (c.patrol ? companies.scout.upkeep * 1.25 : 0) + troops * (companies.levy.upkeep + Number(season.id === 'winter'));

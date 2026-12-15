@@ -175,3 +175,30 @@ test('charter rechecks storage, treaty changes and authority before transfer', (
   assert.equal(port.lord,h.id);
   assert.equal(r.conflict.phase,'peace');
 });
+
+test('AI kingdoms pay for a scout, return after exploration, and are not drafted into a second war', () => {
+  const w = world();
+  const c = ruler(w,'crown');
+  c.counterpart = 'player';
+  until(w,54);
+  assert.notEqual(local(w).conflict?.attacker,c.id);
+  delete c.counterpart;
+  until(w,360);
+  assert.ok(c.expedition?.explored >= 60);
+  assert.ok(c.deeds.includes('surveyed-60'));
+  assert.equal(c.patrol,undefined);
+});
+
+test('a time-limited blockade halves the local silver flow exactly once', () => {
+  const normal = world(), occupied = world();
+  const k = ruler(occupied,'farm').k;
+  Object.assign(occupied.north.sites[k],{blockedUntil:2,blockedBy:'rival'});
+  until(normal,1);
+  until(occupied,1);
+  const amount = w => ruler(w,'farm').balance.silver;
+  assert.ok(amount(normal)>0);
+  assert.equal(amount(occupied),amount(normal)/2);
+  until(normal,2);
+  until(occupied,2);
+  assert.equal(amount(occupied),amount(normal));
+});

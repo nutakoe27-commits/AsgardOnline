@@ -1,9 +1,9 @@
 // An incident is personal, the camp and its ability to field a party are shared.
 // The hour of joining is independent of the PvP waiver and the browser clock.
-import { age, ceasefire, deed, due, live, military, missing, near, pay, rate, shift, tell } from './north-core.mjs';
-import { around, distance } from './league-map.mjs';
-import { atlasRoute, ground } from './kingdom-map.mjs';
-import { clearCompany, companiesAt, ownedCities, ownedCompanies, ownedOutposts, placeCompany } from './kingdom-index.mjs';
+import { age, ceasefire, deed, due, live, military, missing, pay, rate, shift, tell } from './north-core.mjs';
+import { distance } from './league-map.mjs';
+import { atlasRoute } from './kingdom-map.mjs';
+import { clearCompany, ownedCities, ownedCompanies, ownedOutposts, placeCompany } from './kingdom-index.mjs';
 import { isArrivalFinalist } from './kingdom-arrival.mjs';
 
 const policies = [
@@ -17,17 +17,21 @@ const hands = (w,h) => {
   return troops.reduce((s,u)=>s+u.people*(u.fortified ? 2 : 1),0) + (walls ? 8 : 0);
 };
 function canThreaten(w,h,p,c,l) {
-  return c && c.kind === 'raven' && live(w,c) && !c.lord && c.supply && c.warriors>=3 &&
-    !l.war && !ceasefire(w,l) && !(p.truce > w.tick) && l.relation < 21 &&
+  return c && c.kind === 'raven' && live(w,c) && !c.lord && !c.counterpart && !c.sortie && c.supply && c.warriors>=3 &&
+    !l.war && !ceasefire(w,l) && !(p.truce > w.tick) && l.relation < w.north.rules.friendship &&
     !isArrivalFinalist(h) && age(w,p)>=w.north.rules.safeHours && distance(c.k,h.capital)<=14;
+}
+function pending(w,h,p,c) {
+  return !w.result && c.pressure===h.id && canThreaten(w,h,p,c,p.contacts[c.id]);
 }
 function end(w,h,p,c,reason,peace,points=0) {
   delete p.threat;
   if (c.pressure === h.id) delete c.pressure;
-  p.truce = due(w,peace);
+  const until = due(w,peace);
+  p.truce = Math.max(p.truce || 0,until);
   const l = p.contacts[c.id];
-  l.truce = p.truce;
-  shift(w,h,c,reason+' Перемирие на '+peace+' ч.',points,Math.max(0,points/2),-12);
+  l.truce = Math.max(l.truce || 0,until);
+  shift(w,h,c,reason+' Перемирие на '+(l.truce-w.tick)+' ч.',points,Math.max(0,points/2),-12);
   if (points>0) deed(w,h,'peace-camp','Дипломат · набег предотвращён без потерь.',c.k);
 }
 function refuge(w,h,p,c) {
@@ -44,27 +48,35 @@ function freeFood(w,h,p) {
     l.contract.qty*l.contract.left : 0)+(l.dues ? l.dues.qty*l.dues.left : 0),0);
   return Math.max(0,h.stock.provisions-w.north.rules.protectedFood-obligations);
 }
+// A pact expiring before impact cannot reinforce the garrison. Quote the
+// maximum at current stocks without revealing the rival's storage space.
+function forecast(w,h,p,c) {
+  const a = p.threat, at = Math.max(a.deadline,w.tick);
+  const friends = Object.values(p.contacts).filter(l=>l.alliance>at).length;
+  const support = Math.min(8,4*friends);
+  const defence = hands(w,h)+support+(a.defend?2:0);
+  const strength = Math.min(a.strength,c.warriors);
+  const cap = Math.floor(freeFood(w,h,p)*w.north.rules.raidShare);
+  const last = p.damage && at-p.damage.at<72 ? p.damage : null;
+  const risk = defence>=strength ? 0 : Math.max(0,Math.floor(Math.min(cap,last?.left ?? cap,strength*3)));
+  return {strength,defence,support,cap,last,risk};
+}
 function resolve(w,h,p,c) {
   const r = w.north.rules, a = p.threat;
-  if (!canThreaten(w,h,p,c,p.contacts[c.id]) || c.pressure!==h.id || !atlasRoute(w,c.k,h.capital,{limit:14}))
+  if (!pending(w,h,p,c) || !atlasRoute(w,c.k,h.capital,{limit:14}))
     return end(w,h,p,c,'Поход отменён. Условия на границе изменились.',r.truce);
   if (!a.defend && p.policy==='pay' && h.stock.silver>=r.ransom && c.stock.silver+r.ransom<=5000)
     return payRansom(w,h,p,c);
   if (!a.defend && p.policy!=='guard') return refuge(w,h,p,c);
-  const friends = Object.values(p.contacts).filter(l=>l.alliance>w.tick).length;
-  const defence = hands(w,h)+Math.min(8,4*friends)+(a.defend?2:0);
-  const strength = Math.min(a.strength,c.warriors);
+  const {defence,strength,last,cap,risk} = forecast(w,h,p,c);
   if (defence>=strength) {
     deed(w,h,'watch','Защитник · граница удержана без наступления.',c.k);
     return end(w,h,p,c,'Набег отбит. Оборона '+defence+' против '+strength+'.',r.truce);
   }
-  const last = p.damage;
-  const cap = Math.floor(freeFood(w,h,p)*r.raidShare);
-  const taken = Math.max(0,Math.floor(Math.min(1000-c.stock.provisions,cap,
-    last && w.tick-last.at<72 ? last.left : cap,strength*3)));
+  const taken = Math.max(0,Math.floor(Math.min(1000-c.stock.provisions,risk)));
   if (taken) {
     pay(h,c,'provisions',taken);
-    p.damage = last && w.tick-last.at<72 ? {...last,left:last.left-taken} : {at:w.tick,left:cap-taken};
+    p.damage = last ? {...last,left:last.left-taken} : {at:w.tick,left:cap-taken};
   }
   end(w,h,p,c,'Набег. Оборона '+defence+' против '+strength+'. Унесено провизии · '+taken+
     '. Назначьте работников в хозяйство или укрепите столицу.',r.truce,-8);
@@ -123,7 +135,7 @@ export function threatTick(w,h,p) {
   for (const c of rivals) obligations(w,h,p,c,p.contacts[c.id]);
   if (p.threat) {
     const c = n.clans[p.threat.clan];
-    if (!canThreaten(w,h,p,c,p.contacts[c.id]) || p.threat.deadline<=now || w.result) resolve(w,h,p,c);
+    if (!pending(w,h,p,c) || p.threat.deadline<=now) resolve(w,h,p,c);
     return;
   }
   for (const c of rivals) {
@@ -157,7 +169,8 @@ export function threatView(x,contacts) {
   ()=>{p.policy=id; tell(w,h,'В ваше отсутствие · '+label+'.');}));
   const a = p.threat;
   if (!a) return list;
-  const c = n.clans[a.clan], l=p.contacts[c.id];
+  const c = n.clans[a.clan];
+  if (a.deadline<=w.tick || !pending(w,h,p,c)) return list;
   const options = [];
   function add(id,label,fields,run) {
     const option = choice('raid/'+c.id+'/'+id,{id,group:'talk',label,until:a.deadline,...fields},run,a.issued);
@@ -166,37 +179,37 @@ export function threatView(x,contacts) {
   const truce = 'Перемирие на '+r.truce+' игровых часов.';
   const silver = amount => missing(h.stock,'silver',amount) || (c.stock.silver+amount>5000 && 'Казна полна. Предложите припасы.');
   const food = amount => missing(h.stock,'provisions',amount) || (c.stock.provisions+amount>1000 && 'Амбары полны. Попросите отсрочку.');
-  if (canThreaten(w,h,p,c,l)) {
-    add('defer','Попросить отсрочку',{primary:!a.defend,cost:'Без платы и боя',effect:truce,risk:'Обмен с соседями закрыт на 12 игровых часов.'},
-      ()=>refuge(w,h,p,c));
-    add('ransom','Заплатить выкуп',{cost:r.ransom+' серебра',effect:truce,disabled:silver(r.ransom)},()=>payRansom(w,h,p,c));
-    add('hire','Нанять дружину',{cost:r.hire+' серебра, затем 4 в час',effect:'До 6 воинов у столицы на '+r.hireHours+' ч. '+truce,
-      risk:'По истечении срока приказы снимаются. Только походы и оборона против ИИ.',disabled:silver(r.hire) ||
-        (c.warriors<3 && 'Лагерь потерял дружину. Попросите отсрочку.')},()=>hire(w,h,p,c));
-    add('food','Передать припасы',{cost:r.levy+' провизии',disabled:food(r.levy),effect:truce},()=>{
-      pay(h,c,'provisions',r.levy);
-      end(w,h,p,c,'Отдано провизии · '+r.levy+'.',r.truce,10);
-    });
-    const batch = r.levy/2;
-    add('dues','Снабжать лагерь',{cost:batch+' провизии сейчас и два раза каждые 12 ч.',disabled:food(batch),
-      effect:'После последней поставки мир на 72 ч.',risk:'Срыв снижает доверие на 10.'},()=>{
-      pay(h,c,'provisions',batch);
-      l.dues = {qty:batch,due:w.tick+12,left:2};
-      end(w,h,p,c,'Периодические поставки начаты.',r.truce,10);
-    });
-    add('parley','Заручиться словом правителя',{cost:'3 влияния',effect:'Перемирие 72 ч.',disabled:h.accounts.influence<3 &&
-      'Накопите 3 влияния в столице или договоритесь об отсрочке.'},()=>{
-      h.accounts.influence -= 3;
-      end(w,h,p,c,'Правитель дал слово.',72,15);
-    });
-    if (!a.defend) add('defend','Отказать и укрепить границу',{effect:'Оборона +2 на этот набег. Можно передумать до срока.',
-      risk:'При прорыве пострадают открытые запасы.'},()=>{a.defend=true; tell(w,h,'Граница укреплена. Дождитесь исхода.',c.k,c);});
-  }
+  add('defer','Попросить отсрочку',{primary:!a.defend,cost:'Без платы и боя',effect:truce,risk:'Обмен с соседями закрыт на 12 игровых часов.'},
+    ()=>refuge(w,h,p,c));
+  add('ransom','Заплатить выкуп',{cost:r.ransom+' серебра',effect:truce,disabled:silver(r.ransom)},()=>payRansom(w,h,p,c));
+  add('hire','Нанять дружину',{cost:r.hire+' серебра, затем 4 в час',effect:'До 6 воинов у столицы на '+r.hireHours+' ч. '+truce,
+    risk:'По истечении срока приказы снимаются. Только походы и оборона против ИИ.',disabled:silver(r.hire) ||
+      (c.warriors<3 && 'Лагерь потерял дружину. Попросите отсрочку.')},()=>hire(w,h,p,c));
+  add('food','Передать припасы',{cost:r.levy+' провизии',disabled:food(r.levy),effect:truce},()=>{
+    pay(h,c,'provisions',r.levy);
+    end(w,h,p,c,'Отдано провизии · '+r.levy+'.',r.truce,10);
+  });
+  const batch = r.levy/2;
+  add('dues','Снабжать лагерь',{cost:batch+' провизии сейчас и два раза каждые 12 ч.',disabled:food(batch),
+    effect:'После последней поставки мир на 72 ч.',risk:'Срыв снижает доверие на 10.'},()=>{
+    pay(h,c,'provisions',batch);
+    p.contacts[c.id].dues = {qty:batch,due:w.tick+12,left:2};
+    end(w,h,p,c,'Периодические поставки начаты.',r.truce,10);
+  });
+  add('parley','Заручиться словом правителя',{cost:'3 влияния',effect:'Перемирие 72 ч.',disabled:h.accounts.influence<3 &&
+    'Накопите 3 влияния в столице или договоритесь об отсрочке.'},()=>{
+    h.accounts.influence -= 3;
+    end(w,h,p,c,'Правитель дал слово.',72,15);
+  });
+  if (!a.defend) add('defend','Отказать и укрепить границу',{effect:'Оборона +2 на этот набег. Можно передумать до срока.',
+    risk:'При прорыве пострадают открытые запасы.'},()=>{a.defend=true; tell(w,h,'Граница укреплена. Дождитесь исхода.',c.k,c);});
   const status = a.defend ? 'Оборонять границу' : policies.find(row=>row[0]===p.policy)[1];
+  const {strength,defence,support,risk} = forecast(w,h,p,c);
+  const guard = defence>=strength ? 'Сейчас обороны достаточно.' : 'Потеря провизии при текущих запасах до '+risk+'.';
   notice('raid-'+c.id,'Ультиматум · '+c.name,(a.big?'Большой поход. ':'')+
-    'Налётчики требуют припасы со столицы. Сила похода '+a.strength+', оборона '+(hands(w,h)+(a.defend?2:0))+
+    'Налётчики требуют припасы со столицы. Сила похода '+strength+', оборона '+defence+(support?' (союзники +'+support+')':'')+
     '. Подведите гарнизон или откройте военные действия у лагеря.',c.k,c,options,a.deadline,
-    status+'. '+(a.defend || p.policy==='guard' ? 'Потеря провизии до '+Math.floor(freeFood(w,h,p)*r.raidShare)+'.' :
+    status+'. '+(a.defend || p.policy==='guard' ? guard :
       p.policy==='pay' ? 'Списать '+r.ransom+' серебра, иначе укрыть жителей.' : 'Обмен остановится на 12 игровых часов, запасы сохранятся.'),true);
   contacts.find(v=>v.id===c.id)?.actions.unshift(...options);
   return list;
