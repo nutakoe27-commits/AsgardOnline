@@ -1,3 +1,4 @@
+import { finalTick } from './kingdom-season.mjs';
 // Regional decisions are shared. Diplomatic consequences are personal:
 // only an identified envoy can sign a charter with a human player.
 import { arrivalProtected } from './kingdom-protection.mjs';
@@ -100,7 +101,7 @@ function shortages(w,region,group) {
   const now = w.tick;
   if (!s || ['rescued','quiet','march'].includes(s.phase)) {
     if (now - region.born < rule(w,'shortageOpening') || region.nextShortage > now ||
-        now + rule(w,'shortageHours') >= w.ticksPerSeason*4) return;
+        now + rule(w,'shortageHours') >= finalTick(w)) return;
     region.nextShortage = now + 6;
     const target = group.filter(c => independent(w,c) && !c.pressure && c.kind !== 'raven' && c.task?.kind !== 'provisions' &&
       !c.inbound && c.stock.provisions < Math.max(rule(w,'shortageLot'),3*c.population) &&
@@ -168,7 +169,7 @@ function thingView(x,region,contacts) {
   const count = countVotes(t);
   const ballots = Object.entries(count).filter(([,n])=>n).map(([id,total]) => votes[id] + ' · ' + total).join(', ');
   const knownCount = Object.values(t.ai).length;
-  const term = Math.min(rule(w,'thingPact'),w.ticksPerSeason*4-w.tick);
+  const term = Math.min(rule(w,'thingPact'),finalTick(w)-w.tick);
   const effects = {
     trade:'Скидка при обмене. Отношение +10.',
     mediation:'Снижение напряжения на 20 и мир. Отношение +15.',

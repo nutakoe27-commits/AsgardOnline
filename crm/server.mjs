@@ -1,3 +1,4 @@
+import {soloReport} from './solo.mjs';
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { editor, midgardCrowns, midgardSpeeds, midgardWorldSettings, worldSettings, worldSpeed } from './world.mjs';
@@ -203,6 +204,10 @@ export function startCRM({ db, hall, worlds, traffic, tutorials, releases, body,
       }
       else if (pathname === '/api/users') data = hall.users(q.get('q') || '',number(q.get('page')||0,0,1000000));
       else if (pathname === '/api/user') data = hall.userProfile(q.get('id') || '');
+      else if (pathname === '/api/solo') data = soloReport(db,traffic.onlineIn('solo'),{
+        days:number(q.get('days')||7,1,90),page:number(q.get('page')||0,0,1000000),
+        phase:q.get('phase')||'all',id:q.get('id')
+      });
       else if (pathname === '/api/tutorial' && tutorials) data = q.has('id')
         ? tutorials.detail(number(q.get('id'),1,Number.MAX_SAFE_INTEGER))
         : tutorials.report(number(q.get('days') || 7,1,90),q.get('audience') || 'all',number(q.get('page') || 0,0,1000000));

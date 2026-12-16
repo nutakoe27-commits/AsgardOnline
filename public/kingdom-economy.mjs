@@ -38,8 +38,9 @@ const seasons = [
   { id: 'winter', label: 'Зима', harvest: 50 },
 ];
 
-export function timeOfYear(tick, ticksPerSeason) {
-  return seasons[Math.min(seasons.length - 1, Math.floor(tick / ticksPerSeason))];
+export function timeOfYear(tick, ticksPerSeason, repeating = false) {
+  const season = Math.floor(tick / ticksPerSeason);
+  return seasons[repeating ? season % seasons.length : Math.min(seasons.length - 1, season)];
 }
 
 export const outposts = {

@@ -1,3 +1,4 @@
+import {soloMenu,gateHome} from './solo-menu.mjs';
 import { remaining, esc, externalLink, link, scoped } from './live-lobby-view.mjs';
 import { worldPages } from './live-lobby-worlds.mjs';
 import { friendsPage, matchReturn } from './live-lobby-friends.mjs';
@@ -58,7 +59,7 @@ function accountView(tab, _data, context) {
     link(registration ? 'Уже есть аккаунт' : 'Создать аккаунт', 'account/' + (registration ? 'login' : 'register') + (offer ? '?next=' + encodeURIComponent(offer) : match.suffix)) + '</div></form></section>';
 }
 
-const pages = { ...worldPages(), friends: friendsPage(), ...accountPages(), ...realmPages(),
+const pages = { solo:{title:'Одиночная игра',render:soloMenu}, ...worldPages(), friends: friendsPage(), ...accountPages(), ...realmPages(),
   account: { title: 'Аккаунт', render: accountView } };
 pages.guide = { ...pages.book, scope: 'realm' };
 
@@ -120,7 +121,7 @@ function navigation(context) {
   $('hall-nav').innerHTML = $('phone-nav').innerHTML = links;
   $('brand-mark').innerHTML = sign('rune');
   const choices = [
-    ['sagas/profile','Мой профиль','people'], ['sagas/chronicle','Мои саги','book'],
+    ['solo','Одиночная игра','map'], ['sagas/profile','Мой профиль','people'], ['sagas/chronicle','Мои саги','book'],
     ['sagas/achievements','Достижения','cup'], ['sagas/collection','Оформление','crest'],
     ['shop','Лавка','coin'], [scoped('settings', context.query.get('world')),'Настройки','settings'],
   ];
@@ -148,6 +149,9 @@ function navigation(context) {
 function header(context) {
   const { id, page, tab, query, isRealm, world, details } = context;
   document.documentElement.toggleAttribute('data-home', id === 'continue' && tab !== 'events');
+  document.documentElement.toggleAttribute('data-gate', id==='solo'||(id==='continue'&&tab!=='events'));
+  document.documentElement.toggleAttribute('data-rail', id==='solo'||(id==='continue'&&tab!=='events'&&
+    ((!catalogue.resume?.player && !catalogue.lastSaga) || Boolean(context.save?.summary && !context.network))));
   document.documentElement.dataset.scope = isRealm ? 'realm' : 'lobby';
   document.title = page.title + ' · Асгард Онлайн';
   navigation(context);
@@ -161,8 +165,8 @@ function header(context) {
     '</span><span class="context-detail">' + esc(isRealm && details ?
       [switcher ? null : details.title, 'сезон ' + details.season, details.player?.name].filter(Boolean).join(' · ') : 'Асгард Онлайн') +
     '</span>' + switcher;
-  $('heading').hidden = id === 'continue';
-  $('heading').innerHTML = id === 'continue' ? '' : '<div class="heading-line"><div><h1 id="page-title" tabindex="-1">' + esc(page.title) + '</h1></div>' +
+  $('heading').hidden = id === 'continue'||id==='solo';
+  $('heading').innerHTML = id === 'continue'||id==='solo' ? '' : '<div class="heading-line"><div><h1 id="page-title" tabindex="-1">' + esc(page.title) + '</h1></div>' +
     (isRealm && details?.player ? externalLink('К карте', context.map({ tile: query.get('tile'), unit: query.get('unit'),
       city: query.get('city'), tab: query.get('tab') })) : '') +
     '</div>' + (page.tabs ? '<nav class="tabs" aria-label="Вкладки раздела">' + page.tabs.map(([key, title]) =>
@@ -216,6 +220,11 @@ async function view({ refresh = false, focus = false, quiet = false } = {}) {
       applyCosmetics(catalogue.appearance);
     }
     const context = realmContext(route);
+    if (route.id==='solo' || (route.id==='continue' && route.tab!=='events')) {
+      try { context.save=await api('/api/solo?summary=1'); }
+      catch(error){ if(route.id==='solo') throw error; }
+      try {context.network=catalogue.resume?.player && localStorage.getItem('asgard.lastMode')==='shared';}catch{}
+    }
     if (['continue','book','guide'].includes(route.id)) context.landing = await loadLanding(catalogue);
     if (ticket !== pendingRoute) return;
     currentContext = context;
@@ -233,7 +242,7 @@ async function view({ refresh = false, focus = false, quiet = false } = {}) {
     const html = restricted && catalogue.resume?.engine === 'league' ? '<section class="panel stack"><h2>Прежняя лига</h2>' + externalLink('К карте', catalogue.resume.play,'primary') + '</section>' : restricted ? '<section class="panel stack"><h2>Выберите активное королевство</h2><p>Чтобы управлять поселениями и отдавать приказы, сначала выберите мир и основайте столицу.</p>' +
       link('К мирам','worlds/open','primary') + '</section>' :
       route.page.render(route.tab, data ?? { catalogue }, context);
-    $('surface').innerHTML = html;
+    $('surface').innerHTML = context.id==='continue' && context.tab!=='events' ? gateHome(context,html) : html;
     if (context.id === 'continue') {
       if (context.tab !== 'events' && landingStatus() === 'paused') {
         const previous = document.createElement('a');
@@ -287,7 +296,7 @@ function commandFrom(form) {
 document.addEventListener('submit', async (event) => {
   const form = event.target;
   const submitter = event.submitter;
-  if (!form.matches('[data-endpoint], [data-kingdom-order]')) return;
+  if (!form.matches('[data-endpoint], [data-kingdom-order], [data-solo-new]')) return;
   event.preventDefault();
   if (busy) return;
   const initial = currentContext;
@@ -298,7 +307,22 @@ document.addEventListener('submit', async (event) => {
   if (submitter) submitter.disabled = true;
   try {
     let result;
-    if (form.hasAttribute('data-kingdom-order')) {
+    if (form.hasAttribute('data-solo-new')) {
+      const {summary,gameId,revision}=initial.save;
+      if(summary && !window.confirm('Заменить партию «'+summary.name+'»? Вернуть эту карту и приказы будет нельзя.')) return;
+      const values=new FormData(form);
+      const requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+      const payload={action:'new',revision,gameId,requestId,name:values.get('name'),
+        ...(values.get('seed') && {seed:Number(values.get('seed'))})};
+      try {await api('/api/solo?summary=1',payload);}
+      catch(error){
+        if(error.status===409) await view({refresh:true});
+        if(error.status && error.status<500) throw error;
+        await api('/api/solo?summary=1',payload);
+      }
+      if(route===pendingRoute) location.assign('/kingdom?solo=1');
+      return;
+    } else if (form.hasAttribute('data-kingdom-order')) {
       const command = commandFrom(form);
       const request = crypto.randomUUID();
       const query = new URLSearchParams({ world: initial.world, hub: '1' });

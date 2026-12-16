@@ -1,3 +1,4 @@
+import {soloStore,soloOwner} from './solo-store.mjs';
 import {startCRM} from './crm/server.mjs';
 import {tutorialStore} from './crm/tutorial.mjs';
 import {trafficStore} from './crm/traffic.mjs';
@@ -34,6 +35,7 @@ const lobbyAccounts=lobbyAccount(db,{hall,worlds});
 const landing=landingCheckpoints(db);
 const traffic=trafficStore(db);
 const tutorials=tutorialStore(db);
+const solo=soloStore(db);
 const readCampaign=db.prepare('SELECT state FROM campaigns WHERE id=?');
 const writeCampaign=db.prepare('INSERT OR REPLACE INTO campaigns VALUES(?,?)');
 db.exec('CREATE TABLE IF NOT EXISTS league_recovery (player TEXT PRIMARY KEY, proof TEXT UNIQUE NOT NULL)');
@@ -118,7 +120,7 @@ const server=http.createServer(async(req,res)=>{
           res.writeHead(204,{'Cache-Control':'no-store'});res.end();return;
         }
         let area=input.area;
-        if(!['hall','archive','training'].includes(area) && !hall.isPublic(area) && !(actor && worlds.hasPlayer(area,actor)) &&
+        if(!(area==='solo' && solo.has(soloOwner(req.headers.cookie))) && !['hall','archive','training'].includes(area) && !hall.isPublic(area) && !(actor && worlds.hasPlayer(area,actor)) &&
             !(actor && typeof area==='string' && area.length===36 && db.prepare('SELECT 1 FROM match_members WHERE match=? AND player=?').get(area,actor))) area='hall';
         traffic.record(visitor,input.source,area,actor || null,new URL(req.headers.origin).hostname);
       }
@@ -153,7 +155,9 @@ const server=http.createServer(async(req,res)=>{
       const file=u.pathname==='/' && (u.searchParams.has('training') || u.searchParams.get('view')==='encyclopedia') ? 'league.html' :
         u.pathname==='/' && u.searchParams.has('legacy') && files?.has('legacy-menu.html') ? 'legacy-menu.html' :
         entry || fixed?.[2] || u.pathname.slice(1);
-      if(!files?.has(file) || (!entry && assetType(file)==='text/html')){json(res,404,{});return;}
+      // North AI runs on Node only. Keep it out of both current and pinned asset URLs.
+      const serverOnly = /^north-.*\.mjs$/.test(file) && !['north-map.mjs','north-ui.mjs'].includes(file);
+      if(serverOnly || !files?.has(file) || (!entry && assetType(file)==='text/html')){json(res,404,{});return;}
       const type=assetType(file);
       if(entry && !traffic.visitor(req.headers.cookie))
         res.setHeader('Set-Cookie',traffic.cookie()+(process.env.ASGARD_SECURE_COOKIE==='1'?'; Secure':''));
@@ -168,6 +172,29 @@ const server=http.createServer(async(req,res)=>{
         'X-Asgard-Release':id,'X-Content-Type-Options':'nosniff',
         'Cache-Control':entry?'private, no-store':fixed?'public, max-age=31536000, immutable':'no-cache'});
       res.end(contents);return;
+    }
+    if(u.pathname==='/api/solo'){
+      let owner=soloOwner(req.headers.cookie);
+      const q=u.searchParams;
+      const options={...kingdomViewport(q,false),summary:q.get('summary')==='1'};
+      if(req.method==='GET'){
+        if(!owner) {
+          const cookie='asgard_solo='+randomBytes(32).toString('hex');
+          res.setHeader('Set-Cookie',cookie+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000'+
+            (process.env.ASGARD_SECURE_COOKIE==='1'?'; Secure':''));
+          owner=soloOwner(cookie);
+        }
+        if(q.has('inspect')) Object.assign(options,{inspect:true,tile:kingdomInteger(q,'tile',0,SIZE*SIZE-1)});
+        if(q.has('preview')) Object.assign(options,{preview:true,unit:q.get('unit'),target:q.get('target')});
+        json(res,200,solo.get(owner,options));return;
+      }
+      if(req.method!=='POST') throw problem(405,'Некорректный метод.');
+      if(req.headers['sec-fetch-site']==='cross-site'||req.headers['content-type']?.split(';')[0]!=='application/json' ||
+        (req.headers.origin && new URL(req.headers.origin).host!==req.headers.host)) throw problem(403,'Запрос с другого сайта.');
+      if(!owner) throw problem(401,'Откройте одиночную игру в меню и разрешите файлы cookie.');
+      const input=await body(req,8192);
+      const token=/(?:^|; *)asgard=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie||'')?.[1];
+      json(res,200,solo.post(owner,input,options,token ? lookupAccount.get(digest(token))?.player??null : null));return;
     }
     const campaignAPI=['/api/campaign/session','/api/campaign/state','/api/campaign/order'].includes(u.pathname);
     const kingdomAPI=['/api/kingdom/session','/api/kingdom/state','/api/kingdom/order','/api/kingdom/preview','/api/kingdom/inspect','/api/kingdom/archive','/api/kingdom/leaders'].includes(u.pathname);

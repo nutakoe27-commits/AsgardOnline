@@ -1,3 +1,4 @@
+import { finalTick, isFimbulwinter } from './kingdom-season.mjs';
 // An independent ruler never occupies a human seat or appears in world.houses.
 // Simulation time, stock and decisions are checkpointed. Only static terrain
 // lookups are cached outside the world. One call = one settled economic hour.
@@ -221,6 +222,7 @@ function production(world, region, c, season, land) {
     income.provisions += yields.provisions.pop();
   }
   income.provisions *= harvest;
+  if (world.solo && isFimbulwinter(world.tick - 1)) income.provisions *= .85;
   if (c.project && free) { free--; works.building++; }
   const assign = (key, job, count) => {
     while (count-- > 0 && free && yields[key].length && c.stock[key] + income[key] < max[key]) {
@@ -602,7 +604,10 @@ function diplomacy(world, region, c, group) {
 export function simRegion(world, region) {
   if (region.simulated === world.tick) return;
   const group = region.clans.map(id => world.north.clans[id]).filter(Boolean);
-  const season = timeOfYear(world.tick, world.ticksPerSeason);
+  // kingdomTick advances the absolute clock before settling North.
+  // The players' harvest used the previous tick as its seasonal position.
+  const instant = world.solo ? Math.max(0, world.tick - 1) : world.tick;
+  const season = timeOfYear(instant, world.ticksPerSeason, world.solo);
   const land = group.map(c => holdings(world, region, c));
   for (const [i, c] of group.entries()) {
     c.heavy = Math.min(c.heavy,c.warriors);
@@ -632,7 +637,7 @@ function endContest(world, region, text, victor, change) {
   d.outcome = text;
   d.finished = world.tick;
   d.winner = victor;
-  const until = Math.min(world.tick + rule(world,'portLease'), world.ticksPerSeason * 4);
+  const until = Math.min(world.tick + rule(world,'portLease'), finalTick(world));
   if (port?.owner === b.id && independent(a) && independent(b) && victor) {
     port.controller = victor;
     port.tollsUntil = until;
@@ -677,7 +682,7 @@ function competition(world, region, group) {
     if (d) collectDuties(world, region, site, b);
     const birth = region.born ?? b.born;
     region.nextContest ??= birth + rule(world,'portOpening') + hash(region.seat, birth, world.seed) % 7;
-    if (now < region.nextContest || now + rule(world,'portAnswer') + 12 >= world.ticksPerSeason * 4) return;
+    if (now < region.nextContest || now + rule(world,'portAnswer') + 12 >= finalTick(world)) return;
     region.nextContest = now + 6;
     if (!independent(b) || b.counterpart || site?.owner !== b.id || site.controller || b.sortie) return;
     const power = c => c.traits.ambition + c.traits.aggression * .6 + c.warriors +
@@ -750,7 +755,7 @@ export function portChoices(world, region, house) {
     p?.contacts[a.id]?.war || p?.contacts[b.id]?.war;
   const aid = rule(world,'portSupport'), mediate = rule(world,'portMediation'), alliance = rule(world,'portAlliance');
   const food = rule(world,'portFood'), salePrice = rule(world,'portSale'), acquisition = rule(world,'portPrice');
-  const duration = Math.min(rule(world,'portLease'), world.ticksPerSeason * 4 - world.tick);
+  const duration = Math.min(rule(world,'portLease'), finalTick(world) - world.tick);
   const missing = (key, n) => house.stock[key] < n ?
     'Не хватает ресурсов · ' + materials[key] + ' ' + Math.floor(house.stock[key]) + ' / ' + n : null;
   const room = (c, key, n) => c.stock[key] + n > capacity(c)[key] ? 'Склад соседа заполнен.' : null;
@@ -784,7 +789,7 @@ export function portChoice(world, region, house, id) {
   if (!item || item.disabled) throw Error(item?.disabled || 'Спор уже разрешён или условия изменились.');
   const d = region.conflict;
   const a = world.north.clans[d.attacker], b = world.north.clans[d.defender];
-  const duration = Math.min(rule(world,'portLease'), world.ticksPerSeason * 4 - world.tick);
+  const duration = Math.min(rule(world,'portLease'), finalTick(world) - world.tick);
   const relation = {};
   const c = id.endsWith('Attack') ? a : b;
   const sign = c === a ? 1 : -1;

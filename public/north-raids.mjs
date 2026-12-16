@@ -1,3 +1,4 @@
+import { finalTick } from './kingdom-season.mjs';
 // An incident is personal, the camp and its ability to field a party are shared.
 // The hour of joining is independent of the PvP waiver and the browser clock.
 import { age, ceasefire, deed, due, live, military, missing, pay, rate, shift, tell } from './north-core.mjs';
@@ -148,7 +149,7 @@ export function threatTick(w,h,p) {
       continue;
     }
     const wait = Math.max(r.warning, Math.ceil(r.realMinutes*60000/n.step));
-    if (now+wait>=4*w.ticksPerSeason || now-l.tracks<2 || c.pressure || c.sortie ||
+    if (now+wait>=finalTick(w) || now-l.tracks<2 || c.pressure || c.sortie ||
         !canThreaten(w,h,p,c,l) || !atlasRoute(w,c.k,h.capital,{limit:14})) continue;
     const interest = c.traits.aggression + Math.min(35,p.peak) + l.tension + (big?60:0) - l.relation -
       Math.min(25,hands(w,h)) + Math.min(25,Math.floor(now/24));

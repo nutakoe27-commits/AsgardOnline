@@ -1,3 +1,4 @@
+import { finalTick } from './kingdom-season.mjs';
 // A court escrows one reward for one need. Discovery never reveals the
 // coordinates of a resource; the scout must actually reach the frontier.
 import { allowed, deed, due, full, live, missing, pay, ready, shift, tell } from './north-core.mjs';
@@ -78,7 +79,7 @@ export function taskView(x,c,l,actions) {
     actions.push(choice(suffix+'take',{id:'take',group:'tasks',label:title,detail:what,effect:reward,
       terms:'Срок с принятия · '+r.promiseHours+' игровых часов.',
       disabled: (guard && !unit && 'Подведите боевую дружину с припасами.') ||
-        (w.tick+r.promiseHours>=4*w.ticksPerSeason && 'Сезон подходит к концу. Новые поручения откроются в следующем.') },
+        (w.tick+r.promiseHours>=finalTick(w) && 'Сезон подходит к концу. Новые поручения откроются в следующем.') },
     ()=>{
       c.stock.silver-=r.bounty;
       c.task={...order,sent:0,reserve:r.bounty,actor:h.id,deadline:due(w,r.promiseHours),unit:unit?.id};

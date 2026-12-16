@@ -1,3 +1,4 @@
+import { finalTick } from './kingdom-season.mjs';
 import { capacityOf } from './kingdom-engine.mjs';
 import { materials, storageCapacity } from './kingdom-economy.mjs';
 import { practise } from './kingdom-progress.mjs';
@@ -71,7 +72,7 @@ export function offers(x,c,l,actions) {
     () => transfer(w,h,c,l,lot),key));
     const every = r.tradeHours;
     const second = Math.ceil(qty/2), reward = Math.floor(back/2);
-    if (reward > 0 && w.tick + every * 2 < w.ticksPerSeason * 4) {
+    if (reward > 0 && w.tick + every * 2 < finalTick(w)) {
       replies.push(add({ id:'regular', group:'pacts', label:'Регулярные поставки',until,detail,
         cost:cost + ' сейчас, затем дважды по ' + label(second,take) + ' через каждые ' + every + ' ч.',
         effect:gain + ' сейчас, затем дважды по ' + label(reward,give) + ' из резерва. За выполнение +15 к отношению.',

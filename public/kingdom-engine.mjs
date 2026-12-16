@@ -23,7 +23,7 @@ import {
   ownedCompanies, ownedOutposts, pendingCompanies, placeCity, placeCompany, placeOutpost, scoutingCompanies, terrainProfile, trackCompanyOrders,
   transferOutpost,
 } from './kingdom-index.mjs';
-export { companies };
+export { companies, event as kingdomEvent };
 
 export const settlementTypes = {
   capital: { label: 'Столица', slots: 6, housing: 24, influence: 3, admin: 0 },
@@ -310,7 +310,7 @@ function upkeep(world, house, unit) {
   const factor = rights === 'owned' || rights === 'influence' ? 1 : rights === 'foreign' ? 1.5 : 1.25;
   const ships = companies[unit.kind].naval && follows(house, 'sailors') ? 1 : 0;
   const distanceCost = factor > 1 && follows(house, 'guardians') ? 1 : 0;
-  const winter = timeOfYear(world.tick, world.ticksPerSeason).id === 'winter' ? 1 : 0;
+  const winter = timeOfYear(world.tick, world.ticksPerSeason, world.solo).id === 'winter' ? 1 : 0;
   return (companies[unit.kind].upkeep + ships + distanceCost + winter + Number(unit.path === 'veteran')) * factor;
 }
 
@@ -425,7 +425,7 @@ export function resourceForecast(world, house, { detail = false } = {}) {
   const allCities = citiesOf(world, house);
   const cities = allCities.filter((city) => !city.occupiedBy);
   const work = new Map(cities.map((city) => [city.k, plotWork(world, house, city, cities)]));
-  const season = timeOfYear(world.tick, world.ticksPerSeason);
+  const season = timeOfYear(world.tick, world.ticksPerSeason, world.solo);
   const supply = companiesOf(world, house).map((unit) => ({ upkeep: upkeep(world, house, unit) }));
   const { production, consumption } = stockChange(cities, work, supply, season);
   consumption.silver += companiesOf(world, house).reduce((sum, unit) => sum + (companies[unit.kind].silver ?? 0), 0);

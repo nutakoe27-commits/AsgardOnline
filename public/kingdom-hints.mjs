@@ -291,6 +291,10 @@ function controlHint(element, context) {
 export function installKingdomHints(context) {
   const refresh = installHelp((element, point) => {
     const state = context();
+    const time = info => state.world.solo && info ? { ...info,
+      text:info.text.replaceAll('За час','За ход').replaceAll(' / ч.', ' / ход.').replaceAll('в игровой час', 'за ход')
+        .replaceAll('за игровой час','за ход').replace('в игровой день','за ярмарку')
+        .replace('в общий мир','в одиночной игре') } : info;
     if (state.disabled) return null;
     if (element.id === 'map') {
       if (state.targeting) return null;
@@ -298,9 +302,9 @@ export function installKingdomHints(context) {
       const picked = point
         ? state.chart.pickAt(point.x - bounds.left, point.y - bounds.top)
         : { k: state.chart.focus };
-      return kingdomMapHint(picked.k, picked, state);
+      return time(kingdomMapHint(picked.k, picked, state));
     }
-    const result = controlHint(element, state);
+    const result = time(controlHint(element, state));
     const reason = element.dataset.helpReason || (element.disabled &&
       element.closest('.project-choice')?.querySelector(':scope > .description')?.textContent.trim());
     return reason ? hint(result?.name || element.textContent.trim(), result?.text, reason) : result;

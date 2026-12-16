@@ -1,3 +1,4 @@
+import { finalTick } from './kingdom-season.mjs';
 import { battlePreview, battleResult } from './kingdom-war.mjs';
 import { takeLoss } from './kingdom-engine.mjs';
 import { advanceClaim, claimClock, endWar } from './kingdom-pacts.mjs';
@@ -150,7 +151,7 @@ function peaceTerms(x,c,l,a,s,add) {
     const need = list.reduce((total,t)=>total+r.terms[needed[t]],0);
     const name=list.map(t=>terms[t]).join(' и ');
     const facts = {coins:r.indemnity+' серебра из казны противника.',safe:'Без набегов 120 ч.',
-      mine:'Вся добыча до конца сезона. Земля остаётся у прежнего владельца.',
+      mine:(w.solo?'Бессрочные права на добычу.':'Вся добыча до конца сезона.')+' Земля остаётся у прежнего владельца.',
       vassal:'Дань до '+r.tribute+' серебра в сутки.',annex:'Управление +'+r.annex+'. Доход от владения.',
       route:'Равные цены на 120 ч.',loot:loot+' провизии.'};
     const disabled = a.goal==='border' && list.includes('vassal') ?
@@ -167,7 +168,7 @@ function peaceTerms(x,c,l,a,s,add) {
       for (const t of list) {
         if (t==='coins') pay(c,h,'silver',r.indemnity);
         if (t==='loot') pay(c,h,'provisions',loot);
-        if (t==='mine') grantMine(w,h,s,100,w.ticksPerSeason*4,'Мирный договор');
+        if (t==='mine') grantMine(w,h,s,100,finalTick(w),'Мирный договор');
         if (t==='route') l.trade=due(w,120);
         if (t==='vassal' || t==='annex') subject(w,h,c,l,t);
       }

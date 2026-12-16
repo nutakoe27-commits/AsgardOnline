@@ -73,6 +73,143 @@ function commonDivisor(first, second) {
   return first;
 }
 
+function resident(world, actor) {
+  if (!Object.hasOwn(world.houses, actor)) throw problem(404, 'Сначала займите место в новом мире.');
+  return world.houses[actor];
+}
+
+function terrain(world, k) {
+  return { ground: ground(k, world.seed, world.rules), resource: resource(k, world.seed, world.rules),
+    river: river(k, world.seed, world.rules),
+    sacred: sacredPlace(world, k), ...(world.rules && { objective: matchObjective(world, k) }) };
+}
+
+function regionFor(world, house, options, sight) {
+  const center = options.center ?? house.capital;
+  const radius = options.radius ?? 12;
+  if (!valid(center) || !Number.isInteger(radius) || radius < 4 || radius > 20)
+    throw problem(400, 'Некорректная область карты.');
+  const area = around(center, radius).filter((k) => matchTile(world.rules, k));
+  const visible = area.filter((k) => sight.has(k));
+  const known = area.filter((k) => house.seen[k] || sight.has(k));
+  return {
+    center, radius, known, visible,
+    claims: Object.fromEntries(visible.map((k) => [k, plotRights(world, k, house)])),
+    tiles: Object.fromEntries(known.map((k) => [k, terrain(world, k)])),
+  };
+}
+
+// Both the service and the isolated single-player campaign use this fog-filtered
+// projection. Reading a snapshot never drives the simulation clock.
+export function kingdomSnapshot(state, actor, options, { id, title, mode, room, arrivals, calendar, arrivalOf }) {
+  const { world } = state;
+  const house = resident(world, actor);
+  const arrival = house.arrival && arrivalOf(house);
+  const arrivalState = arrival && { ...house.arrival, boostPercent: arrival.boostPercent,
+    ...(!arrival.boostUntil && { study: undefined }) };
+  const own = (item) => item.house === actor;
+  const sight = visibilityOf(world, house);
+  const region = options ? regionFor(world, house, options, sight) : null;
+  const shown = region?.visible ?? sight;
+  const known = region ? Object.fromEntries(region.known.map((k) => [k, true])) : house.seen;
+  const city = (item) => ({ k: item.k, kind: item.kind, name: item.name, house: item.house,
+    occupiedBy: item.occupiedBy === actor ? actor : null, foreign: true,
+    ...(arrivals && { pvpProtection: pvpProtection(world, actor, item.house) }) });
+  const post = (item) => ({ k: item.k, kind: item.kind, house: item.house, foreign: true,
+    hostile: enemyOf(world, actor, item.house), occupiedBy: item.occupiedBy === actor ? actor : null,
+    ...(arrivals && { pvpProtection: pvpProtection(world, actor, item.house) }) });
+  const unit = (item) => ({ id: item.id, k: item.k, kind: item.kind, people: item.people,
+    foreign: true, hostile: enemyOf(world, actor, item.house),
+    ...(arrivals && { pvpProtection: pvpProtection(world, actor, item.house) }) });
+  const cities = ownedCities(world, actor).map((item) => ({
+    ...item, productionHold: cityProjectHold(world, house, item),
+    ...(item.buildings.includes('shipyard') && { hasDock: hasRecruitmentDock(world, item) }),
+  }));
+  const outposts = ownedOutposts(world, actor);
+  const companies = ownedCompanies(world, actor);
+  const roads = {};
+  for (const k of shown) {
+    if (world.cities[k] && !own(world.cities[k])) cities.push(city(world.cities[k]));
+    if (world.outposts[k] && !own(world.outposts[k])) outposts.push(post(world.outposts[k]));
+    for (const company of companiesAt(world, k)) if (!own(company)) companies.push(unit(company));
+    if (world.roads?.[k]) roads[k] = world.roads[k];
+  }
+  const contacts = [];
+  for (const other of Object.values(world.houses)) {
+    if (other.id === actor) continue;
+    const atWar = enemyOf(world, actor, other.id);
+    const pact = pactWith(world, actor, other.id);
+    if (!house.seen[other.capital] && !sight.has(other.capital) && !atWar && !pact) continue;
+    contacts.push({ id: other.id, name: world.cities[other.capital].name, atWar, pact, aim: warAim(world, actor, other.id),
+      ...(arrivals && { pvpProtection: pvpProtection(world, actor, other.id) }),
+      truce: world.truces?.[[actor, other.id].sort().join('/')] ?? null,
+      occupied: ownedOutposts(world, other.id).filter((post) => post.occupiedBy === actor)
+        .map(({ k, kind }) => ({ k, kind })) });
+  }
+  const forecast = resourceForecast(world, house, { detail: true });
+  const locatable = (entry) => ({ ...entry,
+    canLocate: valid(entry.k) && (Boolean(house.seen[entry.k]) || sight.has(entry.k)) });
+  const snapshot = {
+    version: world.version, season: world.season, revision: world.revision, tick: world.tick, pulse: world.pulse,
+    ticksPerSeason: world.ticksPerSeason,
+    world: id, title, mode, ...(world.rules && { rules: world.rules }),
+    ...calendar, chapter: world.chapter, weather: forecast.season.label,
+    ...(arrival && { arrival }),
+    house: { ...house, ...(arrivalState && { arrival: arrivalState }), seen: known, events: house.events.map(locatable),
+      ...(house.progress?.deeds && { progress: { ...house.progress, deeds: house.progress.deeds.map(locatable) } }) }, forecast,
+    trade: marketView(world, actor, (k) => sight.has(k) && (!region || distance(k, region.center) <= region.radius), Boolean(options?.hub)),
+    divineSight: divineSight(world, house), result: world.result,
+    ...(world.north && {north:northView(world,house,state.started,sight,region,forecast,options?.north)}),
+    ...(room && { match: matchOverview(world, actor, sight) }),
+    rituals: Object.fromEntries(Object.keys(gods).map((kind) => [kind,
+      world.rules?.mythology === false ? 'Мифология выключена правилами матча.' : ritualStatus(world, house, kind)])),
+    ...(options?.hub && { sacredSites: Object.keys(house.seen).map(Number).map((k) => ({ k, site: sacredPlace(world, k) }))
+      .filter(({ site }) => site).map((item) => ({ ...item, reason: questStatus(world, house, item.k) })) }),
+    cities, outposts, companies, roads, contacts,
+  };
+  return structuredClone(region ? { ...snapshot, region } : { ...snapshot, seed: world.seed });
+}
+
+export function inspectKingdomTile(world, actor, k) {
+  const house = resident(world, actor);
+  if (!valid(k)) throw problem(400, 'Некорректный гекс.');
+  const seenNow = visibilityOf(world, house).has(k);
+  if (!seenNow && !house.seen[k]) throw problem(404, 'Гекс ещё не исследован.');
+  const facts = terrain(world, k);
+  if (!seenNow) return { ...facts, rights: null, cityId: null, plans: [], roadCityId: null, roads: null,
+    questAvailable: false };
+  const nearbyCities = ownedCities(world, actor).filter((city) => distance(city.k, k) <= 7 && !city.occupiedBy)
+    .sort((a, b) => distance(a.k, k) - distance(b.k, k) || a.k - b.k);
+  let cityId = null, plans = [];
+  for (const city of nearbyCities) {
+    plans = plotPlans(world, house, city, k);
+    if (!plans.length) continue;
+    cityId = city.k;
+    break;
+  }
+  const post = world.outposts[k];
+  const roadCity = world.cities[post?.house === actor ? post.city : house.capital];
+  const questReason = facts.sacred && questStatus(world, house, k);
+  return { ...facts, ...(world.north && {north:inspectNorth(world,house,k)}), rights: plotRights(world, k, house), cityId, plans, roadCityId: roadCity?.k ?? null,
+    roads: roadCity && !roadCity.occupiedBy ? roadPlan(world, house, roadCity, k) : null,
+    questAvailable: Boolean(facts.sacred) && !questReason, questReason };
+}
+
+export function previewKingdomAttack(world, actor, unit, target) {
+  const forecast = previewBattle(world, actor, unit, target);
+  if (!forecast) throw problem(400, 'Эту дружину сейчас нельзя атаковать.');
+  return forecast;
+}
+
+export function applyKingdomOrder(world, actor, command) {
+  const house = world.houses[actor];
+  expireArrivalEconomy(world, house);
+  if (command.action === 'north') northOrder(world,house,command);
+  else kingdomOrder(world, actor, command);
+  afterOrder(world,house);
+  if (world.arrivals) house.lastActiveTick = world.tick;
+}
+
 export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) {
   if (!Number.isSafeInteger(step) || step <= 0) throw Error('Некорректный шаг игрового времени.');
   const { id = 'kingdom-midgard', mode = 'classic', room, seed } = options;
@@ -138,7 +275,7 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
       advanceWorld(world, entry.pulse);
       const payload = JSON.parse(entry.payload);
       if (entry.kind === 'enter') settle(world, entry.actor, payload);
-      else applyOrder(world, entry.actor, payload);
+      else applyKingdomOrder(world, entry.actor, payload);
       state.sequence = entry.sequence;
       state.events++;
       world.revision++;
@@ -256,99 +393,9 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
     };
   }
 
-  function resident(world, actor) {
-    if (!Object.hasOwn(world.houses, actor)) throw problem(404, 'Сначала займите место в новом мире.');
-    return world.houses[actor];
-  }
-
-  function terrain(world, k) {
-    return { ground: ground(k, world.seed, world.rules), resource: resource(k, world.seed, world.rules),
-      river: river(k, world.seed, world.rules),
-      sacred: sacredPlace(world, k), ...(world.rules && { objective: matchObjective(world, k) }) };
-  }
-
-  function regionFor(world, house, options, sight) {
-    const center = options.center ?? house.capital;
-    const radius = options.radius ?? 12;
-    if (!valid(center) || !Number.isInteger(radius) || radius < 4 || radius > 20)
-      throw problem(400, 'Некорректная область карты.');
-    const area = around(center, radius).filter((k) => matchTile(world.rules, k));
-    const visible = area.filter((k) => sight.has(k));
-    const known = area.filter((k) => house.seen[k] || sight.has(k));
-    return {
-      center, radius, known, visible,
-      claims: Object.fromEntries(visible.map((k) => [k, plotRights(world, k, house)])),
-      tiles: Object.fromEntries(known.map((k) => [k, terrain(world, k)])),
-    };
-  }
-
   function overview(state, actor, stamp, options) {
-    const { world } = state;
-    const house = resident(world, actor);
-    const arrival = house.arrival && describeArrival(state, stamp, house);
-    const arrivalState = arrival && { ...house.arrival, boostPercent: arrival.boostPercent,
-      ...(!arrival.boostUntil && { study: undefined }) };
-    const own = (item) => item.house === actor;
-    const sight = visibilityOf(world, house);
-    const region = options ? regionFor(world, house, options, sight) : null;
-    const shown = region?.visible ?? sight;
-    const known = region ? Object.fromEntries(region.known.map((k) => [k, true])) : house.seen;
-    const city = (item) => ({ k: item.k, kind: item.kind, name: item.name, house: item.house,
-      occupiedBy: item.occupiedBy === actor ? actor : null, foreign: true,
-      ...(arrivals && { pvpProtection: pvpProtection(world, actor, item.house) }) });
-    const post = (item) => ({ k: item.k, kind: item.kind, house: item.house, foreign: true,
-      hostile: enemyOf(world, actor, item.house), occupiedBy: item.occupiedBy === actor ? actor : null,
-      ...(arrivals && { pvpProtection: pvpProtection(world, actor, item.house) }) });
-    const unit = (item) => ({ id: item.id, k: item.k, kind: item.kind, people: item.people,
-      foreign: true, hostile: enemyOf(world, actor, item.house),
-      ...(arrivals && { pvpProtection: pvpProtection(world, actor, item.house) }) });
-    const cities = ownedCities(world, actor).map((item) => ({
-      ...item, productionHold: cityProjectHold(world, house, item),
-      ...(item.buildings.includes('shipyard') && { hasDock: hasRecruitmentDock(world, item) }),
-    }));
-    const outposts = ownedOutposts(world, actor);
-    const companies = ownedCompanies(world, actor);
-    const roads = {};
-    for (const k of shown) {
-      if (world.cities[k] && !own(world.cities[k])) cities.push(city(world.cities[k]));
-      if (world.outposts[k] && !own(world.outposts[k])) outposts.push(post(world.outposts[k]));
-      for (const company of companiesAt(world, k)) if (!own(company)) companies.push(unit(company));
-      if (world.roads?.[k]) roads[k] = world.roads[k];
-    }
-    const contacts = [];
-    for (const other of Object.values(world.houses)) {
-      if (other.id === actor) continue;
-      const atWar = enemyOf(world, actor, other.id);
-      const pact = pactWith(world, actor, other.id);
-      if (!house.seen[other.capital] && !sight.has(other.capital) && !atWar && !pact) continue;
-      contacts.push({ id: other.id, name: world.cities[other.capital].name, atWar, pact, aim: warAim(world, actor, other.id),
-        ...(arrivals && { pvpProtection: pvpProtection(world, actor, other.id) }),
-        truce: world.truces?.[[actor, other.id].sort().join('/')] ?? null,
-        occupied: ownedOutposts(world, other.id).filter((post) => post.occupiedBy === actor)
-          .map(({ k, kind }) => ({ k, kind })) });
-    }
-    const forecast = resourceForecast(world, house, { detail: true });
-    const locatable = (entry) => ({ ...entry,
-      canLocate: valid(entry.k) && (Boolean(house.seen[entry.k]) || sight.has(entry.k)) });
-    const snapshot = {
-      version: world.version, season: world.season, revision: world.revision, tick: world.tick, pulse: world.pulse,
-      ticksPerSeason: world.ticksPerSeason,
-      world: id, title, mode, ...(world.rules && { rules: world.rules }),
-      ...calendar(state, stamp), chapter: world.chapter, weather: forecast.season.label,
-      ...(arrival && { arrival }),
-      house: { ...house, ...(arrivalState && { arrival: arrivalState }), seen: known, events: house.events.map(locatable),
-        ...(house.progress?.deeds && { progress: { ...house.progress, deeds: house.progress.deeds.map(locatable) } }) }, forecast,
-      trade: marketView(world, actor, (k) => sight.has(k) && (!region || distance(k, region.center) <= region.radius), Boolean(options?.hub)),
-      divineSight: divineSight(world, house), result: world.result,
-      ...(world.north && {north:northView(world,house,state.started,sight,region,forecast,options?.north)}),
-      ...(room && { match: matchOverview(world, actor, sight) }),
-      rituals: Object.fromEntries(Object.keys(gods).map((kind) => [kind,
-        world.rules?.mythology === false ? 'Мифология выключена правилами матча.' : ritualStatus(world, house, kind)])),
-      ...(options?.hub && { sacredSites: Object.keys(house.seen).map(Number).map((k) => ({ k, site: sacredPlace(world, k) }))
-        .filter(({ site }) => site).map((item) => ({ ...item, reason: questStatus(world, house, item.k) })) }),
-      cities, outposts, companies, roads, contacts,
-    };
-    return structuredClone(region ? { ...snapshot, region } : { ...snapshot, seed: world.seed });
+    return kingdomSnapshot(state, actor, options, { id, title, mode, room, arrivals,
+      calendar: calendar(state, stamp), arrivalOf: house => describeArrival(state, stamp, house) });
   }
 
   function commitEvent(state, actor, kind, payload, mutate, request) {
@@ -371,15 +418,6 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
       house.lastActiveTick = world.tick;
       if (arrival) updateArrivalEconomy(world);
     }
-  }
-
-  function applyOrder(world, actor, command) {
-    const house = world.houses[actor];
-    expireArrivalEconomy(world, house);
-    if (command.action === 'north') northOrder(world,house,command);
-    else kingdomOrder(world, actor, command);
-    afterOrder(world,house);
-    if (world.arrivals) house.lastActiveTick = world.tick;
   }
 
   function describeArrival(state, stamp, house) {
@@ -483,41 +521,16 @@ export function kingdomService(db, clock = Date.now, step = HOUR, options = {}) 
     }
     resident(world, actor);
     if (calendar(state, stamp).finished) throw problem(409, 'Первый сезон завершён.');
-    commitEvent(state, actor, 'order', encoded, () => applyOrder(world, actor, command), request);
+    commitEvent(state, actor, 'order', encoded, () => applyKingdomOrder(world, actor, command), request);
     return overview(state, actor, stamp, options);
   }
 
   function inspect(actor, k) {
-    const { state: { world } } = synchronize();
-    const house = resident(world, actor);
-    if (!valid(k)) throw problem(400, 'Некорректный гекс.');
-    const seenNow = visibilityOf(world, house).has(k);
-    if (!seenNow && !house.seen[k]) throw problem(404, 'Гекс ещё не исследован.');
-    const facts = terrain(world, k);
-    if (!seenNow) return { ...facts, rights: null, cityId: null, plans: [], roadCityId: null, roads: null,
-      questAvailable: false };
-    const nearbyCities = ownedCities(world, actor).filter((city) => distance(city.k, k) <= 7 && !city.occupiedBy)
-      .sort((a, b) => distance(a.k, k) - distance(b.k, k) || a.k - b.k);
-    let cityId = null, plans = [];
-    for (const city of nearbyCities) {
-      plans = plotPlans(world, house, city, k);
-      if (!plans.length) continue;
-      cityId = city.k;
-      break;
-    }
-    const post = world.outposts[k];
-    const roadCity = world.cities[post?.house === actor ? post.city : house.capital];
-    const questReason = facts.sacred && questStatus(world, house, k);
-    return { ...facts, ...(world.north && {north:inspectNorth(world,house,k)}), rights: plotRights(world, k, house), cityId, plans, roadCityId: roadCity?.k ?? null,
-      roads: roadCity && !roadCity.occupiedBy ? roadPlan(world, house, roadCity, k) : null,
-      questAvailable: Boolean(facts.sacred) && !questReason, questReason };
+    return inspectKingdomTile(synchronize().state.world, actor, k);
   }
 
   function preview(actor, unit, target) {
-    const { state: { world } } = synchronize();
-    const forecast = previewBattle(world, actor, unit, target);
-    if (!forecast) throw problem(400, 'Эту дружину сейчас нельзя атаковать.');
-    return forecast;
+    return previewKingdomAttack(synchronize().state.world, actor, unit, target);
   }
 
   function archive(actor) {

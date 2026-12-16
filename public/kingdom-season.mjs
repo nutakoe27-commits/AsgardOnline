@@ -185,7 +185,15 @@ export function seasonalOrder(world, house, command) {
   return 'Действует благословение «' + god.rite + '».';
 }
 
-export const finalTick = (world) => world.ticksPerSeason * 4;
+// A solo world is retired by the tribute decision, never by the season service.
+// Keep even an open-ended lease JSON-safe. No year boundary truncates a deadline.
+export const finalTick = (world) => world.solo ? Number.MAX_SAFE_INTEGER : world.ticksPerSeason * 4;
+export const soloCalendar = Object.freeze({ turns: 12, milestone: 25 });
+const cycle = soloCalendar.turns * soloCalendar.milestone;
+export function isFimbulwinter(tick) {
+  const position = tick % cycle;
+  return position === cycle - 3 || position === cycle - 2;
+}
 const chapters = [
   { label: 'Высадка', at: 0 },
   { label: 'Экспансия', at: 0.20 },
@@ -196,6 +204,13 @@ const chapters = [
 ];
 
 export function chapter(world) {
+  if (world.solo) {
+    // tick counts COMPLETED hours. seasonalTick(299) ushers in Ragnarök
+    // before the last hour, so that its harvest is the ordinary winter one.
+    if (isFimbulwinter(world.tick)) return 'Фимбулвинтер';
+    if (world.tick % cycle === cycle - 1) return 'Рагнарёк';
+    return chapters.slice(0, 4).findLast((phase) => world.tick >= Math.floor(soloCalendar.turns * phase.at)).label;
+  }
   return chapters.filter((phase) => world.tick >= Math.floor(finalTick(world) * phase.at)).at(-1).label;
 }
 
@@ -242,7 +257,7 @@ export function seasonalTick(world, event) {
     seasonalIncident(world, house, event);
   }
   world.chapter = chapter(world);
-  if (!world.rules?.mapType) finishKingdom(world, false, event);
+  if (!world.solo && !world.rules?.mapType) finishKingdom(world, false, event);
 }
 
 function seasonalIncident(world, house, event) {
@@ -263,7 +278,7 @@ function seasonalIncident(world, house, event) {
 }
 
 export function finishKingdom(world, forced = false, notify) {
-  if ((!forced && world.tick < finalTick(world)) || world.result) return;
+  if (world.solo || (!forced && world.tick < finalTick(world)) || world.result) return;
   const match = matchScore(world);
   const sideOrder = (a, b) => {
     if (!match) return 0;

@@ -75,7 +75,9 @@ export function mineView(x,view,s) {
     view.controller = my ? 'self' : 'foreign';
     view.name = 'Железная шахта';
     view.detail = my ? s.leaseType+'. Ваша доля '+s.share+'% · '+(r.revenue*s.share/100)+
-      ' железа в час. Получено '+s.delivered+'. Осталось '+(s.expires-w.tick)+' ч. Строительство на участке закрыто.' :
+      ' железа в час. Получено '+s.delivered+'. '+
+      (w.solo && s.expires===Number.MAX_SAFE_INTEGER ? 'Бессрочные права.' : 'Осталось '+(s.expires-w.tick)+' ч.')+
+      ' Строительство на участке закрыто.' :
       'Участок уже разрабатывается. Соглашение временное.';
     return;
   }

@@ -21,6 +21,8 @@ const marks = {
   play: 'M5 2 21 12 5 22Z',
   chevron: 'M9 5l7 7-7 7', arrow: 'M3 12h18m-7-7 7 7-7 7', down: 'M5 9l7 7 7-7',
   check: 'M3 12l6 6L21 5', flag: 'M4 22V2l16 5-16 5', crest: 'M3 13 12 3l9 10M6 20l6-7 6 7',
+  winter: 'M12 1v22M2.5 6.5l19 11m0-11-19 11M9 3l3 3 3-3M9 21l3-3 3 3M3 10l4-1-1-4m12 0-1 4 4 1M3 14l4 1-1 4m12 0-1-4 4-1',
+  tribute: 'M3 4l4-3 4 3 2-1 8 8-4 4-4-4L4 21l-2-2 9-10-4-4-2 1Z',
   rune: 'M4 22 19 9 12 1 5 9l15 13',
 };
 export function sign(name) {

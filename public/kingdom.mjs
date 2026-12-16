@@ -40,8 +40,10 @@ const developmentWorkspace = $('development-workspace');
 const desk = document.querySelector('.kingdom-desk');
 const scene = $('map-zone').parentElement;
 const navigation = new URLSearchParams(location.search);
-const shared = location.protocol !== 'file:' && navigation.get('mode') === 'shared';
-const worldId = navigation.get('world') || 'kingdom-midgard';
+const solo = location.protocol !== 'file:' && navigation.get('solo') === '1';
+const soloUI = solo ? await import('./solo-ui.mjs') : null;
+const shared = solo || location.protocol !== 'file:' && navigation.get('mode') === 'shared';
+const worldId = solo ? 'solo' : navigation.get('world') || 'kingdom-midgard';
 const trainingLesson = shared ? null : lessonFrom(navigation.get('lesson'));
 const storageKey = 'asgard.kingdom.training.1' + (trainingLesson ? '.' + trainingLesson : '');
 let landing;
@@ -70,7 +72,7 @@ if (trainingLesson) {
   strip.classList.add('scenario-strip');
   $('landing-course').after(strip);
 }
-const client = shared ? new KingdomClient({ world: worldId, visit: '1' }) : null;
+const client = solo ? new soloUI.SoloClient() : shared ? new KingdomClient({ world: worldId, visit: '1' }) : null;
 function navigationTile(key) {
   const value = navigation.get(key);
   return /^\d+$/.test(value ?? '') && valid(Number(value)) ? Number(value) : undefined;
@@ -79,8 +81,8 @@ const linkedCity = navigationTile('city');
 const linkedTile = navigationTile('tile');
 const linkedUnit = navigation.get('unit');
 function rulebook(article, place) {
-  const query = new URLSearchParams(shared ? { world: worldId, ...place } : {});
-  return '/lobby#' + (shared ? 'guide' : 'book') + '/' + article + (query.size ? '?' + query : '');
+  const query = new URLSearchParams(shared && !solo ? { world: worldId, ...place } : {});
+  return '/lobby#' + (shared && !solo ? 'guide' : 'book') + '/' + article + (query.size ? '?' + query : '');
 }
 let device = deviceSettings();
 let shortcuts = mapShortcuts(device);
@@ -137,8 +139,8 @@ function worldUnavailable(error) {
   const reason = document.createElement('p');
   reason.textContent = error.message;
   const link = document.createElement('a');
-  link.href = '/#worlds/open';
-  link.textContent = 'К списку миров';
+  link.href = solo ? '/' : '/#worlds/open';
+  link.textContent = solo ? 'Главное меню' : 'К списку миров';
   notice.append(title, reason, link);
   document.body.append(notice);
   notice.addEventListener('close', () => location.replace(link.href), { once: true });
@@ -148,8 +150,8 @@ function worldUnavailable(error) {
 const icon = (name) => 'ui-art ' + artClass(...art[name]);
 for (const node of document.querySelectorAll('[data-art]')) node.className = icon(node.dataset.art);
 if (shared) {
-  $('kingdom-mode').textContent = 'Тренировка';
-  $('kingdom-mode').href = '/kingdom';
+  $('kingdom-mode').textContent = solo ? 'Сохранить и выйти' : 'Тренировка';
+  $('kingdom-mode').href = solo ? '/' : '/kingdom';
   try {
     if (linkedCity !== undefined || linkedTile !== undefined) client.setViewport(linkedCity ?? linkedTile);
     const direct = navigation.get('north');
@@ -184,7 +186,7 @@ const inView = item => item && (item.house === actor || (shared ?
 const tileUnits = k => Object.values(world.companies).filter(unit=>unit.k===k && inView(unit));
 const tileUnit = (k) => tileUnits(k)[0];
 const currentUnit = () => world.companies[selectedUnit]?.k === selected && inView(world.companies[selectedUnit]) ? world.companies[selectedUnit] : tileUnit(selected);
-const sessionKey = () => 'asgard.kingdom.session.' + (shared ?
+const sessionKey = () => 'asgard.kingdom.session.' + (solo ? 'solo.' + sharedSnapshot.gameId : shared ?
   actor + '.' + (worldId === 'kingdom-midgard' ? '' : worldId + '.') + sharedSnapshot.season : (trainingLesson || 'training'));
 let savedSession = {};
 if (landing) savedSession = world.landing.session ?? {};
@@ -195,6 +197,7 @@ const deskSizes = ['compact', 'half', 'full'];
 const cityTabs = ['construction', 'economy', 'army', 'automation'];
 const screenNames = { kingdom: 'Королевство', commerce: 'Экономика', army: 'Армия', diplomacy: 'Дипломатия',
   pantheon: 'Пантеон', development: 'Развитие клана' };
+if (solo) screenNames.tribute = 'Пантеон · Дань';
 const paneNames = ['city', 'unit', 'land', ...Object.keys(screenNames)];
 const isDevelopment = () => view === 'development';
 let lastUnit = Object.hasOwn(world?.companies ?? {}, savedSession.lastUnit) ? savedSession.lastUnit : undefined;
@@ -355,7 +358,7 @@ function loadShared(snapshot) {
   document.body.toggleAttribute('data-living-north', !!snapshot.north);
   house = snapshot.house;
   actor = house.id;
-  world = { tick: snapshot.tick, ticksPerSeason: snapshot.ticksPerSeason, weather: snapshot.weather, houses: { [actor]: house },
+  world = { solo:snapshot.solo, tick: snapshot.tick, ticksPerSeason: snapshot.ticksPerSeason, weather: snapshot.weather, houses: { [actor]: house },
     rules: snapshot.rules,
     result: snapshot.result, chapter: snapshot.chapter, roads: snapshot.roads,
     cities: objects(snapshot.cities, 'k'), companies: objects(snapshot.companies, 'id'), outposts: objects(snapshot.outposts, 'k') };
@@ -474,7 +477,7 @@ function mapSnapshot() {
 }
 
 function drawMap() {
-  chart.weather = timeOfYear(world.tick,world.ticksPerSeason)?.id ?? forecast?.season?.id;
+  chart.weather = sharedSnapshot?.solo?.weather ?? timeOfYear(world.tick,world.ticksPerSeason)?.id ?? forecast?.season?.id;
   chart.focus = selected;
   chart.layer = layer;
   chart.targeting = Boolean(marching || attacking || expedition || ritualTarget);
@@ -669,6 +672,8 @@ function applyLinkedLocation() {
   const linkedNorth = northUI.linkedPage(sharedSnapshot?.north, navigation.get('north'), linkedTile);
   if (linkedNorth) pane = 'diplomacy';
   if (pane === 'commerce' && tab === 'diplomacy') pane = 'diplomacy';
+  if (solo && (pane === 'pantheon' && tab === 'tribute' || !sharedSnapshot.tribute.canAdvance && !pane && !savedSession.view))
+    pane = 'tribute';
   if (pane === 'saga' || world.result?.match) openDevelopment('saga');
   else if (pane === 'development') {
     openDevelopment(['studies', 'traditions', 'title', 'heroes', 'saga'].includes(tab) ? tab : 'studies', navigation.get('knowledge'));
@@ -690,26 +695,32 @@ function changeLayer(next) {
     button.setAttribute('aria-pressed', button.dataset.layer === next);
 }
 
-async function order(command) {
+async function order(command, soloAction) {
   if (pending) return false;
-  if (device.confirmOrders && ['demobilize', 'war', 'cancel-deal'].includes(command.action) &&
+  if (solo && !soloAction && !sharedSnapshot.tribute.canAdvance) {
+    openPane('tribute');
+    return false;
+  }
+  if (command && device.confirmOrders && ['demobilize', 'war', 'cancel-deal'].includes(command.action) &&
       !confirm('Подтвердите приказ. Его результат применится сразу после принятия.')) return false;
   beginSoundAction();
   pending = true;
   try {
     if (shared) {
-      await client.order(command);
+      if (soloAction) await client.send(soloAction, command);
+      else await client.order(command);
     } else {
       kingdomOrder(world, actor, command);
       save();
     }
     announce();
-    sound(command.action === 'attack' ? 'fight' : 'accept');
+    sound(command?.action === 'attack' ? 'fight' : 'accept');
     render();
     return true;
   } catch (error) {
     const changedQueue = /очередь уже изменилась|этого (?:заказа|приказа) уже нет/i.test(error.message);
     if (shared && changedQueue) await client.refresh();
+    if (solo && desk.hidden && !isDevelopment()) desk.hidden = false;
     announce(changedQueue ? error.message + ' Проверьте обновлённую очередь и повторите действие.' : error.message);
     sound('error');
     return false;
@@ -726,12 +737,16 @@ function indicator(delta) {
   return delta > 0 ? '+' + display(delta) : display(delta);
 }
 
+const period = solo ? 'ход' : 'час';
+const rateUnit = solo ? 'ход' : 'ч';
+const gameTime = hours => solo ? soloUI.turnDuration(hours * HOUR) : hours + ' игр. ч';
+
 function bookResources() {
   $('resources').innerHTML = Object.entries(materials).map(([key, label]) => {
     const delta = forecast.production[key] - forecast.consumption[key];
-    return `<button data-material="${key}" aria-label="${label}: ${display(house.stock[key])}, ${indicator(delta)} за игровой час" aria-pressed="${material === key}">
+    return `<button data-material="${key}" aria-label="${label}: ${display(house.stock[key])}, ${indicator(delta)} за ${solo ? 'ход' : 'игровой час'}" aria-pressed="${material === key}">
       <i class="${icon(key)}" aria-hidden="true"></i><span><small>${label}</small><b>${display(house.stock[key])}</b>
-      <span class="change ${delta >= 0 ? 'positive' : 'negative'}">${indicator(delta)} / ч</span></span></button>`;
+      <span class="change ${delta >= 0 ? 'positive' : 'negative'}">${indicator(delta)} / ${rateUnit}</span></span></button>`;
   }).join('');
 }
 
@@ -739,9 +754,9 @@ function resourceCard(key) {
   const deficit = resourceDeficit(key);
   return '<h2>' + materials[key] + '</h2>' + facts([
     ['Запас', display(house.stock[key]) + ' / ' + display(forecast.capacity[key])],
-    ['Поступает за час', display(forecast.production[key])],
-    ['Расходуется за час', display(forecast.consumption[key])],
-    ['Изменение за час', indicator(forecast.production[key] - forecast.consumption[key])],
+    ['Поступает за ' + period, display(forecast.production[key])],
+    ['Расходуется за ' + period, display(forecast.consumption[key])],
+    ['Изменение за ' + period, indicator(forecast.production[key] - forecast.consumption[key])],
   ]) + resourceSources(key) + (deficit ? '<p class="realm-warning">' + deficit + '</p>' : '');
 }
 
@@ -749,7 +764,7 @@ function resourceSources(key) {
   const source = forecast.sources?.[key];
   if (!source) return '';
   const rows = (items, format) => items.filter(({ amount }) => Math.abs(amount) >= .005)
-    .map(({ kind, amount }) => [resourceSourceLabels[kind], format(amount) + ' / ч']);
+    .map(({ kind, amount }) => [resourceSourceLabels[kind], format(amount) + ' / ' + rateUnit]);
   const income = rows(source.income, indicator);
   const expenses = rows(source.expenses, display);
   return '<div class="resource-flow"><section><h3>Источники дохода</h3>' +
@@ -827,6 +842,7 @@ function finishTime(eta) {
 
 function cityProjectTime(eta) {
   if (!eta) return '';
+  if (solo) return '<span class="city-project-time">Осталось ' + finishTime(eta) + '<small>Завершение · ' + soloUI.turnDate(eta) + '</small></span>';
   const date = new Date(eta);
   return `<span class="city-project-time">Осталось ${finishTime(eta)}
     <small>Завершение около <time datetime="${date.toISOString()}">${completionDate.format(date)}</time></small></span>`;
@@ -941,7 +957,7 @@ function buildingPreview(kind, status) {
   const next = status.missingMaterials ? '<button data-action="building-resources">К запасам</button>' : projectNext(status.issue);
   return `<article class="building-preview project-choice" tabindex="-1" data-building-preview="${kind}" aria-label="Проект ${esc(label)}">
     <header>${cityBuildingArt(kind)}<h4>${esc(label)}</h4></header>
-    <p id="city-building-effect">${esc(buildingEffect(kind, house))}</p>
+    <p id="city-building-effect">${esc(solo ? buildingEffect(kind, house).replaceAll('в игровой час','за ход') : buildingEffect(kind, house))}</p>
     <dl class="building-balances" aria-label="Стоимость в ресурсах · есть / нужно">${balances}</dl>
     ${hint}${next}${status.state === 'queued' ? '<p class="description">В очереди строительства</p>' : ''}</article>`;
 }
@@ -997,7 +1013,7 @@ function economy(city) {
     'Свободных жителей нет. Снимите одно из назначений, чтобы перевести работника или начать набор.' : '';
   return '<h3>Работники</h3><section class="city-labour" aria-label="Распределение жителей">' +
     (note ? '<p class="description">' + note + '</p>' : '') +
-    facts([['Жители в дружинах и найме', city.recruited], ['Потребление жителями', (city.population - city.recruited) + ' провизии / ч']]) +
+    facts([['Жители в дружинах и найме', city.recruited], ['Потребление жителями', (city.population - city.recruited) + ' провизии / ' + rateUnit]]) +
     Object.entries(jobs).map(([job, label]) => {
       const n = city.workers[job];
       return `<div class="economy-row"><span>${label}</span>
@@ -1023,7 +1039,7 @@ function automationCard(city) {
       `<option value="${key}" ${key === profile.priority ? 'selected' : ''}>${item.label}</option>`).join('')}</select></label>
     <label><input type="checkbox" name="workers" ${checked(profile.workers)}> Назначать свободных работников</label>
     <label>Резерв провизии<input name="reserve" type="number" min="0" max="10000" value="${profile.reserve}" required></label>
-    <label>Серебро на автоматические действия за час<input name="budget" type="number" min="0" max="1000" value="${profile.budget}" required></label>
+    <label>Серебро на автоматические действия за ${period}<input name="budget" type="number" min="0" max="1000" value="${profile.budget}" required></label>
     <label>Автоматический проект<select name="project"><option value="">Не строить автоматически</option>
       ${Object.entries(buildings).filter(([kind, project]) =>
         (!project.capitalOnly || city.kind === 'capital') && (!city.buildings.includes(kind) || profile.project === kind)
@@ -1085,6 +1101,7 @@ function gauge(label, value, max, caption) {
 }
 
 function duration(ms) {
+  if (solo) return soloUI.turnDuration(ms);
   const seconds = Math.max(0, Math.ceil(ms / 1000));
   if (seconds >= 3600) return Math.floor(seconds / 3600) + ' ч ' + Math.floor(seconds / 60) % 60 + ' мин';
   return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
@@ -1096,6 +1113,7 @@ const queuedPlan = (unit) => isWaiting(unit) ? unit.orders.slice(1) : unit.order
 const canAppend = (plan) => plan.length < MAX_WAYPOINTS && !hasHold(plan.at(-1)) &&
   plan.every((task) => ['march', 'wait', 'supply', 'fortify'].includes(task.action));
 function localEndTime(stamp) {
+  if (solo) return soloUI.turnDate(stamp);
   const date = new Date(stamp);
   const anotherDay = date.toDateString() !== new Date(clockNow()).toDateString();
   return date.toLocaleString(supportedLocale(device.locale), {
@@ -1184,7 +1202,7 @@ function unitCard(unit) {
     type.label + '</h2>' + facts([['Численность', unit.people]]) +
     (unit.pvpProtection ? '<p class="description">' + esc(unit.pvpProtection) + '</p>' : '');
   const reserve = supplyReserve(world, house, unit);
-  const supply = shared ? unit.supply + ' ч' : unit.supply + ' / ' + reserve;
+  const supply = shared ? solo ? gameTime(unit.supply) : unit.supply + ' ч' : unit.supply + ' / ' + reserve;
   const overview = `<header class="unit-heading"><span class="kingdom-pennant" aria-hidden="true">ᛟ</span><div>
     <h2>${esc(unit.name || type.label)}</h2><p class="description">${combatRole[unit.kind] ?? combatRole[type.role]}${unit.fortified ? ' · укрепилась' : ''}</p>
     </div></header><div class="unit-overview"><div class="${type.naval ? icon('map') : 'unit-portrait'}" aria-hidden="true"></div>
@@ -1301,7 +1319,7 @@ function landCard(k) {
     ? '<details><summary>Специализация</summary><p class="description">' + costLabel(profileCost) + '</p>' +
       Object.entries(profiles).map(([key, item]) =>
         `<button data-action="specialize-outpost" data-kind="${key}" ${canPay(house.stock, profileCost) ? '' : 'disabled'}>
-          ${item.label}</button><p class="description">${item.effect ?? 'Повышает отношение выбранного бога, пока святилище снабжается.'}</p>`).join('') + '</details>' : '';
+          ${item.label}</button><p class="description">${(solo ? item.effect?.replace('два часа','два хода') : item.effect) ?? 'Повышает отношение выбранного бога, пока святилище снабжается.'}</p>`).join('') + '</details>' : '';
   const rights = rightsNames[detail?.rights ?? (shared || visibleTo(world,house,k) ? rightsAt(k) : null)] ?? 'Разведанная земля';
   const quest = site && (shared ? detail?.questReason : questStatus(world, house, k));
   const rival = post && contacts().find((contact) => contact.id === post.house);
@@ -1310,7 +1328,7 @@ function landCard(k) {
     !protection && !rival?.atWar && !rival?.pact?.accepted &&
     ownCities().some((town) => !town.occupiedBy && distance(town.k, k) <= 7);
   const claimButton = territorialClaim ? '<details><summary>Пограничный спор</summary>' +
-    '<p class="description">Объявите войну за этот аванпост. Удерживайте его снабжённой дружиной шесть игровых часов для присоединения и заключения мира.</p>' +
+    '<p class="description">Объявите войну за этот аванпост. Удерживайте его снабжённой дружиной ' + (solo ? 'шесть ходов' : 'шесть игровых часов') + ' для присоединения и заключения мира.</p>' +
     '<button data-action="war" data-goal="' + k + '" data-target="' + esc(post.house) + '">Объявить пограничную войну</button></details>' : '';
   const help = shared && (deposit === 'Iron' || post?.kind === 'mine') ?
     '<a class="kingdom-guide" href="' + esc(rulebook('iron', { tile: k })) + '">Справка о железной шахте</a>' : '';
@@ -1373,7 +1391,7 @@ function knowledgeList() {
 
 function traditionList() {
   return traditionChoices(house, (kind, status) =>
-    developmentOrder('Принять', { action: 'tradition', kind }, { locked: status.reason }));
+    developmentOrder('Принять', { action: 'tradition', kind }, { locked: status.reason }),solo);
 }
 
 function titleCard() {
@@ -1390,12 +1408,13 @@ function titleCard() {
 }
 
 function heroCard() {
-  return heroCollection(house, { selected: developmentHero, cities: ownCities(),
+  return heroCollection(house, { solo, selected: developmentHero, cities: ownCities(),
     units: ownUnits(), order: developmentOrder, enabled: !world.result });
 }
 
 function saga() {
-  return sagaTimeline(house, ({ k }) => '<button type="button" data-development-locate="' + k + '">На карте</button>');
+  return sagaTimeline(house, ({ k }) => '<button type="button" data-development-locate="' + k + '">На карте</button>',
+    solo ? tick => soloUI.turnDate(Math.max(1,tick)*HOUR) : undefined);
 }
 
 function seasonResult() {
@@ -1559,8 +1578,8 @@ function economyOverview(trade) {
     '<p class="description">Принимайте предложения и выставляйте ресурсы на продажу.</p>') +
     (trade.open ? '<button type="button" class="primary" data-action="realm-market">Открыть рынок</button>' : '');
   return '<div class="realm-columns economy-columns"><section class="realm-block"><h2>Запасы и баланс</h2>' +
-    '<table class="realm-resource-table" aria-label="Запасы и изменение ресурсов за игровой час"><thead><tr>' +
-    '<th scope="col">Ресурс</th><th scope="col">Запас</th><th scope="col">Доход/ч</th><th scope="col">Расход/ч</th><th scope="col">Баланс/ч</th>' +
+    '<table class="realm-resource-table" aria-label="Запасы и изменение ресурсов за ' + period + '"><thead><tr>' +
+    '<th scope="col">Ресурс</th><th scope="col">Запас</th><th scope="col">Доход/' + rateUnit + '</th><th scope="col">Расход/' + rateUnit + '</th><th scope="col">Баланс/' + rateUnit + '</th>' +
     '</tr></thead><tbody>' + grid + '</tbody></table>' +
     '<section class="realm-resource-sources" id="realm-resource-sources"' + (detail ? '' : ' hidden') + '>' + detail + '</section></section>' +
     '<aside class="realm-side"><section class="realm-block"><h2>До дефицита</h2>' +
@@ -1640,7 +1659,7 @@ function marketCard(trade) {
     (house.stock.silver < fair.price ? 'Не хватает серебра: ' + display(fair.price - house.stock.silver) + '.' : '') : '';
   return (!trade.open || trade.arrivalTradeRestriction || world.result ? marketStatus(trade) : '') + (fair ? `<section class="study"><h3>Странствующие торговцы</h3>
     <p>${materials[fair.material]} · ${fair.amount} за ${fair.price} серебра</p>
-    ${fair.bought ? '<p class="realm-positive">✓ Куплено на сегодня</p>' :
+    ${fair.bought ? '<p class="realm-positive">✓ Куплено' + (solo ? ' на этой ярмарке' : ' на сегодня') + '</p>' :
       `<button class="primary" data-market="buy-fair" data-day="${fair.day}" ${fairIssue ? 'disabled' : ''}>Купить припасы</button>`}
     ${fairIssue ? '<p class="description">' + esc(fairIssue) + '</p>' : ''}</section>` : '') +
     (prices.length ? '<h3>Последние цены за единицу</h3>' + facts(prices) : '') + offers +
@@ -1731,7 +1750,7 @@ function diplomacyCard() {
         Предложить передачу · ${outposts[post.kind].label}</button>`).join('') ?? '';
     const aim = contact.aim;
     const objective = aim ? '<p>Цель войны · аванпост ' + col(aim.k) + ' / ' + row(aim.k) +
-      ' · удержание ' + aim.held + ' / ' + aim.required + ' ч</p>' + (house.seen[aim.k] ?
+      ' · удержание ' + aim.held + ' / ' + aim.required + ' ' + rateUnit + '</p>' + (house.seen[aim.k] ?
         `<button data-locate="${aim.k}" data-object="land">К аванпосту</button>` : '') : '';
     const agreement = { alliance: 'Союз', vassal: 'Вассальный договор', annex: 'Передача аванпоста' }[pact?.type];
     const status = pact?.accepted ? agreement : pact ? (pact.to === actor ? 'Входящее предложение' : 'Исходящее предложение') + ' · ' + agreement :
@@ -1769,7 +1788,7 @@ function shrineLink() {
 function pantheonCard() {
   if (!matchPolicy(world, 'mythology')) return '<h2>Боги и ритуалы</h2><p class="description">Мифология выключена правилами матча.</p>';
   const pantheon = pantheonOf(house);
-  const tabs = workspaceTabs('Пантеон', { gods: 'Боги', rites: 'Ритуалы', shrines: 'Святилища' }, pantheonTab, 'pantheon-tab');
+  const tabs = workspaceTabs('Пантеон', { ...(solo && { tribute:'Дань' }), gods: 'Боги', rites: 'Ритуалы', shrines: 'Святилища' }, pantheonTab, 'pantheon-tab');
   const active = Object.keys(gods).flatMap((kind) => {
     const current = blessing(world, house, kind);
     return current ? [{ kind, eta: economyDeadline(current.until - world.tick) }] : [];
@@ -1796,22 +1815,22 @@ function pantheonCard() {
   }
   const collection = '<div class="workspace-cards gods-cards" aria-label="Боги">' + Object.entries(gods).map(([kind, god]) =>
     `<button data-god="${kind}" aria-pressed="${kind === chosenGod}"><i class="ui-art ${artClass(...godArt[kind])}" aria-hidden="true"></i>
-      <span><strong>${pantheonTab === 'rites' ? god.rite : god.label}</strong><small>${god.effect}</small>
+      <span><strong>${pantheonTab === 'rites' ? god.rite : god.label}</strong><small>${solo ? god.effect.replace('за игровой час','за ход') : god.effect}</small>
       <progress value="${pantheon.regard[kind] ?? 0}" max="100" aria-label="Благосклонность · ${god.label}"></progress>
       <small>Благосклонность · ${pantheon.regard[kind] ?? 0} / 100</small></span></button>`).join('') + '</div>';
   const god = gods[chosenGod];
   const missing = house.stock[god.material] < god.amount ? `${materials[god.material]} · есть ${display(house.stock[god.material])}, нужно ${god.amount}.` : '';
   const lowFavour = house.accounts.favour < god.favour ? `Благосклонность · есть ${display(house.accounts.favour)}, нужно ${god.favour}.` : '';
-  const hint = world.result ? 'Сезон завершён.' : ritualStatus(world, house, chosenGod);
+  const hint = world.result ? 'Сезон завершён.' : solo ? sharedSnapshot.rituals[chosenGod] : ritualStatus(world, house, chosenGod);
   const reason = hint === 'Для ритуала не хватает ресурсов или благосклонности.' ? [missing, lowFavour].filter(Boolean).join(' ') : hint;
   const needShrine = hint === 'Постройте святилище.';
   const label = god.target === 'company' ? 'Выбрать дружину' : god.target === 'plot' ? 'Выбрать гекс' : god.rite;
   const condition = god.target === 'company' ? 'Ваша дружина' : god.target === 'plot' ? 'Разведанный гекс' : 'Весь клан';
   const cooldown = pantheon.cooldown[chosenGod] > world.tick ? economyDeadline(pantheon.cooldown[chosenGod] - world.tick) : null;
   const details = `<section class="workspace-detail god-detail" aria-labelledby="god-heading" tabindex="-1">
-    <h2 id="god-heading">${god.rite}</h2><p>${god.effect}</p>${facts([
+    <h2 id="god-heading">${god.rite}</h2><p>${solo ? god.effect.replace('за игровой час','за ход') : god.effect}</p>${facts([
       ['Цель', condition], ['Стоимость', materials[god.material] + ' ' + god.amount + ' · благосклонность ' + god.favour],
-      ['Длительность', ritualDuration(house, chosenGod) + ' игр. ч'], ['Восстановление', god.cooldown + ' игр. ч'],
+      ['Длительность', gameTime(ritualDuration(house, chosenGod))], ['Восстановление', gameTime(god.cooldown)],
     ])}${cooldown ? `<p>Доступно через <span data-eta="${cooldown}">${duration(cooldown - clockNow())}</span> · в ${localEndTime(cooldown)}</p>` : ''}
     ${reason ? `<p class="description">${esc(reason)}</p>` : ''}${needShrine ? shrineLink() : ''}
     <button class="primary" data-ritual="${chosenGod}" ${hint ? 'disabled' : ''}>${label}</button></section>`;
@@ -1873,7 +1892,7 @@ const projectLink = (city, item) => realmAction('К заказу', city.k, 'city
 function realmOrders(rows, title, empty) {
   return '<section class="realm-block"><h2>' + title + '</h2>' + realmItems(rows.map(({ city, item, eta, status, blocked }) =>
     realmItem(item.label, esc(city.name) + ' · ' + esc(status) + (eta ? ' · осталось ' + finishTime(eta) +
-      ' · ориентир ' + shortDate.format(eta) : '') + (blocked ? '<br>' + esc(blocked) : ''), projectLink(city, item))), empty) + '</section>';
+      ' · ориентир ' + (solo ? soloUI.turnDate(eta) : shortDate.format(eta)) : '') + (blocked ? '<br>' + esc(blocked) : ''), projectLink(city, item))), empty) + '</section>';
 }
 
 function councilOverview({ cities, posts, work }) {
@@ -1908,7 +1927,7 @@ function councilOverview({ cities, posts, work }) {
     ...scouting.map((unit) => realmItem(unit.name || companies[unit.kind].label, esc(unit.autoScout.reason || 'Ждёт разведки'), unitLink(unit))),
     ...availableOrders.map((city) => realmItem('Свободная очередь · ' + city.name, '', realmAction('К стройке', city.k, 'city', { tab: 'construction' }))));
   const events = eventsSinceVisit();
-  const steps = !world.result && !trainingLesson ? firstSteps() : null;
+  const steps = !solo && !world.result && !trainingLesson ? firstSteps() : null;
   const holdings = holdingCounts(cities, posts).filter(([, count]) => count).map(([label, count]) => label + ' ' + count);
   return arrivalBriefing() + matchBriefing() + '<section class="realm-block realm-kingdom-status"><h2>Состояние клана</h2>' +
     realmStats([...workforceStats(population), ['Поселения', cities.length], ['Аванпосты', posts.length]]) +
@@ -1970,7 +1989,7 @@ function armyCard() {
     const type = companies[unit.kind];
     return `<li data-army-company="${esc(unit.id)}"><div class="workspace-card-heading"><i class="ui-art ${artClass('units', type.art)}" aria-hidden="true"></i>
       <div><h2>${esc(unit.name || type.label)}</h2><p class="workspace-status">${armyUnitStatus(unit)}</p></div>${unitMapLink(unit)}</div>` +
-      facts([['Численность', unit.people + ' / ' + unit.maximum], ['Мораль', unit.morale + '%'], ['Снабжение', unit.supply + ' игр. ч']]) +
+      facts([['Численность', unit.people + ' / ' + unit.maximum], ['Мораль', unit.morale + '%'], ['Снабжение', gameTime(unit.supply)]]) +
       (unit.autoScout?.reason ? `<p class="description">${esc(unit.autoScout.reason)}</p>` : '') +
       (armyTab === 'orders' ? unitQueue(unit, { roster: true }) : '') + '</li>';
   }).join('') + '</ul>';
@@ -1992,6 +2011,7 @@ function selectionCard() {
   if (view === 'commerce') return commerceCard();
   if (view === 'diplomacy') return diplomacyCard();
   if (view === 'pantheon') return pantheonCard();
+  if (view === 'tribute') return offering.card();
   if (view === 'kingdom') return kingdomCard();
   if (view === 'army') return armyCard();
   const unit = currentUnit();
@@ -2023,7 +2043,7 @@ function selectionCard() {
 const seasonMarks = { 'Весна': '✿', 'Лето': '☀', 'Осень': '❧', 'Зима': '❄' };
 const navIds = ['map-nav', 'kingdom-nav', 'commerce', 'army-nav', 'diplomacy-nav', 'development', 'pantheon'];
 const importantEvents = new Set(['war', 'battle', 'diplomacy', 'blocked', 'shortage']);
-const eventTitles = { founding: 'Новости королевства', war: 'Военные события', battle: 'Бой на границе',
+const eventTitles = { tribute:'Дань богам', founding: 'Новости королевства', war: 'Военные события', battle: 'Бой на границе',
   incident: 'События королевства', myth: 'Священные события', trade: 'Торговля', diplomacy: 'Дипломатия' };
 let alertEvent;
 let alertTimer;
@@ -2035,7 +2055,7 @@ function renderAlert() {
   const north = sharedSnapshot?.north;
   const urgentNorth = northUI.urgentEvent(north, clockNow());
   const firstContact = north?.events?.find(e => e.intro && (!e.deadline || e.deadline > clockNow()));
-  const prompt = urgentNorth ?? (!nextId || !importantEvents.has(latest.kind) ? firstContact : null);
+  const prompt = urgentNorth ?? (!nextId || !importantEvents.has(latest.kind) && latest.kind !== 'tribute' ? firstContact : null);
   if (prompt) {
     clearTimeout(alertTimer);
     alertEvent = undefined;
@@ -2043,7 +2063,7 @@ function renderAlert() {
     $('event-heading').textContent = prompt.title;
     $('event-teaser').textContent = urgentNorth ? 'Требует решения' : 'Как начать разведку';
     $('open-journal').toggleAttribute('data-unread', true);
-    $('critical-alert').hidden = !urgentNorth || !Object.hasOwn(screenNames, view) ||
+    $('critical-alert').hidden = !urgentNorth || view === 'tribute' || !Object.hasOwn(screenNames, view) ||
       view === 'diplomacy' && northPage?.id === String(prompt.id);
     $('critical-alert').textContent = prompt.title;
     for (const id of ['events', 'critical-alert']) $(id).dataset.northEvent = prompt.id;
@@ -2062,7 +2082,7 @@ function renderAlert() {
     $('event-teaser').textContent = device.textAlerts ? latest.text : '';
   }
   const urgent = $('critical-alert');
-  urgent.hidden = !nextId || !Object.hasOwn(screenNames, view) || !importantEvents.has(latest.kind);
+  urgent.hidden = !nextId || view === 'tribute' || !Object.hasOwn(screenNames, view) || !importantEvents.has(latest.kind);
   if (!urgent.hidden) urgent.textContent = device.textAlerts ? latest.text : 'Событие требует внимания';
   $('open-journal').toggleAttribute('data-unread', !!entries[0] && entries[0].id > (lastReadEvent ?? 0));
 }
@@ -2074,7 +2094,7 @@ const firstUseTips = { diplomacy: 'Откройте соседа, чтобы у�
   pantheon: 'Выберите бога, чтобы узнать условия ритуала и проверить свободное место для благословения.' };
 let firstUseKey;
 function renderFirstUse() {
-  if (landing || trainingLesson) return;
+  if (solo || landing || trainingLesson) return;
   const tip = view === 'diplomacy' && (!sharedSnapshot?.north || northPage) ? null : firstUseTips[view];
   firstUseKey = tip && sessionKey() + '.guide.' + view;
   let seen = false;
@@ -2094,7 +2114,8 @@ function updateClock() {
   const now = clockNow();
   for (const eta of document.querySelectorAll('[data-eta]')) {
     const ms = Number(eta.dataset.eta) - now;
-    eta.textContent = eta.hasAttribute('data-north-clock') ? northUI.countdown(ms) : duration(ms);
+    if (solo && eta.closest('.north-time')) eta.nextSibling?.remove();
+    eta.textContent = !solo && eta.hasAttribute('data-north-clock') ? northUI.countdown(ms) : duration(ms);
   }
   for (const button of document.querySelectorAll('[data-north][data-until]')) {
     if (Number(button.dataset.until) <= now) {
@@ -2137,7 +2158,9 @@ if (landing) $('landing-boost').onclick = () => {
   render();
 };
 
+let offering;
 function render() {
+  offering?.install(sharedSnapshot);
   if (boostedOrder && waitingOrder() !== boostedOrder) setWaitingSpeed();
   forecast = shared ? sharedSnapshot.forecast : resourceForecast(world, house, { detail: true });
   bookResources();
@@ -2157,13 +2180,13 @@ function render() {
   }
   const screen = Object.hasOwn(screenNames, view);
   const currentNav = { kingdom: 'kingdom-nav', commerce: 'commerce', diplomacy: 'diplomacy-nav',
-    army: 'army-nav', pantheon: 'pantheon', development: 'development' }[view] ?? 'map-nav';
-  if (screen) scene.dataset.screen = view;
+    army: 'army-nav', tribute:'pantheon', pantheon: 'pantheon', development: 'development' }[view] ?? 'map-nav';
+  if (screen && view !== 'tribute') scene.dataset.screen = view;
   else { delete scene.dataset.screen; mapView = view; }
-  $('map-zone').inert = screen;
+  $('map-zone').inert = screen && view !== 'tribute';
   developmentWorkspace.hidden = !isDevelopment();
   desk.hidden = isDevelopment() || !screen && desk.hidden;
-  desk.dataset.format = screen ? 'wide' : view === 'city' && world.cities[selected]?.house === actor && !material && !ritualTarget ?
+  desk.dataset.format = view === 'tribute' ? 'expanded' : screen ? 'wide' : view === 'city' && world.cities[selected]?.house === actor && !material && !ritualTarget ?
     'expanded' : 'context';
   desk.setAttribute('aria-label', screenNames[view] ?? 'Выбранный объект');
   const workspaceHeading = $('workspace-heading');
@@ -2202,6 +2225,7 @@ function render() {
   panel.classList.toggle('has-north-site', view === 'land' && northSites.has(selected));
   if (!isDevelopment()) panel.innerHTML = selectionCard();
   if ($('unit-detail') && detail) showUnitDetails(true);
+  if (solo && current?.dataset.give && current.id) $(current.id)?.focus({ preventScroll:true });
   if (focused.length) {
     const next = [...panel.querySelectorAll('button:not(:disabled)')].find((item) =>
       focused.every(([key, value]) => item.dataset[key] === value));
@@ -2209,6 +2233,7 @@ function render() {
   }
   if (isDevelopment()) renderDevelopment();
   else renderWorkspaceAction(panel, $('desk-action'), workspacePrimaryActions[view]);
+  offering?.show(view === 'tribute');
   renderPractice();
   updateClock();
   drawMap();
@@ -2286,6 +2311,7 @@ function focusLanding({ k, locate, object, id, tab, building, knowledge, materia
 }
 
 function renderPractice() {
+  if (solo) return;
   if (landing) {
     landing.render({
       canBoost: Boolean(waitingOrder()), boosting: Boolean(boostedOrder),
@@ -2449,6 +2475,7 @@ async function handleNorth(button) {
 $('selection').onclick = async ({ target }) => {
   const button = target.closest('button');
   if (!button || (button.form && button.type === 'submit')) return;
+  if (solo && button.dataset.solo) return offering.act(button.dataset.solo);
   if (button.dataset.north) return handleNorth(button);
   const { action, cityTab: tab, view: object, order: type, kind, job, delta,
     market: marketAction, commerceTab: tradeTab, kingdomTab: councilTab, resourceDetail, ritual, locate,
@@ -2566,6 +2593,7 @@ $('selection').onclick = async ({ target }) => {
   if (nextArmy || nextDiplomacy || nextPantheon || god) {
     if (nextArmy) armyTab = nextArmy;
     if (nextDiplomacy) diplomacyTab = nextDiplomacy;
+    if (solo && nextPantheon === 'tribute') return openPane('tribute');
     if (nextPantheon) pantheonTab = nextPantheon;
     if (god) chosenGod = god;
     announce();
@@ -2758,12 +2786,17 @@ function closeExtraNavigation() {
   $('more-nav').setAttribute('aria-expanded', 'false');
 }
 
+let tributeOrigin;
 function openPane(next, tab, north) {
   if (!chart) return;
   const from = captureNavigation();
   material = null;
   clearTargeting();
   view = next;
+  if (next === 'tribute' && from !== 'tribute') {
+    tributeOrigin = { hidden:desk.hidden, size:desk.dataset.size, opener:document.activeElement };
+    if (mobileScreen.matches) setDeskSize('half');
+  }
   northPage = north;
   northPreview = undefined;
   if (next === 'commerce' && tab) commerceTab = tab;
@@ -2798,7 +2831,12 @@ function returnToMap(opener = $('map-nav')) {
   clearTargeting();
   closeExtraNavigation();
   desk.hidden = false;
-  if (matchMedia('(max-width: 700px)').matches && desk.dataset.size === 'full') setDeskSize('half');
+  if (from === 'tribute' && tributeOrigin) {
+    setDeskSize(tributeOrigin.size);
+    desk.hidden = tributeOrigin.hidden;
+    opener = tributeOrigin.opener?.isConnected && tributeOrigin.opener !== document.body ? tributeOrigin.opener : $('open-offering');
+    tributeOrigin = undefined;
+  } else if (matchMedia('(max-width: 700px)').matches && desk.dataset.size === 'full') setDeskSize('half');
   announce(lost ? 'Прежний объект больше недоступен. Камера возвращена на прежнее место.' : '');
   render();
   if (opener?.isConnected && opener !== document.body && opener.getClientRects().length) opener.focus({ preventScroll: true });
@@ -2940,6 +2978,11 @@ $('close-desk').onclick = () => {
   rememberSession();
 };
 document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && view === 'tribute' && !document.querySelector('dialog[open]') && !event.defaultPrevented) {
+    event.preventDefault();
+    if (!offering.back()) returnToMap($('open-offering'));
+    return;
+  }
   if (!chart || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target.closest('input, select, textarea, [contenteditable]') ||
       document.querySelector('dialog[open]')) return;
   const item = shortcuts[event.code];
@@ -2998,10 +3041,10 @@ function openJournal(onlyNew = false) {
     else recent.set(key, { ...event, count: 1 });
   }
   const shortage = provisionsShortage()
-    ? '<li><strong>Требует внимания</strong> · запасов провизии меньше чем на четыре игровых часа.</li>' : '';
+    ? '<li><strong>Требует внимания</strong> · запасов провизии меньше чем на ' + (solo ? 'четыре хода' : 'четыре игровых часа') + '.</li>' : '';
   $('journal-title').textContent = onlyNew ? 'С прошлого визита' : 'События королевства';
   $('event-list').innerHTML = shortage + northUI.journal(sharedSnapshot?.north, clockNow()) + [...recent.values()].map((item) =>
-    `<li>${item.id > unreadAfter ? '<span class="journal-new">Новое</span> · ' : ''}Час ${item.tick + 1} ·
+    `<li>${item.id > unreadAfter ? '<span class="journal-new">Новое</span> · ' : ''}${solo ? soloUI.turnDate(Math.max(1,item.tick)*HOUR) : 'Час ' + (item.tick + 1)} ·
     ${esc(item.text)}${item.count > 1 ? ' · ×' + item.count : ''} ${eventLink(item)}</li>`).join('');
   lastReadEvent = house.events[0]?.id;
   rememberSession();
@@ -3070,6 +3113,7 @@ function runTrainingClock() {
 }
 
 if (chart) {
+  if (solo) offering = soloUI.mountSolo({ icon, open: () => openPane('tribute'), send:(kind,command) => order(command,kind), render });
   const map = $('map');
   map.addEventListener('pointermove', (event) => {
     if (!marching || marchTarget !== null || event.pointerType !== 'mouse' || chart.pointers.size) return;
@@ -3090,7 +3134,7 @@ if (chart) {
     attackTargets, targeting: Boolean(marching || attacking || expedition) }));
   if (matchMedia('(max-width: 700px)').matches)
     setDeskSize(deskSizes.includes(savedSession.deskSize) ? savedSession.deskSize : device.density === 'expanded' ? 'half' : 'compact');
-  desk.hidden = Boolean(savedSession.deskHidden);
+  desk.hidden = Boolean(savedSession.deskHidden ?? (solo && !Object.hasOwn(screenNames,view)));
   if (savedSession.knowledge) chooseKnowledge(knowledgeView, savedSession.knowledge);
   window.addEventListener('popstate', ({ state }) => restoreNavigation(state?.asgard));
   deviceChanges.addEventListener('change', ({ detail }) => {
@@ -3100,7 +3144,7 @@ if (chart) {
     if (matchMedia('(max-width: 700px)').matches) setDeskSize(device.density === 'expanded' ? 'half' : 'compact');
     render();
   });
-  if (client) fetch('/api/lobby-account/settings', { credentials: 'same-origin', cache: 'no-store' }).then(async (reply) => {
+  if (client && !solo) fetch('/api/lobby-account/settings', { credentials: 'same-origin', cache: 'no-store' }).then(async (reply) => {
     if (!reply.ok) return;
     const preferences = await reply.json();
     accountPreferences(preferences);
@@ -3111,8 +3155,8 @@ if (chart) {
   if (shared) {
     const scope = '?world=' + encodeURIComponent(worldId);
     $('lobby-management').href = '/lobby#realm/overview' + scope;
-    $('lobby-management').hidden = false;
-    $('open-encyclopedia').href = '/lobby#guide/encyclopedia' + scope;
+    $('lobby-management').hidden = solo;
+    if (!solo) $('open-encyclopedia').href = '/lobby#guide/encyclopedia' + scope;
     $('north-help').hidden = !sharedSnapshot.north;
   } else {
     setInterval(runTrainingClock, 1000);
@@ -3185,5 +3229,5 @@ if (client && chart) {
   document.addEventListener('visibilitychange', resume);
   $('selection').addEventListener('focusout', () => setTimeout(resume, 0));
   developmentWorkspace.addEventListener('focusout', () => setTimeout(resume, 0));
-  setInterval(updateClock, 1000);
+  if (!solo) setInterval(updateClock, 1000);
 }

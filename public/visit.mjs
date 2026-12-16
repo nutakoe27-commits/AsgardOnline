@@ -4,6 +4,7 @@ if (/^https?:$/.test(location.protocol) && !document.documentElement.hasAttribut
   const query = new URLSearchParams(location.search);
   // The shared map reports its world only after the server accepts the session.
   function initialArea() {
+    if (location.pathname === '/kingdom' && query.get('solo') === '1') return null;
     if (location.pathname === '/kingdom') return query.get('mode') === 'shared' ? null : 'training';
     if (query.has('training')) return 'training';
     if (location.pathname === '/play') return query.get('world') || 'classic';
@@ -40,6 +41,9 @@ if (/^https?:$/.test(location.protocol) && !document.documentElement.hasAttribut
   }
   document.addEventListener('asgard-visit', (event) => {
     area = event.detail;
+    if(location.pathname==='/kingdom' && area && area!=='hall' && area!=='training'){
+      try{ localStorage.setItem('asgard.lastMode',area==='solo'?'solo':'shared'); }catch{}
+    }
     if (pending) changed = true;
     else beat();
   });

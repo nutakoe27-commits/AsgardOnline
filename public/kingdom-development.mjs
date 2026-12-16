@@ -54,7 +54,7 @@ export function titleLadder(house, promote, wanted) {
       '<p class="development-note">Сначала получите титул «' + next.label + '».</p>' : '') + '</section></div></div>';
 }
 
-export function traditionChoices(house, enact) {
+export function traditionChoices(house, enact, solo = false) {
   const chosen = progressOf(house).traditions;
   const influence = house.accounts.influence;
   return '<div class="tradition-groups">' + Object.entries(traditionGroups).map(([slot, label]) => {
@@ -63,7 +63,7 @@ export function traditionChoices(house, enact) {
       '<div class="tradition-options">' + alternatives.map(([key, item]) => {
         const active = chosen[slot] === key;
         const status = traditionStatus(house, key);
-        const [benefit, tradeoff] = item.effect.split(key === 'runes' ? ' за ' : '. ');
+        const [benefit, tradeoff] = (solo ? item.effect.replace('в игровой час','за ход') : item.effect).split(key === 'runes' ? ' за ' : '. ');
         const effect = '<ul class="tradition-effects"><li><b aria-label="Преимущество">+</b><span>' +
           esc(benefit.replace(/\.$/, '')) + '</span></li>' + (tradeoff ? '<li><b aria-label="Компромисс">−</b><span>' +
           esc((key === 'runes' ? 'Расход · ' : '') + tradeoff.replace(/\.$/, '')) + '</span></li>' : '') + '</ul>';
@@ -85,7 +85,7 @@ function targets(label, field, choices, current) {
       esc(name) + '</option>').join('') + '</select></label>';
 }
 
-export function heroCollection(house, { selected, cities = [], units = [], order, enabled = true }) {
+export function heroCollection(house, { solo = false, selected, cities = [], units = [], order, enabled = true }) {
   const heroes = house.heroes ?? {};
   const candidates = heroCandidates(house);
   const candidate = candidates.find(({ specialty }) => specialty === selected) ?? candidates[0];
@@ -127,16 +127,16 @@ export function heroCollection(house, { selected, cities = [], units = [], order
   return '<div class="clan-section"><p class="development-note">Герои клана · ' + Object.keys(heroes).length + ' / ' +
     heroRecruitment.limit + '</p><div class="clan-detail-layout">' + roster +
     '<section class="clan-detail" data-hero-detail tabindex="-1" aria-label="Сведения о герое"><header>' +
-    emblem('units', heroArt[specialty]) + '<h3>' + esc(name) + '</h3></header><p>' + esc(ability) + '</p>' +
+    emblem('units', heroArt[specialty]) + '<h3>' + esc(name) + '</h3></header><p>' + esc(solo ? ability.replace('каждый игровой час','каждый ход') : ability) + '</p>' +
     action + '</section></div></div>';
 }
 
-export function sagaTimeline(house, locate = () => '') {
+export function sagaTimeline(house, locate = () => '', when = tick => 'Игровой час ' + value(tick + 1)) {
   const deeds = [...(progressOf(house).deeds ?? [])].sort((a, b) => a.tick - b.tick);
   if (!deeds.length) return '<p class="development-note">Здесь появятся достижения вашего клана.</p>';
   return '<ol class="clan-timeline" aria-label="События саги">' + deeds.map((item) => {
     const wellKnown = valid(item.k) && (item.canLocate ?? Boolean(house.seen?.[item.k]));
-    return '<li><header><small>Игровой час ' + value(item.tick + 1) + '</small>' +
+    return '<li><header><small>' + esc(when(item.tick)) + '</small>' +
       (item.glory ? '<strong>+' + value(item.glory) + ' славы</strong>' : '') + '</header>' +
       '<p>' + esc(item.text) + '</p>' + (wellKnown ? locate(item) : '') + '</li>';
   }).join('') + '</ol>';

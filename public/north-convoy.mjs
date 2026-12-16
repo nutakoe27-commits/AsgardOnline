@@ -1,3 +1,4 @@
+import { finalTick } from './kingdom-season.mjs';
 // Public caravans are physical consignments. Only the current tile can be
 // observed, and no movement, ambush, or payout needs a connected client.
 import { distance, hash } from './league-map.mjs';
@@ -14,7 +15,7 @@ export const convoyRules = {
 };
 const free = (w, c) => c && !c.lord && !c.subject && live(w, c);
 const moving = (w, k) => !w.roads?.[k]?.bridge && river(k, w.seed, w.rules) ? 3 : 2;
-const closing = w => w.ticksPerSeason * 4 * rate;
+const closing = w => w.solo ? Number.MAX_SAFE_INTEGER : finalTick(w) * rate;
 
 function route(w, source, guide, destination) {
   const options = { limit: 26, blocked: k => Boolean(w.cities[k]) };

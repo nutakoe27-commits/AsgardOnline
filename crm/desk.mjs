@@ -16,6 +16,7 @@ const places = {
   classic: 'Мидгард',
   swift: 'Биврёст',
   training: 'Обучение',
+  solo: 'Одиночная игра',
   archive: 'Летописи',
 };
 const variant = (f) => f.min === 0 && f.max === 1;
@@ -227,6 +228,58 @@ function tutorialTime(ms) {
 }
 const share = (n,total) => total ? (100*n/total).toLocaleString('ru-RU',{maximumFractionDigits:1})+' %' : '—';
 const audienceName = run => run.guest ? 'Гость' : 'С аккаунтом';
+
+let soloPage=0, soloFilter='all';
+const soloPhases={playing:'В игре',due:'Расчёт',deferred:'Отсрочка',rescue:'Спасение',last:'Последний срок',
+  milestone:'После Рагнарёка',lost:'Поражение',won:'Победа',replaced:'Заменена'};
+const fate={verdandi:'Верданди',urd:'Урд',skuld:'Скульд'};
+const soloActions={new:'Высадка',order:'Приказы',turn:'Ходы',tribute:'Решения о дани',pay:'Взнос',
+  thread:'Нить',refuse:'Принять последствия',win:'Завершить победой',continue:'Продолжить'};
+const soloResults={paid:'Выплачено',refused:'Кара',rescued:'Спасение',pardoned:'Милость',lost:'Недостача',declined:'Отказ'};
+const tributeMaterials={timber:'древесины',iron:'железа',silver:'серебра',stone:'камня',provisions:'провизии'};
+const contributions=amounts=>Object.entries(amounts||{}).map(([k,n])=>num(n)+' '+escape(tributeMaterials[k])).join(', ')||'—';
+function tributeDesk(d) {
+  if(d.run){
+    const r=d.run;
+    header(r.name,'Одиночная игра · '+soloPhases[r.phase],'<a class="button-link" href="#solo">Все партии</a>');
+    $('view').innerHTML='<div class="metrics">'+metric('Начало',date(r.started),r.player||'Гость')+
+      metric('Год '+r.year,'Ход '+r.turn+' / 12','Ключ карты · '+r.seed)+metric('Пережито зим',r.winters,'Слава · '+r.glory)+
+      metric('Гнев',r.anger+' / 100','Остались нити · '+(r.threads.map(k=>fate[k]).join(', ')||'нет'))+'</div>'+
+      box('Дань · '+escape(r.bill.god)+' · год '+r.bill.year,table(['Цель','Внесено','Остаток','Недостача','Материалы','До срока'],
+        [[escape(r.bill.target),escape(r.bill.paid),escape(r.bill.remaining),escape(r.shortage),contributions(r.bill.spent),num(r.remainingTurns)]]))+
+      (r.bill.damage && !r.saga.some(b=>b.year===r.bill.year)?
+      box('Повреждён аванпост',escape(r.bill.damage.label)+' · '+num(r.bill.damage.k)):'')+
+    box('Состояние на '+date(r.updated),table(['Поселения','Жители','Дружины','Аванпосты','Редакция','Баланс'],
+        [[r.settlements,r.population,r.companies,r.outposts,num(r.revision),num(r.balance)]])+
+        '<p>'+d.operations.map(o=>soloActions[o.action]+' · '+num(o.n)).join(' &nbsp; ')+'</p>')+
+      box('Зимы',r.saga.length ? table(['Год','Бог','Цель → итог','Зачтено','Гнев','Нить','Исход','Ущерб'],
+        r.saga.reverse().map(b=>[b.year+(b.ragnarok?' · Рагнарёк':''),escape(b.god),escape(b.original+' → '+b.target),
+          escape(b.paid),b.anger,fate[b.thread]||'—',soloResults[b.result]+(b.result==='lost'?' · '+escape(b.shortage):''),
+          b.damage?escape(b.damage.label)+' · '+b.damage.k:'—'])):empty('Первый расчёт ещё впереди.'))+
+      box('Журнал дани',(d.payments.length?table(['Когда','Редакция','Год','Решение','Материалы'],
+        d.payments.map(p=>[date(p.at),num(p.revision),num(p.year),fate[p.thread]||soloActions[p.action],contributions(p.amounts)])):
+        empty('Пока нет решений.'))+pager(soloPage,d.more,'solo-page'));
+    return;
+  }
+  const select=(id,label,options,value)=>'<label>'+label+'<select id="'+id+'">'+options.map(([k,n])=>
+    '<option value="'+k+'"'+(value===k?' selected':'')+'>'+n+'</option>').join('')+'</select></label>';
+  header('Одиночная игра','Дань богам · '+date(d.now),select('days','Старт за период',[1,7,30,90].map(n=>[n,n+' сут.']),days)+
+    select('solo-filter','Список',[['all','Все'],['active','В процессе'],['won','Победа'],['lost','Поражение'],['replaced','Заменена']],soloFilter));
+  const m=d.totals,a=d.actions;
+  $('view').innerHTML='<div class="metrics">'+'<div class="metric"><span>Онлайн сейчас</span><strong>'+
+    onlineValue('solo',d.online,'browsers')+'</strong><small>С аккаунтом · '+onlineValue('solo',d.online)+'</small></div>'+
+    metric('Начато партий',num(m.runs),'Браузеров · '+num(m.browsers)+' · Гостевых партий · '+num(m.runs-m.registered))+
+    metric('В процессе',num(m.runs-m.lost-m.won-m.replaced),'Ждут решения · '+num(m.pending))+
+    metric('Пережито Рагнарёков',num(m.ragnaroks),'Рекорд зим · '+num(m.longest))+'</div>'+
+    box('Итоги всех партий, начатых за период',table(['Победы','Поражения','Заменены','Ходы','Приказы','Взносы','Отказы','Ущерб','Спасения'],
+      [[m.won,m.lost,m.replaced,a.turn||0,a.order||0,a.pay||0,a.refuse||0,m.damaged,m.rescued].map(num)])+
+      '<p>Потрачено нитей &nbsp; '+Object.entries(fate).map(([k,v])=>v+' · '+num(a[k]||0)).join(' &nbsp; ')+'</p>')+
+    box('Партии по последнему действию',(d.rows.length?table(['Столица','При старте','Состояние','Год · ход','Зимы','Гнев','Дань','Обновление'],
+      d.rows.map(r=>['<a href="#solo/'+escape(r.game)+'">'+escape(r.name)+'</a>',escape(r.player||'Гость'),soloPhases[r.phase],
+        r.year+' · '+r.turn,r.winters,r.anger,escape(r.bill.god+' · '+r.bill.paid+' / '+r.bill.target),date(r.updated)])):
+      empty('За период нет подходящих партий.'))+pager(soloPage,d.more,'solo-page'));
+}
+
 
 function tutorialReport(d) {
   const filter = (id,label,options,selected) => '<label>'+label+'<select id="'+id+'">'+
@@ -814,7 +867,7 @@ async function render({ reset = false, message = '' } = {}) {
   const route =
     section === 'world' && id
       ? 'world'
-      : ['worlds', 'tutorial', 'audit', 'access', 'releases', 'launch','users','user','archive','result'].includes(section)
+      : ['worlds', 'solo', 'tutorial', 'audit', 'access', 'releases', 'launch','users','user','archive','result'].includes(section)
         ? section
         : 'overview';
   const first = reset || (route === 'world' && id !== worldId);
@@ -843,7 +896,7 @@ async function render({ reset = false, message = '' } = {}) {
         world: 'Мир',
         worlds: 'Миры и матчи',
         users:'Игроки',user:'Профиль игрока',archive:'Архив лиг',result:'Итоги сезона',launch: 'Новый сервер',
-        overview: 'Обзор', tutorial:'Прохождение обучения',
+        overview: 'Обзор', solo:'Одиночная игра', tutorial:'Прохождение обучения',
         audit: 'Журнал изменений',
         releases: 'Версии',
         access: accessTitle(),
@@ -865,6 +918,12 @@ async function render({ reset = false, message = '' } = {}) {
     } else if (route === 'worlds') {
       const [data, rooms] = await Promise.all([api('overview?days=1'), api('rooms?page=' + roomPage)]);
       draw = () => worlds(data, rooms);
+    } else if (route==='solo') {
+      if (first) soloPage=0;
+      const q=new URLSearchParams({days,page:soloPage,phase:soloFilter});
+      if(id)q.set('id',id);
+      const data=await api('solo?'+q);
+      draw=()=>tributeDesk(data);
     } else if (route==='tutorial') {
       const q = id ? new URLSearchParams({id}) : new URLSearchParams({days,audience:tutorialAudience,page:tutorialPage});
       const data = await api('tutorial?'+q);
@@ -1011,6 +1070,9 @@ document.addEventListener('click', (e) => {
       objectPage = Number(val);
       item = null;
       break;
+    case 'solo-page':
+      soloPage = Number(val);
+      break;
     case 'tutorial-page':
       tutorialPage = Number(val);
       break;
@@ -1032,9 +1094,10 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'days') {
-    days = +e.target.value; tutorialPage=0;
+    days = +e.target.value; tutorialPage=0; soloPage=0;
     render();
   }
+  if (e.target.id === 'solo-filter') { soloFilter=e.target.value; soloPage=0; render(); }
   if (e.target.id === 'tutorial-audience') { tutorialAudience=e.target.value; tutorialPage=0; render(); }
   if (e.target.name === 'field') fieldChanged();
 });

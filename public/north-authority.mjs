@@ -1,3 +1,4 @@
+import { finalTick } from './kingdom-season.mjs';
 // Relations are directed. A trade contract, a right of passage and a political
 // treaty can coexist. Only human -> independent AI edges are legal here.
 import { allowed, deed, due, live, pay, shift, tell } from './north-core.mjs';
@@ -111,7 +112,7 @@ export function diplomacyView(x,c,l,v) {
     deed(w,h,'alliance','Дипломат · первый оборонительный союз.',c.k,16);
   });
   const denied=locks || l.truce>w.tick && 'Дождитесь окончания перемирия после освобождения.' || protectedElsewhere(w,h,c) && 'Нужно свободное независимое поселение.' ||
-    w.tick+r.dailyDuty>=w.ticksPerSeason*4 && 'До конца сезона меньше суток.';
+    w.tick+r.dailyDuty>=finalTick(w) && 'До конца сезона меньше суток.';
   add('vassal','Предложить вассалитет',{terms:'До '+r.tribute+' серебра в сутки, максимум '+r.tributeDays+' выплат.',
     cost:'10 влияния',disabled:denied || !ally && 'Нужно отношение от +61 и доверие от 50.' ||
       h.accounts.influence<10 && 'Накопите 10 влияния в столице.'},()=>{

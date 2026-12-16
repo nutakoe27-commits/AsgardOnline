@@ -1,3 +1,4 @@
+import { finalTick } from './kingdom-season.mjs';
 // Public worlds only. Quantities in hours unless the name contains Pulse.
 // Every region, contract and price book is checkpointed with its season.
 import { createHash } from 'node:crypto';
@@ -16,7 +17,7 @@ export const book = {
   terms: { coins: 20, safe: 30, mine: 60, vassal: 90 }, discovery: 5, glory: 10,
 };
 export const clip = (value, min = 0, max = 100) => Math.min(max, Math.max(min, Math.round(value))) + 0;
-export const due = (w, hours) => Math.min(w.ticksPerSeason * 4, w.tick + hours);
+export const due = (w, hours) => Math.min(finalTick(w), w.tick + hours);
 export const age = (w, p) => (w.pulse - p.joinedPulse) / rate;
 export const hours = (w, tick) => Math.max(0, tick - w.tick);
 export const near = (x, k, reach = 1) => x.units.filter(u => u.people && u.supply > 0 && distance(u.k, k) <= reach);
