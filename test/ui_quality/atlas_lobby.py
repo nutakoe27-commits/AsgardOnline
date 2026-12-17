@@ -57,6 +57,24 @@ def tour(args, context, origin, width, engine):
     print(engine, width, 'guest', flush=True)
     go('continue')
     photo('00-01')
+    if not args.baseline:
+        paused = page.get_by_role('button', name='Сетевая игра', exact=True)
+        expect(paused).to_be_disabled()
+        expect(paused).to_have_accessible_description('На паузе')
+        expect(surface.locator('a[href^="#worlds/"]')).to_have_count(0)
+        before = page.url
+        box = paused.bounding_box()
+        (page.touchscreen.tap if mobile else page.mouse.click)(
+            box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+        assert page.url == before
+        page.locator('.north-rail [href="#solo"]').focus()
+        paused.evaluate('node => node.focus()')
+        expect(page.locator('.north-rail [href="#solo"]')).to_be_focused()
+        page.keyboard.press('Tab')
+        expect(paused).not_to_be_focused()
+        # macOS WebKit can skip all links unless full keyboard access is enabled.
+        if engine == 'chromium':
+            expect(page.locator('.north-rail [href="#book/lessons"]')).to_be_focused()
     activate(page.locator('.north-rail [href="#solo"]'))
     page.locator('[name=seed]').fill('571')
     photo('00-02')
@@ -92,6 +110,9 @@ def tour(args, context, origin, width, engine):
     page.evaluate("localStorage.setItem('asgard.lastMode','shared')")
     page.reload()
     expect(surface).to_contain_text('Продолжить игру')
+    if not args.baseline:
+        expect(surface.locator('.gate-start')).to_have_attribute('href', '/kingdom?solo=1')
+        expect(surface.locator('.north-rail button')).to_be_disabled()
     photo('20-4')
     activate(page.locator('#profile-menu summary'))
     photo('20-5')

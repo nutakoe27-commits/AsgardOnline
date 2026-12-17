@@ -158,7 +158,7 @@ function header(context) {
   document.documentElement.toggleAttribute('data-home', id === 'continue' && tab !== 'events');
   document.documentElement.toggleAttribute('data-gate', id==='solo'||(id==='continue'&&tab!=='events'));
   document.documentElement.toggleAttribute('data-rail', id==='solo'||(id==='continue'&&tab!=='events'&&
-    ((!catalogue.resume?.player && !catalogue.lastSaga) || Boolean(context.save?.summary && !context.network))));
+    ((!catalogue.resume?.player && !catalogue.lastSaga) || Boolean(context.save?.summary))));
   document.documentElement.dataset.scope = isRealm ? 'realm' : 'lobby';
   document.title = page.title + ' · Асгард Онлайн';
   navigation(context);
@@ -259,7 +259,6 @@ async function view({ refresh = false, focus = false, quiet = false, restore = f
     if (route.id==='solo' || (route.id==='continue' && route.tab!=='events')) {
       try { context.save=await api('/api/solo?summary=1'); }
       catch(error){ if(route.id==='solo') throw error; }
-      try {context.network=catalogue.resume?.player && localStorage.getItem('asgard.lastMode')==='shared';}catch{}
     }
     if (['continue','book','guide'].includes(route.id)) context.landing = await loadLanding(catalogue);
     if (ticket !== pendingRoute) return;
@@ -286,7 +285,7 @@ async function view({ refresh = false, focus = false, quiet = false, restore = f
         previous.className = 'soft';
         previous.href = guideUrl;
         previous.textContent = 'Продолжить прежнее обучение в Северном атласе';
-        const host = $('surface').querySelector('.byways, .chores, .next-saga, .hearth');
+        const host = $('surface').querySelector('.byways, .chores, .next-saga, .hearth') ?? $('surface').querySelector('.gate-body');
         host?.append(previous);
       }
       document.title = ($('page-title')?.textContent.trim() || 'Лобби') + ' · Асгард Онлайн';

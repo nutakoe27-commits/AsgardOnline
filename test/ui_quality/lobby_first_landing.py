@@ -60,9 +60,12 @@ def check(browser, args, w, h):
             hall('Продолжить обучение')
             photo('resume')
             press(surface.locator('[data-skip-course]'))
-            hall('Выбрать мир')
+            hall('К одиночной игре')
             photo('offer')
             press(surface.locator('.primary'))
+            expect(surface.locator('.gate-new')).to_be_visible()
+            # Existing network links and player saves remain valid.
+            p.goto(server + '/#worlds/world-kingdom-midgard')
             expect(surface).to_contain_text('Условия высадки')
             press(surface.locator('a.primary'))
             press(surface.get_by_role('link', name='Создать аккаунт'))

@@ -4,7 +4,7 @@ import {sign} from './lobby-ink.mjs';
 const game='/kingdom?solo=1';
 const dative={freyr:'Фрейру',odin:'Одину',freyja:'Фрейе',njord:'Ньёрду',thor:'Тору',loki:'Локи'};
 const menu=[
-  ['continue','Главная','house'], ['solo','Одиночная игра','map'], ['worlds/open','Сетевая игра','realm'],
+  ['continue','Главная','house'], ['solo','Одиночная игра','map'], [null,'Сетевая игра','realm'],
   ['book/lessons','Тренировка','army'], ['solo/sagas','Саги','book'], ['settings','Настройки','settings']
 ];
 const links=[
@@ -26,7 +26,10 @@ function obligation(s){
 }
 function frame(active,body) {
   return `<div class="north-gate"><nav class="north-rail" aria-label="Главное меню">
-    ${menu.map(([id,name,icon])=>`<a href="#${id}"${active===id?' aria-current="page"':''}>${sign(icon)}<span>${name}</span></a>`).join('')}
+    ${menu.map(([id,name,icon])=>id
+      ? `<a href="#${id}"${active===id?' aria-current="page"':''}>${sign(icon)}<span>${name}</span></a>`
+      : `<button type="button" disabled aria-label="${name}" aria-describedby="network-status">${sign(icon)}<span>${name}<small id="network-status">На паузе</small></span></button>`
+    ).join('')}
     </nav><div class="gate-body">${body}</div></div>`;
 }
 const landscape=`<div class="gate-land" aria-hidden="true">
@@ -54,10 +57,19 @@ function current(s,solo=false){
 
 export function gateHome(context,original) {
   const save=context.save?.summary;
-  if(save && !context.network)return frame('continue',current(save));
+  if(save)return frame('continue',current(save));
   if(context.catalogue.resume?.player || context.catalogue.lastSaga)return original +
     '<div class="network-modes"><a href="#solo">'+sign('map')+'Одиночная игра</a><a href="#solo/sagas">'+sign('book')+'Саги</a></div>';
-  if(context.landing.status!=='not_started'||context.landing.legacy)return frame('continue',original);
+  if(context.landing.status==='in_progress')return frame('continue',original);
+  if(context.landing.status!=='not_started'||context.landing.legacy){
+    const finished=context.landing.status==='completed';
+    return frame('continue',`<section class="gate-hero gate-welcome">
+      <div>${title('Одиночная игра','Дань богам')}
+        <p>Основывайте поселения, отправляйте разведчиков и готовьте дань к каждой зиме. Время идёт только по вашему приказу.</p>
+        <a class="button primary gate-start" href="#solo">${sign('play')}К одиночной игре</a>
+        <a class="gate-bill" href="/kingdom?course=landing${finished?'&amp;restart=1':''}">${sign('book')}${finished?'Повторить обучение':'К обучению'}</a>
+      </div>${landscape}</section>`);
+  }
   return frame('continue',`<section class="gate-hero gate-welcome">
     <div>${title('Асгард Онлайн','Первая высадка')}
       <p>Основывайте поселения, открывайте земли и ведите свой клан через северные зимы.</p>
@@ -66,7 +78,6 @@ export function gateHome(context,original) {
     </div>${landscape}</section>
     <section class="gate-links"><h2>${sign('map')}Выберите свой путь</h2>
       <div class="gate-modes byways"><a href="#solo">${sign('house')}Дань богам · Одиночная игра${sign('chevron')}</a>
-        <a href="#worlds/open">${sign('realm')}Выбрать мир${sign('chevron')}</a>
         <button type="button" data-skip-course>Пропустить обучение</button></div></section>`);
 }
 

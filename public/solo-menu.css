@@ -19,7 +19,7 @@
   border-bottom:1px solid var(--trim);
   font:bold clamp(1rem,1.32vw,1.28rem)/1.2 var(--rubric);
 }
-.north-rail a, .gate-links a, .gate-bill {
+.north-rail > *, .gate-links a, .gate-bill {
   display:flex;
   align-items:center;
   justify-content:center;
@@ -27,12 +27,17 @@
   text-decoration:none;
   color:var(--ink);
 }
-.north-rail a {
+.north-rail > * {
   gap:.62em;
   border-bottom:4px solid transparent;
   text-align:center;
   padding:.6em .81em;
 }
+.north-rail button:disabled {
+  border:0;border-bottom:4px solid transparent;border-radius:0;
+  color:#655e52;background:transparent;font:inherit;cursor:not-allowed;
+}
+.north-rail button small {display:block;margin-top:.15em;font:500 .75rem/1.1 system-ui,sans-serif}
 .north-rail a[aria-current] {
   color:var(--teal);
   background:var(--atlas-current);
@@ -102,7 +107,7 @@
 .gate-history .button {margin-top:1em}
 @media(max-width:1100px){
  .gate-body{padding-inline:2.1vw .6vw}
- .north-rail a{padding-inline:.48em;gap:.45em}
+ .north-rail > *{padding-inline:.48em;gap:.45em}
  .gate-links>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
  .gate-counts div {padding-left:34%}
  .gate-counts svg.lobby-sign{left:4%;width:1.95em}
@@ -111,7 +116,7 @@
 @media(max-width:850px){
  .north-gate {max-width:630px;margin:10px auto}
  .north-rail {font-size:1rem;margin:0 auto;max-width:490px}
- .north-rail a {flex:1 1 auto;min-width:30%;flex-direction:column;gap:.3em;padding:.44em .14em;text-wrap:balance;overflow-wrap:anywhere}
+ .north-rail > * {flex:1 1 auto;min-width:30%;flex-direction:column;gap:.3em;padding:.44em .14em;text-wrap:balance;overflow-wrap:anywhere}
  .gate-body {padding:clamp(20px,7vw,38px) 3vw 0;font-size:1.04rem}
  .gate-hero {padding:.5em .2em .9em;min-height:0;}
  .gate-hero>div:first-child {max-width:100%;width:100%}

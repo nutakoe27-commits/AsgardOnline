@@ -180,8 +180,9 @@ def walkthrough(browser, origin, args):
         assert house['progress']['practice']['explored'] >= 5
         assert 'smithcraft' in house['progress']['learned']
         assert any(u['house'] == 'raven' and u['kind'] == 'levy' for u in world['companies'].values())
-        click('#landing-worlds')
-        page.wait_for_url('**/#worlds/open')
+        click('#landing-solo')
+        page.wait_for_url('**/#solo')
+        expect(page.locator('.gate-new')).to_be_visible()
         report.append({'tick': world['tick'], 'done': checkpoint['done'], 'practice': house['progress']['practice'],
                        'boosted': args.boost, 'clock': 'continuous' if args.realtime else 'accelerated', 'url': page.url,
                        'elapsed': round(time.monotonic() - began, 1)})

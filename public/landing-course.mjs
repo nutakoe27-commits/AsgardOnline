@@ -6,7 +6,7 @@ import { distance } from './league-map.mjs';
 import { loadLanding, saveLanding, resetLanding } from './landing-save.mjs';
 
 export const stages = [
-  'Карта и столица', 'Первое здание', 'Добыча железа', 'Разведка', 'Первое знание', 'Создание дружины', 'Общий мир',
+  'Карта и столица', 'Первое здание', 'Добыча железа', 'Разведка', 'Первое знание', 'Создание дружины', 'Одиночная игра',
 ];
 
 const tips = [
@@ -16,7 +16,7 @@ const tips = [
   'Для ручного приказа выберите «Движение», укажите доступный гекс на границе тумана, проверьте время в пути и отправьте отряд. Авторазведка сама ищет новые земли и останавливается при опасности. Вернуться к движущейся дружине можно стрелкой ↶ на карте.',
   'Стрелки в древе ведут от основ к зависимым знаниям. Для кузнечного дела нужны очки знаний и опыт строительства шахты. Другой путь — «Купеческое дело», оно открывает рынок. Условия и эффект указаны в описании.',
   'Освободите работников кнопкой «−» напротив занятия. Набор займёт их и потребует снаряжения. В карточке дружины сравните силу, мораль и запас снабжения. При выборе цели атаки сначала откроется прогноз сражения. Проверьте потери до подтверждения приказа.',
-  'В тренировке можно безопасно пробовать разные решения. В общем мире решение влияет и на других игроков.',
+  'В тренировке время идёт автоматически. В одиночной игре вы сами решаете, когда завершить ход.',
 ];
 
 const $ = id => document.getElementById(id);
@@ -105,7 +105,7 @@ export function landingTask(world, state, context) {
   const town = world.cities[house.capital];
   const data = world.landing;
   const step = data.step;
-  if (step === 7) return action('Узнайте, что происходит в Мидгарде, пока вас нет в игре.', 'Об общем мире', { final: true });
+  if (step === 7) return action('Узнайте, как завершать ходы и готовить дань к зиме.', 'О дани богам', { final: true });
   if (world.result) return restart('Учебный сезон завершён. Начните заново или пропустите этот этап.');
   if (!town || town.occupiedBy) return restart('Столица недоступна. Начните новую учебную партию.');
   const atTown = tab => city(tab, town.k);
@@ -359,8 +359,8 @@ export async function beginLanding() {
     leave('/#continue');
   };
   $('landing-lobby').onclick = () => leave('/#continue');
-  $('landing-finish').onclick = () => { showResult(); $('landing-worlds').focus(); };
-  $('landing-worlds').onclick = () => leave('/#worlds/open');
+  $('landing-finish').onclick = () => { showResult(); $('landing-solo').focus(); };
+  $('landing-solo').onclick = () => leave('/#solo');
   $('landing-return').onclick = () => final.close();
   window.addEventListener('asgard:landing-conflict', () => {
     conflict = true;
