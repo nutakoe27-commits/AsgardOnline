@@ -25,7 +25,8 @@ export function createScene(chart,canvas,gl,fail,present) {
   scene.add(companies.group);
   let p,current,snapshot,prior,chosen,shadow,ratio=0,quality,raf,dead=false;
   const view=()=>projection(chart);
-  const still=()=>!chart.animation || document.documentElement.dataset.asgardMotion==='reduced';
+  const still=()=>!chart.animation || document.documentElement.dataset.asgardMotion==='reduced' ||
+    chart.atmosphere?.motion?.matches;
   let lastX,lastZ,lastRequest=0;
   function stream(){
     const now=performance.now();
@@ -33,11 +34,12 @@ export function createScene(chart,canvas,gl,fail,present) {
     lastX=chart.x;lastZ=chart.y;lastRequest=now;chart.shifted();
   }
   const point=k=>view().screen(east(k),south(k),land.cell(k)?.y??0);
-  const hidden=()=>document.hidden || !chart.el.clientHeight || chart.el.parentElement.inert;
+  // Repaint once on resize behind the desk. Do not run the idle loop there.
+  const hidden=()=>document.hidden || !chart.el.clientHeight;
   function frame(now){
     if(dead || !current || hidden())return;
     const frozen=still();
-    current.animate(frozen?0:now/1000);
+    if (!chart.motionPlan?.lightweight) current.animate(frozen?0:now/1000);
     companies.animate(now,frozen);
     if(companies.moving())renderer.shadowMap.needsUpdate=true;
     renderer.render(scene,camera);
@@ -45,7 +47,7 @@ export function createScene(chart,canvas,gl,fail,present) {
   }
   function tick(now){
     raf=0;
-    if(dead || hidden() || still())return;
+    if(dead || hidden() || chart.el.parentElement.inert || still())return;
     try {
       if(!chart.frame) {
         if(companies.moving())chart.draw();
@@ -82,9 +84,11 @@ export function createScene(chart,canvas,gl,fail,present) {
       high && scale>=(quality==='high'?76:83)?'high':'medium';
     const season=chart.weather||'spring';
     const changed=land.refresh(snapshot,quality,season);
-    current=land.display(p,quality,season);
+    current=land.display(p,quality,season,chart.motion);
     const now=performance.now();
-    companies.update(current.visible,chosen,quality,season,now,still());
+    const wasMoving=companies.moving();
+    companies.update(current.visible,chosen,quality,season,now,still(),chart.motion,chart.solo);
+    if(wasMoving)renderer.shadowMap.needsUpdate=true;
     const extent=Math.max(5,Math.ceil(Math.max(spanX,spanZ)*1.5)+2);
     const cx=Math.round(x),cz=Math.round(z),enabled=quality==='high';
     const nextShadow=[cx,cz,extent,enabled,compact.matches].join('/');

@@ -23,7 +23,8 @@ import {
 import { unitMark, marchTime } from './league-world.mjs';
 import { SIZE, tile, col, row, ground, freeTown, hash, startHex, distance } from './league-map.mjs';
 import { settlementSprite } from './settlement-art.mjs';
-import { paintKingdomCompany, paintKingdomTerrain } from './kingdom-cartography.mjs';
+import { paintKingdomCompany, paintKingdomTerrain, seasonalGround } from './kingdom-cartography.mjs';
+import { motionPlan, motionFrame, watchFrameBudget, withoutMarchers, paintCompletion, paintRemaining } from './atlas-motion.mjs';
 export const colors = {
   Grassland: '#d3d5a5',
   Plains: '#e3d3a7',
@@ -141,6 +142,9 @@ export class Chart {
       this.pointers.delete(e.pointerId);
       if (!this.dragged && e.currentTarget === canvas) {
         const pick = this.pickAt(...p);
+        // Hit testing uses the animated artwork, but orders always address
+        // the already committed position. Stop before dispatching the click.
+        this.stopMotion();
         if (pick.k >= 0) {
           if (guide || e.pointerType === 'touch') tappedTile = pick;
           else onPick(pick.k, pick.standard, pick.city);
@@ -206,6 +210,30 @@ export class Chart {
   shifted() {
     const k = nearest(this.x, this.y);
     if (k >= 0) this.onPan(k);
+  }
+  playMotion(effects, startedAt = performance.now()) {
+    if (!effects?.events?.length) return 0;
+    const { gameId, revision } = effects;
+    if (gameId === this.motionGame && revision <= this.motionRevision) return 0;
+    this.motionGame = gameId;
+    this.motionRevision = revision;
+    this.stopMotion();
+    if (this.motionDisabled()) return 0;
+    const plan = motionPlan(effects.events, startedAt, this.paintedWeather);
+    if (plan.duration) {
+      this.motionPlan = plan;
+      this.draw();
+    }
+    return plan.duration;
+  }
+  motionDisabled() {
+    return document.hidden || this.animation === false || this.atmosphere.motion.matches ||
+      document.documentElement.dataset.asgardMotion === 'reduced';
+  }
+  stopMotion() {
+    if (!this.motionPlan) return;
+    this.motion = this.motionPlan = undefined;
+    this.draw();
   }
   pickAt(x, y) {
     if (this.relief && this.targeting) return this.relief.pick(x,y,false);
@@ -305,7 +333,7 @@ export class Chart {
     const newSnapshot = s !== this.s;
     this.s = s;
     this.data = new Map((s.tiles || []).map((t) => [t.k, t]));
-    if (!this.relief && newSnapshot && sameWorld && !document.hidden && !this.atmosphere.motion.matches) {
+    if (!this.solo && !this.relief && newSnapshot && sameWorld && !document.hidden && !this.atmosphere.motion.matches) {
       const positions = new Map();
       for (const t of prior.values())
         if (t.v) for (const unit of t.units || []) positions.set(unit.id, t.k);
@@ -800,6 +828,15 @@ export class Chart {
       h = el.clientHeight,
       dpr = Math.min(2, devicePixelRatio || 1);
     if (!w || !h) { setEnemyInView(false); return; }
+    this.paintedWeather = this.weather;
+    if (this.motionPlan) {
+      const now = performance.now();
+      watchFrameBudget(this.motionPlan, now, w <= 700 ? 33.3 : 16.7);
+      this.motion = this.motionDisabled() ? undefined :
+        motionFrame(this.motionPlan, now, this.data, this.s?.me?.units || []);
+      if (this.motion) this.draw();
+      else this.motionPlan = undefined;
+    }
     if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) {
       el.width = Math.round(w * dpr);
       el.height = Math.round(h * dpr);
@@ -847,22 +884,23 @@ export class Chart {
       this.figures.push({ k, lead: { id }, x: drawing.x, y: drawing.y, r: drawing.r * .85 });
     };
     const particles = (kind, x, y, seed, ink) => {
-      if (x < 0 || y < 0 || x > w || y > h || z < 22) return;
+      if (this.motionPlan?.lightweight || x < 0 || y < 0 || x > w || y > h || z < 22) return;
       const period = (kind === 'breeze' ? 6 : 2.4) + (seed % 27) / 10;
       ambient.push({ kind, x, y, ink, phase: (seed % 991) / 991, period });
     };
     for (let y = Math.max(0, minY); y <= Math.min(SIZE - 1, minY + h / (z * 1.5) + 4); y++)
       for (let x = Math.max(0, minX); x <= Math.min(SIZE - 1, minX + w / (z * SQ) + 5); x++) {
         const k = tile(x, y),
-          t = this.data.get(k),
+          t = withoutMarchers(this.data.get(k), this.motion),
           g = this.preview ? ground(k, 337) : t?.g;
         if (!g) continue;
         const [sx, sy] = px(x, y),
           grain = hash(x, y, 1);
         lands.push({ x, y, k, t, g, sx, sy, grain });
         outline(a, sx, sy, z + 0.4);
-        a.fillStyle = g === 'Fog' ? '#c9c4a8' : this.kingdomAtlas && g === 'Ocean' ? '#8eb8bf'
+        const base = g === 'Fog' ? '#c9c4a8' : this.kingdomAtlas && g === 'Ocean' ? '#8eb8bf'
           : this.kingdomAtlas && g === 'Coast' ? '#a4c6c7' : colors[g] || colors.Plains;
+        a.fillStyle = this.solo && t?.v ? seasonalGround(g,base,this.weather,this.motion?.season) : base;
         a.fill();
       }
     if (this.kingdomAtlas && !flat) paintKingdomTerrain(a, lands, z);
@@ -922,7 +960,7 @@ export class Chart {
         this.art.cell(a, 'piece-bases', base, sx - SQ * r / 2, sy - r, SQ * r, 2 * r, 0);
       }
       const clearGround = t?.v && !site && !symbol && !t.units?.length;
-      if (z >= 22 && clearGround && !this.preview && !t.raider && !t.work?.road)
+      if (!this.motionPlan?.lightweight && z >= 22 && clearGround && !this.preview && !t.raider && !t.work?.road)
         habitat.set(k, { k, sx, sy, g, grain });
       if (t?.v && t.work?.road) {
         const road = new Path2D();
@@ -958,7 +996,10 @@ export class Chart {
     paintFrontier(a, borders, self, z);
     for (const { t, sx, sy, grain, symbol } of objects) {
       this.art.era = eraFor(t.owner);
+      const reveal = this.motion?.builds.get(t.k);
+      if (reveal != null) paintCompletion(a, sx, sy, z, reveal);
       if (symbol) {
+        if (reveal != null && t.work?.improvement) { a.save(); a.globalAlpha = reveal; }
         const [group, name] = symbol;
         const shared = t.v && (t.units?.length || t.raider);
         if (group === 'resources' || group === 'improvements') {
@@ -982,6 +1023,7 @@ export class Chart {
           this.art.token(a, group, name, shared ? sx - z * .40 : sx, sy - z * .06, r, '#38291c', '◆');
         }
       }
+      if (reveal != null && t.work?.improvement && symbol) a.restore();
       if (!t.v) {
         if (t.remembered) {
           const village = t.remembered.kind === 'village';
@@ -1007,7 +1049,17 @@ export class Chart {
         a.stroke();
       }
     }
-    if (this.focus >= 0 && !this.preview && !this.cityLand) {
+    const moving = this.motion?.moving;
+    const centerOf = m => [(m.x * SQ - this.x) * z + w/2, (m.z * SQ - this.y) * z + h/2];
+    if (moving?.size) {
+      paintRemaining(a, moving, k => px(col(k), row(k)), centerOf, this.unit);
+      for (const m of moving.values()) {
+        const [sx,sy] = centerOf(m);
+        if (sx < -2*z || sy < -2*z || sx > w+2*z || sy > h+2*z) continue;
+        objects.push({t:{k:m.unit.k, units:[m.unit], v:true}, sx, sy, moving:m});
+      }
+    }
+    if (this.focus >= 0 && !this.preview && !this.cityLand && !moving?.has(this.unit)) {
       const [x, y] = px(col(this.focus), row(this.focus));
       paintSelection(a, x, y, z);
     }
@@ -1035,7 +1087,7 @@ export class Chart {
       a.restore();
     }
     let enemyVisible = false;
-    for (const { t, sx, sy, grain, symbol } of objects) {
+    for (const { t, sx, sy, grain, symbol, moving:m } of objects) {
       this.art.era = eraFor(t.c?.owner ?? t.owner);
       if (!t.v) continue;
       const c = t.c,
@@ -1147,8 +1199,25 @@ export class Chart {
         ));
       }
       if (u) {
-        const x = shared ? sx + z * .38 : flat && paired ? sx - z * .24 : sx,
+        let x = shared ? sx + z * .38 : flat && paired ? sx - z * .24 : sx,
           y = flat ? sy : settled ? sy - z * .30 : sy;
+        if (m) {
+          const offset = k => {
+            const cell = this.data.get(k);
+            return cell?.c || (z >= 26 && (cell?.work?.improvement || cell?.n || cell?.marker)) ? 1 : 0;
+          };
+          const share = offset(m.from) * (1-m.progress) + offset(m.to) * m.progress;
+          x += z * .38 * share;
+          if (!flat) y -= z * .30 * (Number(!!this.data.get(m.from)?.c) * (1-m.progress) +
+            Number(!!this.data.get(m.to)?.c) * m.progress);
+          r *= 1 - .28 * share;
+          a.save();
+          a.fillStyle = '#152f3944';
+          a.beginPath();
+          a.ellipse(x, y+r*.53, r*.75, r*.24, 0, 0, 2*Math.PI);
+          a.fill();
+          a.restore();
+        }
         const standard = standards[troopSide(this.s.me, u.owner)];
         const drawn = this.kingdomAtlas && !flat ? paintKingdomCompany(a, x, y, r * 1.35,
           standard.field, u.naval, u.people) : this.art.token(

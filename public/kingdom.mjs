@@ -244,6 +244,7 @@ const chart = world ? new Chart($('map'), pick, (k) => {
 if (chart) {
   chart.showPlotYields = false;
   chart.kingdomAtlas = true;
+  chart.solo = solo;
   chart.cameraControl = device.camera;
   chart.arena = sharedSnapshot?.match;
   chart.z = Math.max(16, (matchMedia('(max-width:700px)').matches ? 31 : 35) * device.zoom / 100);
@@ -266,7 +267,7 @@ const sceneState = () => ({ view, layer, mapView, selected, selectedUnit, lastUn
   north: view === 'diplomacy' ? northPage : undefined,
   deskSize: desk.dataset.size, deskHidden: desk.hidden && !isDevelopment() });
 function rememberSession() {
-  const record = JSON.stringify({ ...sceneState(), cityTab, lastReadEvent, latestEvent: house.events[0]?.id });
+  const record = JSON.stringify({ ...sceneState(), catalog: Object.fromEntries(cityCatalogChoices), cityTab, lastReadEvent, latestEvent: house.events[0]?.id });
   if (record === lastSessionRecord) return;
   if (landing) {
     world.landing.session = JSON.parse(record);
@@ -276,10 +277,26 @@ function rememberSession() {
   try { localStorage.setItem(sessionKey(), record); lastSessionRecord = record; } catch {}
 }
 
+// WebKit may rate-limit history writes. Keep the action and the local
+// session usable, then replace the URL with the latest view once it allows it.
+let navigationRetry;
+function storeNavigation(method, state, address) {
+  clearTimeout(navigationRetry);
+  try {
+    if (method === 'replaceState' && (!address || String(address) === location.href) &&
+        JSON.stringify(history.state?.asgard) === JSON.stringify(state)) return;
+    if (location.protocol === 'file:' || !address) history[method]({asgard:state}, '');
+    else history[method]({asgard:state}, '', address);
+  } catch (error) {
+    if (error.name !== 'SecurityError') throw error;
+    if (address) navigationRetry = setTimeout(() => storeNavigation('replaceState',sceneState(),address), 1500);
+  }
+}
+
 function captureNavigation() {
   if (!chart || restoringNavigation) return;
   const state = sceneState();
-  history.replaceState({ asgard: state }, '');
+  storeNavigation('replaceState', state);
   return state.view;
 }
 
@@ -297,12 +314,12 @@ function updateNavigation(from) {
   if (tab && (Object.hasOwn(screenNames, view) || view === 'city')) address.searchParams.set('tab', tab);
   if (view === 'city') address.searchParams.set('city', selected);
   if (isDevelopment() && state.knowledge && developmentTab === 'studies') address.searchParams.set('knowledge', state.knowledge);
-  if (location.protocol === 'file:') history[from === view ? 'replaceState' : 'pushState']({ asgard: state }, '');
-  else history[from === view ? 'replaceState' : 'pushState']({ asgard: state }, '', address);
+  storeNavigation(from === view ? 'replaceState' : 'pushState',state,address);
 }
 
 let restoringNavigation = false;
 function restoreNavigation(state) {
+  clearTimeout(navigationRetry);
   if (!state || !paneNames.includes(state.view)) return;
   restoringNavigation = true;
   clearTargeting();
@@ -615,6 +632,14 @@ async function pick(k, piece, city = false) {
     marchTarget = k;
     announce();
     render();
+    const rect = $('map').getBoundingClientRect();
+    const top = $('resources').getBoundingClientRect().bottom - rect.top;
+    const bottom = mobileScreen.matches ? Math.min(rect.height,desk.getBoundingClientRect().top-rect.top) : rect.height;
+    const route = [currentRoutes.from, ...path];
+    if (route.some(key => {
+      const [x, y] = chart.screenPoint(key);
+      return x < 25 || y < top+25 || x > rect.width-25 || y > bottom-25;
+    })) chart.frameExpedition(route[0], path, desk);
     return;
   }
   const object = (city || !piece || (landing && world.landing.step === 1 && k === house.capital)) && inView(world.cities[k]) ? 'city' : unit ? 'unit' : 'land';
@@ -705,6 +730,7 @@ async function order(command, soloAction) {
       !confirm('Подтвердите приказ. Его результат применится сразу после принятия.')) return false;
   beginSoundAction();
   pending = true;
+  scene.setAttribute('aria-busy','true');
   try {
     if (shared) {
       if (soloAction) await client.send(soloAction, command);
@@ -725,6 +751,7 @@ async function order(command, soloAction) {
     sound('error');
     return false;
   } finally {
+    scene.removeAttribute('aria-busy');
     pending = false;
   }
 }
@@ -925,7 +952,9 @@ const buildingArt = {
   palisade: 'Walls', barracks: 'Barracks', hirdHall: 'Heroic Epic', stable: 'Stable', smithy: 'Forge',
   market: 'Market', shipyard: 'Harbor', shrine: 'Shrine', workshop: 'Workshop', greatTemple: 'Grand Temple', royalMint: 'Mint',
 };
-const cityCatalogChoices = new Map();
+const cityCatalogChoices = new Map(Object.entries(savedSession.catalog ?? {})
+  .filter(([k, choice]) => world?.cities[k]?.house === actor && Object.hasOwn(cityCatalog, choice?.category))
+  .map(([k, choice]) => [Number(k), choice]));
 
 function cityBuildingArt(kind) {
   return `<i class="ui-art ${artClass('buildings', buildings[kind]?.art ?? buildingArt[kind] ?? 'Longhouse')}" aria-hidden="true"></i>`;
@@ -1516,6 +1545,7 @@ function renderDevelopment(reset = false) {
 
 function openDevelopment(tab = developmentTab, kind) {
   if (!chart) return;
+  rememberDeskOrigin();
   const from = captureNavigation();
   if (!isDevelopment()) developmentOpener = document.activeElement;
   if (!isDevelopment()) clearTargeting();
@@ -2181,9 +2211,9 @@ function render() {
   const screen = Object.hasOwn(screenNames, view);
   const currentNav = { kingdom: 'kingdom-nav', commerce: 'commerce', diplomacy: 'diplomacy-nav',
     army: 'army-nav', tribute:'pantheon', pantheon: 'pantheon', development: 'development' }[view] ?? 'map-nav';
-  if (screen && view !== 'tribute') scene.dataset.screen = view;
+  if (screen) scene.dataset.screen = view;
   else { delete scene.dataset.screen; mapView = view; }
-  $('map-zone').inert = screen && view !== 'tribute';
+  $('map-zone').inert = screen;
   developmentWorkspace.hidden = !isDevelopment();
   desk.hidden = isDevelopment() || !screen && desk.hidden;
   desk.dataset.format = view === 'tribute' ? 'expanded' : screen ? 'wide' : view === 'city' && world.cities[selected]?.house === actor && !material && !ritualTarget ?
@@ -2380,8 +2410,13 @@ function setPracticeGuide(show) {
 $('practice-dismiss').onclick = () => setPracticeGuide(false);
 $('settings-guide').checked = landing ? !world.landing.folded : !practiceHidden;
 $('settings-guide').onchange = ({ target }) => setPracticeGuide(target.checked);
-$('open-help').onclick = () => $('kingdom-help').showModal();
-$('open-settings').onclick = () => $('kingdom-settings').showModal();
+// WebKit does not focus buttons on tap. Give the native dialog a return target.
+for (const id of ['open-help', 'open-settings']) {
+  $(id).onclick = ({currentTarget}) => {
+    currentTarget.focus({preventScroll:true});
+    $(currentTarget.getAttribute('aria-controls')).showModal();
+  };
+}
 
 function showUnitDetails(show) {
   $('unit-detail').open = show;
@@ -2475,6 +2510,7 @@ async function handleNorth(button) {
 $('selection').onclick = async ({ target }) => {
   const button = target.closest('button');
   if (!button || (button.form && button.type === 'submit')) return;
+  if (button.disabled) return;
   if (solo && button.dataset.solo) return offering.act(button.dataset.solo);
   if (button.dataset.north) return handleNorth(button);
   const { action, cityTab: tab, view: object, order: type, kind, job, delta,
@@ -2567,7 +2603,7 @@ $('selection').onclick = async ({ target }) => {
     return;
   }
   if (action === 'visit-events') {
-    openJournal(true);
+    openJournal(true, button);
     return;
   }
   if (action === 'event-location') {
@@ -2638,6 +2674,7 @@ $('selection').onclick = async ({ target }) => {
     else if (object !== 'city' && desk.dataset.size === 'full' || object === 'unit' && desk.dataset.size === 'compact') setDeskSize('half');
     showPlotBuilding = false;
   }
+  if (object || tab || action === 'march' || action === 'attack') $('selection').scrollTop = 0;
   if (action === 'march') marching = currentUnit().id;
   if (action === 'attack') attacking = currentUnit().id;
   if (action === 'expedition') expedition = currentUnit().id;
@@ -2786,15 +2823,21 @@ function closeExtraNavigation() {
   $('more-nav').setAttribute('aria-expanded', 'false');
 }
 
-let tributeOrigin;
+let deskOrigin;
+function rememberDeskOrigin() {
+  if (Object.hasOwn(screenNames,view)) return;
+  const opener = document.activeElement;
+  deskOrigin = { hidden:desk.hidden, size:desk.dataset.size, scroll:$('selection').scrollTop,
+    material, view, selected, selectedUnit, opener, data:opener.closest('#selection button') ? {...opener.dataset} : null };
+}
 function openPane(next, tab, north) {
   if (!chart) return;
+  rememberDeskOrigin();
   const from = captureNavigation();
   material = null;
   clearTargeting();
   view = next;
   if (next === 'tribute' && from !== 'tribute') {
-    tributeOrigin = { hidden:desk.hidden, size:desk.dataset.size, opener:document.activeElement };
     if (mobileScreen.matches) setDeskSize('half');
   }
   northPage = north;
@@ -2831,14 +2874,26 @@ function returnToMap(opener = $('map-nav')) {
   clearTargeting();
   closeExtraNavigation();
   desk.hidden = false;
-  if (from === 'tribute' && tributeOrigin) {
-    setDeskSize(tributeOrigin.size);
-    desk.hidden = tributeOrigin.hidden;
-    opener = tributeOrigin.opener?.isConnected && tributeOrigin.opener !== document.body ? tributeOrigin.opener : $('open-offering');
-    tributeOrigin = undefined;
+  const origin = Object.hasOwn(screenNames,from) && !lost && deskOrigin?.view === view &&
+    (deskOrigin.selected === selected || view === 'unit' && deskOrigin.selectedUnit === selectedUnit) ? deskOrigin : null;
+  deskOrigin = undefined;
+  if (origin) {
+    setDeskSize(origin.size);
+    desk.hidden = origin.hidden;
+    material = origin.material;
+    if (origin.opener !== document.body) opener = origin.opener;
+    else if (from === 'tribute') opener = $('open-offering');
   } else if (matchMedia('(max-width: 700px)').matches && desk.dataset.size === 'full') setDeskSize('half');
   announce(lost ? 'Прежний объект больше недоступен. Камера возвращена на прежнее место.' : '');
   render();
+  if (origin) {
+    $('selection').scrollTop = origin.scroll;
+    if (origin.opener.dataset.material && !origin.data)
+      opener = $('resources').querySelector(`[data-material="${origin.opener.dataset.material}"]`);
+    const data = Object.entries(origin.data ?? {});
+    if (data.length) opener = [...$('selection').querySelectorAll('button')].find(button =>
+      data.every(([key,value]) => button.dataset[key] === value));
+  }
   if (opener?.isConnected && opener !== document.body && opener.getClientRects().length) opener.focus({ preventScroll: true });
   else $('map').focus({ preventScroll: true });
   updateNavigation(from);
@@ -2930,7 +2985,9 @@ $('collapse-nav').onclick = () => {
   $('collapse-nav').textContent = collapsed ? '›' : '‹';
   $('collapse-nav').setAttribute('aria-label', collapsed ? 'Развернуть навигацию' : 'Свернуть навигацию');
   $('collapse-nav').setAttribute('aria-expanded', !collapsed);
+  try { localStorage.setItem('asgard.atlas.compact',String(collapsed)); } catch {}
 };
+try { if (localStorage.getItem('asgard.atlas.compact') === 'true') $('collapse-nav').click(); } catch {}
 function setDeskSize(size) {
   desk.hidden = false;
   desk.dataset.size = size;
@@ -2973,8 +3030,13 @@ grip.onkeydown = (event) => {
 $('close-desk').onclick = () => {
   if (Object.hasOwn(screenNames, view)) { returnToMap(); return; }
   desk.hidden = true;
+  const opener = material && $('resources').querySelector(`[data-material="${material}"]`);
+  material = null;
   if (landing) render();
-  $('map').focus({ preventScroll: true });
+  if (opener?.isConnected) {
+    opener.setAttribute('aria-pressed', 'false');
+    opener.focus({ preventScroll: true });
+  } else $('map').focus({ preventScroll: true });
   rememberSession();
 };
 document.addEventListener('keydown', (event) => {
@@ -2985,6 +3047,11 @@ document.addEventListener('keydown', (event) => {
   }
   if (!chart || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target.closest('input, select, textarea, [contenteditable]') ||
       document.querySelector('dialog[open]')) return;
+  if (event.key === 'Escape' && !desk.hidden && !Object.hasOwn(screenNames,view) && !marching && !attacking && !expedition && !ritualTarget) {
+    event.preventDefault();
+    $('close-desk').click();
+    return;
+  }
   const item = shortcuts[event.code];
   if (item && $(item)) { event.preventDefault(); $(item).click(); }
   if (event.key === 'Escape' && view === 'diplomacy' && northPage) {
@@ -3029,9 +3096,14 @@ function eventLink(event) {
   return '<button data-action="event-location" data-event-tile="' + event.k + '">На карте</button>';
 }
 
-function openJournal(onlyNew = false) {
+function openJournal(onlyNew = false, opener = $('open-journal')) {
   if (!chart) return;
+  opener.focus({preventScroll:true});
   const recent = new Map();
+  const achievements = solo && !onlyNew ? house.progress?.deeds ?? [] : [];
+  const honours = achievements.length ? '<li><details><summary>Достижения · ' + achievements.length +
+    '</summary><ol>' + [...achievements].reverse().map(item =>
+      `<li>${esc(item.text)} · Слава +${display(item.glory ?? 0)}</li>`).join('') + '</ol></details></li>' : '';
   const entries = onlyNew ? eventsSinceVisit() : house.events;
   const unreadAfter = lastReadEvent ?? visitCutoff ?? 0;
   for (const event of entries) {
@@ -3043,7 +3115,7 @@ function openJournal(onlyNew = false) {
   const shortage = provisionsShortage()
     ? '<li><strong>Требует внимания</strong> · запасов провизии меньше чем на ' + (solo ? 'четыре хода' : 'четыре игровых часа') + '.</li>' : '';
   $('journal-title').textContent = onlyNew ? 'С прошлого визита' : 'События королевства';
-  $('event-list').innerHTML = shortage + northUI.journal(sharedSnapshot?.north, clockNow()) + [...recent.values()].map((item) =>
+  $('event-list').innerHTML = shortage + honours + northUI.journal(sharedSnapshot?.north, clockNow()) + [...recent.values()].map((item) =>
     `<li>${item.id > unreadAfter ? '<span class="journal-new">Новое</span> · ' : ''}${solo ? soloUI.turnDate(Math.max(1,item.tick)*HOUR) : 'Час ' + (item.tick + 1)} ·
     ${esc(item.text)}${item.count > 1 ? ' · ×' + item.count : ''} ${eventLink(item)}</li>`).join('');
   lastReadEvent = house.events[0]?.id;
@@ -3055,7 +3127,7 @@ function openJournal(onlyNew = false) {
 $('events').onclick = $('critical-alert').onclick = ({ currentTarget }) => {
   const id = currentTarget.dataset.northEvent;
   if (id) openPane('diplomacy', undefined, { type: 'event', id });
-  else openJournal();
+  else openJournal(false, currentTarget);
 };
 $('open-journal').onclick = () => openJournal();
 $('event-list').onclick = ({ target }) => {
@@ -3113,7 +3185,7 @@ function runTrainingClock() {
 }
 
 if (chart) {
-  if (solo) offering = soloUI.mountSolo({ icon, open: () => openPane('tribute'), send:(kind,command) => order(command,kind), render });
+  if (solo) offering = soloUI.mountSolo({ icon, chart, go, cityProjectArt, open: () => openPane('tribute'), send:(kind,command) => order(command,kind), render });
   const map = $('map');
   map.addEventListener('pointermove', (event) => {
     if (!marching || marchTarget !== null || event.pointerType !== 'mouse' || chart.pointers.size) return;
@@ -3182,6 +3254,7 @@ if (client && chart) {
   let deferredSnapshot;
   const updateSnapshot = (snapshot) => {
     const formActive = editingSelection();
+    if (document.hidden && solo) delete snapshot.effects;
     if (document.hidden || (formActive && !pending)) { deferredSnapshot = snapshot; return; }
     deferredSnapshot = undefined;
     const newSeason = snapshot.season !== sharedSnapshot.season;
@@ -3192,7 +3265,8 @@ if (client && chart) {
     const changed = snapshot.revision !== sharedSnapshot.revision ||
       snapshot.region?.center !== sharedSnapshot.region?.center || snapshot.region?.radius !== sharedSnapshot.region?.radius;
     loadShared(snapshot);
-    if (!newSeason) {
+    offering?.present(snapshot);
+    if (!newSeason && !solo) {
       const recent = house.events.find((event) => event.id > newest && Object.hasOwn(notificationCues, event.kind) &&
         permittedNotification(event.kind));
       if (recent) sound(notificationCues[recent.kind], 'alerts');
@@ -3208,7 +3282,8 @@ if (client && chart) {
       selectedUnit = undefined;
       chart.go(selected = house.capital);
     } else if (followed && world.companies[followed]?.k !== undefined && world.companies[followed].k !== selected) {
-      chart.go(selected = world.companies[followed].k);
+      selected = world.companies[followed].k;
+      if (!solo) chart.go(selected);
     } else if (followed && !world.companies[followed]) {
       view = 'land';
       selectedUnit = undefined;

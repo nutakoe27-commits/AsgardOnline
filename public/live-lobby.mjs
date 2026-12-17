@@ -27,8 +27,15 @@ let busy = false;
 
 export async function api(path, body) {
   const write = body !== undefined;
-  const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(10000),
-    ...(write && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
+  let response;
+  try {
+    response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(10000),
+      ...(write && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
+  } catch (error) {
+    if (error.name === 'TimeoutError') throw Error('Сервер долго не отвечает. Повторите попытку.');
+    if (error instanceof TypeError) throw Error('Нет связи с сервером. Проверьте подключение к сети.');
+    throw error;
+  }
   if (response.status === 304) return null;
   let result;
   try { result = await response.json(); }
@@ -191,7 +198,39 @@ function showError(error, route) {
       '<button class="primary" data-retry>Повторить</button>') + link('К мирам', 'worlds/open') + '</div></section>';
 }
 
-async function view({ refresh = false, focus = false, quiet = false } = {}) {
+// Keep bookmarks per history entry. A branch can be opened more than once
+// from different scroll positions, and no field value belongs in history.
+function bookmark(link) {
+  const source = link.closest('#main, #hall-nav, #phone-nav, #identity');
+  if (!source || link.origin !== location.origin || link.href === location.href) return;
+  const record = {
+    source: source.id,
+    link: Array.from(source.querySelectorAll('a')).indexOf(link),
+    top: window.scrollY,
+  };
+  try { history.replaceState({ ...history.state, atlasLobby: record }, ''); }
+  catch { /* Navigation is still available if history writes are restricted. */ }
+}
+
+function returnToLink(record) {
+  const source = $(record?.source);
+  if (!source) return false;
+  const target = record.source === 'identity' ? $('account-chip') : source.querySelectorAll('a')[record.link];
+  if (!target?.getClientRects().length) return false;
+  target.focus({ preventScroll: true });
+  window.scrollTo(0, record.top);
+  const bounds = target.getBoundingClientRect();
+  const bottom = $('phone-nav').getBoundingClientRect().height;
+  if (bounds.bottom > innerHeight - bottom || bounds.top < 0) target.scrollIntoView({ block: 'center' });
+  return true;
+}
+
+function loading() {
+  $('surface').setAttribute('aria-busy', 'true');
+  $('surface').innerHTML = '<section class="panel"><p role="status">Загружаем данные…</p></section>';
+}
+
+async function view({ refresh = false, focus = false, quiet = false, restore = false } = {}) {
   const ticket = ++pendingRoute;
   // The original atlas used these bookmarks to resume its own tutorial.
   if (['#lessons', '#learn'].includes(location.hash)) {
@@ -207,10 +246,7 @@ async function view({ refresh = false, focus = false, quiet = false } = {}) {
   }
   const route = parseRoute();
   clearTimeout(pollTimer);
-  if (!quiet) {
-    $('surface').setAttribute('aria-busy','true');
-    $('surface').innerHTML = '<section class="panel"><p role="status">Загружаем данные…</p></section>';
-  }
+  if (!quiet) loading();
   try {
     if (!catalogue || refresh) {
       const loaded = await api(cataloguePath);
@@ -264,6 +300,7 @@ async function view({ refresh = false, focus = false, quiet = false } = {}) {
       anchor.href = '#' + (target.startsWith('guide') ? context.guideRoute(target) :
         new URLSearchParams(target.split('?')[1]).has('world') ? target : scoped(target, context.world));
     }
+    if (restore && returnToLink(history.state?.atlasLobby)) return;
     if (focus) {
       window.scrollTo(0,0);
       $('page-title')?.focus({ preventScroll: true });
@@ -366,15 +403,27 @@ document.addEventListener('click', (event) => {
   const target = event.target.closest('button, a');
   if (!target) return;
   if (target.matches('.skip')) { event.preventDefault(); $('main').focus(); }
+  if (target.matches('a[href]') && !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+    bookmark(target);
+    // hashchange is queued. Retire the old form synchronously, otherwise a
+    // quick edit (or autofill) can go into login instead of registration.
+    if (target.matches('a[href^="#"]') && target.hash && target.href !== location.href && !target.target) {
+      event.preventDefault();
+      location.hash = target.hash;
+      loading();
+    }
+  }
   if (target.matches('#profile-menu a')) $('profile-menu').open = false;
   if (target.hasAttribute('data-skip-course') && !busy) skipCourse(target);
   if (target.hasAttribute('data-retry')) view({ refresh: true, focus: true });
 });
 document.addEventListener('keydown', event => {
-  const profile = $('profile-menu');
-  if (profile?.open && event.key === 'Escape') {
-    profile.open = false;
-    profile.querySelector('summary').focus();
+  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+  const opened = document.querySelector('#profile-menu[open]') || event.target.closest?.('details[open]');
+  if (opened) {
+    event.preventDefault();
+    opened.open = false;
+    opened.querySelector('summary').focus();
   }
 });
 function closeProfile(event) {
@@ -410,11 +459,11 @@ function refreshTimers() {
 }
 setInterval(refreshTimers, 15000);
 document.addEventListener('visibilitychange', refreshTimers);
-window.addEventListener('pageshow', event => { if (event.persisted) view({ refresh: true }); });
-window.addEventListener('hashchange', () => view({ focus: true, refresh: parseRoute().id === 'continue' && Boolean(catalogue) }));
+window.addEventListener('pageshow', event => { if (event.persisted) view({ refresh: true, restore: true }); });
+window.addEventListener('hashchange', () => view({ focus: true, restore: true, refresh: parseRoute().id === 'continue' && Boolean(catalogue) }));
 document.addEventListener('change', (event) => {
   if (event.target.id !== 'active-world' || !currentContext?.isRealm) return;
   const { id, tab } = currentContext;
   location.hash = scoped(id + '/' + tab, event.target.value);
 });
-view();
+view({ restore: true });

@@ -1,6 +1,26 @@
 const atlasStamps = new Map();
 const outline = '#365953';
 
+// The classic map keeps its spring paper and all ink stamps. Only the base
+// land colours follow the same seasonal change as the relief view.
+const seasons = {
+  summer:{ Grassland:'#c6d28c', Plains:'#e8c886', Forest:'#a6bc91', Hill:'#cec083', Mountain:'#ccc8b3' },
+  autumn:{ Grassland:'#dfc68c', Plains:'#e3b980', Forest:'#c9aa85', Hill:'#d3ac80', Mountain:'#c9c0b2' },
+  winter:{ Grassland:'#e1e8e3', Plains:'#e9e6d7', Forest:'#c2d1d3', Hill:'#d6deda', Mountain:'#ccd8df',
+    Coast:'#bdd9d6', Ocean:'#91b6bf' }
+};
+export function seasonalGround(g, base, season, change) {
+  const to = seasons[season]?.[g] || base;
+  if (!change) return to;
+  const from = seasons[change.from]?.[g] || base;
+  if (from === to) return to;
+  const rgb = [1,3,5].map(i => {
+    const a = parseInt(from.slice(i,i+2),16), b = parseInt(to.slice(i,i+2),16);
+    return Math.round(a + (b-a) * change.mix);
+  });
+  return 'rgb(' + rgb.join(',') + ')';
+}
+
 function stroke(ctx, points, ink = outline, width = 1.4) {
   ctx.beginPath();
   for (const [i, [x, y]] of points.entries()) i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);

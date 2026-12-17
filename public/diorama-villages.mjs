@@ -638,5 +638,37 @@ export function landmarks(tiles,{quality='medium',season='spring'}={}) {
     smoke.boundingSphere=null
   }
   animate(0)
-  return {group,animate}
+  // The city itself stays in place when a building is added within its
+  // footprint. Separate outposts reveal only their own meshes. Their ordinary
+  // materials are shared across the district and must not be faded in place.
+  const fading=new Map()
+  function reveal(builds) {
+    if(!builds?.size&&!fading.size)return
+    for(const root of group.children) {
+      const k=root.userData.key
+      const progress=builds?.get(k)
+      if(progress==null) {
+        const records=fading.get(root)
+        if(!records)continue
+        for(const [mesh,base] of records){
+          mesh.material.dispose()
+          mesh.material=base
+        }
+        fading.delete(root)
+      }else{
+        if(!fading.has(root)) {
+          const records=[]
+          root.traverse(mesh=>{
+            if(!mesh.material) return
+            records.push([mesh,mesh.material])
+            mesh.material=mesh.material.clone()
+            mesh.material.transparent=true
+          })
+          fading.set(root,records)
+        }
+        for(const [mesh,base] of fading.get(root))mesh.material.opacity=base.opacity*progress
+      }
+    }
+  }
+  return {group,animate,reveal}
 }

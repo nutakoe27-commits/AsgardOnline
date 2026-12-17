@@ -2,6 +2,7 @@
 import { edgeNeighbour, col, row } from './league-map.mjs';
 import { east, south, SQ } from './midgard-projection.mjs';
 import { drawNorthInk } from './north-map.mjs';
+import { withoutMarchers, paintCompletion, paintRemaining } from './atlas-motion.mjs';
 const ink='#102f38', cream='#fff4d7', gold='#ffe090';
 const deposits={Iron:'Железо',Stone:'Камень',Fish:'Рыба',Wheat:'Зерно',Cattle:'Скот',Sheep:'Овцы'};
 const corners=Array.from({length:6},(_,i)=>[Math.sin(i*Math.PI/3)/SQ,-Math.cos(i*Math.PI/3)/SQ]);
@@ -35,7 +36,9 @@ export function drawAtlas(a,chart,p,top,companies,data) {
   const side=Math.min(4,Math.max(1,Math.ceil(scale/44)));
   a.save(); a.lineJoin='round'; a.lineCap='round';
   a.textAlign='center'; a.textBaseline='middle';
-  for (const [k,t] of data) {
+  const moving=chart.motion?.moving;
+  for (const [k,tile] of data) {
+    const t=withoutMarchers(tile,chart.motion);
     if (!t.v && !aiming && selected!==k) continue;
     const x=east(k), z=south(k);
     if (Math.abs(x-p.x)>p.spanX+1.6 || Math.abs(z-p.z)>p.spanZ+1.6) continue;
@@ -66,7 +69,7 @@ export function drawAtlas(a,chart,p,top,companies,data) {
       a.beginPath(); a.arc(u,v+scale*.23,Math.max(2,scale*.038),0,Math.PI*2);
       a.fillStyle=gold; a.fill(); a.strokeStyle=ink; a.lineWidth=1.1; a.stroke();
     }
-    if (k===selected) focus=path;
+    if (k===selected && !moving?.has(chart.unit)) focus=path;
     if (k===goal) target=path;
     if (!t.v) continue;
     if (aiming && (k===selected || destinations.has(k) || chart.plan?.path?.includes(k))) continue;
@@ -99,6 +102,25 @@ export function drawAtlas(a,chart,p,top,companies,data) {
   }
   for(const path of [focus,target]) if (path) {
     stroke(a,path,'#29281fef',4); stroke(a,path,gold,2.1);
+  }
+  if(chart.motion) {
+    const at=(x,z)=>p.screen(x,z,top(x,z));
+    const point=k=>at(east(k),south(k));
+    for(const [k,progress] of chart.motion.builds)
+      paintCompletion(a,...point(k),scale*.58,progress,p.sin);
+    paintRemaining(a,moving,point,m=>at(m.x,m.z),chart.unit);
+    for(const {unit} of moving.values()) {
+      const pos=companies.position(unit.id);
+      if(!pos)continue;
+      const [x,y]=p.screen(pos.x,pos.z,pos.y),active=unit.id===chart.unit;
+      if(active) {
+        const ring=new Path2D();
+        ring.ellipse(x,y,scale*.39,scale*.39*p.sin,0,0,Math.PI*2);
+        stroke(a,ring,'#29281fef',4); stroke(a,ring,gold,2.1);
+      }
+      const text='◆ '+(unit.label||unit.name||unit.type)+(unit.people!=null?' · '+unit.people:'');
+      labels.push({k:unit.k,id:unit.id,owner:unit.owner,text,x,y:y-scale*.56*p.cos-Math.max(12,scale*.12),active});
+    }
   }
   labels.sort((l,r)=>Number(r.active)-Number(l.active) || Number(!!r.city)-Number(!!l.city));
   for (const label of labels) {

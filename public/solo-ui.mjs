@@ -38,7 +38,7 @@ export class SoloClient extends KingdomClient {
     if (!result.gameId) throw Object.assign(Error('Начните партию в главном меню.'), { status:404 });
     if (this.snapshot && kind !== 'new' && result.gameId !== this.snapshot.gameId)
       throw Object.assign(Error('В другой вкладке уже начата новая сага.'), { status:410 });
-    return { ...result.world, revision:result.revision, gameId:result.gameId, tribute:result.tribute };
+    return { ...result.world, ...(body && result.effects ? { effects:result.effects } : {}), revision:result.revision, gameId:result.gameId, tribute:result.tribute };
   }
 
   order(command) { return this.send('order', command); }
@@ -52,6 +52,7 @@ export class SoloClient extends KingdomClient {
       catch (error) {
         if (error.status && error.status < 500) throw error;
         snapshot = await this.request(action, options);
+        delete snapshot.effects;
       }
     } catch (error) {
       if (error.status === 410 || error.status === 404) this.onError?.(error);
@@ -208,14 +209,16 @@ function preview(t, qty) {
 
 function stockPanel(t, qty, icon) {
   const b = t.bill;
-  const f = t.forecast;
-  const html = `<div class="offering-stock">
+  return `<div class="offering-stock">
     <h3>На складе · доступно ${fmt(t.available)} к дани</h3>
     ${b.materials.map(k => stockInput(t,k,qty[k],icon)).join('')}
 
-    <div id="gift-preview" role="status">${preview(t,qty).text}</div>
   </div>`;
-  return html + (!f || !t.canAdvance ? '' : `<details><summary>Через ход · доступно около ${fmt(f.available)} к дани</summary>
+}
+function outlook(t,qty) {
+  const {forecast:f, bill:b} = t;
+  return `<div id="gift-preview" role="status">${preview(t,qty).text}</div>` +
+    (!f || !t.canAdvance ? '' : `<details><summary>Через ход · доступно около ${fmt(f.available)} к дани</summary>
     <p>${b.materials.map(k => materials[k] + ' ' + fmt(f.stock[k]) + ' / ' + fmt(f.capacity[k])).join(' · ')}</p>
     <p>При нынешних назначениях, с учётом сезона, потребления и вместимости. Сделки и изменения в пути не учтены.</p></details>`);
 }
@@ -264,16 +267,18 @@ function confirmation(t, action, qty) {
   return `<section class="offering-confirm"><h2>${prompt}</h2>${details}</section>`;
 }
 
-export function mountSolo({ icon, open, send, render }) {
+export function mountSolo({ icon, chart, go, cityProjectArt, open, send, render }) {
   const sheet = document.createElement('link');
   sheet.rel = 'stylesheet';
   sheet.href = '/solo-ui.css';
-  document.head.append(sheet);
+  document.querySelector('link[href="/royal-atlas.css"]').before(sheet);
   document.body.dataset.solo = 'true';
-  document.querySelector('.kingdom-bar').insertAdjacentHTML('afterend', `<nav id="solo-strip" aria-label="Дань богам">
+  $('season').insertAdjacentHTML('afterend', `<nav id="solo-strip" aria-label="Дань богам">
     <button id="open-offering" aria-controls="selection" data-help-name="Пантеон · Дань" data-help="Посмотреть остаток, следующий сбор и внести часть запасов."></button>
     <button class="primary" id="solo-turn" data-help-name="Время одиночной игры" data-help="Один ход — 12 переходов дружин и один расчёт хозяйства. В остальное время мир стоит."></button>
     </nav>`);
+  $('solo-strip').prepend($('season'));
+  const presentation = turnPresentation(chart, go, cityProjectArt, icon);
   $('selection').insertAdjacentHTML('afterend','<footer id="offering-actions" hidden></footer>');
   $('settings-guide').closest('p').hidden = true;
   $('north-help').textContent = 'Партия сохраняется после каждого действия. За ход дружины совершают до 12 переходов, затем меняются запасы. За год проходит 12 ходов. Взносы можно делать частями без затрат ходов. После зимы внесите остаток или примите последствия. При 60 гнева пострадает лучший промысел. При 100 останется три хода на погашение долга.';
@@ -297,7 +302,9 @@ export function mountSolo({ icon, open, send, render }) {
   const turn = $('solo-turn');
   const footer = $('offering-actions');
   let t, weather, draft, revision, page = '', confirm = '', busy = false, visible = false;
+  const trail = [];
   function reset() {
+    trail.length = 0;
     draft = Object.fromEntries(t.bill.materials.map(k => [k,0]));
     page = confirm = '';
   }
@@ -314,9 +321,11 @@ export function mountSolo({ icon, open, send, render }) {
     if (confirm) return confirmation(t,confirm,draft);
     if (page === 'threads') return threadList(t);
     if (final(t)) return saga(t);
-    return requirement(t) + (BigInt(t.bill.remaining) ? stockPanel(t,draft,icon) :
+    const balance = BigInt(t.bill.remaining);
+    return '<div class="offering-layout"><section>' + requirement(t) + (balance ? stockPanel(t,draft,icon) :
       `<p class="offering-covered">Дань покрыта. После зимы · ${angerChange(t, Math.max(0,t.anger-10))}</p>`) +
-      choices(t) + aftermath(t) + sagaLog(t);
+      '</section><section class="offering-outlook">' + (balance ? outlook(t,draft) : '') +
+      choices(t) + aftermath(t) + sagaLog(t) + '</section></div>';
   }
   function controls() {
     if (confirm) return btn('back','Назад') + btn('confirm','Подтвердить',confirm === 'refuse' ? 'offering-danger' : 'primary');
@@ -345,7 +354,7 @@ export function mountSolo({ icon, open, send, render }) {
     strip.setAttribute('aria-expanded',active);
     turn.disabled = busy || Boolean(confirm && active);
     turn.textContent = busy ? 'Расчёт…' : t.canAdvance ? 'Следующий ход' : final(t) ? 'К саге' : 'К расчёту';
-    $('season').innerHTML = `<span><b>Год ${t.year} · ${weather}</b><small>Ход ${t.turn} / 12</small></span>`;
+    $('season').innerHTML = `<span><b>Год ${t.year} · ${weather}</b><small>Ход ${t.turn} / 12</small><span class="month-track" aria-hidden="true"><i style="--month:${t.turn}"></i></span></span>`;
     $('season').dataset.help = 'Завершённые ходы. Сезон меняется каждые три хода. ' + deadline(t) + '.';
     footer.hidden = !active;
     if (active) {
@@ -359,14 +368,23 @@ export function mountSolo({ icon, open, send, render }) {
     panel.scrollTop = 0;
     $('workspace-heading').focus({ preventScroll:true });
   }
-  function changePage(next, action = '') {
+  function changePage(next, action = '', push = true) {
+    if (push) trail.push({scroll:panel.scrollTop, action:action || next});
     page = next;
     confirm = action;
     render();
     focusHeading();
   }
   function back() {
-    if (confirm || page) { changePage(confirm ? page : ''); return true; }
+    if (confirm || page) {
+      const last = trail.pop();
+      changePage(confirm ? page : '', '', false);
+      if (last) {
+        panel.scrollTop = last.scroll;
+        document.querySelector('[data-solo="' + last.action + '"]')?.focus({ preventScroll:true });
+      }
+      return true;
+    }
     return false;
   }
   async function perform(action) {
@@ -381,10 +399,11 @@ export function mountSolo({ icon, open, send, render }) {
       const ok = await send(kind, kind === 'tribute' ? command : undefined);
       if (ok && !t.canAdvance && !visible) open();
       if (ok && visible) focusHeading();
-      else if (ok) turn.focus({ preventScroll:true });
     } finally {
       busy = footer.inert = false;
       show(visible);
+      if (!visible && !document.querySelector('dialog[open]') && document.activeElement === document.body)
+        ($('turn-skip').hidden ? turn : $('map')).focus({ preventScroll:true });
     }
   }
   function act(action) {
@@ -427,5 +446,137 @@ export function mountSolo({ icon, open, send, render }) {
     draft[target.dataset.give] = target.validity.badInput ? NaN : Number(target.value);
     refresh();
   });
-  return { install, card, show, act, back };
+  return { install, card, show, act, back, present:presentation };
+}
+
+// A receipt is a one-shot decoration. The world and controls already describe
+// the committed positions, even if the tab goes to the background mid-march.
+function turnPresentation(chart, go, projectArt, icon) {
+  const main = $('map-zone').parentElement;
+  main.insertAdjacentHTML('beforeend', `<aside id="turn-report" aria-label="Итоги хода" hidden>
+    <div role="status" id="turn-lines"></div>
+    <button type="button" id="turn-skip">Пропустить</button></aside>`);
+  const report = $('turn-report'), skip = $('turn-skip'), lines = $('turn-lines');
+  let game, revision, end, dismiss, frame;
+  let animations = [];
+  function settle() {
+    clearTimeout(end);
+    cancelAnimationFrame(frame);
+    for (const animation of animations) animation.cancel();
+    animations = [];
+    chart.stopMotion();
+    skip.hidden = true;
+    delete main.dataset.playing;
+    if (!lines.childElementCount) report.hidden = true;
+  }
+  function finish() {
+    settle();
+    clearTimeout(dismiss);
+    report.hidden = true;
+    delete main.dataset.playing;
+    lines.replaceChildren();
+  }
+  skip.onclick = () => {
+    finish();
+    const target = main.dataset.screen ? $('workspace-heading') : $('map');
+    target.focus({preventScroll:true});
+  };
+  report.addEventListener('click', e => {
+    if (e.target.closest('[data-journal]')) {
+      finish();
+      $('open-journal').click();
+      return;
+    }
+    const tile = e.target.closest('[data-visit]');
+    if (tile) {
+      finish();
+      go(Number(tile.dataset.visit), tile.dataset.object);
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (report.hidden || e.defaultPrevented || e.code !== 'Space' ||
+      e.target.closest('dialog, input, button, select, textarea, a, summary, [contenteditable]')) return;
+    e.preventDefault();
+    finish();
+  });
+  $('map').addEventListener('pointerup', finish);
+  report.addEventListener('focusout', () => {
+    queueMicrotask(() => { if (skip.hidden && !report.matches(':focus-within')) finish(); });
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) finish(); });
+  window.addEventListener('pagehide', finish);
+  $('map-animation').addEventListener('change',finish);
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',finish);
+  return snapshot => {
+    if (snapshot.gameId === game && snapshot.revision <= revision) return;
+    finish();
+    game = snapshot.gameId;
+    revision = snapshot.revision;
+    const {effects} = snapshot;
+    delete snapshot.effects;
+    if (effects?.gameId !== game || effects.revision !== revision || !effects.events?.length || document.hidden) return;
+    const {events} = effects;
+    const animate = !chart.motionDisabled();
+    const duration = chart.playMotion(effects, performance.now());
+    const month = events.find(e => e.kind === 'month');
+    const year = events.find(e => e.kind === 'year');
+    const winter = events.find(e => e.kind === 'winter');
+    const finale = events.some(e => e.kind === 'saga');
+    const awards = events.filter(e => e.kind === 'deed');
+    const prize = e => `<i class="${icon('bell')}" aria-hidden="true"></i><span><b>${esc(e.label)}</b>Слава +${fmt(e.glory)}</span>`;
+    const band = !finale && (year || winter);
+    const items = events.filter(e => e.kind === 'completion' || e.kind === 'stop' && e.reason).map(e => {
+      if (e.kind === 'completion') return `<button data-visit="${e.k}" data-object="${e.action === 'build' ? 'city' : 'land'}">
+        ${projectArt({action:e.action,kind:e.project})}<span><b>${esc(e.label)}${e.project === 'granary' ? ' готов' : ' · завершено'}</b>
+        ${esc(e.effect || '')}</span></button>`;
+      return `<button data-visit="${e.k}" data-object="land">${esc(e.reason)}</button>`;
+    });
+    if (awards.length && !finale) {
+      const more = awards.length > 1 ? ' · ещё ' + (awards.length - 1) : '';
+      items.unshift(`<button data-journal>${prize(awards[0])}${more}</button>`);
+    }
+    if (band) {
+      const past = winter ? `Год ${winter.year} завершён · ${esc(outcomes[winter.result] || 'Зима пережита')}` : '';
+      const next = year ? `Год ${year.year} · ` + (year.debt
+        ? `Старый долг ${fmt(year.debt)} · ${turns(year.remainingTurns)}`
+        : `${title(year)} · ${fmt(year.target)}`) : '';
+      items.unshift(`<div class="turn-year"><b>${past || next}</b>${past ? next : ''}</div>`);
+    }
+    if (finale) items.length = 0;
+    if (items.length > 1) lines.innerHTML = items[0] + `<details><summary>Ещё событий · ${items.length - 1}</summary>${items.slice(1).join('')}</details>`;
+    else lines.innerHTML = items.join('');
+    if (!items.length && !duration && !finale && !month) return;
+    const interval = Math.max(duration, band ? 1100 : finale ? 1000 : month ? 500 : 320);
+    skip.hidden = !animate;
+    report.hidden = !items.length && (!animate || !duration && !finale);
+    report.dataset.kind = finale ? 'saga' : band ? 'year' : 'summary';
+    // render() can run repeatedly for a single order. Bind to the last set
+    // of nodes in this frame, never to a subsequent redraw or a restored save.
+    if (animate) main.dataset.playing = String(revision);
+    frame = requestAnimationFrame(() => {
+      const story = finale && main.querySelector('.offering-saga');
+      if (story && awards.length) {
+        const honours = document.createElement('div');
+        honours.className = 'saga-honours';
+        honours.innerHTML = awards.map(prize).join('');
+        story.querySelector('section').before(honours);
+      }
+      if (!animate) return;
+      function play(el, keyframes, ms) {
+        if (el) animations.push(el.animate(keyframes, {duration:ms,easing:'ease-out'}));
+      }
+      if (month) {
+        const marker = $('season').querySelector('.month-track i');
+        play(marker,[{transform:'scaleX('+(month.turn-1)/12+')'}, {transform:'scaleX('+month.turn/12+')'}],250);
+        play($('resources'),[{backgroundColor:'#e5c480',opacity:.84},{opacity:1}],270);
+        play($('season').querySelector('b'),[{opacity:.42},{opacity:1}],500);
+      }
+      if (story) play(story,[{opacity:.28, transform:'translateY(6px)'},{opacity:1,transform:'none'}],950);
+      if (items.length) play(lines,[{opacity:0,transform:'translateY(7px)'},{opacity:1,transform:'none'}],band ? 220 : 310);
+    });
+    if (animate) end = setTimeout(settle, interval);
+    dismiss = setTimeout(() => {
+      if (!report.matches(':focus-within') && !report.querySelector('details[open]')) finish();
+    }, band && items.length === 1 && animate ? interval : 2650);
+  };
 }

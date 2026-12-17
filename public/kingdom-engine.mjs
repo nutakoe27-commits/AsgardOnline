@@ -1141,7 +1141,7 @@ export function cityProjectHold(world, house, city) {
   return project.left > 0 ? null : completedProjectHold(world, house, project, recruitmentSite(world, city, project));
 }
 
-function advanceProject(world, house, city) {
+function advanceProject(world, house, city, changes) {
   if (city.occupiedBy) return;
   const project = city.queue[0];
   if (!project) return;
@@ -1198,6 +1198,7 @@ function advanceProject(world, house, city) {
   city.queue.shift();
   heroExperience(world, city, 1);
   event(world, house, 'completion', 'Готово: ' + project.label, project.plot ?? city.k);
+  if (project.action !== 'recruit') changes?.completion(city, project);
 }
 
 function growCity(city, plentiful, blessed, spring, boostPercent = 0) {
@@ -1211,24 +1212,28 @@ function growCity(city, plentiful, blessed, spring, boostPercent = 0) {
   city.population++;
 }
 
-function advanceCompanyTravel(world, house, unit, k, left) {
+function advanceCompanyTravel(world, house, unit, k, left, changes) {
   const remaining = (left ?? 1 + crossingDelay(world, house, unit, k)) - 1;
   if (remaining > 0) return remaining;
+  const from = unit.k;
   moveCompany(world, unit, k);
+  changes?.move(unit, from);
   unit.fortified = false;
   survey(world, house, unit);
   return 0;
 }
 
-function marchCompany(world, house, unit, order) {
+function marchCompany(world, house, unit, order, changes) {
   const { k } = order;
   if (companyAt(world, k) || !navigable(world, unit, k) || !neighbours(unit.k).includes(k)) {
     unit.orders = [];
     trackCompanyOrders(world, unit);
-    event(world, house, 'blocked', 'Переход прерван: гекс занят или недоступен.', unit.k);
+    const reason = 'Переход прерван: гекс занят или недоступен.';
+    event(world, house, 'blocked', reason, unit.k);
+    changes?.stop(unit, reason);
     return false;
   }
-  const remaining = advanceCompanyTravel(world, house, unit, k, order.left);
+  const remaining = advanceCompanyTravel(world, house, unit, k, order.left, changes);
   if (remaining) {
     order.left = remaining;
     order.started = true;
@@ -1236,6 +1241,7 @@ function marchCompany(world, house, unit, order) {
     trackCompanyOrders(world, unit);
     return false;
   }
+  if (unit.orders[0]?.action !== 'march') changes?.stop(unit);
   return true;
 }
 
@@ -1311,14 +1317,14 @@ function prepareScout(world, house, unit) {
   return true;
 }
 
-function scoutLeg(world, house, unit) {
+function scoutLeg(world, house, unit, changes) {
   const plan = unit.autoScout;
   const k = plan.path[0];
   if (!house.seen[k] || !neighbours(unit.k).includes(k) || !navigable(world, unit, k) || !scoutPassage(world, house, k))
     return stopScoutAdvance(world, house, unit, 'waiting', 'Путь перекрыт. Разведчики ищут обход.', 2);
   if (companiesOf(world, house).some((other) => other.orders[0]?.action === 'march' && other.orders[0].k === k))
     return stopScoutAdvance(world, house, unit, 'waiting', 'Разведчики уступают проход другой дружине.', 2);
-  const remaining = advanceCompanyTravel(world, house, unit, k, plan.left);
+  const remaining = advanceCompanyTravel(world, house, unit, k, plan.left, changes);
   if (remaining) {
     plan.left = remaining;
     return false;
@@ -1328,18 +1334,20 @@ function scoutLeg(world, house, unit) {
   return scoutReady(world, house, unit);
 }
 
-function marchScout(world, house, unit) {
+function marchScout(world, house, unit, changes) {
   if (!scoutReady(world, house, unit) || (unit.autoScout.retryAt ?? 0) > scoutPulse(world)) return;
   if (!unit.autoScout.path?.length && !prepareScout(world, house, unit)) return;
   const origin = unit.k;
-  if (!scoutLeg(world, house, unit)) return;
+  if (!scoutLeg(world, house, unit, changes)) return;
   const next = unit.autoScout.path[0];
   if (next !== undefined && roadLink(world, origin, unit.k) && roadLink(world, unit.k, next) &&
-      !crossingDelay(world, house, unit, next) && !scoutLeg(world, house, unit)) return;
+      !crossingDelay(world, house, unit, next) && !scoutLeg(world, house, unit, changes)) return;
   if (!unit.autoScout.path?.length) prepareScout(world, house, unit);
 }
 
-export function kingdomMarch(world) {
+// An optional, request-local observer sees each actual transition, including
+// both legs of a road crossing in a single pulse. It never enters world state.
+export function kingdomMarch(world, changes) {
   if (world.result || world.tick >= finalTick(world)) return;
   for (const unit of pendingCompanies(world)) {
     if (!Object.hasOwn(world.companies, unit.id)) continue;
@@ -1367,7 +1375,12 @@ export function kingdomMarch(world) {
       continue;
     }
     if (order.action === 'attack') {
+      const from = unit.k;
       resolveAttack(world, house, unit, order);
+      if (unit.k !== from) {
+        changes?.move(unit, from);
+        changes?.stop(unit);
+      }
       continue;
     }
     if (order.action === 'raze-city') {
@@ -1392,23 +1405,26 @@ export function kingdomMarch(world) {
       continue;
     }
     const origin = unit.k;
-    if (!marchCompany(world, house, unit, order)) continue;
+    if (!marchCompany(world, house, unit, order, changes)) continue;
     const next = unit.orders[0];
     if (next?.action === 'march' && roadLink(world, origin, unit.k) && roadLink(world, unit.k, next.k) &&
         !crossingDelay(world, house, unit, next.k)) {
       unit.orders.shift();
       trackCompanyOrders(world, unit);
-      marchCompany(world, house, unit, next);
+      marchCompany(world, house, unit, next, changes);
     }
   }
   for (const unit of scoutingCompanies(world)) {
-    if (Object.hasOwn(world.companies, unit.id) && !unit.orders.length) marchScout(world, world.houses[unit.house], unit);
+    if (!Object.hasOwn(world.companies, unit.id) || unit.orders.length) continue;
+    const previous = unit.autoScout.reason;
+    marchScout(world, world.houses[unit.house], unit, changes);
+    if (unit.autoScout.reason && previous !== unit.autoScout.reason) changes?.stop(unit, unit.autoScout.reason);
   }
 }
 
-export function kingdomTick(world, moveCompanies = true, settleHour) {
+export function kingdomTick(world, moveCompanies = true, settleHour, changes) {
   if (world.result || world.tick >= finalTick(world)) return world;
-  if (moveCompanies) kingdomMarch(world);
+  if (moveCompanies) kingdomMarch(world, changes);
   wakeDraugr(world);
   updateSupply(world);
   updateArrivalEconomy(world);
@@ -1438,7 +1454,7 @@ export function kingdomTick(world, moveCompanies = true, settleHour) {
     for (const city of cities) {
       if (city.occupiedBy) continue;
       growCity(city, plentiful, Boolean(blessing(world, house, 'freyja')), forecast.season.id === 'spring', house.arrival?.boostPercent);
-      advanceProject(world, house, city);
+      advanceProject(world, house, city, changes);
       house.accounts.knowledge += city.workers.craft;
       if (heroFrom(world, city)?.specialty === 'lore') house.accounts.knowledge++;
       automateCity(world, city, house, (owner) => capacityOf(world, owner), event,

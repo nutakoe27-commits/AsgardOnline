@@ -84,7 +84,8 @@ def offline_journey(page, path, width, zoom):
     page.get_by_role("button", name="Закрыть", exact=True).click()
     page.clock.fast_forward(4 * HOUR)
     if width < 600:
-        page.locator("#more-nav").click()
+        # Atlas keeps every section in the header even on a narrow screen.
+        expect(page.locator(".kingdom-bar #development")).to_be_visible()
     page.locator("#development").click()
     page.locator('[data-knowledge-goal="treaties"]:not([data-plan])').click()
     page.locator('[data-knowledge-node="logistics"]').click()
@@ -102,7 +103,8 @@ def offline_journey(page, path, width, zoom):
     expect(page.get_by_role("heading", name="Последние цены за единицу")).to_be_visible()
     expect(page.get_by_text("На рынке пока нет предложений.")).to_be_visible()
     page.get_by_role("button", name="Вернуться на карту", exact=True).click()
-    page.locator("#capital").click()
+    # On return the city is restored, including a full-height phone sheet.
+    expect(page.get_by_role("button", name="Приоритет", exact=True)).to_be_visible()
     page.get_by_role("button", name="Приоритет", exact=True).click()
     page.get_by_label("Назначать свободных работников").check()
     page.get_by_role("button", name="Сохранить приоритет").click()

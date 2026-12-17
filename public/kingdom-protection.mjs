@@ -37,6 +37,7 @@ export function arrivalTradeRestriction(world, house) {
     return 'Участники финальных испытаний торгуют только со странствующими торговцами до конца сезона.';
   if (house?.arrival && pulse(world) < (house.arrival.tradeUntil ?? house.arrival.boostUntil))
     return (world.scaledArrival ? 'Во время стартовой поддержки доступны сделки со странствующими торговцами. ' :
+      world.solo ? 'Первые 72 хода доступны сделки со странствующими торговцами. ' :
       'Первые 72 часа доступны сделки со странствующими торговцами. ') +
       'Торговля с кланами откроется после завершения стартовой поддержки.';
   return null;

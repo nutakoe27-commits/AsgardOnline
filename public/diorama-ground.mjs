@@ -131,10 +131,13 @@ function breakers(batch,p,index,weights,cold) {
 // Integer lattice, six triangular sectors. Adjacent odd/even rows produce
 // exactly the same world coordinates on their common edge, in either chunk.
 const corners=[[0,-2],[1,-1],[1,1],[0,2],[-1,1],[-1,-1]];
-function landscape(parent,tiles,lookup,quality,season) {
+function seasonTint(season) {
   const cold=season==='winter',palette=Object.fromEntries(Object.entries(colors[season]).map(([k,v])=>[k,new T.Color(v)]));
-  const d={palette,cold,color:new T.Color(),foam:new T.Color(cold?0xf9fcf7:0xe4faf0),
+  return {palette,cold,color:new T.Color(),foam:new T.Color(cold?0xf9fcf7:0xe4faf0),
     stone:new T.Color(cold?0x8b9fad:0x9f907b),beach:new T.Color(cold?0xebf4f4:0xf3da9c)};
+}
+function landscape(parent,tiles,lookup,quality,season,previous) {
+  const d=seasonTint(season),cold=d.cold;
   const n=quality==='low'?3:quality==='medium'?5:7;
   const positions=[],inks=[],weights=[],indices=[],keys=[],edges=new Set(),cache=new Map();
   function point(u,v,edge) {
@@ -198,7 +201,32 @@ function landscape(parent,tiles,lookup,quality,season) {
     if((i0===undefined&&w0>1e-8)||(i1===undefined&&w1>1e-8)||(i2===undefined&&w2>1e-8))return sample(x,z,lookup);
     return (positions[3*i0+1]??0)*w0+(positions[3*i1+1]??0)*w1+(positions[3*i2+1]??0)*w2;
   }
-  return {mesh,onMesh};
+  // Use the NEW visible geometry for both palettes. Never keep a capture
+  // of the previous map, which could contain units now hidden by the fog.
+  let initial,final;
+  const attr=geometry.attributes.color;
+  if(previous && previous!==season && colors[previous]){
+    const old=seasonTint(previous);
+    initial=new Float32Array(attr.array.length);
+    final=attr.array.slice();
+    for(let i=0;i<positions.length;i+=3){
+      const x=positions[i],z=positions[i+2];
+      const y=sample(x,z,lookup,old);
+      tint(x,z,y,old);
+      old.color.toArray(initial,i);
+    }
+  }
+  function blend(t) {
+    if(!initial)return;
+    if(t>=1){
+      attr.array.set(final);
+      initial=final=null;
+    }else{
+      for(let i=0;i<initial.length;i++)attr.array[i]=initial[i]+t*(final[i]-initial[i]);
+    }
+    attr.needsUpdate=true;
+  }
+  return {mesh,onMesh,blend};
 }
 // The spine follows a slowly turning regional axis. Each section is clipped
 // to the owning hex, so generated rock can never identify unseen neighbours.
@@ -480,12 +508,12 @@ function features(group,tiles,net,alt,quality,cold) {
   return m;
 }
 
-export function terrain(tiles,{quality='medium',season='spring',lookup=new Map(tiles.map(t=>[t.k,t]))}={}) {
+export function terrain(tiles,{quality='medium',season='spring',previous,lookup=new Map(tiles.map(t=>[t.k,t]))}={}) {
   const group=new T.Group(),surfaces=[];
   const alt=(x,z)=>heightAt(x,z,lookup);
   group.name='Terrain';
   const net=new Map(tiles.map(t=>[t.k,links(t,lookup)]));
-  const relief=tiles.length?landscape(group,tiles,lookup,quality,season):null;
+  const relief=tiles.length?landscape(group,tiles,lookup,quality,season,previous):null;
   if(relief)surfaces.push(relief.mesh);
   peaks(group,tiles,season,alt,lookup);
   const glints=features(group,tiles,net,relief?.onMesh||alt,quality,season==='winter');
@@ -507,7 +535,7 @@ export function terrain(tiles,{quality='medium',season='spring',lookup=new Map(t
     return margin;
   }
   group.add(grove(tiles,{quality,season,heightAt:alt,clearance}));
-  return {group,surfaces,heightAt:alt,animate(time){
+  return {group,surfaces,heightAt:alt,blend:relief?.blend,animate(time){
     if(glints&&quality!=='low'){
       glints.position.x=.046*Math.sin(.82*time);
       glints.material.opacity=.35+.097*Math.sin(1.7*time);

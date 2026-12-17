@@ -2,7 +2,7 @@
 <html lang="ru" data-interface="kingdom">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="theme-color" content="#e8dcc5">
     <title>Асгард Онлайн · Королевство</title>
     <link rel="icon" href="/favicon.svg">
@@ -15,15 +15,25 @@
     <link rel="stylesheet" href="/kingdom-knowledge.css">
     <link rel="stylesheet" href="/lobby-preferences.css">
     <link rel="stylesheet" href="/north-ui.css">
+    <link rel="stylesheet" href="/royal-atlas.css">
   </head>
-  <body>
+  <body class="atlas">
     <header class="kingdom-bar">
       <a class="kingdom-brand" href="/" aria-label="Асгард · главное меню">
         <span class="kingdom-pennant" aria-hidden="true">ᛟ</span>
-        <span class="kingdom-wordmark"><b>Асгард</b><small>онлайн</small></span>
+        <span class="kingdom-wordmark"><b>Асгард</b></span>
       </a>
-      <nav id="resources" aria-label="Материальные запасы"></nav>
-      <p id="season" aria-label="Игровой календарь"></p>
+      <nav class="kingdom-nav" aria-label="Навигация по королевству">
+        <button id="map-nav" type="button" aria-pressed="true" title="Карта · M"><i data-art="map" aria-hidden="true"></i><span>Карта</span></button>
+        <button id="kingdom-nav" type="button" aria-pressed="false" title="Королевство · C"><i data-art="kingdom" aria-hidden="true"></i><span>Королевство</span></button>
+        <button id="commerce" type="button" aria-pressed="false" title="Экономика · E"><i data-art="silver" aria-hidden="true"></i><span>Экономика</span></button>
+        <button id="army-nav" type="button" aria-pressed="false" title="Армия · A"><i data-art="army" aria-hidden="true"></i><span>Армия</span></button>
+        <button id="diplomacy-nav" type="button" aria-pressed="false" title="Дипломатия · D" class="extra-nav"><i data-art="diplomacy" aria-hidden="true"></i><span>Дипломатия</span></button>
+        <button id="development" type="button" aria-pressed="false" aria-controls="development-workspace" title="Знания · K" class="extra-nav"><i data-art="knowledge" aria-hidden="true"></i><span>Знания</span></button>
+        <button id="pantheon" type="button" aria-pressed="false" title="Пантеон · G" class="extra-nav"><i data-art="gods" aria-hidden="true"></i><span>Пантеон</span></button>
+        <button id="more-nav" type="button" aria-expanded="false"><i aria-hidden="true">•••</i><span>Ещё</span></button>
+        <button id="collapse-nav" type="button" aria-expanded="true" aria-label="Свернуть навигацию">‹</button>
+      </nav>
       <div class="kingdom-utilities" aria-label="Служебное меню">
         <button id="open-journal" type="button" aria-label="Журнал событий" title="Журнал событий" aria-controls="journal"><i data-art="bell" aria-hidden="true"></i></button>
         <button id="open-help" type="button" aria-label="Справка" title="Справка" aria-controls="kingdom-help"><i aria-hidden="true">?</i></button>
@@ -80,17 +90,9 @@
     <p id="entry-error" role="status" hidden></p>
     <button id="critical-alert" type="button" aria-controls="journal" hidden></button>
     <main>
-      <nav class="kingdom-nav" aria-label="Навигация по королевству">
-        <button id="map-nav" type="button" aria-pressed="true" title="Карта · M"><i data-art="map" aria-hidden="true"></i><span>Карта</span></button>
-        <button id="kingdom-nav" type="button" aria-pressed="false" title="Королевство · C"><i data-art="kingdom" aria-hidden="true"></i><span>Королевство</span></button>
-        <button id="commerce" type="button" aria-pressed="false" title="Экономика · E"><i data-art="silver" aria-hidden="true"></i><span>Экономика</span></button>
-        <button id="army-nav" type="button" aria-pressed="false" title="Армия · A"><i data-art="army" aria-hidden="true"></i><span>Армия</span></button>
-        <button id="diplomacy-nav" type="button" aria-pressed="false" title="Дипломатия · D" class="extra-nav"><i data-art="diplomacy" aria-hidden="true"></i><span>Дипломатия</span></button>
-        <button id="development" type="button" aria-pressed="false" aria-controls="development-workspace" title="Знания · K" class="extra-nav"><i data-art="knowledge" aria-hidden="true"></i><span>Знания</span></button>
-        <button id="pantheon" type="button" aria-pressed="false" title="Пантеон · G" class="extra-nav"><i data-art="gods" aria-hidden="true"></i><span>Пантеон</span></button>
-        <button id="more-nav" type="button" aria-expanded="false"><i aria-hidden="true">•••</i><span>Ещё</span></button>
-        <button id="collapse-nav" type="button" aria-expanded="true" aria-label="Свернуть навигацию">‹</button>
-      </nav>
+      <nav id="resources" aria-label="Материальные запасы"></nav>
+      <p id="season" aria-label="Игровой календарь"></p>
+
       <section id="map-zone" aria-label="Карта королевства">
         <canvas id="map" tabindex="0" aria-label="Карта. Стрелки выбирают соседний гекс, плюс и минус меняют масштаб."></canvas>
         <canvas id="world-atmosphere" aria-hidden="true"></canvas>

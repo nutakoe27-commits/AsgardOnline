@@ -4,11 +4,12 @@ import { randomInt } from 'node:crypto';
 import { applyKingdomOrder, inspectKingdomTile, kingdomSnapshot, previewKingdomAttack } from './kingdom-store.mjs';
 import { HOUR, STEP } from './public/league-map.mjs';
 import {
-  arrivalLanding, cityInfluence, foundHouse, kingdomMarch, kingdomTick, newKingdomWorld,
+  arrivalLanding, buildingStorage, cityInfluence, foundHouse, kingdomMarch, kingdomTick, newKingdomWorld, plotWork, settlementTypes,
 } from './public/kingdom-engine.mjs';
 import { arrivalHours, arrivalPackage } from './public/kingdom-arrival.mjs';
-import { indexKingdom } from './public/kingdom-index.mjs';
-import { timeOfYear } from './public/kingdom-economy.mjs';
+import { indexKingdom, ownedCities, ownedCompanies } from './public/kingdom-index.mjs';
+import { buildingEffect, outpostEffect } from './public/kingdom-hints.mjs';
+import { buildings, materials, outposts, timeOfYear } from './public/kingdom-economy.mjs';
 import { chapter, pantheonOf, soloCalendar } from './public/kingdom-season.mjs';
 import { initNorth, landNorth, northPulse } from './public/north-server.mjs';
 import { afterSoloTurn, canAdvance, initTribute, tributeView } from './public/tribute-rules.mjs';
@@ -54,14 +55,87 @@ export function soloOrder(world, command) {
   return world;
 }
 
-export function soloAdvance(world) {
+// This observer belongs to a single write transaction. No replay, read or
+// public world installs it, and it is never part of the saved simulation.
+export function soloChanges(world, action) {
+  const house = world.houses[player];
+  const { year, turn, winters, phase } = world.tribute;
+  const known = new Set(house.progress?.deeds?.map(item => item.deed));
+  const companies = new Set(action === 'turn' ? ownedCompanies(world, player) : []);
+  const events = [];
+  const first = world.pulse;
+  const pulse = () => world.pulse - first;
+  return {
+    move(unit, from) {
+      if (unit.house === player && unit.k !== from)
+        events.push({ kind: 'move', unit: unit.id, from, to: unit.k, pulse: pulse() });
+    },
+    stop(unit, reason = '') {
+      if (unit.house === player)
+        events.push({ kind: 'stop', unit: unit.id, k: unit.k, pulse: pulse(), reason });
+    },
+    completion(city, item) {
+      if (city.house !== player) return;
+      const { action, label } = item;
+      const project = action === 'promote' ? city.kind : action === 'road' ? action : item.kind;
+      const k = item.plot ?? item.path?.at(-1) ?? city.k;
+      const art = (action === 'build' ? buildings : outposts)[project]?.art;
+      let effect;
+      if (action === 'build') {
+        effect = project === 'granary'
+          ? 'Вместимость провизии +' + buildingStorage(project, house).provisions
+          : buildingEffect(project, house).replaceAll('в игровой час', 'за ход');
+      } else if (action === 'road') effect = 'Дорога открыта для марша.';
+      else if (action === 'promote' || project === 'settlement')
+        effect = 'Радиус влияния · ' + settlementTypes[project].influence;
+      else if (outposts[project]?.yield) {
+        const plot = plotWork(world, house, city, ownedCities(world, player)).find(plot => plot.k === k);
+        if (plot) effect = 'При работе · ' + materials[plot.material].toLowerCase() + ' +' + plot.yield + ' за ход';
+      }
+      effect ??= outpostEffect(project).replace(' / ч.', ' за ход.');
+      events.push({ kind: 'completion', project, action, k, label, art, effect, pulse: pulse() });
+    },
+    afterPulse() {
+      for (const unit of companies) {
+        if (world.companies[unit.id]) continue;
+        companies.delete(unit);
+        events.push({ kind: 'stop', unit: unit.id, k: unit.k, pulse: pulse(), removed: true, reason: 'Дружина выбыла.' });
+      }
+    },
+    finish(t) {
+      // commemorate() records exactly the glory credited for this particular
+      // deed. Never attribute the sum of several awards to just one of them.
+      for (const { deed, text, glory } of house.progress?.deeds ?? []) {
+        if (known.has(deed)) continue;
+        known.add(deed);
+        events.push({ kind: 'deed', id: deed, label: durations(text), glory });
+      }
+      if (action === 'turn') events.push({ kind: 'month', year, turn: turn + 1,
+        season: timeOfYear(turn, world.ticksPerSeason, true).id });
+      if (t.winters > winters) {
+        const { year, result, god, paid, target } = t.saga.at(-1);
+        events.push({ kind: 'winter', year, result, god, paid, target });
+      }
+      // A deferral can advance the calendar *before* the old winter
+      // is settled. A spring payment then changes the bill but not the year.
+      if (t.year > year) events.push({ kind: 'year', year: t.year, god: t.bill.god, target: t.bill.target,
+        debt: t.bill.year < t.year ? t.bill.remaining : null, remainingTurns: t.remainingTurns });
+      if (t.phase !== phase && ['milestone', 'won', 'lost'].includes(t.phase))
+        events.push({ kind: 'saga', phase: t.phase });
+      return events;
+    },
+  };
+}
+
+export function soloAdvance(world, changes) {
   requireOpen(world);
   for (let i = 1; i <= pulses; i++) {
     world.pulse++;
-    kingdomMarch(world);
+    kingdomMarch(world, changes);
     // The last pulse settles North once, after trade and before seasonal events.
-    if (i === pulses) kingdomTick(world, false, northPulse);
+    if (i === pulses) kingdomTick(world, false, northPulse, changes);
     else northPulse(world);
+    changes?.afterPulse();
   }
   afterSoloTurn(world);
   return world;

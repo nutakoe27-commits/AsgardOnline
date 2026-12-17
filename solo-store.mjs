@@ -1,7 +1,7 @@
 import {randomUUID, randomInt, createHash} from 'node:crypto';
 import {deflateSync, inflateSync} from 'node:zlib';
 import {problem} from './hall-store.mjs';
-import {createSoloWorld, soloOrder, soloAdvance, soloView, soloInspect, soloPreview} from './solo-engine.mjs';
+import {createSoloWorld, soloChanges, soloOrder, soloAdvance, soloView, soloInspect, soloPreview} from './solo-engine.mjs';
 import {tributeCommand, tributeView} from './public/tribute-rules.mjs';
 import {cityInfluence} from './public/kingdom-engine.mjs';
 import {indexKingdom, ownedCities, ownedCompanies, ownedOutposts} from './public/kingdom-index.mjs';
@@ -30,8 +30,8 @@ function describe(world) {
     balance:t.balance, version
   };
 }
-function step(world, action, command) {
-  if (action==='turn') soloAdvance(world);
+function step(world, action, command, changes) {
+  if (action==='turn') soloAdvance(world,changes);
   else if (action==='order') soloOrder(world,command);
   else if (action==='tribute') tributeCommand(world,command);
   else throw problem(400,'Неизвестное действие.');
@@ -98,7 +98,7 @@ export function soloStore(db, clock=Date.now) {
     }
     if(slot ? gameId!==slot.gameId || revision!==slot.revision : action!=='new' || gameId!=null || (revision??0)!==0) throw conflict();
     const at=clock();
-    let world, game=gameId, command=input.command??null;
+    let world, changes, game=gameId, command=input.command??null;
     if(action==='new') {
       const seed=input.seed??randomInt(1,2147483647), name=input.name??'Храфнхейм';
       if(!Number.isSafeInteger(seed) || seed<1 || seed>2147483647 || typeof name!=='string' || !name.trim() ||
@@ -111,7 +111,8 @@ export function soloStore(db, clock=Date.now) {
     } else {
       if(action!=='turn' && (!command || typeof command!=='object' || Array.isArray(command))) throw problem(400,'Проверьте приказ.');
       world=restore(owner,slot);
-      step(world,action,command);
+      if (!options.summary) changes=soloChanges(world,action);
+      step(world,action,command,changes);
     }
     world.revision=action==='new'?1:slot.revision+1;
     const summary=describe(world);
@@ -119,7 +120,11 @@ export function soloStore(db, clock=Date.now) {
       deflateSync(JSON.stringify(world),{level:1}),game,owner);
     log.run(owner,requestId,fingerprint,game,world.revision,at,action,JSON.stringify(command));
     // Compose the response before commit. Failures leave the old slot and receipt intact.
-    return options.summary ? get(owner,{summary:true}) : snapshot(world,game,options);
+    if (options.summary) return get(owner,{summary:true});
+    const result=snapshot(world,game,options);
+    const events=changes?.finish(result.tribute);
+    if (events?.length) result.effects={gameId:game,revision:world.revision,events};
+    return result;
   }
   function post(...args) {
     db.exec('BEGIN IMMEDIATE');

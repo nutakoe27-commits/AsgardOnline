@@ -79,7 +79,8 @@ export async function attachDisplay(chart, redraw) {
     savedZoom=chart.z;
     chart.z=Math.min(80,chart.z);
     selector.value='2d';
-    animation.disabled=quality.disabled=grid.disabled=true;
+    animation.disabled=!chart.solo;
+    quality.disabled=grid.disabled=true;
     status.textContent=error ? 'Объёмная карта недоступна. Включена классическая карта. Можно повторно выбрать 3D.' : 'Классическая карта · Canvas 2D';
     if (error) console.warn('Midgard WebGL 2', error);
     chart.shifted(); redraw();
@@ -131,7 +132,10 @@ export async function attachDisplay(chart, redraw) {
   };
   if (preferences.mode==='2d') flat();
   else await start();
-  document.addEventListener('visibilitychange',()=>{ if (!document.hidden) chart.draw(); });
+  document.addEventListener('visibilitychange',()=>{
+    if (document.hidden) chart.stopMotion?.();
+    else chart.draw();
+  });
   window.addEventListener('pagehide',e=>{ if (!e.persisted) stop(); });
   window.addEventListener('pageshow',()=>chart.draw());
   let radius;

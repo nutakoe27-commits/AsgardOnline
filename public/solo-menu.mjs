@@ -26,8 +26,7 @@ function obligation(s){
 }
 function frame(active,body) {
   return `<div class="north-gate"><nav class="north-rail" aria-label="Главное меню">
-    <img src="/art/lobby-wyrm.svg" alt="">
-    ${menu.map(([id,name,icon])=>`<a href="#${id}"${active===id?' aria-current="page"':''}>${sign(icon)}${name}</a>`).join('')}
+    ${menu.map(([id,name,icon])=>`<a href="#${id}"${active===id?' aria-current="page"':''}>${sign(icon)}<span>${name}</span></a>`).join('')}
     </nav><div class="gate-body">${body}</div></div>`;
 }
 const landscape=`<div class="gate-land" aria-hidden="true">

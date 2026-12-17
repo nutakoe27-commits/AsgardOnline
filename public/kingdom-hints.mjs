@@ -136,7 +136,7 @@ const postEffects = {
   shrine: 'Даёт благосклонность богов.',
 };
 
-function outpostEffect(key) {
+export function outpostEffect(key) {
   const project = outposts[key];
   if (project?.yield) return 'Базовая добыча · ' + materials[project.material].toLowerCase() + ' ' + project.yield + ' / ч.';
   return project?.effect ?? postEffects[key] ?? '';

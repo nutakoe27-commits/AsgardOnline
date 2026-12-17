@@ -78,7 +78,8 @@ function setup(t){
   let v=store.post('guest',newGame());
   function run(action,command) {
     const body=request(v,action,command);
-    v=store.post('guest',body);
+    const {effects,...snapshot}=store.post('guest',body);
+    v=snapshot;
     assert.deepEqual(store.get('guest'),v);
     return v;
   }
