@@ -343,5 +343,6 @@ export function installHelp(describe, extra = '', {
     }
     refresh();
   }).observe(document.body, { childList: true, subtree: true });
+  refresh.dismiss = dismiss;
   return refresh;
 }

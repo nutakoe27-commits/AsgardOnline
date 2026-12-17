@@ -1,3 +1,4 @@
+import { mapContext } from './map-context.mjs';
 import { attachDisplay } from './midgard-display.mjs';
 import { Chart } from './league-board.mjs';
 import { around, col, distance, HOUR, MAX_WAYPOINTS, neighbours, row, STEP, valid, water } from './league-map.mjs';
@@ -194,7 +195,7 @@ else if (world) {
   try { savedSession = JSON.parse(localStorage.getItem(sessionKey())) || {}; } catch {}
 }
 const deskSizes = ['compact', 'half', 'full'];
-const cityTabs = ['construction', 'economy', 'army', 'automation'];
+const cityTabs = ['overview', 'building', 'construction', 'economy', 'army', 'automation'];
 const screenNames = { kingdom: 'Королевство', commerce: 'Экономика', army: 'Армия', diplomacy: 'Дипломатия',
   pantheon: 'Пантеон', development: 'Развитие клана' };
 if (solo) screenNames.tribute = 'Пантеон · Дань';
@@ -217,6 +218,7 @@ if (matchTile(world?.rules, savedSession.selected)) {
   }
 }
 let material = null;
+let confirmation;
 let marching = null;
 let marchTarget = null;
 let marchHover = null;
@@ -241,6 +243,7 @@ const chart = world ? new Chart($('map'), pick, (k) => {
   client?.setViewport(k,chart.relief?.view().radius);
   queueMicrotask(() => { if (!shared) drawMap(); rememberSession(); });
 }) : null;
+const popup = chart && mapContext(desk, chart);
 if (chart) {
   chart.showPlotYields = false;
   chart.kingdomAtlas = true;
@@ -311,8 +314,8 @@ function updateNavigation(from) {
     if (state.north.type === 'site') address.searchParams.set('tile', state.north.id);
   }
   const tab = state.tabs[view];
-  if (tab && (Object.hasOwn(screenNames, view) || view === 'city')) address.searchParams.set('tab', tab);
-  if (view === 'city') address.searchParams.set('city', selected);
+  if (tab && (Object.hasOwn(screenNames, view) || view === 'city' && !desk.hidden)) address.searchParams.set('tab', tab);
+  if (view === 'city' && !desk.hidden) address.searchParams.set('city', selected);
   if (isDevelopment() && state.knowledge && developmentTab === 'studies') address.searchParams.set('knowledge', state.knowledge);
   storeNavigation(from === view ? 'replaceState' : 'pushState',state,address);
 }
@@ -341,6 +344,7 @@ function restoreNavigation(state) {
     if (!Object.hasOwn(screenNames, view)) view = 'land';
   }
   const { tabs } = state;
+  localHistory.length = 0;
   if (tabs) ({ city: cityTab, kingdom: kingdomTab, commerce: commerceTab, army: armyTab,
     diplomacy: diplomacyTab, pantheon: pantheonTab, development: developmentTab } = tabs);
   if (state.knowledge) chooseKnowledge(knowledgeView, state.knowledge);
@@ -359,6 +363,7 @@ function restoreNavigation(state) {
 }
 
 function clearTargeting() {
+  confirmation = undefined;
   marching = attacking = expedition = null;
   ritualTarget = null;
   battle = marchTarget = marchHover = null;
@@ -520,6 +525,7 @@ function announce(message = '') {
   const notice = isDevelopment() ? $('development-feedback') : $('feedback');
   notice.textContent = message;
   notice.hidden = !message;
+  popup?.schedule();
 }
 
 function availableRoutes(unit) {
@@ -558,7 +564,7 @@ function showMarchPreview(target) {
   const tasks = [...queuedPlan(unit), ...path.map((k) => ({ action: 'march', k }))];
   const eta = routeDeadline(unit, tasks);
   const name = inView(world.cities[target]) ? world.cities[target].name : col(target) + ' / ' + row(target);
-  const when = eta ? 'около ' + duration(eta - clockNow()) : 'после предыдущих приказов';
+  const when = eta ? (solo ? '' : 'около ') + duration(eta - clockNow()) : 'после предыдущих приказов';
   tip.textContent = name + ' · ' + path.length + ' гекс.' + ' · ' + when +
     (house.seen[target] ? '' : ' · неизвестная земля');
 }
@@ -578,7 +584,10 @@ function landingTargets(unit) {
 }
 
 async function pick(k, piece, city = false) {
-  if (!matchTile(world.rules, k)) return;
+  if (!matchTile(world.rules, k)) {
+    if (!chart.targeting && !desk.hidden) $('close-desk').click();
+    return;
+  }
   const unit = tileUnits(k).find((candidate) => candidate.id === piece?.lead?.id) ?? tileUnit(k);
   if (ritualTarget) {
     const company = unit?.house === actor ? unit : tileUnits(k).find((candidate) => candidate.house === actor);
@@ -632,17 +641,20 @@ async function pick(k, piece, city = false) {
     marchTarget = k;
     announce();
     render();
-    const rect = $('map').getBoundingClientRect();
-    const top = $('resources').getBoundingClientRect().bottom - rect.top;
-    const bottom = mobileScreen.matches ? Math.min(rect.height,desk.getBoundingClientRect().top-rect.top) : rect.height;
-    const route = [currentRoutes.from, ...path];
-    if (route.some(key => {
-      const [x, y] = chart.screenPoint(key);
-      return x < 25 || y < top+25 || x > rect.width-25 || y > bottom-25;
-    })) chart.frameExpedition(route[0], path, desk);
+    return;
+  }
+  if (!house.seen[k] && !unit && !inView(world.cities[k]) && !desk.hidden && selected !== k &&
+      !sharedSnapshot?.match?.objectives?.some(item => item.k === k)) {
+    $('close-desk').click();
     return;
   }
   const object = (city || !piece || (landing && world.landing.step === 1 && k === house.capital)) && inView(world.cities[k]) ? 'city' : unit ? 'unit' : 'land';
+  if (!desk.hidden && !material && selected === k && view === object &&
+      (view !== 'unit' || currentUnit()?.id === unit?.id)) {
+    $('close-desk').click();
+    return;
+  }
+  resetLocal();
   selectMapObject(k, object, unit);
   updateNavigation(view);
 }
@@ -658,15 +670,11 @@ function selectMapObject(k, object, unit) {
   selectedUnit = unit?.id;
   view = object;
   if (view === 'unit' && unit?.house === actor) lastUnit = unit.id;
-  if (matchMedia('(max-width: 700px)').matches) {
-    if (view === 'city' && world.cities[k]?.house === actor) setDeskSize('full');
-    else if (desk.dataset.size === 'full' || northSites.has(k)) setDeskSize('half');
-  }
   announce();
   render();
 }
 
-function go(k, object, company) {
+function go(k, object, company, tab, building) {
   if (!matchTile(world.rules, k)) return;
   if (object === 'unit' && company && !world.companies[company]) {
     announce('Эта дружина больше недоступна.');
@@ -675,6 +683,7 @@ function go(k, object, company) {
   const from = captureNavigation();
   const unit = object === 'unit' && (world.companies[company] ?? tileUnit(k));
   const newObject = object === 'land' ? 'land' : object === 'unit' && inView(unit) ? 'unit' : inView(world.cities[k]) ? 'city' : 'land';
+  resetLocal(tab,building,k);
   chart.go(k);
   clearTargeting();
   if (matchMedia('(max-width: 700px)').matches && newObject !== 'city') setDeskSize('half');
@@ -688,8 +697,7 @@ function applyLinkedLocation() {
   const tab = navigation.get('tab');
   if (company?.house === actor) go(company.k, 'unit', company.id);
   else if (linkedCity !== undefined && world.cities[linkedCity]?.house === actor) {
-    if (cityTabs.includes(tab)) cityTab = tab;
-    go(linkedCity, 'city');
+    go(linkedCity, 'city', undefined, tab, tab === 'building' ? cityCatalogChoices.get(linkedCity)?.kind : undefined);
   } else if (linkedTile !== undefined) go(linkedTile, 'land');
   if (linkedUnit && !company || linkedCity !== undefined && world.cities[linkedCity]?.house !== actor)
     announce('Объект по ссылке больше недоступен.');
@@ -720,14 +728,30 @@ function changeLayer(next) {
     button.setAttribute('aria-pressed', button.dataset.layer === next);
 }
 
-async function order(command, soloAction) {
+function askLocal(command, title, description, label) {
+  confirmation = {command, title, description, label, k:selected, view,
+    scroll:$('selection').scrollTop, opener:document.activeElement?.dataset.action};
+  render();
+  $('workspace-heading').focus({preventScroll:true});
+}
+
+async function order(command, soloAction, approved = false) {
   if (pending) return false;
   if (solo && !soloAction && !sharedSnapshot.tribute.canAdvance) {
     openPane('tribute');
     return false;
   }
-  if (command && device.confirmOrders && ['demobilize', 'war', 'cancel-deal'].includes(command.action) &&
-      !confirm('Подтвердите приказ. Его результат применится сразу после принятия.')) return false;
+  if (command && !approved && device.confirmOrders && ['demobilize', 'war', 'cancel-deal'].includes(command.action)) {
+    if (!Object.hasOwn(screenNames,view) && command.action==='demobilize') {
+      askLocal(command,'Распустить дружину?', 'Дружина «' + companies[currentUnit().kind].label + '» покинет армию. Отменить приказ нельзя.', 'Распустить');
+      return false;
+    }
+    if (!Object.hasOwn(screenNames,view) && command.action==='war') {
+      askLocal(command,'Объявить войну?', 'После подтверждения начнётся война с выбранным кланом.', 'Объявить');
+      return false;
+    }
+    if (!confirm('Подтвердите приказ. Его результат применится сразу после принятия.')) return false;
+  }
   beginSoundAction();
   pending = true;
   scene.setAttribute('aria-busy','true');
@@ -771,7 +795,7 @@ const gameTime = hours => solo ? soloUI.turnDuration(hours * HOUR) : hours + ' �
 function bookResources() {
   $('resources').innerHTML = Object.entries(materials).map(([key, label]) => {
     const delta = forecast.production[key] - forecast.consumption[key];
-    return `<button data-material="${key}" aria-label="${label}: ${display(house.stock[key])}, ${indicator(delta)} за ${solo ? 'ход' : 'игровой час'}" aria-pressed="${material === key}">
+    return `<button class="${display(house.stock[key]).length>4 || indicator(delta).length>4 ? 'large-count' : ''}" data-material="${key}" aria-label="${label}: ${display(house.stock[key])}, ${indicator(delta)} за ${solo ? 'ход' : 'игровой час'}" aria-pressed="${material === key}">
       <i class="${icon(key)}" aria-hidden="true"></i><span><small>${label}</small><b>${display(house.stock[key])}</b>
       <span class="change ${delta >= 0 ? 'positive' : 'negative'}">${indicator(delta)} / ${rateUnit}</span></span></button>`;
   }).join('');
@@ -974,8 +998,9 @@ function cityBuildingStatus(city, kind) {
   return { label: reason ? 'Закрыто' : 'Можно построить', state: reason ? 'locked' : 'ready', issue, reason, missingMaterials };
 }
 
-function buildingPreview(kind, status) {
-  const { label, cost } = buildings[kind];
+function buildingPreview(city, kind, status) {
+  const { label, cost, work } = buildings[kind];
+  const hours = projectTime(city, {action:'build', kind, left:work, stonework:cost.stone>=40}, house);
   const balances = Object.entries(cost).map(([name, amount]) => {
     const stock = house.stock[name];
     return `<div>
@@ -985,9 +1010,10 @@ function buildingPreview(kind, status) {
   const hint = status.reason ? '<p class="description">' + esc(status.reason) + '</p>' : '';
   const next = status.missingMaterials ? '<button data-action="building-resources">К запасам</button>' : projectNext(status.issue);
   return `<article class="building-preview project-choice" tabindex="-1" data-building-preview="${kind}" aria-label="Проект ${esc(label)}">
-    <header>${cityBuildingArt(kind)}<h4>${esc(label)}</h4></header>
+    <h2>${cityBuildingArt(kind)}${esc(label)}</h2>
     <p id="city-building-effect">${esc(solo ? buildingEffect(kind, house).replaceAll('в игровой час','за ход') : buildingEffect(kind, house))}</p>
     <dl class="building-balances" aria-label="Стоимость в ресурсах · есть / нужно">${balances}</dl>
+    <p>Время строительства · <b>${gameTime(hours)}</b></p>
     ${hint}${next}${status.state === 'queued' ? '<p class="description">В очереди строительства</p>' : ''}</article>`;
 }
 
@@ -995,7 +1021,7 @@ function buildingOrder(kind, status) {
   if (status.state === 'queued') return '';
   const reason = status.reason ? ' disabled data-help-reason="' + esc(status.reason) + '"' : '';
   return `<footer class="city-build-order"><button type="button" class="primary" aria-describedby="city-building-effect"
-    data-order="build" data-kind="${kind}"${reason}>Добавить в очередь · ${esc(buildings[kind].label)}</button></footer>`;
+    data-order="build" data-kind="${kind}"${reason}>Добавить в очередь</button></footer>`;
 }
 
 function buildingCatalogue(city) {
@@ -1004,23 +1030,22 @@ function buildingCatalogue(city) {
     `<button type="button" data-city-category="${key}" aria-pressed="${category === key}">${label}</button>`).join('');
   const projects = cityCatalog[category].kinds.filter((kind) => !city.buildings.includes(kind) &&
     (!buildings[kind].capitalOnly || city.kind === 'capital'));
-  const selectedKind = projects.includes(selected) ? selected : projects[0];
+  const selectedKind = projects.includes(selected) ? selected : undefined;
   const statuses = Object.fromEntries(projects.map((kind) => [kind, cityBuildingStatus(city, kind)]));
   const catalogue = projects.map((kind) => {
     const project = buildings[kind];
     const { state, label } = statuses[kind];
     return `<button type="button" class="city-building" data-building="${kind}" data-status="${state}"
-        aria-pressed="${selectedKind === kind}" aria-label="${esc(project.label)} · ${label}">
-      ${cityBuildingArt(kind)}<span><b>${esc(project.label)}</b><small>${esc(costLabel(project.cost))}</small>
-      <small class="building-state">${label}</small></span></button>`;
+        aria-pressed="${selectedKind === kind}" aria-label="${esc(project.label)} · ${label} · ${esc(costLabel(project.cost))}">
+      ${cityBuildingArt(kind)}<span><b>${esc(project.label)}</b><small class="building-state">${label}</small></span>
+      <span class="project-cost" aria-hidden="true">${Object.entries(project.cost).map(([key,n]) =>
+        `<span><i class="${icon(key)}"></i>${display(n)}</span>`).join('')}</span></button>`;
   }).join('');
   const built = city.buildings.map((kind) => `<li>${cityBuildingArt(kind)}<span>${esc(buildings[kind]?.label ?? kind)}</span></li>`).join('');
-  return '<section class="city-catalog" aria-labelledby="city-catalog-heading"><h3 id="city-catalog-heading">Каталог зданий</h3>' +
-    `<nav class="city-categories" aria-label="Категории зданий">${categories}</nav>` +
-    (selectedKind ? '<div class="city-catalog-layout"><div class="city-building-grid">' + catalogue + '</div>' +
-      buildingPreview(selectedKind, statuses[selectedKind]) + '</div>' : '<p class="description">Все здания этой категории уже построены.</p>') +
-    (built ? `<section class="city-built" aria-labelledby="city-built-heading"><h3 id="city-built-heading">Построено · ${city.buildings.length}</h3>
-      <ul>${built}</ul></section>` : '') + (selectedKind ? buildingOrder(selectedKind, statuses[selectedKind]) : '') + '</section>';
+  return `<section class="city-catalog" aria-label="Каталог зданий">
+    <nav class="city-categories" aria-label="Категории зданий">${categories}</nav>
+    ${catalogue ? '<div class="city-building-grid">'+catalogue+'</div>' : '<p class="description">Все здания этой категории уже построены.</p>'}
+    ${built ? '<details class="city-built"><summary>Построено · '+city.buildings.length+'</summary><ul>'+built+'</ul></details>' : ''}</section>`;
 }
 
 function construction(city) {
@@ -1079,7 +1104,73 @@ function automationCard(city) {
     <button class="primary">Сохранить приоритет</button></form>`;
 }
 
-let cityTab = cityTabs.includes(savedSession.cityTab) ? savedSession.cityTab : 'construction';
+let cityTab = cityTabs.includes(savedSession.cityTab) ? savedSession.cityTab : 'overview';
+let unitPage = 'summary';
+const localHistory = [];
+function resetLocal(tab, building, k) {
+  confirmation = undefined;
+  localHistory.length = 0;
+  cityQueueEdit = null;
+  confirmProjectCancel = editQueue = showPlotBuilding = false;
+  unitPage = 'summary';
+  cityTab = cityTabs.includes(tab) ? tab : 'overview';
+  if (building) {
+    selectCityBuilding(k, building);
+    cityTab = 'building';
+  }
+  $('selection').scrollTop = 0;
+}
+
+function enterLocal(page) {
+  localHistory.push({cityTab, unitPage, scroll:$('selection').scrollTop,
+    category:cityCatalogChoices.get(selected)?.category, focus:document.activeElement?.dataset});
+  if (view === 'city') cityTab = page;
+  if (view === 'unit') unitPage = page;
+  cityQueueEdit = null;
+  confirmProjectCancel = false;
+  $('selection').scrollTop = 0;
+}
+
+function localBack() {
+  if (confirmation) {
+    const {scroll,opener} = confirmation;
+    confirmation = undefined;
+    render();
+    $('selection').scrollTop = scroll;
+    $('selection').querySelector(`[data-action="${opener}"]`)?.focus({preventScroll:true});
+    return true;
+  }
+  if (material) return false;
+  if (marching || attacking || expedition) {
+    if (marchTarget != null || battle) { marchTarget = marchHover = battle = null; }
+    else clearTargeting();
+  } else if (ritualTarget) {
+    if (ritualTarget.choice) ritualTarget.choice = null;
+    else { openPane('pantheon'); return true; }
+  } else if (view === 'city' && cityQueueEdit) {
+    if (confirmProjectCancel) confirmProjectCancel = false;
+    else cityQueueEdit = null;
+  } else if (view === 'land' && showPlotBuilding) {
+    showPlotBuilding = false;
+  } else if (view === 'city' && cityTab !== 'overview' || view === 'unit' && unitPage !== 'summary') {
+    const prev = localHistory.pop();
+    cityTab = prev?.cityTab ?? (cityTab === 'building' ? 'construction' : 'overview');
+    unitPage = prev?.unitPage ?? 'summary';
+    if (prev?.category) cityCatalogChoices.set(selected, {category:prev.category});
+    editQueue = false;
+    render();
+    $('selection').scrollTop = prev?.scroll ?? 0;
+    const parts = Object.entries(prev?.focus ?? {});
+    const opener = parts.length && [...$('selection').querySelectorAll('button')].find(b=>parts.every(([key,v])=>b.dataset[key]===v));
+    (opener || $('workspace-heading')).focus({preventScroll:true});
+    updateNavigation(view);
+    return true;
+  } else return false;
+  announce();
+  render();
+  return true;
+}
+$('context-back').onclick = localBack;
 function specialization(city) {
   const weights = {};
   const profiles = {
@@ -1105,20 +1196,38 @@ function cityCard(city) {
   if (city.occupiedBy) return '<h2>' + esc(city.name) + '</h2><p class="description">Город оккупирован.</p>' + cityQueue(city);
   const tabs = { construction: ['Стройка', construction], economy: ['Экономика', economy],
     army: ['Набор', recruitment], automation: ['Приоритет', automationCard] };
+  if (cityTab === 'building') {
+    const kind = cityCatalogChoices.get(city.k)?.kind;
+    if (Object.hasOwn(buildings,kind) && !city.buildings.includes(kind)) {
+      const status = cityBuildingStatus(city,kind);
+      return buildingPreview(city,kind,status) + buildingOrder(kind,status);
+    }
+    cityTab = 'construction';
+  }
+  if (Object.hasOwn(tabs,cityTab)) {
+    const [title,content] = tabs[cityTab];
+    return `<h2>${cityTab==='construction' ? 'Строительство' : title}<span class="city-kind">${esc(city.name)}</span></h2>
+      <div class="city-workspace">${content(city)}</div>`;
+  }
   const slots = citySlots(city, house);
   const profile = specialization(city);
   const occupiedCapital = city.kind === 'city' && world.cities[house.capital]?.occupiedBy;
   const capitalChoice = !occupiedCapital ? '' : world.rules?.victory === 'capitals' ?
     '<p class="description">Места столиц закреплены правилами матча.</p>' :
     '<button data-action="move-capital">Перенести столицу сюда · серебро 60 · древесина 35</button>';
-  return `<div class="city-workspace"><header class="city-workspace-heading">
-    <p class="description">${settlementTypes[city.kind].label}${profile ? ' · ' + profile : ''}</p><h2>${esc(city.name)}</h2>
+  const [first] = cityWorkRows(city);
+  const queue = first ? `<div class="brief-work city-work"><b>${esc(first.item.label)}</b>
+    <span>${first.eta ? finishTime(first.eta) : first.status}</span>${cityProjectProgress(first.item)}
+    ${first.blocked ? '<p class="description">'+esc(first.blocked)+'</p>' : ''}</div>` : '';
+  return `<div class="city-workspace"><h2>${esc(city.name)}</h2>
+    <span class="description city-kind">${settlementTypes[city.kind].label}${profile ? ' · ' + profile : ''}</span>
     <dl class="city-summary"><div><dt>Жители</dt><dd>${display(city.population)}</dd></div>
-      <div><dt>Свободные</dt><dd>${display(freeWorkers(city))}</dd></div>
-      <div><dt>Спец. слоты</dt><dd>${slots.used} / ${slots.max}</dd></div></dl></header>` + capitalChoice +
-    '<nav class="objects workspace-tabs city-tabs" aria-label="Управление поселением">' + Object.entries(tabs).map(([key, [label]]) =>
-      `<button data-city-tab="${key}" aria-pressed="${key === cityTab}">${label}</button>`).join('') + '</nav>' +
-    tabs[cityTab][1](city) + '</div>';
+      <div><dt>Свободно</dt><dd>${display(freeWorkers(city))}</dd></div>
+      <div><dt>Спец. слоты</dt><dd>${slots.used} / ${slots.max}</dd></div></dl>
+    <div class="brief-load"><span>${first ? 'Очередь строительства' : 'Очередь свободна'}</span>
+      <b>${city.queue.length} / 6</b></div>${queue}
+    <nav class="city-tabs" aria-label="Управление поселением">${Object.entries(tabs).map(([key,[label]]) =>
+      `<button data-city-tab="${key}">${label}</button>`).join('')}</nav>${capitalChoice}</div>`;
 }
 
 const combatRole = { scout: 'Разведка', light: 'Лёгкая пехота', spear: 'Копейная пехота',
@@ -1239,18 +1348,19 @@ function unitCard(unit) {
       ${gauge('Мораль', unit.morale, 100, unit.morale + '%')}${gauge('Снабжение', unit.supply, reserve, supply)}</div></div>`;
   if (battle) {
     const range = ([min, max]) => min === max ? display(min) : min + '–' + max;
-    return overview + '<h3>Прогноз боя · ' + esc(battle.label) + '</h3>' +
+    return '<h2>Атака</h2><h3>Прогноз боя · ' + esc(battle.label) + '</h3>' +
       facts([['Свои потери', range(battle.forecast.attacker)], ['Потери цели', range(battle.forecast.defender)]]) +
       '<ul class="saga">' + battle.forecast.factors.map((factor) => '<li>' + esc(factor.label) + '</li>').join('') + '</ul>' +
       '<div class="actions"><button class="primary" data-action="confirm-attack">Подтвердить атаку</button>' +
       '<button data-action="cancel-target">Отмена</button></div>';
   }
-  if (marching) return overview + '<p id="route-preview" class="description">Выберите подсвеченную цель на карте.</p>' +
+  if (marching) return (marchTarget!=null ? '<h2>Перемещение</h2>' : '') + '<p id="route-preview" class="description">Выберите подсвеченную цель на карте.</p>' +
     '<div class="actions">' + (marchTarget !== null ? '<button class="primary" data-action="confirm-march">Отправить</button>' : '') +
-    '<button data-action="cancel-target">Отменить выбор</button></div>';
-  if (attacking || expedition) return overview + '<p class="description">Выберите отмеченный гекс.</p>' +
+    '<button data-action="cancel-target">Отмена</button></div>';
+  if (attacking || expedition) return  '<p class="description">Выберите отмеченный гекс.</p>' +
     '<button data-action="cancel-target">Отменить выбор</button>';
-  const queue = unitQueue(unit);
+  if (unitPage==='orders') return '<h2>Приказы</h2>' + unitQueue(unit);
+  const queue = `<button data-action="unit-orders">Приказы${unit.orders.length ? ' · '+unit.orders.length : ''}</button>`;
   const post = world.outposts[unit.k];
   const city = world.cities[unit.k];
   const hostileCity = city && city.house !== actor && (enemyOf(world, actor, city.house) ||
@@ -1291,9 +1401,10 @@ function unitCard(unit) {
     restricted(mayMarch, marchReason) + '><i aria-hidden="true">⌖</i>' + (plan.length ? 'Добавить переход' : 'Движение') + '</button>' +
     '<button ' + (!mayMarch && mayAttack ? 'class="primary" ' : '') + 'data-action="attack" ' + restricted(mayAttack, attackReason) +
     '><i aria-hidden="true">⚔</i>Атака</button>' +
-    '<button data-action="formation-panel" aria-controls="unit-detail" aria-expanded="false"><i aria-hidden="true">⠿</i>Построение</button>' +
+    '<button data-action="formation-panel"><i aria-hidden="true">⠿</i>Построение</button>' +
     '<button data-action="' + (locked ? 'queue-task" data-kind="fortify' : 'fortify') +
-    '" ' + restricted(mayFortify, fortifyReason) + '><i aria-hidden="true">⛨</i>Укрепиться</button></div>' +
+    '" ' + restricted(mayFortify, fortifyReason) + '><i aria-hidden="true">⛨</i>Укрепиться</button>' +
+    queue + scoutControls(unit) + '</div>' +
     ((!mayMarch || !mayAttack || !mayFortify) ? '<p class="description">' + [!mayMarch && marchReason, !mayAttack && attackReason,
       !mayFortify && fortifyReason].filter(Boolean).join(' ') + '</p>' : '') +
     (!locked && (occupation || raid || intercept || escort || siege || landfall || razeCity)
@@ -1303,7 +1414,9 @@ function unitCard(unit) {
       `<button data-action="company-path" data-kind="${kind}">${option.label}</button><p class="description">${option.detail}</p>`).join('') : '';
   const help = shared && type.canAutoScout ? '<a class="kingdom-guide" href="' +
     esc(rulebook('scout', { unit: unit.id })) + '">Справка о разведчиках</a>' : '';
-  return overview + cargo + scoutControls(unit) + actions + help + queue + '<details id="unit-detail"><summary>Подробности и построение</summary>' +
+  if (unitPage!=='formation') return overview + cargo + actions +
+    (unit.orders[0]?.blocked ? '<p class="description">'+esc(unit.orders[0].blocked)+'</p>' : '') + help;
+  return '<h2>Построение</h2><section id="unit-detail">' +
     facts([['Атака', type.attack], ['Защита', type.defence], ['Опыт', unit.experience], ['Содержание', type.upkeep],
       ['Строй', formations[unit.formation].label], ['Командир', house.heroes?.[unit.commander]?.name || 'Свободно']]) +
     '<div class="actions">' + Object.entries(formations).map(([kind, form]) => {
@@ -1312,7 +1425,7 @@ function unitCard(unit) {
         ${needsStudy ? 'disabled data-help-reason="Нужно знание «' + knowledge[form.knowledge].label + '»."' : ''}>${form.label}</button>` +
         (needsStudy ? knowledgeLink(form.knowledge) : '');
     }).join('') +
-    '</div>' + paths + (!unit.orders.length ? raze + demobilize : '') + '</details>';
+    '</div>' + paths + (!unit.orders.length ? raze + demobilize : '') + '</section>';
 }
 
 let showPlotBuilding = false;
@@ -1609,7 +1722,8 @@ function economyOverview(trade) {
     (trade.open ? '<button type="button" class="primary" data-action="realm-market">Открыть рынок</button>' : '');
   return '<div class="realm-columns economy-columns"><section class="realm-block"><h2>Запасы и баланс</h2>' +
     '<table class="realm-resource-table" aria-label="Запасы и изменение ресурсов за ' + period + '"><thead><tr>' +
-    '<th scope="col">Ресурс</th><th scope="col">Запас</th><th scope="col">Доход/' + rateUnit + '</th><th scope="col">Расход/' + rateUnit + '</th><th scope="col">Баланс/' + rateUnit + '</th>' +
+    '<th scope="col">Ресурс</th><th scope="col">Запас</th>' +
+    ['Доход','Расход','Баланс'].map(label=>`<th scope="col">${label}<span>/${rateUnit}</span></th>`).join('') +
     '</tr></thead><tbody>' + grid + '</tbody></table>' +
     '<section class="realm-resource-sources" id="realm-resource-sources"' + (detail ? '' : ' hidden') + '>' + detail + '</section></section>' +
     '<aside class="realm-side"><section class="realm-block"><h2>До дефицита</h2>' +
@@ -2026,6 +2140,12 @@ function armyCard() {
 }
 
 function selectionCard() {
+  if (confirmation) {
+    const {title,description,label} = confirmation;
+    return `<h2>${esc(title)}</h2><p>${esc(description)}</p>
+      <div class="actions"><button class="primary" data-action="local-confirm">${esc(label)}</button>
+      <button data-action="local-cancel">Отмена</button></div>`;
+  }
   if (ritualTarget) {
     const { kind, choice } = ritualTarget;
     const god = gods[kind];
@@ -2049,7 +2169,8 @@ function selectionCard() {
   const city = inView(world.cities[selected]) ? world.cities[selected] : null;
   const site = northSites.get(selected);
   let picker = '';
-  if (city || units.length) {
+  const targeting = marching || attacking || expedition;
+  if (!targeting && (view==='land' ? !showPlotBuilding : view==='city' ? cityTab==='overview' : unitPage==='summary') && (city || units.length)) {
     const names = units.map((item) => item.name || companies[item.kind].label);
     const labelled = units.map((item, index) => {
       const name = names[index];
@@ -2058,7 +2179,7 @@ function selectionCard() {
     });
     const labels = [
       ['land', site?.name || 'Земля'],
-      ...(city ? [['city', city.name]] : []),
+      ...(city ? [['city', 'Поселение']] : []),
       ...labelled,
     ];
     picker = '<nav class="objects hex-objects" aria-label="Объекты на гексе">' + labels.map(([key, label, id]) =>
@@ -2125,7 +2246,7 @@ const firstUseTips = { diplomacy: 'Откройте соседа, чтобы у�
 let firstUseKey;
 function renderFirstUse() {
   if (solo || landing || trainingLesson) return;
-  const tip = view === 'diplomacy' && (!sharedSnapshot?.north || northPage) ? null : firstUseTips[view];
+  const tip = view === 'city' && cityTab !== 'construction' || view === 'diplomacy' && (!sharedSnapshot?.north || northPage) ? null : firstUseTips[view];
   firstUseKey = tip && sessionKey() + '.guide.' + view;
   let seen = false;
   try { seen = firstUseKey && localStorage.getItem(firstUseKey) === '1'; } catch {}
@@ -2189,6 +2310,44 @@ if (landing) $('landing-boost').onclick = () => {
 };
 
 let offering;
+// Use one scrollport and one header for every map selection. Global
+// workspaces retain their own navigation, focus and priority.
+function renderContext(panel,screen) {
+  const back = $('context-back');
+  back.hidden = true;
+  if (screen || desk.hidden) { popup.show(null); return; }
+  const target = marchTarget ?? world.companies[battle?.target]?.k ?? ritualTarget?.choice?.k;
+  const aiming = Boolean(marching || attacking || expedition || ritualTarget);
+  const k = target ?? selected;
+  const subject = material ? $('resources').querySelector(`[data-material="${material}"]`) :
+    aiming && target==null ? $('resources') : null;
+  const city = view==='city' && world.cities[selected]?.house===actor && !world.cities[selected]?.occupiedBy;
+  const plot = view==='land' && showPlotBuilding;
+  const page = confirmation ? 'confirm' : material || (aiming ? (target!=null ? 'confirm' : 'aim') :
+    city ? cityTab : view==='unit' ? unitPage : plot ? 'projects' : view);
+  const type = confirmation ? 'confirm' : material ? 'resource' : aiming ? page : city && cityTab!=='overview' ? cityTab :
+    plot ? 'construction' : view==='land' && (terrainAt(selected)?.resource || inView(world.outposts[selected]) || northSites.has(selected)) ?
+    'deposit' : view;
+  const heading = $('workspace-heading');
+  const title = panel.querySelector('h2');
+  if (title) {
+    heading.replaceChildren(...title.childNodes);
+    const kind = panel.querySelector('.city-kind');
+    if (kind) heading.append(kind);
+    const role = panel.querySelector('.unit-heading');
+    if (role) heading.append(role);
+    title.remove();
+  } else heading.textContent = 'Земля';
+  heading.hidden = type==='aim' && !ritualTarget;
+  back.hidden = !!confirmation || !!subject || !(city && cityTab!=='overview' || plot || !aiming && view==='unit' && unitPage!=='summary');
+  if (desk.dataset.size!=='half') setDeskSize('half');
+  const route = marching ? [selected,currentRoutes?.from,...(currentRoutes?.paths.get(target) || [])].filter(valid) :
+    battle ? [selected] : [];
+  const limit = ({army:480,construction:500,unit:362,city:352,land:340,aim:160})[type] || 440;
+  popup.show({k,el:subject,route,page,type,limit,
+    object:subject ? material : [view,selected,selectedUnit].join('/')});
+}
+
 function render() {
   offering?.install(sharedSnapshot);
   if (boostedOrder && waitingOrder() !== boostedOrder) setWaitingSpeed();
@@ -2206,8 +2365,10 @@ function render() {
     <small>${world.result ? match ? 'Матч завершён' : 'Сезон завершён' : running}</small></span>`;
   $('season').title = world.chapter ?? '';
   if ((view==='city' && !inView(world.cities[selected])) || (view==='unit' && !currentUnit())) {
-    view='land'; selectedUnit=undefined; clearTargeting();
+    view='land'; selectedUnit=undefined; clearTargeting(); resetLocal();
   }
+  if (confirmation && (confirmation.k!==selected || confirmation.view!==view ||
+      confirmation.command.unit && confirmation.command.unit!==currentUnit()?.id)) confirmation = undefined;
   const screen = Object.hasOwn(screenNames, view);
   const currentNav = { kingdom: 'kingdom-nav', commerce: 'commerce', diplomacy: 'diplomacy-nav',
     army: 'army-nav', tribute:'pantheon', pantheon: 'pantheon', development: 'development' }[view] ?? 'map-nav';
@@ -2227,11 +2388,14 @@ function render() {
   const previousUnit = world.companies[lastUnit];
   const returnUnit = $('return-unit');
   returnUnit.hidden = previousUnit?.house !== actor;
-  returnUnit.disabled = view === 'unit' && currentUnit()?.id === lastUnit;
+  // Panning can take the selected company offscreen. Keep its recenter
+  // shortcut available even if that company's card is still open.
+  returnUnit.disabled = !desk.hidden && !!(marching || expedition || attacking || ritualTarget);
   const directReturn = $('workspace-return');
   const negotiations = view === 'diplomacy' && sharedSnapshot?.north;
-  directReturn.hidden = previousUnit?.house !== actor || !(view === 'city' || negotiations);
-  directReturn.textContent = negotiations ? 'К дружине' : 'Вернуться к дружине';
+  directReturn.hidden = previousUnit?.house !== actor || !(view === 'city' && cityTab==='overview' &&
+    !material && previousUnit.k!==selected || negotiations);
+  directReturn.textContent = 'К дружине';
   if (!returnUnit.hidden) {
     const label = previousUnit.name || companies[previousUnit.kind].label;
     directReturn.title = returnUnit.title = 'Вернуться · ' + label + ' · ' + device.keys['return-unit'];
@@ -2240,7 +2404,6 @@ function render() {
   renderAlert();
   renderFirstUse();
   const panel = $('selection');
-  const detail = $('unit-detail')?.open;
   panel.parentElement.dataset.pane = view;
   const current = document.activeElement;
   const focused = panel.contains(current) && current?.matches('button') ? [...Object.entries(current.dataset)] : [];
@@ -2253,8 +2416,8 @@ function render() {
     }
   }
   panel.classList.toggle('has-north-site', view === 'land' && northSites.has(selected));
+  const scroll = panel.scrollTop;
   if (!isDevelopment()) panel.innerHTML = selectionCard();
-  if ($('unit-detail') && detail) showUnitDetails(true);
   if (solo && current?.dataset.give && current.id) $(current.id)?.focus({ preventScroll:true });
   if (focused.length) {
     const next = [...panel.querySelectorAll('button:not(:disabled)')].find((item) =>
@@ -2262,11 +2425,13 @@ function render() {
     next?.focus({ preventScroll: true });
   }
   if (isDevelopment()) renderDevelopment();
-  else renderWorkspaceAction(panel, $('desk-action'), workspacePrimaryActions[view]);
+  else renderWorkspaceAction(panel, $('desk-action'), screen && workspacePrimaryActions[view]);
   offering?.show(view === 'tribute');
   renderPractice();
   updateClock();
   drawMap();
+  renderContext(panel,screen);
+  panel.scrollTop = scroll;
   refreshHints?.();
   rememberSession();
   inspectSelected();
@@ -2276,7 +2441,7 @@ function firstSteps() {
   const town = ownCities().find((city) => city.queue.some((project) => project.kind === 'mine'));
   if (town) return {
     task: 'Шахта строится. Срок указан в очереди города.', label: 'К очереди шахты',
-    run: () => { cityTab = 'construction'; go(town.k, 'city'); },
+    run: () => go(town.k, 'city', undefined, 'construction'),
   };
   const mine = Object.values(world.outposts).some((post) => post.house === actor && post.kind === 'mine');
   const iron = mine ? undefined : Object.keys(house.seen).map(Number).find((key) => terrainAt(key)?.resource === 'Iron');
@@ -2289,7 +2454,7 @@ function firstSteps() {
   };
   if (!progress.practice.companies) return {
     task: 'Зайдите в столицу и освободите жителей в экономике, чтобы собрать ополчение.', label: 'К набору в столице',
-    run: () => { cityTab = 'army'; go(house.capital, 'city'); },
+    run: () => go(house.capital, 'city', undefined, 'army'),
   };
   return {
     task: 'До конца сезона развивайте клан. За достижения начисляется слава, записи видны в саге.',
@@ -2320,9 +2485,7 @@ function focusLanding({ k, locate, object, id, tab, building, knowledge, materia
     chart.go(k);
     render();
   } else {
-    if (tab) cityTab = tab;
-    if (building) selectCityBuilding(k, building);
-    go(k, object, id);
+    go(k, object, id, tab, building);
   }
   const dx = chart.x - x, dy = chart.y - y;
   if ((!dx && !dy) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -2380,8 +2543,7 @@ function renderPractice() {
           openPane(next.pane, next.tab === 'contracts' ? 'routes' : next.tab);
           return;
         }
-        if (next.city) cityTab = next.city;
-        go(next.tile, next.city ? 'city' : next.unit ? 'unit' : 'land', next.unit);
+        go(next.tile, next.city ? 'city' : next.unit ? 'unit' : 'land', next.unit, next.city);
       };
     }
     $('practice-action').hidden = false;
@@ -2418,13 +2580,8 @@ for (const id of ['open-help', 'open-settings']) {
   };
 }
 
-function showUnitDetails(show) {
-  $('unit-detail').open = show;
-  $('selection').querySelector('[data-action="formation-panel"]')?.setAttribute('aria-expanded', show);
-}
-
 function focusSelection() {
-  const heading = $('selection').querySelector('h2');
+  const heading = $('workspace-heading').hidden ? $('selection').querySelector('h2') : $('workspace-heading');
   if (heading) heading.tabIndex = -1;
   (heading ?? $('map')).focus({ preventScroll: true });
 }
@@ -2538,9 +2695,11 @@ $('selection').onclick = async ({ target }) => {
   if (action === 'needed-building') {
     const k = button.dataset.city === undefined ? selected : Number(button.dataset.city);
     if (world.cities[k]?.house !== actor) return;
-    cityTab = 'construction';
-    if (kind) selectCityBuilding(k, kind);
-    go(k, 'city');
+    if (view === 'city' && k === selected) {
+      enterLocal(kind ? 'building' : 'construction');
+      if (kind) selectCityBuilding(k, kind);
+      render();
+    } else go(k, 'city', undefined, 'construction', kind);
     const target = kind ? $('selection').querySelector('[data-building-preview]') : $('selection').querySelector('.city-projects');
     if (target) target.tabIndex = -1;
     target?.focus({ preventScroll: true });
@@ -2555,13 +2714,11 @@ $('selection').onclick = async ({ target }) => {
     return;
   }
   if (button.dataset.building) {
+    enterLocal('building');
     selectCityBuilding(selected, button.dataset.building);
     render();
-    if (matchMedia('(max-width: 700px)').matches) {
-      const preview = $('selection').querySelector('[data-building-preview]');
-      preview?.focus({ preventScroll: true });
-      preview?.scrollIntoView({ block: 'nearest' });
-    }
+    $('workspace-heading').focus({preventScroll:true});
+    updateNavigation(view);
     return;
   }
   if (action === 'building-resources') {
@@ -2596,9 +2753,8 @@ $('selection').onclick = async ({ target }) => {
     return;
   }
   if (locate !== undefined) {
-    if (cityTabs.includes(button.dataset.queueTab)) cityTab = button.dataset.queueTab;
     go(company && world.companies[company]?.house === actor ? world.companies[company].k : Number(locate),
-      button.dataset.object, company);
+      button.dataset.object, company, button.dataset.queueTab);
     focusSelection();
     return;
   }
@@ -2646,8 +2802,17 @@ $('selection').onclick = async ({ target }) => {
   }
   if (type) {
     const source = button.closest('[data-source]');
-    if (await order({ action: type, city: source ? Number(source.dataset.source) : selected, kind, k: selected }))
+    const origin = selected;
+    if (await order({ action: type, city: source ? Number(source.dataset.source) : selected, kind, k: selected })) {
+      if (type === 'build' && origin === selected && view === 'city' && cityTab === 'building' &&
+          cityCatalogChoices.get(selected)?.kind === kind && !desk.hidden) {
+        localBack();
+        if (cityTab !== 'construction') { cityTab = 'construction'; render(); }
+        $('selection').scrollTop = 0;
+      }
+      if (type === 'recruit') $('selection').scrollTop = 0;
       announce('Приказ принят.');
+    }
     return;
   }
   if (job) {
@@ -2657,7 +2822,7 @@ $('selection').onclick = async ({ target }) => {
     return;
   }
   if (tab) {
-    cityTab = tab;
+    enterLocal(tab);
     if (document.querySelector('.kingdom-desk').dataset.size === 'compact') setDeskSize('half');
   }
   if (tradeTab) commerceTab = tradeTab;
@@ -2666,12 +2831,11 @@ $('selection').onclick = async ({ target }) => {
   if (object) {
     if (landing && selected === house.capital && object === 'city') openedLandingCapital = true;
     if (view !== object || selectedUnit !== company) editQueue = false;
+    resetLocal();
     view = object;
     if (company) selectedUnit = company;
     if (object === 'unit' && currentUnit()?.house === actor) lastUnit = currentUnit().id;
     clearTargeting();
-    if (matchMedia('(max-width: 700px)').matches && object === 'city' && world.cities[selected]?.house === actor) setDeskSize('full');
-    else if (object !== 'city' && desk.dataset.size === 'full' || object === 'unit' && desk.dataset.size === 'compact') setDeskSize('half');
     showPlotBuilding = false;
   }
   if (object || tab || action === 'march' || action === 'attack') $('selection').scrollTop = 0;
@@ -2699,10 +2863,10 @@ $('selection').onclick = async ({ target }) => {
     return;
   }
   if (action === 'edit-queue') editQueue = !editQueue;
-  if (action === 'formation-panel') {
-    const show = !$('unit-detail').open;
-    showUnitDetails(show);
-    if (show) $('unit-detail').scrollIntoView({ block: 'nearest' });
+  if (action === 'formation-panel' || action === 'unit-orders') {
+    enterLocal(action === 'formation-panel' ? 'formation' : 'orders');
+    render();
+    $('workspace-heading').focus({preventScroll:true});
     return;
   }
   if (action === 'confirm-attack' && battle) {
@@ -2742,14 +2906,20 @@ $('selection').onclick = async ({ target }) => {
     await order({ action, unit: currentUnit().id, id: button.dataset.id });
     return;
   }
-  if (action === 'confirm-raze') {
-    button.textContent = 'Подтвердить разбор · древесина 20 · серебро 20';
-    button.dataset.action = 'raze-outpost';
+  if (action === 'local-cancel') { localBack(); return; }
+  if (action === 'local-confirm' && confirmation && !pending) {
+    const {command} = confirmation;
+    confirmation = undefined;
+    if (!await order(command, undefined, true)) render();
     return;
   }
-  if (action === 'confirm-razing-city') {
-    button.textContent = 'Разрушить · древесина 60 · провизия 60 · серебро 80';
-    button.dataset.action = 'raze-city';
+  if (action === 'confirm-raze' || action === 'confirm-razing-city') {
+    const unit = currentUnit();
+    if (unit?.house !== actor) return;
+    if (action === 'confirm-raze')
+      askLocal({action:'raze-outpost',unit:unit.id}, 'Разобрать аванпост?', 'Древесина 20 · Серебро 20', 'Разобрать');
+    else
+      askLocal({action:'raze-city',unit:unit.id}, 'Разрушить поселение?', 'Древесина 60 · Провизия 60 · Серебро 80', 'Разрушить');
     return;
   }
   if (action === 'move-order' || action === 'remove-order') {
@@ -2760,18 +2930,18 @@ $('selection').onclick = async ({ target }) => {
       expected: { id: task.id, action: task.action, k: task.k, target: task.target } });
     return;
   }
-  if (['occupy', 'raid', 'fortify', 'cancel-orders', 'formation', 'siege', 'demobilize', 'raze-city', 'raze-outpost', 'company-path', 'queue-task'].includes(action)) {
+  if (['occupy', 'raid', 'fortify', 'cancel-orders', 'formation', 'siege', 'demobilize', 'company-path', 'queue-task'].includes(action)) {
     const unit = button.dataset.queueCompany ? world.companies[button.dataset.queueCompany] : currentUnit();
     if (unit?.house !== actor) return;
     await order({ action, kind, unit: unit.id });
-    if (['formation', 'company-path'].includes(action) && $('unit-detail')) showUnitDetails(true);
     return;
   }
   if (action === 'plot-build') { showPlotBuilding = true; changeLayer('resources'); setDeskSize('half'); }
   announce();
   render();
   if (tab || tradeTab || object || button.hasAttribute('data-kingdom-tab')) updateNavigation(view);
-  if (tab || object) $('selection').querySelector(tab ? `[data-city-tab="${tab}"]` : `[data-view="${object}"][aria-pressed=true]`)?.focus({ preventScroll: true });
+  if (tab) $('workspace-heading').focus({ preventScroll:true });
+  if (object) $('selection').querySelector(`[data-view="${object}"][aria-pressed=true]`)?.focus({ preventScroll:true });
   if (tradeTab) $('selection').querySelector(`[data-commerce-tab="${tradeTab}"]`)?.focus({ preventScroll: true });
   if (councilTab) $('selection').querySelector(`[data-kingdom-tab="${councilTab}"]`)?.focus({ preventScroll: true });
   if (action === 'plot-build') $('selection').querySelector('.project:not(:disabled)')?.focus({ preventScroll: true });
@@ -2803,7 +2973,8 @@ $('resources').onclick = ({ target }) => {
   const from = captureNavigation();
   if (Object.hasOwn(screenNames, view)) restoreMapObject();
   desk.hidden = false;
-  material = material === button.dataset.material ? null : button.dataset.material;
+  if (material === button.dataset.material) { $('close-desk').click(); return; }
+  material = button.dataset.material;
   clearTargeting();
   if (material) setDeskSize('half');
   render();
@@ -3029,7 +3200,10 @@ grip.onkeydown = (event) => {
 };
 $('close-desk').onclick = () => {
   if (Object.hasOwn(screenNames, view)) { returnToMap(); return; }
-  desk.hidden = true;
+  popup.close();
+  $('return-unit').disabled = false;
+  clearTargeting();
+  drawMap();
   const opener = material && $('resources').querySelector(`[data-material="${material}"]`);
   material = null;
   if (landing) render();
@@ -3037,7 +3211,10 @@ $('close-desk').onclick = () => {
     opener.setAttribute('aria-pressed', 'false');
     opener.focus({ preventScroll: true });
   } else $('map').focus({ preventScroll: true });
+  // Programmatic focus after Escape should not reopen the dismissed hex hint.
+  refreshHints?.dismiss();
   rememberSession();
+  updateNavigation(view);
 };
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && view === 'tribute' && !document.querySelector('dialog[open]') && !event.defaultPrevented) {
@@ -3047,9 +3224,11 @@ document.addEventListener('keydown', (event) => {
   }
   if (!chart || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target.closest('input, select, textarea, [contenteditable]') ||
       document.querySelector('dialog[open]')) return;
-  if (event.key === 'Escape' && !desk.hidden && !Object.hasOwn(screenNames,view) && !marching && !attacking && !expedition && !ritualTarget) {
+  if (event.key === 'Escape' && !desk.hidden && !Object.hasOwn(screenNames,view)) {
     event.preventDefault();
-    $('close-desk').click();
+    const detail = $('selection').querySelector('details[open]');
+    if (detail && !chart.targeting) detail.open = false;
+    else if (!localBack()) $('close-desk').click();
     return;
   }
   const item = shortcuts[event.code];
@@ -3059,13 +3238,7 @@ document.addEventListener('keydown', (event) => {
     northBack();
     return;
   }
-  if (event.key === 'Escape' && ritualTarget) { event.preventDefault(); openPane('pantheon'); return; }
-  if (event.key === 'Escape' && (marching || attacking || expedition)) {
-    clearTargeting();
-    announce();
-    render();
-    $('map').focus({ preventScroll: true });
-  } else if (event.key === 'Escape' && Object.hasOwn(screenNames, view)) {
+  if (event.key === 'Escape' && Object.hasOwn(screenNames, view)) {
     event.preventDefault();
     returnToMap(isDevelopment() ? developmentOpener : undefined);
   }
@@ -3172,7 +3345,7 @@ function runTrainingClock() {
       nextTrainingPulse += trainingPulse;
     }
     if (followed && (!world.companies[followed.id] || !inView(followed))) {
-      view='land'; selectedUnit=undefined; clearTargeting();
+      view='land'; selectedUnit=undefined; clearTargeting(); resetLocal();
     } else if (followed && followed.k !== selected) chart.go(selected = followed.k);
     if (world.result && !landing) openDevelopment('saga');
     if (!landing) save();
@@ -3280,6 +3453,7 @@ if (client && chart) {
       visitCutoff = null;
       clearTargeting();
       selectedUnit = undefined;
+      resetLocal();
       chart.go(selected = house.capital);
     } else if (followed && world.companies[followed]?.k !== undefined && world.companies[followed].k !== selected) {
       selected = world.companies[followed].k;
@@ -3288,6 +3462,7 @@ if (client && chart) {
       view = 'land';
       selectedUnit = undefined;
       clearTargeting();
+      resetLocal();
     }
     if (matchFinished) openDevelopment('saga');
     else render();

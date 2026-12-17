@@ -20,7 +20,7 @@ const store = soloStore(db);
 const all = ['march','loop','deed','recruit','multiple','stop','mine','season','winter','due','defer','rescue','final','fresh'];
 const result = { folder, cookies: {} };
 for (const name of wanted.length ? wanted : all) {
-  if (![...all,'ragnarok','milestone','fallen','quest'].includes(name)) throw Error('Unknown scenario ' + name);
+  if (![...all,'ragnarok','milestone','fallen','quest','long-label'].includes(name)) throw Error('Unknown scenario ' + name);
   const key = randomBytes(32).toString('hex');
   const owner = soloOwner('asgard_solo='+key);
   let state = store.post(owner,{requestId:randomUUID(),action:'new',seed:name==='quest'?35:571,name:'Хедебю'});
@@ -84,6 +84,12 @@ for (const name of wanted.length ? wanted : all) {
     }
     db.prepare('UPDATE solo_runs SET state=? WHERE game=?').run(deflateSync(JSON.stringify(w)),game);
     if (name==='fallen') march([508399,507375,507376]);
+  }
+  if (name==='long-label') {
+    const w=JSON.parse(inflateSync(db.prepare('SELECT state FROM solo_runs WHERE game=?').get(state.gameId).state));
+    w.cities[city].name='Северная крепость у дальнего фьорда';
+    for(const resource of Object.keys(w.houses.solo.stock)) w.houses.solo.stock[resource]=9876543;
+    db.prepare('UPDATE solo_runs SET state=? WHERE game=?').run(deflateSync(JSON.stringify(w)),state.gameId);
   }
   result.cookies[name]=key;
 }

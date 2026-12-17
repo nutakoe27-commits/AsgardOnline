@@ -47,7 +47,7 @@
 .atlas main #map-zone {position:absolute;inset:0;margin:0;min-height:0}
 .atlas main:not([data-screen]) #map-zone[data-aiming] {margin:0}
 .atlas #resources,.atlas #solo-strip,.atlas main>#season,.atlas #map-zone .map-tools,.atlas #events,.atlas #turn-report {
-  background:linear-gradient(115deg,#fffbee,#fcf5e4);border:1px solid #af8d55;border-radius:10px;box-shadow:var(--frame)
+  background:var(--paper);border:1px solid #af8d55;border-radius:10px;box-shadow:var(--frame)
 }
 .atlas #resources {
   position:absolute;z-index:2;top:10px;left:50%;transform:translateX(-50%);width:min(880px,65%);padding:6px 9px
@@ -117,7 +117,7 @@
 .atlas .city-building small {font-size:.86rem}
 .atlas .building-preview {background:#f4ead2;padding:12px}
 .atlas .building-preview h4 {font:700 1.35rem/1.1 var(--book)}
-.atlas .city-build-order {position:sticky;bottom:0;background:var(--paper);padding:7px 0 5px;z-index:1}
+.atlas .city-build-order {position:static;background:var(--paper);padding:7px 0 0}
 .atlas .city-build-order button {min-height:46px;width:auto}
 .atlas .city-workspace-heading {display:grid;grid-template-columns:2fr 3fr;align-items:center;gap:0 6px}
 .atlas .city-summary {grid-row:1/3;grid-column:2;margin:0;border:0}
@@ -245,23 +245,11 @@
     inset:auto 4px var(--foot);margin:0;transform:none;width:calc(100% - 8px);max-width:none;
     height:52%;max-height:calc(100% - var(--top) - var(--foot));padding:4px
   }
-  .atlas main .kingdom-desk[data-size=compact]:not([data-format=wide]) {height:min(31dvh,42%)}
   .atlas main .kingdom-desk:is([data-size=full],[data-format=wide],[data-pane=tribute]),.atlas main #development-workspace {
     height:calc(100% - var(--top) - var(--foot))
   }
   .atlas main #development-workspace[data-height=partial] {height:56%}
-  .atlas main:has(.kingdom-desk[data-size=full]:not([hidden])) #map-zone:not([data-aiming]) .map-tools,.atlas main[data-screen] #map-zone .map-tools {display:none}
-  .atlas main:not([data-screen]):has(.kingdom-desk:not([hidden],[data-size=full])) #map-zone:not([data-aiming]) .map-tools {
-    left:5px;transform:none;top:var(--top);bottom:auto;padding:4px
-  }
-  .atlas main:has(.kingdom-desk:not([hidden])) #map-zone:not([data-aiming]) .map-tools :is(#layer,#mini,#solo-layers) {display:none}
-  .atlas main:has(.kingdom-desk:not([hidden])) .map-zoom {display:flex;gap:0}
-  .atlas main:has(.kingdom-desk:not([hidden])) #map-zone:has(#practice-guide:not([hidden])) .map-tools {top:calc(var(--top) + 116px)}
-  .atlas main:has(.kingdom-desk:not([hidden])) #events {max-width:calc(100% - 204px)}
-  .atlas main:has(.kingdom-desk:not([hidden])) #map-zone:has(#practice-guide:not([hidden])) #events {max-width:50%}
-  .atlas main:has(.kingdom-desk:not([hidden])[data-size=full]) #events,.atlas main[data-screen] #events {display:none}
-  .atlas main:has(.kingdom-desk[data-size=half]:not([hidden]),#map-zone[data-aiming]) #map-zone {bottom:42%}
-  .atlas main:has(.kingdom-desk[data-size=compact]:not([hidden])) #map-zone {bottom:30%}
+  .atlas main[data-screen] #map-zone .map-tools,.atlas main[data-screen] #events {display:none}
   .atlas main #map-zone[data-aiming] .map-tools {right:4px;left:auto;bottom:10px}
   .atlas #map-zone[data-aiming] :is(#mini,#layer,#events) {display:none}
   .atlas #selection,.atlas [data-pane=tribute] #selection {padding:5px 8px 12px}
@@ -269,7 +257,7 @@
   .atlas .city-workspace-heading h2 {font-size:1.41rem}
   .atlas .city-workspace-heading dd {font-size:1rem}
   .atlas .city-summary dt {font-size:.83rem}
-  .atlas .city-building-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+
   .atlas .city-building {gap:5px;padding:6px 4px}
   .atlas .city-building b {font-size:.94rem}
   .atlas .city-building small {font-size:.8rem}
@@ -298,16 +286,12 @@
   .atlas .kingdom-nav button span {position:absolute!important;width:1px!important;height:1px!important;clip-path:inset(50%)!important;overflow:hidden}
   .atlas .kingdom-nav {display:flex}
   .atlas main .kingdom-desk:is([data-size=full],[data-format=wide],[data-pane=tribute]),.atlas main #development-workspace {inset:3px;height:calc(100% - 6px);max-height:none;width:calc(100% - 6px)}
-  .atlas main:has(.kingdom-desk:not([hidden])) #resources {display:none}
   .atlas #map-zone .map-tools {bottom:8px}
   .atlas #events {display:none}
 }
 @media(prefers-reduced-motion:reduce) { .atlas button {transition:none} }
 
 
-/* The selection viewport owns the scroll. Keep the last line outside the order bar. */
-.atlas #selection:has(.city-build-order) {padding-block-end:0;scroll-padding-bottom:62px}
-.atlas #selection .city-build-order {box-shadow:0 -3px 6px var(--paper)}
 .atlas .city-build-order button {padding-inline:20px}
 .atlas main[aria-busy=true] button {cursor:progress}
 .atlas #turn-report[data-kind=year] {max-width:min(430px,96vw)}
@@ -329,12 +313,8 @@
 @media(min-width:701px) {
   .atlas main:has(.kingdom-desk[data-format=expanded]:not([hidden])) #map-zone,
   .atlas main:has(.kingdom-desk[data-format=context]:not([hidden])) #map-zone {margin:0}
-  .atlas main:not([data-screen]):has(.kingdom-desk[data-format=expanded]:not([hidden])) #map-zone {right:calc(var(--expanded-width) + var(--gutter))}
-  .atlas main:not([data-screen]):has(.kingdom-desk[data-format=context]:not([hidden])) #map-zone {right:calc(var(--context-width) + var(--gutter))}
   .atlas main:has(.kingdom-desk:not([hidden])) #events {top:85px}
   .atlas main:has(.kingdom-desk:not([hidden])) #events:has(#event-heading) {max-width:min(215px,calc(100% - 2 * var(--gutter)));right:var(--gutter)}
-  .atlas .kingdom-desk:has(.hex-objects):has(#workspace-return[hidden]):has(#first-use[hidden]):has(#feedback[hidden]) .desk-header {position:absolute;top:6px;right:6px;z-index:4}
-  .atlas #selection .hex-objects {padding-inline-end:48px;min-height:44px}
   .atlas main[data-screen] #map-zone {right:0}
   .atlas main .kingdom-desk[data-pane=tribute] #selection {max-height:100%}
   .atlas .kingdom-desk[data-format=wide] :is(.description,small),.atlas #selection :is(.city-summary dt,.unit-gauges,.description) {font-size:.94rem}
@@ -353,8 +333,6 @@
   .atlas #selection .city-build-order {background:var(--paper)}
   .atlas #practice-guide #practice-task {display:block;overflow:visible;line-height:1.25;font-size:.81rem}
   .atlas main #map-zone[data-aiming] .map-tools {top:calc(var(--top) + 5px);bottom:auto;height:max-content}
-  .atlas main:has(#map-zone[data-aiming]) .kingdom-desk[data-pane=unit] {height:auto;max-height:34%}
-  .atlas main:has(#map-zone[data-aiming]) #map-zone {bottom:34%}
   .atlas main:has(#map-zone[data-aiming]) :is(.unit-overview,.hex-objects,.unit-heading .description) {display:none}
   .atlas main:has(#map-zone[data-aiming]) .unit-heading h2 {font-size:1.17rem}
   .atlas main:has(#map-zone[data-aiming]) #selection {gap:4px;padding-bottom:5px}
@@ -378,7 +356,6 @@
   .atlas main .kingdom-desk[data-size=compact]:not([data-format=wide]) {height:min(26dvh,35%)}
   .atlas #map-zone #practice-guide #practice-task {font-size:.76rem}
   .atlas .kingdom-desk[data-size=compact]:not([data-format=wide]) #selection .city-workspace>.city-tabs {display:flex}
-  .atlas main:has(.kingdom-desk[data-size=compact]:not([hidden])) #map-zone {bottom:20%}
   .atlas .desk-sizes {margin-right:auto}
   .atlas .kingdom-desk[data-pane=tribute] .desk-sizes {flex-basis:13%}
 }
@@ -388,10 +365,182 @@
 @media(max-height:530px) {
   .atlas .kingdom-bar {min-height:46px}
   .atlas #resources {min-height:0}
-  .atlas main:has(.kingdom-desk:not([hidden])) #solo-strip,.atlas main[data-screen] #solo-strip {visibility:hidden}
-  .atlas main:has(.kingdom-desk:not([hidden])) .kingdom-desk {inset:4px;height:calc(100% - 8px);max-height:none;margin-inline:auto;transform:none}
+  .atlas main[data-screen] #solo-strip {visibility:hidden}
+  .atlas main[data-screen] .kingdom-desk {inset:4px;height:calc(100% - 8px);max-height:none;margin-inline:auto;transform:none}
   .atlas main #development-workspace {display:block;overflow:auto}
   .atlas main #development-workspace #development-content {overflow:visible}
-  .atlas #map-zone[data-aiming] {right:50%;bottom:0}
-  .atlas main:has(#map-zone[data-aiming]) .kingdom-desk {left:50%;width:auto;max-height:none}
+}
+
+/* Projected objects share the full map, in training, 2D and 3D. */
+.atlas main {
+  --map-top:env(safe-area-inset-top,0px); --map-bottom:env(safe-area-inset-bottom,0px);
+  --map-left:env(safe-area-inset-left,0px); --map-right:env(safe-area-inset-right,0px);
+}
+.atlas main #map-zone {inset:0;margin:0}
+.atlas #resources button>span {display:grid;grid-template-columns:auto auto;align-items:baseline;gap:1px 5px}
+.atlas #resources small {grid-column:1/-1}
+.atlas #resources :is(b,.change) {white-space:nowrap;font-variant-numeric:tabular-nums}
+.atlas #resources:has(.large-count) button>span {grid-template-columns:1fr}
+@media(max-width:1349px) {
+  .atlas .realm-resource-table thead th span {display:block}
+  .atlas #resources button>span {grid-template-columns:1fr}
+  .atlas #resources :is(small,.change){line-height:1.18}
+  .atlas #resources b {font-size:1rem}
+}
+.atlas main:not([data-screen]) .kingdom-desk[data-context] {
+  --control:34px;
+  position:absolute;inset:auto;transform:none;flex:none;margin:0;padding:0;
+  width:min(var(--wide,276px),calc(100% - 24px - var(--map-left) - var(--map-right)));
+  height:auto;max-height:500px;min-height:0;max-width:none;
+  background:var(--paper);border:1px solid var(--line);border-radius:10px;
+  box-shadow:0 3px 12px #39260630;overflow:hidden;font-size:15px;line-height:1.25;
+}
+.atlas main:not([data-screen]) [data-context=resource] {--wide:300px}
+.atlas main:not([data-screen]) [data-context=deposit] {--wide:316px}
+.atlas main:not([data-screen]) [data-context=unit] {--wide:350px}
+.atlas main:not([data-screen]) [data-context=city] {--wide:358px}
+.atlas main:not([data-screen]) [data-context=construction] {--wide:420px}
+.atlas main:not([data-screen]) [data-context=army] {--wide:406px}
+.atlas main:not([data-screen]) [data-context=building] {--wide:366px}
+.atlas main:not([data-screen]) [data-context=economy],
+.atlas main:not([data-screen]) [data-context=automation] {--wide:390px}
+.atlas main:not([data-screen]) [data-context=confirm] {--wide:316px}
+.atlas main:not([data-screen]) [data-context=aim] {--wide:350px}
+.atlas [data-off-map] {visibility:hidden;pointer-events:none}
+.atlas .kingdom-desk[data-exiting][hidden] {display:flex!important;pointer-events:none}
+.atlas [data-context] .desk-header {max-height:100px;overflow-y:auto;overscroll-behavior:contain;position:static;padding:6px 9px 5px 13px;gap:6px;flex:none;border-bottom:1px solid var(--rule)}
+.atlas [data-context] .desk-sizes {display:none}
+.atlas [data-context] #workspace-heading {
+  flex:1 1 auto;font:700 20px/1.14 var(--book);overflow-wrap:anywhere;text-align:left;padding:0;min-width:0;
+}
+.atlas [data-context] #workspace-heading i {display:inline-block;width:24px;height:24px;vertical-align:middle;margin-right:8px}
+.atlas [data-context] :is(button,select,summary) {min-height:var(--control);padding:5px 8px;font-size:14px;line-height:1.22}
+.atlas [data-context] button.primary {min-height:max(40px,var(--control));background:var(--focus);color:var(--paper)}
+.atlas [data-context] button:disabled {background:var(--panel);color:var(--muted);opacity:1;box-shadow:none}
+.atlas [data-context] :is(button,summary):focus-visible {outline:2px solid var(--focus);outline-offset:-3px}
+.atlas [data-context] button.primary:focus-visible {outline-color:var(--paper)}
+.atlas [data-context] #close-desk,.atlas [data-context] #context-back {
+  min-width:var(--control);min-height:var(--control);width:var(--control);height:var(--control);
+  padding:0;font:600 22px/1 var(--book);flex:none;border:0;background:transparent;box-shadow:none;
+}
+.atlas [data-context] :is(#context-back,#close-desk):hover {background:var(--panel)}
+.atlas [data-context] #workspace-return {font-size:13px;white-space:nowrap;min-height:var(--control)}
+.atlas [data-context] #selection {
+  display:flex;flex-direction:column;align-items:stretch;gap:7px;flex:0 1 auto;
+  padding:9px 13px 12px;overflow:auto;overflow-anchor:none;scroll-padding:6px;overscroll-behavior:contain;
+}
+.atlas [data-context] #selection>* {flex:none;min-width:0;overflow-wrap:anywhere}
+.atlas [data-context] #selection :is(h2,h3,h4) {font:700 16px/1.2 var(--book);margin:0}
+.atlas [data-context] #selection :is(.description,small,dt,.unit-gauges p,.building-state) {font-size:13px;line-height:1.24}
+.atlas [data-context] #selection :is(.hex-objects,.city-categories) {gap:2px;flex-wrap:wrap;overflow:visible}
+.atlas [data-context] #selection :is(.hex-objects,.city-categories) button {
+  font-size:14px;padding:4px 7px;flex:1 1 auto;min-height:var(--control);overflow-wrap:anywhere;white-space:normal;
+}
+.atlas [data-context] #selection .hex-objects {margin:-5px 0 0}
+.atlas [data-context] #selection .city-tabs {display:grid;position:static;grid-template-columns:1fr 1fr;gap:6px;padding:0}
+.atlas [data-context] #selection .city-tabs button {font-size:14px;font-weight:600;min-height:var(--control)}
+.atlas [data-context] .city-summary {grid-area:auto;margin:0;grid-template-columns:repeat(3,1fr);border-block:1px solid var(--rule)}
+.atlas [data-context] .city-summary>div {text-align:center;padding:5px 2px}
+.atlas [data-context] .city-summary dd {text-align:center;font-size:17px}
+.atlas [data-context] .city-workspace,.atlas [data-context] .city-catalog {gap:7px}
+.atlas [data-context] .brief-load {display:flex;justify-content:space-between;font-size:14px}
+.atlas [data-context] .brief-work {display:grid;grid-template-columns:1fr auto;gap:4px;font-size:14px}
+.brief-work :is(.city-project-progress,.description) {grid-column:1/-1}
+.atlas [data-context] #selection .city-building {
+  display:grid;grid-template-columns:26px 1fr auto;align-items:center;padding:5px 8px;gap:8px;
+}
+.atlas [data-context] .city-building b {font-size:15px}
+.atlas [data-context] .city-building .project-cost {display:flex;gap:8px;flex-wrap:wrap;justify-content:end;font-variant-numeric:tabular-nums}
+.atlas [data-context] .project-cost span {display:inline-flex;gap:3px;align-items:center}
+.atlas [data-context] .project-cost i {width:19px;height:19px}
+.atlas [data-context] .building-preview {border:0;padding:0;background:none;scroll-margin:0;font-size:15px}
+.atlas [data-context] #selection .city-build-order {position:static;box-shadow:none;border-top:1px solid var(--rule);padding-top:8px}
+.atlas [data-context] .city-build-order button {width:100%;font-size:15px}
+.atlas [data-context] #selection .city-recruitment {grid-template-columns:1fr 1fr;gap:8px}
+.atlas [data-context] #selection .city-recruitment .project {width:100%}
+.atlas [data-context] .unit-heading {gap:6px}
+.atlas [data-context] .unit-heading .kingdom-pennant {height:20px;font-size:13px;flex-basis:18px}
+.atlas [data-context] .unit-heading p {margin:0}
+.atlas [data-context] .unit-overview {min-height:0;padding:0;background:none;border:none}
+.atlas [data-context] .unit-gauges {gap:4px}
+.atlas [data-context] .unit-gauges progress {height:5px}
+.atlas [data-context] .unit-actions {gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.atlas [data-context] .unit-actions button {font-size:13px;padding-inline:2px}
+.atlas [data-context] .scout-controls {border:0;padding:0;gap:4px}
+.atlas [data-context] .scout-controls:has(p) {grid-column:1/-1}
+.atlas [data-context] .scout-controls:not(:has(p)) .actions {height:100%}
+.atlas [data-context] #feedback {flex:none;margin:0;padding:5px 12px;font-size:14px}
+.atlas [data-context] #selection .kingdom-guide {font-size:13px}
+.atlas [data-context] :is(.resource-flow,.workspace-detail) {grid-template-columns:1fr}
+.atlas [data-context] .city-built summary {display:flex;align-items:center;cursor:pointer}
+.atlas [data-context] .city-built summary::before {content:"▸";margin-right:6px}
+.atlas [data-context] .city-built[open] summary::before {content:"▾"}
+@media(max-width:700px),(pointer:coarse) {
+  .atlas main:not([data-screen]) .kingdom-desk[data-context] {--control:44px}
+  .atlas [data-context] .desk-header {padding:1px 5px 1px 12px}
+  .atlas [data-context] #workspace-heading {font-size:18px}
+  .atlas [data-context] #selection {padding:6px 10px 9px;gap:5px}
+  .atlas [data-context] #selection .city-tabs {grid-template-columns:repeat(4,auto);gap:4px}
+  .atlas [data-context] #selection .city-tabs button {font-size:13px;padding-inline:3px}
+  .atlas [data-context] .city-summary>div {padding:2px 0}
+  .atlas [data-context] .city-workspace {gap:5px}
+  .atlas [data-context] #selection .hex-objects button {font-size:13px;padding-inline:3px}
+  .atlas [data-context] #selection .city-categories button {font-size:13px;padding-inline:5px}
+  .atlas [data-context] #selection .economy-row {grid-template-columns:minmax(0,1fr) 44px 25px 44px}
+}
+
+
+.atlas [data-context] #workspace-heading .city-kind {display:inline;margin-inline-start:9px;font:400 13px/1.2 system-ui;color:var(--muted)}
+.atlas [data-context] .city-projects:has(>.description) {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
+.atlas [data-context] .city-projects:has(>.description) header {gap:8px}
+.atlas [data-context] #selection .unit-actions .scout-controls:not(:has(p)) button {flex:1}
+.atlas [data-context] #selection .unit-actions button {min-width:0}
+.atlas [data-context] .unit-gauges progress {display:block}
+.atlas [data-context] .unit-heading p {margin-block:0}
+.atlas [data-context] #selection .unit-heading {display:flex}
+.atlas [data-context] .city-workspace .city-categories {overflow:visible}
+@media(max-width:700px) {
+  .atlas main:has([data-context][data-dock]:not([hidden])) #map-zone:not([data-aiming]) .map-tools {
+    bottom:auto;left:5px;top:var(--top);transform:none;gap:2px;padding:3px;
+  }
+  .atlas main:has([data-context][data-dock]:not([hidden])) .map-tools .map-zoom {display:grid;grid-template-columns:44px 44px;gap:0}
+  .atlas main:has([data-context][data-dock]:not([hidden])) #map-zone .map-tools :is(#layer,#solo-layers) {display:none}
+  .atlas main:has([data-context][data-dock]:not([hidden])) #map-zone:has(#practice-guide:not([hidden])) .map-tools {top:calc(var(--top) + 102px)}
+  .atlas [data-context=unit] #selection {gap:3px;padding-top:4px}
+  .atlas [data-context=army] .city-workspace>h3:has(+.city-recruitment) {display:none}
+  .atlas [data-context] #selection .unit-actions {gap:4px}
+  .atlas [data-context] #selection .unit-gauges {gap:1px}
+  .atlas [data-context] .brief-load {font-size:13px}
+  .atlas [data-context] .city-projects .city-section-title h3 {font-size:15px}
+  .atlas [data-context] #selection .city-building {padding:4px 6px}
+  .atlas [data-context] #selection .city-categories {display:grid;grid-template-columns:repeat(6,1fr)}
+  .atlas [data-context] #selection [data-city-category] {grid-column:span 2}
+  .atlas [data-context] #selection [data-city-category]:nth-child(-n+2) {grid-column:span 3}
+}
+
+.atlas [data-context] #workspace-heading .unit-heading {display:inline-flex;vertical-align:middle;margin-left:8px;font:400 13px/1.2 system-ui}
+.atlas [data-context] #workspace-heading .unit-heading .kingdom-pennant {margin-right:0}
+.atlas [data-context=aim]:not(:has([data-action=cancel-ritual])) .desk-header {display:none}
+.atlas [data-context=aim]:not(:has([data-action=cancel-ritual])) #selection {display:grid;grid-template-columns:1fr auto;align-items:center;padding:6px 9px}
+.atlas [data-context=aim] #selection .actions {display:block}
+.atlas [data-context=aim] #selection #route-preview {margin:0}
+.atlas [data-context=aim] #selection [data-action=cancel-target] {margin:0}
+.atlas #selection .unit-actions .scout-controls:not(:has(p)) {margin:0;padding:0;border:none}
+.atlas [data-context] #selection .unit-actions button {line-height:1.13}
+.atlas [data-context] #selection .unit-actions button.primary {min-height:var(--control)}
+.atlas [data-context] #selection .unit-actions button i {font-size:15px;margin-right:2px}
+@media(max-width:700px) {
+  .atlas main:has([data-context][data-sheet]:not([hidden])) #solo-strip {visibility:hidden}
+  .atlas main:has([data-context][data-dock]:not([hidden])) #map-zone #mini {width:70px;height:60px}
+  .atlas [data-context=city] #selection {padding:3px 9px 7px}
+  .atlas [data-context=city] .city-workspace {gap:3px}
+  .atlas [data-context=city] #selection .hex-objects {margin-top:-3px;padding:0;border:0}
+  .atlas [data-context=city] #selection .city-summary>div {padding:1px 0}
+  .atlas [data-context] #selection .city-summary dd {font-size:16px}
+  .atlas [data-context] #selection .unit-actions button {min-height:44px}
+  .atlas [data-context] #selection .unit-actions button i {display:inline}
+  .atlas main:has([data-dock]:not([hidden])) #map-zone:not([data-aiming]) .map-tools .map-navigator {display:flex;align-items:center;gap:3px}
+  .atlas #resources:has(.large-count) b {font-size:clamp(12px,3.25vw,15px);letter-spacing:-.025em}
+  .atlas [data-context] #selection .unit-overview {grid-template-columns:70px 1fr;gap:8px}
+  .atlas [data-context] #selection .unit-actions button {overflow-wrap:normal}
 }

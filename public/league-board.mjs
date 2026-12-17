@@ -93,6 +93,7 @@ export class Chart {
       this.frame = requestAnimationFrame(() => {
         this.frame = 0;
         this.paint();
+        this.onProjectionChange?.();
         guide?.position();
       });
     };
@@ -140,12 +141,14 @@ export class Chart {
     canvas.onpointerup = (e) => {
       const p = point(e);
       this.pointers.delete(e.pointerId);
+      if (this.kingdomAtlas && this.dragOrigin && Math.hypot(p[0]-this.dragOrigin[0],p[1]-this.dragOrigin[1])>4)
+        this.dragged = true;
       if (!this.dragged && e.currentTarget === canvas) {
-        const pick = this.pickAt(...p);
+        const pick = this.pickAt(...(this.kingdomAtlas && this.dragOrigin || p));
         // Hit testing uses the animated artwork, but orders always address
         // the already committed position. Stop before dispatching the click.
         this.stopMotion();
-        if (pick.k >= 0) {
+        if (pick.k >= 0 || this.kingdomAtlas) {
           if (guide || e.pointerType === 'touch') tappedTile = pick;
           else onPick(pick.k, pick.standard, pick.city);
         }

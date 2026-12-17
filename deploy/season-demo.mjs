@@ -60,7 +60,7 @@ for (const name of [
   ...(kingdom ? ['kingdom-map', 'kingdom-match', 'kingdom-economy', 'kingdom-engine', 'kingdom-index', 'kingdom-progress',
     'kingdom-development', 'kingdom-knowledge', 'kingdom-war', 'kingdom-trade', 'kingdom-season', 'kingdom-automation',
     'kingdom-heroes', 'kingdom-pacts', 'kingdom-client', 'kingdom-scout', 'kingdom-route', 'kingdom-hints', 'north-ui',
-    'live-lobby-training', 'landing-course', 'landing-save', 'lobby-preferences', 'lobby-rules', 'kingdom'] : []),
+    'live-lobby-training', 'landing-course', 'landing-save', 'lobby-preferences', 'lobby-rules', 'map-context', 'kingdom'] : []),
 ]) {
   let code = localImports(await read('public/' + name + '.mjs'), 'atlas')
     .replaceAll('href="/chronicles"', 'href="https://asgardmmo.online/chronicles"')

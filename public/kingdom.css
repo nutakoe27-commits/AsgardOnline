@@ -101,9 +101,7 @@ main:has(.kingdom-nav.rail) { grid-template-columns: 61px minmax(0, 1fr); }
   .kingdom-desk[data-format='expanded'] { width: clamp(480px, 42vw, 640px); max-width: calc(100% - 165px); }
   .kingdom-desk[data-format='wide'], #development-workspace { grid-area: 1 / 2; position: relative; z-index: 1;
     inset: auto; width: 100%; border: 0; border-radius: 0; box-shadow: none; }
-  #map-zone { grid-area: 1 / 2; margin-inline-end: calc(clamp(320px, 25vw, 380px) + 1px); }
-  main:has(.kingdom-desk[data-format='expanded']:not([hidden])) #map-zone { margin-inline-end: calc(clamp(480px, 42vw, 640px) + 1px); }
-  main:has(.kingdom-desk[hidden]) #map-zone, main[data-screen] #map-zone { margin-inline-end: 0; }
+  #map-zone { grid-area: 1 / 2; }
   #selection .hex-objects > button { min-height: 33px; font-size: .79rem; padding: 3px 6px; }
 }
 #close-desk { flex: 0 0 44px; padding: 0; width: 44px; min-height: 44px; border-color: transparent;
