@@ -1,3 +1,4 @@
+import {miniature} from './hex-render.mjs'
 import * as T from './three.mjs'
 
 // Hand-built miniatures. Each site has one opaque batch and one contact shadow
@@ -575,9 +576,11 @@ export function landmarks(tiles,{quality='medium',season='spring'}={}) {
   const group=new T.Group(), templates=new Map()
   const opaque=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   const contact=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false})
+  const machines=[]
   const low=quality==='low', sockets=[], flags=[], wheels=[]
   for(const tile of tiles) {
-    const site=canonical(tile.site)
+    const mini=tile.mini&&miniature(T,tile.mini,quality,opaque,templates)
+    const site=mini?tile.mini.name:canonical(tile.site)
     if(!site) continue
     const civic=site==='capital'||site==='city'||site==='village'||site==='settlement'
     const built=civic && Array.isArray(tile.buildings)?tile.buildings.map(canonical):[]
@@ -585,7 +588,7 @@ export function landmarks(tiles,{quality='medium',season='spring'}={}) {
     const plots=built.filter(name=>Object.hasOwn(buildings,name)&&name!=='palisade'&&
       !(site==='capital'&&name==='longhouse')).slice(-2)
     const key=[site,walled,foreign,...plots].join('/')
-    if(!templates.has(key)){
+    if(!mini&&!templates.has(key)){
       const ctx={b:new Brush(),spots:[],sockets:[],low,high:quality==='high',winter:season==='winter',
         group:new T.Group(),opaque,walled,foreign,plots}
       if(!Object.hasOwn(sites,site)||site==='shrine') yard(ctx,site==='palisade' ? .406 : .329,.32)
@@ -595,7 +598,8 @@ export function landmarks(tiles,{quality='medium',season='spring'}={}) {
       if(!low && ctx.spots.length) ctx.group.add(softGround(ctx.spots,contact))
       templates.set(key,{root:ctx.group,sockets:ctx.sockets})
     }
-    const model=templates.get(key),root=model.root.clone()
+    const model=mini||templates.get(key),root=model.root.clone()
+    if(mini)root.rotation.y=tile.mini.angle
     const s=tile.stacked ? .627 : 1
     root.scale.setScalar(s)
     root.position.set(tile.x-(tile.stacked ? .175 : 0),tile.y,tile.z)
@@ -604,6 +608,7 @@ export function landmarks(tiles,{quality='medium',season='spring'}={}) {
       o.userData.key=tile.k
       if(o.material?.transparent) o.raycast=()=>{}
       if(o.name==='pennant') flags.push(o)
+      if(mini&&!low&&tile.mini.working&&tile.mini.stage===3&&['Wheel','Blade','Embers'].includes(o.name))machines.push({o,y:o.position.y})
       if(o.name==='mill') wheels.push(o)
     })
     group.add(root)
@@ -619,6 +624,11 @@ export function landmarks(tiles,{quality='medium',season='spring'}={}) {
   }
   const matrix=new T.Matrix4()
   function animate(time){
+    for(const {o,y} of machines){
+      if(o.name==='Wheel')o.rotation.x=time*.91
+      if(o.name==='Blade')o.position.y=y+.026*Math.sin(time*5)
+      if(o.name==='Embers')o.scale.y=1+.18*Math.sin(time*7)
+    }
     for(const flag of flags) {
       flag.rotation.y=.49+.21*Math.sin(time*2.6)
       flag.rotation.z=.07*Math.cos(time*3.1)

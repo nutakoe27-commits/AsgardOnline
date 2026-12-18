@@ -4,9 +4,9 @@ import { settleSoloMarket } from './public/kingdom-trade.mjs';
 import { prepareBazaar, reclaim } from './public/solo-market.mjs';
 import { randomInt } from 'node:crypto';
 import { applyKingdomOrder, inspectKingdomTile, kingdomSnapshot, previewKingdomAttack } from './kingdom-store.mjs';
-import { HOUR, STEP } from './public/league-map.mjs';
+import { around,HOUR, STEP } from './public/league-map.mjs';
 import {
-  scoutSupplyRoute, capacityOf, arrivalLanding, buildingStorage, cityInfluence, foundHouse, kingdomMarch, kingdomTick, newKingdomWorld, plotWork, settlementTypes,
+  resourceForecast,projectTime, scoutSupplyRoute, capacityOf, arrivalLanding, buildingStorage, cityInfluence, foundHouse, kingdomMarch, kingdomTick, newKingdomWorld, plotWork, settlementTypes,
 } from './public/kingdom-engine.mjs';
 import { arrivalPackage } from './public/kingdom-arrival.mjs';
 import { indexKingdom, ownedCities, ownedCompanies } from './public/kingdom-index.mjs';
@@ -16,6 +16,28 @@ import { chapter, pantheonOf, soloCalendar } from './public/kingdom-season.mjs';
 import { initNorth, landNorth, northPulse } from './public/north-server.mjs';
 import { afterSoloTurn, canAdvance, initTribute, tributeView } from './public/tribute-rules.mjs';
 
+import {bestPlace,placements,centre,instance,syncTown,opening,districts,area,book,gate,occupancy,reason} from './public/hex-town.mjs';
+import {reserve,recruitmentTerms,winterTeam} from './public/hex-orders.mjs';
+import {launch,available} from './public/hex-town.mjs';
+import {companies} from './public/kingdom-war.mjs';
+import {ground} from './public/kingdom-map.mjs';
+import {academy,studyView,faculty} from './public/hex-study.mjs';
+export function createTownWorld(seed,name){
+  for(let step=0;step<100;step++){
+    const w=createSoloWorld(step?(seed+step)>>>0:seed,name);
+    const h=w.houses.solo,c=w.cities[h.capital];
+    centre(c);
+    const k=opening(w,h,c);
+    if(k===undefined)continue;
+    c.sites[k]=instance(c,k,'longhouse','building',null,'start');
+    syncTown(c);academy(h);
+    w.solo.schema=2;
+    if(step)w.solo.requestedSeed=seed;
+    const start=districts(w,h)[c.k];
+    if(start.income.provisions>0)return w;
+  }
+  throw Error('Не удалось найти свободную высадку.');
+}
 const pulses = HOUR / STEP;
 const player = 'solo';
 const seat = 1;
@@ -97,10 +119,12 @@ export function soloChanges(world, action) {
       if (city.house !== player) return;
       const { action, label } = item;
       const project = action === 'promote' ? city.kind : action === 'road' ? action : item.kind;
-      const k = item.plot ?? item.path?.at(-1) ?? city.k;
-      const art = (action === 'build' ? buildings : outposts)[project]?.art;
+      const k = item.cityNotice ? city.k : item.plot ?? item.path?.at(-1) ?? city.k;
+      const art = book[(action==='build'?'building.':'outpost.')+project]?.art;
       let effect;
-      if (action === 'build') {
+      if(action==='dismantle')effect='Участок освобождён.';
+      else if(action==='build'&&!buildings[project])effect={waterMill:'Помол для соседних ферм',sawmill:'Распил для соседних лагерей',loreHall:'Два места наставников'}[project];
+      else if (action === 'build') {
         effect = project === 'granary'
           ? 'Вместимость провизии +' + buildingStorage(project, house).provisions
           : buildingEffect(project, house).replaceAll('в игровой час', 'за ход');
@@ -109,10 +133,10 @@ export function soloChanges(world, action) {
         effect = 'Радиус влияния · ' + settlementTypes[project].influence;
       else if (outposts[project]?.yield) {
         const plot = plotWork(world, house, city, ownedCities(world, player)).find(plot => plot.k === k);
-        if (plot) effect = 'При работе · ' + materials[plot.material].toLowerCase() + ' +' + plot.yield + ' за ход';
+        if (plot) effect = 'При работе · ' + materials[plot.material].toLowerCase() + ' +' + (plot.work??plot.yield??0) + ' за ход';
       }
       effect ??= outpostEffect(project).replace(' / ч.', ' за ход.');
-      events.push({ kind: 'completion', project, action, k, label, art, effect, pulse: pulse() });
+      events.push({ kind: 'completion', ...(city.sites&&action==='build'&&!item.cityNotice&&{addressed:true}),project, action, k, label, art, effect, pulse: pulse() });
     },
     afterPulse() {
       for (const unit of companies) {
@@ -159,6 +183,7 @@ export function soloAdvance(world, changes) {
   const h = world.houses[player];
   settleSoloMarket(world,h,capacityOf(world,h));
   afterSoloTurn(world);
+  if(h.research&&world.tick%12===0&&h.stock.provisions>0)h.research.counts.winter=1;
   return world;
 }
 
@@ -221,6 +246,31 @@ export function soloView(world, options = {}) {
   // The scene shows the completed turn, while forecast previews the next one.
   // In particular, remain in winter while the twelfth turn awaits a decision.
   const weather = timeOfYear(Math.max(0, world.tribute.turn - 1), world.ticksPerSeason, true);
+  if(world.solo.schema===2){
+    const h=world.houses[player],ledger=districts(world,h),index=occupancy(world);
+    const winter=resourceForecast({...world,tick:Math.floor(world.tick/12)*12+11},h);
+    snapshot.town={ledger,reserve:reserve(h,ownedCities(world,h.id)),study:studyView(world,h,faculty(world,h,ledger)),
+      winter:winter.production.provisions-winter.consumption.provisions};
+    if(!h.progress.learned.includes('millGears')&&Object.values(ledger).some(x=>x.rows.some(p=>p.kind==='waterMill'||p.kind==='granary'))){
+      const future=districts(world,{...h,progress:{...h.progress,learned:[...h.progress.learned,'millGears']}});
+      snapshot.town.third=Object.entries(ledger).flatMap(([k,t])=>future[k].rows.filter(p=>p.kind==='farm'&&p.bonus>t.rows.find(x=>x.k===p.k).bonus).map(p=>p.k));
+    }
+    for(const c of snapshot.cities)if(c.sites){
+      const city=world.cities[c.k];
+      c.workBonus=ledger[c.k].bonus;
+      c.docks=Object.values(city.sites).filter(p=>p.kind==='shipyard'&&available(p)&&launch(world,city,p.k).length).map(p=>p.k);
+      c.recruitDiscount=Object.fromEntries(Object.keys(companies).map(kind=>[kind,recruitmentTerms(world,h,city,kind).discount]));
+      const extra=winterTeam(city,ledger[c.k]);
+      if(extra){
+        const forecast=structuredClone(world);
+        forecast.tick=Math.floor(world.tick/12)*12+11;
+        forecast.cities[c.k].workers.farming+=extra;
+        const v=resourceForecast(forecast,forecast.houses[player]);
+        c.winterPlan=v.production.provisions-v.consumption.provisions;
+      }
+      c.choices=placements(world,h,world.cities[c.k],index);
+    }
+  }
   snapshot.solo = { ...world.solo, weather: weather.id };
   snapshot.weather = weather.label;
   for (const key in snapshot.rituals) snapshot.rituals[key] = durations(snapshot.rituals[key]);
@@ -242,3 +292,38 @@ export function soloView(world, options = {}) {
 
 export const soloInspect = (world, tile) => localise(inspectKingdomTile(world, player, tile));
 export const soloPreview = (world, unit, target) => previewKingdomAttack(world, player, unit, target);
+
+export function townPreview(w,city,k,key,idRequested=false){
+  const h=w.houses.solo,c=w.cities[city];
+  if(!h.research||!c||!Object.hasOwn(book,key)||reason(w,h,c,k,key))throw Error('Проверьте участок.');
+  const d=book[key],kind=key.split('.')[1],before=resourceForecast(w,h),old=districts(w,h);
+  const next=structuredClone(w),owner=next.houses.solo,town=next.cities[city];
+  const [type]=key.split('.');
+  for(const place of Object.values(next.cities))if(place.pins)delete place.pins[k];
+  const p=instance(town,k,kind,type);
+  if(type==='outpost')next.outposts[k]=p;
+  else {town.sites[k]=p;syncTown(town);}
+  indexKingdom(next,cityInfluence);
+  const map=districts(next,owner),after=resourceForecast(next,owner,{ledger:map});
+  const row=map[city].rows.find(r=>r.k===k);
+  const lost=Object.values(old).flatMap(t=>t.rows).filter(r=>r.yield&&
+    !Object.values(map).some(t=>t.rows.some(n=>n.k===r.k&&n.key===r.key&&n.yield>=r.yield)));
+  const diff={},space={};
+  for(const m in materials){
+    const net=f=>Math.min(Math.max(0,f.capacity[m]-h.stock[m]),f.production[m]-f.consumption[m]);
+    diff[m]=Number((net(after)-net(before)).toFixed(2));
+    space[m]=after.capacity[m]-before.capacity[m];
+  }
+  const active={...c,workBonus:old[c.k].bonus};
+  const turns=[...c.queue,{left:d.work,plot:k,stonework:d.cost.stone>=40}].reduce((n,q)=>{
+    const tmp=structuredClone(w);tmp.cities[c.k].queue=[q];
+    active.workBonus=districts(tmp,tmp.houses.solo)[city].bonus;
+    return n+projectTime(active,q,h);
+  },0);
+  const watch=kind==='watchtower'?around(k,h.progress.learned.includes('garrison')?5:4).filter(n=>!h.seen[n]).length:undefined;
+  const openWater=kind==='shipyard'?launch(w,c,k).filter(n=>h.seen[n]):undefined;
+  const alt=!idRequested&&['waterMill','sawmill','smithy','well'].includes(kind)&&!row.links.length&&bestPlace(w,h,c,key);
+  const alternative=alt&&alt!==k&&townPreview(w,city,alt,key,true).row.links.length?alt:null;
+  return {revision:w.revision,watch,launch:openWater,alternative,forest:ground(k,w.seed,w.rules)==='Forest'&&kind!=='logging',row,lost,diff,space,turns,housing:map[city].housing-old[city].housing,
+    growth:map[city].growth-old[city].growth};
+}

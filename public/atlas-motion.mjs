@@ -31,7 +31,7 @@ export function motionPlan(events, startedAt, previousWeather) {
       // A road can grant two adjacent crossings in the SAME pulse.
       const within = last?.pulse === e.pulse ? last.within + 1 : 0;
       steps.push({ from:e.from, to:e.to, pulse:e.pulse, within, heading:heading(e.from,e.to) });
-    } else if (e.kind === 'completion' && e.action !== 'recruit' && valid(e.k)) sites.add(e.k);
+    } else if (e.kind === 'completion' && e.action !== 'recruit' && e.action !== 'dismantle' && valid(e.k)) sites.add(e.k);
     else if ((e.kind === 'month' && previousWeather && e.season && e.season !== previousWeather) ||
         (e.kind === 'year' && previousWeather === 'winter'))
       season = previousWeather;
@@ -93,7 +93,7 @@ export function withoutMarchers(tile, frame) {
   return {...tile, units:tile.units.filter(u => !frame.moving.has(u.id))};
 }
 
-export function paintCompletion(ctx, x, y, radius, progress, tilt=1) {
+export function paintCompletion(ctx, x, y, radius, progress, tilt=1, dust=false) {
   ctx.save();
   ctx.translate(x,y);
   ctx.scale(1,tilt);
@@ -105,6 +105,15 @@ export function paintCompletion(ctx, x, y, radius, progress, tilt=1) {
   ctx.arc(0,0,radius * (.66 + .25*progress),0,Math.PI*2);
   ctx.fill();
   ctx.stroke();
+  if(dust){
+    ctx.fillStyle='#e8c589';ctx.globalAlpha*=.62;
+    for(let i=0;i<15;i++){
+      const a=i*2.4,r=radius*(.38+progress*.41+.07*Math.cos(i));
+      ctx.beginPath();
+      ctx.arc(r*Math.cos(a),r*Math.sin(a)-radius*.14*Math.sin(progress*Math.PI),radius*(.04+.08*progress),0,Math.PI*2);
+      ctx.fill();
+    }
+  }
   ctx.restore();
 }
 

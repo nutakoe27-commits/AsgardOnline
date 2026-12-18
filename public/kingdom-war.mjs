@@ -1,4 +1,4 @@
-import { hash } from './league-map.mjs';
+import { distance, hash } from './league-map.mjs';
 import { ground, river } from './kingdom-map.mjs';
 import { blessing } from './kingdom-season.mjs';
 import { heroFrom } from './kingdom-heroes.mjs';
@@ -88,7 +88,10 @@ function strength(world, attacker, defender, ranged) {
     adjust('defence', 1.18, 'Хранители Севера');
   if (heroFrom(world, defender)) factors.push({ side: 'defence', label: 'Командир дружины' });
   if (blessing(world, world.houses[defender.house], 'thor')?.target === defender.id) adjust('defence', 1.25, 'Щит Тора');
-  if (world.cities[defender.k]?.buildings?.includes('palisade')) adjust('defence', 1.18, 'Частокол');
+  const defended=house?.research&&Object.values(world.cities).some(c=>c.house===defender.house&&!c.occupiedBy&&
+    (c.sites[defender.k]||world.outposts[defender.k]?.city===c.k)&&Object.values(c.sites).some(p=>
+      p.kind==='palisade'&&!p.damaged&&!p.occupiedBy&&p.supply>25&&distance(defender.k,p.k)<=1));
+  if (defended||world.cities[defender.k]?.buildings?.includes('palisade')) adjust('defence', 1.18, 'Частокол');
   const fort = world.outposts[defender.k];
   if (fort?.kind === 'fort' && (fort.occupiedBy ?? fort.house) === defender.house) {
     const prepared = !fort.occupiedBy && fort.supply > 25 && fort.specialty === 'rampart';
@@ -123,6 +126,10 @@ export function battlePreview(world, attacker, defender, ranged) {
 }
 
 export function battleResult(world, attacker, defender, ranged) {
+  for(const u of [attacker,defender]){
+    const h=world.houses[u.house];
+    if(h?.research){h.research.pending.fight=1;u.lastBattle=world.tick;}
+  }
   const { attack, defence } = strength(world, attacker, defender, ranged);
   const roll = 0.85 + (hash(attacker.k, defender.k, world.seed + world.tick) % 31) / 100;
   return losses(attacker, defender, attack, defence, roll, ranged);

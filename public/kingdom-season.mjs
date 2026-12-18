@@ -69,6 +69,12 @@ export function divineSight(world, house) {
 const sanctuary = (world, house) => ownedCities(world, house.id).some((city) => !city.occupiedBy && city.buildings.includes('shrine')) ||
   ownedOutposts(world, house.id).some((post) => !post.occupiedBy && post.kind === 'shrine' && post.supply > 25);
 
+export function favourPrice(world,house,kind){
+  const base=gods[kind].favour;
+  if(!house.research||house.research.rites?.[kind]===Math.floor(world.tick/12))return base;
+  return ownedCities(world,house.id).some(c=>!c.occupiedBy&&Object.values(c.sites).some(p=>
+    p.kind==='shrine'&&p.profile===kind&&!p.damaged&&operating(p)))?Math.max(1,base-1):base;
+}
 export function ritualStatus(world, house, kind) {
   if (!matchPolicy(world, 'mythology')) return 'Мифология выключена правилами матча.';
   const god = typeof kind === 'string' && Object.hasOwn(gods, kind) ? gods[kind] : null;
@@ -78,7 +84,7 @@ export function ritualStatus(world, house, kind) {
   if (pantheon.cooldown[kind] > world.tick) return 'Восстановление · ' + (pantheon.cooldown[kind] - world.tick) + ' игр. ч';
   if (Object.keys(gods).filter((key) => blessing(world, house, key)).length >= 3)
     return 'Уже действуют три благословения.';
-  if (house.accounts.favour < god.favour || !canPay(house.stock, { [god.material]: god.amount }))
+  if (house.accounts.favour < favourPrice(world,house,kind) || !canPay(house.stock, { [god.material]: god.amount }))
     return 'Для ритуала не хватает ресурсов или благосклонности.';
   return '';
 }
@@ -170,7 +176,8 @@ export function seasonalOrder(world, house, command) {
     target = company.id;
   }
   payMaterials(house.stock, { [god.material]: god.amount });
-  house.accounts.favour -= god.favour;
+  house.accounts.favour -= favourPrice(world,house,kind);
+  if(house.research)(house.research.rites??={})[kind]=Math.floor(world.tick/12);
   const pantheon = pantheonOf(house);
   const powerful = (pantheon.regard[kind] ?? 0) >= 25;
   pantheon.active[kind] = { target, until: world.tick + ritualDuration(house, kind) };
@@ -234,8 +241,11 @@ export function seasonalTick(world, event) {
       if (world.cities[house.capital]?.buildings.includes('greatTemple') && !world.cities[house.capital].occupiedBy)
         house.accounts.favour += 2;
     }
+    const cults=new Set();
     for (const post of sacred ? ownedOutposts(world, house.id) : []) {
-      if (post.kind === 'shrine' && Object.hasOwn(gods, post.specialty) && operating(post)) gainRegard(house, post.specialty, 1);
+      if (post.kind === 'shrine' && Object.hasOwn(gods, post.specialty) && operating(post)&&(!house.research||!cults.has(post.specialty))){
+        gainRegard(house, post.specialty, 1);cults.add(post.specialty);
+      }
     }
     if (began) {
       event(world, house, 'season', 'Глава сезона · ' + phase, house.capital);

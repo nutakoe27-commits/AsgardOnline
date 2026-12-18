@@ -1,3 +1,6 @@
+import {homes,syncTown} from './hex-town.mjs';
+import {reserve} from './hex-orders.mjs';
+import {ownedCities} from './kingdom-index.mjs';
 import { buildings, canPay, freeWorkers, payMaterials } from './kingdom-economy.mjs';
 import { affordableOffers, commerceOrder } from './kingdom-trade.mjs';
 import { companiesAt, outpostsFor } from './kingdom-index.mjs';
@@ -24,7 +27,7 @@ export function setAutomation(city, input) {
   const buyMissing = input.buyMissing === undefined ? city.automation?.buyMissing ?? false : input.buyMissing;
   if (typeof priority !== 'string' || !Object.hasOwn(priorities, priority) ||
       typeof workers !== 'boolean' || typeof repairs !== 'boolean' || typeof garrison !== 'boolean' ||
-      typeof buyMissing !== 'boolean' || (project !== null && (typeof project !== 'string' || !Object.hasOwn(buildings, project))) ||
+      typeof buyMissing !== 'boolean' || (project !== null && (typeof project !== 'string' || !Object.hasOwn(city.sites?homes:buildings, project))) ||
       !Number.isSafeInteger(reserve) || reserve < 0 || reserve > 10000 ||
       !Number.isSafeInteger(budget) || budget < 0 || budget > 1000)
     throw Error('Проверьте приоритет, резерв провизии и лимит расходов.');
@@ -75,6 +78,7 @@ export function automateCity(world, city, house, capacity, notify, quoteProject)
   if (city.occupiedBy) return;
   const profile = automationOf(city);
   let budget = profile.budget;
+  if(house.research)budget=Math.min(budget,house.stock.silver-reserve(house,ownedCities(world,house.id)));
   if (budget <= 0) return;
   if (profile.reserve > house.stock.provisions) {
     const max = Math.min(profile.reserve, capacity(house).provisions);
@@ -100,11 +104,12 @@ export function automateCity(world, city, house, capacity, notify, quoteProject)
     }
   }
   if (profile.repairs) {
-    const candidates = outpostsFor(world, city.k).filter((post) =>
+    const candidates = [...outpostsFor(world, city.k),...Object.values(city.sites||{})].filter((post) =>
       post.house === house.id && post.damaged && !post.occupiedBy);
     for (const post of candidates) {
       if (budget < repairCost.silver || !canPay(house.stock, repairCost)) break;
       repairPost(post, house);
+      if(city.sites)syncTown(city);
       budget -= repairCost.silver;
       notify(world, house, 'repair', 'Аванпост восстановлен наместником.', post.k);
     }

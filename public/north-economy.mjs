@@ -38,7 +38,14 @@ function available(x,c,lot) {
     return 'Склад соседа изменился. Вернитесь после следующего расчёта.';
   return missing(x.h.stock,lot.take,lot.qty) || full(x,lot.give,lot.back);
 }
+function delivered(h,lot,contract){
+  if(!h.research)return;
+  const p=h.research.pending;p.deal=1;
+  if(contract)p.delivery=1;
+  if(lot.give==='iron')p.iron=(p.iron||0)+lot.back;
+}
 function transfer(w,h,c,l,lot) {
+  delivered(h,lot,false);
   pay(h,c,lot.take,lot.qty);
   pay(c,h,lot.give,lot.back);
   if (lot.opening) {
@@ -84,6 +91,7 @@ export function offers(x,c,l,actions) {
       () => {
         transfer(w,h,c,l,lot);
         c.stock[give] -= 2 * reward;
+        if(h.research)h.research.pending.treaty=1;
         l.contract = { ...(w.solo && {id:'С-'+(++w.serial)}), due:w.tick + every, give, take, qty:second, back:reward, left:2, reserve:reward*2 };
       },key));
     }
@@ -154,6 +162,7 @@ export function deliveries(w,h,p,c,l) {
     else {
       pay(h,c,d.take,d.qty);
       h.stock[d.give] += d.back;
+      delivered(h,d,true);
       d.reserve -= d.back;
       tell(w,h,c.name + ' · ИИ. Доставлено ' + label(d.qty,d.take) + ', получено ' + label(d.back,d.give) + '.',c.k,c);
       d.due += w.north.rules.tradeHours;
@@ -267,6 +276,7 @@ function moveRoute(w,h,p,c,l) {
   c.stock[d.take]+=d.qty;
   h.stock[d.give]+=d.reserve;
   d.reserve=0;
+  delivered(h,d,true);
   d.delivered++;
   d.due=w.tick+3;
   delete d.cargo;

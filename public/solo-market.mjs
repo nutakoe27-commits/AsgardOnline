@@ -98,6 +98,10 @@ function settle(w,h,cap,q,activity,order) {
   c.stock[give]+=cost;
   w.bazaar.used[token]=(w.bazaar.used[token]||0)+n;
   activity(w,h,bid?'earned':'spent',p);
+  if(h.research){
+    const p=h.research.pending;p.deal=1;if(!bid)p.buy=1;
+    if(get==='iron')p.iron=(p.iron||0)+gain;
+  }
   activity(w,h,'deals',1);
   const trade=w.trade ??= {offers:{},contracts:{},prices:{}};
   trade.prices[k]=Math.round(100*p/n)/100;

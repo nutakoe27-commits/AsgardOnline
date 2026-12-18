@@ -1,7 +1,8 @@
+import {convert363} from './hex-migrate.mjs';
 import {randomUUID, randomInt, createHash} from 'node:crypto';
 import {deflateSync, inflateSync} from 'node:zlib';
 import {problem} from './hall-store.mjs';
-import {upgradeSolo, createSoloWorld, soloChanges, soloOrder, soloAdvance, soloView, soloInspect, soloPreview} from './solo-engine.mjs';
+import {townPreview,createTownWorld, upgradeSolo, createSoloWorld, soloChanges, soloOrder, soloAdvance, soloView, soloInspect, soloPreview} from './solo-engine.mjs';
 import {tributeCommand, tributeView} from './public/tribute-rules.mjs';
 import {cityInfluence} from './public/kingdom-engine.mjs';
 import {indexKingdom, ownedCities, ownedCompanies, ownedOutposts} from './public/kingdom-index.mjs';
@@ -31,7 +32,11 @@ function describe(world) {
   };
 }
 function step(world, action, command, changes) {
-  if (action==='turn') soloAdvance(world,changes);
+  if(action==='migrate'){
+    const result=convert363(world,command.pins);
+    if(!result.report?.complete)throw problem(409,result.report?.message||'Перенос не требуется.');
+    Object.assign(world,result.world);indexKingdom(world,cityInfluence);
+  }else if (action==='turn') soloAdvance(world,changes);
   else if (action==='order') soloOrder(world,command);
   else if (action==='tribute') tributeCommand(world,command);
   else throw problem(400,'Неизвестное действие.');
@@ -39,6 +44,9 @@ function step(world, action, command, changes) {
 
 export function soloStore(db, clock=Date.now) {
   db.exec(`
+    CREATE TABLE IF NOT EXISTS solo_363_backup (
+      game TEXT PRIMARY KEY, owner TEXT NOT NULL, revision INTEGER NOT NULL, state BLOB NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS solo_runs (
       game TEXT PRIMARY KEY, owner TEXT NOT NULL, account TEXT, started INTEGER NOT NULL, updated INTEGER NOT NULL,
       revision INTEGER NOT NULL, phase TEXT NOT NULL, summary TEXT NOT NULL, saga TEXT NOT NULL, state BLOB
@@ -52,6 +60,8 @@ export function soloStore(db, clock=Date.now) {
       PRIMARY KEY(owner,request), UNIQUE(game,revision)
     );
   `);
+  const backup=db.prepare('SELECT revision,state FROM solo_363_backup WHERE game=? AND owner=?');
+  const archive=db.prepare('INSERT OR REPLACE INTO solo_363_backup(game,owner,revision,state) SELECT game,owner,revision,state FROM solo_runs WHERE game=? AND owner=? AND state IS NOT NULL');
   const current = db.prepare('SELECT game gameId, revision, summary FROM solo_runs WHERE owner=? AND state IS NOT NULL');
   const read = db.prepare('SELECT state FROM solo_runs WHERE owner=? AND game=? AND state IS NOT NULL');
   const journal = db.prepare('SELECT action,command FROM solo_log WHERE game=? ORDER BY revision');
@@ -69,8 +79,13 @@ export function soloStore(db, clock=Date.now) {
     indexKingdom(world,cityInfluence);
     return world;
   }
-  function snapshot(world,gameId,options) {
+  function snapshot(world,gameId,options,owner) {
     const view=soloView(world,options);
+    if(!['lost','won'].includes(world.tribute.phase)){
+      if(world.solo.schema!==2)view.transfer=convert363(world).report;
+      const copy=backup.get(gameId,owner);
+      if(copy)view.copyRevision=copy.revision;
+    }
     return {gameId, revision:world.revision, world:view, tribute:view.tribute};
   }
   function get(owner,options={}) {
@@ -83,9 +98,15 @@ export function soloStore(db, clock=Date.now) {
     }
     if(!slot) return empty;
     const world = restore(owner,slot);
+    if(options.transfer!==undefined){
+      let pins;
+      try{pins=JSON.parse(options.transfer);}catch{throw problem(400,'Проверьте план.');}
+      return {revision:world.revision,report:convert363(world,pins).report};
+    }
+    if(options.plan)return townPreview(world,options.city,options.tile,options.plan);
     if(options.inspect) return soloInspect(world,options.tile);
     if(options.preview) return soloPreview(world,options.unit,options.target);
-    return snapshot(world,slot.gameId,options);
+    return snapshot(world,slot.gameId,options,owner);
   }
   function apply(owner,input,options={},account=null) {
     const {requestId,action,revision,gameId} = input;
@@ -105,15 +126,28 @@ export function soloStore(db, clock=Date.now) {
       if(!Number.isSafeInteger(seed) || seed<1 || seed>2147483647 || typeof name!=='string' || !name.trim() ||
           name.length>40 || /[\x00-\x1f]/.test(name)) throw problem(400,'Проверьте название столицы и ключ карты.');
       game=randomUUID();
-      command={seed,name:name.trim()};
-      world=createSoloWorld(seed,command.name);
+      command={seed,name:name.trim(),schema:2};
+      world=createTownWorld(seed,command.name);
       retire.run(owner);
       start.run(game,owner,account,at,at);
     } else {
       if(action!=='turn' && (!command || typeof command!=='object' || Array.isArray(command))) throw problem(400,'Проверьте приказ.');
       world=restore(owner,slot);
-      if (!options.summary) changes=soloChanges(world,action);
-      step(world,action,command,changes);
+      if(['backup','migrate','restore'].includes(action)){
+        if(['lost','won'].includes(world.tribute.phase))throw problem(409,'Сага завершена.');
+        if(action==='restore'){
+          const copy=backup.get(game,owner);
+          if(!copy||command.revision!==copy.revision||world.solo.schema!==2)throw conflict();
+          world=JSON.parse(inflateSync(copy.state));upgradeSolo(world);indexKingdom(world,cityInfluence);
+        }else{
+          if(world.solo.schema===2)throw conflict();
+          if(action==='migrate')step(world,action,command);
+          archive.run(game,owner);
+        }
+      }else{
+        if (!options.summary) changes=soloChanges(world,action);
+        step(world,action,command,changes);
+      }
     }
     world.revision=action==='new'?1:slot.revision+1;
     const summary=describe(world);
@@ -122,7 +156,7 @@ export function soloStore(db, clock=Date.now) {
     log.run(owner,requestId,fingerprint,game,world.revision,at,action,JSON.stringify(command));
     // Compose the response before commit. Failures leave the old slot and receipt intact.
     if (options.summary) return get(owner,{summary:true});
-    const result=snapshot(world,game,options);
+    const result=snapshot(world,game,options,owner);
     const events=changes?.finish(result.tribute);
     if (events?.length) result.effects={gameId:game,revision:world.revision,events};
     return result;
@@ -135,11 +169,16 @@ export function soloStore(db, clock=Date.now) {
   function replay(owner) {
     const slot=current.get(owner);
     if(!slot) return null;
-    let world, revision=0;
+    let world, revision=0,prior;
     for(const {action,command} of journal.iterate(slot.gameId)) {
       const data=JSON.parse(command);
-      if(action==='new') world=createSoloWorld(data.seed,data.name);
-      else step(world,action,data);
+      if(action==='new') world=(data.schema===2?createTownWorld:createSoloWorld)(data.seed,data.name);
+      else if(action==='restore'){world=structuredClone(prior);indexKingdom(world,cityInfluence);}
+      else if(action==='backup')prior=structuredClone(world);
+      else {
+        if(action==='migrate')prior=structuredClone(world);
+        step(world,action,data);
+      }
       world.revision=++revision;
     }
     return world;

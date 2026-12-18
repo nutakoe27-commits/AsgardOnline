@@ -11,6 +11,7 @@
 !kingdom-store.mjs
 !kingdom-persistence.mjs
 !solo-store.mjs
+!hex-migrate.mjs
 !solo-engine.mjs
 !hall-store.mjs
 !lobby-worlds.mjs

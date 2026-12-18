@@ -1,3 +1,4 @@
+import {paintTown} from './hex-render.mjs';
 import { setEnemyInView } from './game-audio.mjs';
 import { drawNorthInk, northPiece } from './north-map.mjs';
 import { drawStandard, standards, troopGroups, troopSide } from './troop-signals.mjs';
@@ -1000,8 +1001,9 @@ export class Chart {
     for (const { t, sx, sy, grain, symbol } of objects) {
       this.art.era = eraFor(t.owner);
       const reveal = this.motion?.builds.get(t.k);
-      if (reveal != null) paintCompletion(a, sx, sy, z, reveal);
-      if (symbol) {
+      if (reveal != null) paintCompletion(a, sx, sy, z, reveal,1,!!t.mini);
+      if(t.mini)paintTown(a,t.mini,sx-(t.units?.length?.37:0)*z,sy,z*(t.units?.length?1.15:1.76));
+      else if (symbol) {
         if (reveal != null && t.work?.improvement) { a.save(); a.globalAlpha = reveal; }
         const [group, name] = symbol;
         const shared = t.v && (t.units?.length || t.raider);
@@ -1026,7 +1028,7 @@ export class Chart {
           this.art.token(a, group, name, shared ? sx - z * .40 : sx, sy - z * .06, r, '#38291c', '◆');
         }
       }
-      if (reveal != null && t.work?.improvement && symbol) a.restore();
+      if (reveal != null && t.work?.improvement && symbol&&!t.mini) a.restore();
       if (!t.v) {
         if (t.remembered) {
           const village = t.remembered.kind === 'village';
@@ -1124,7 +1126,7 @@ export class Chart {
       if (c) {
         const capital = town?.capital || town?.buildings?.includes('Palace');
         const townCentre = flat && c.owner && !c.siege && !capital;
-        if (this.kingdomAtlas && !flat) {
+        if(t.mini){ /* Painted in the site layer. */ }else if (this.kingdomAtlas && !flat) {
           const sprite = settlementSprite(c.owner === self ? 'self' : 'rival', !capital, !!c.siege || capital);
           const scale = siteRadius * 3.8 / sprite.width;
           a.drawImage(sprite, siteX - sprite.width * scale / 2, siteY - sprite.height * scale * .75,

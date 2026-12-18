@@ -107,7 +107,7 @@ export function drawAtlas(a,chart,p,top,companies,data) {
     const at=(x,z)=>p.screen(x,z,top(x,z));
     const point=k=>at(east(k),south(k));
     for(const [k,progress] of chart.motion.builds)
-      paintCompletion(a,...point(k),scale*.58,progress,p.sin);
+      paintCompletion(a,...point(k),scale*.58,progress,p.sin,!!data.get(k)?.mini);
     paintRemaining(a,moving,point,m=>at(m.x,m.z),chart.unit);
     for(const {unit} of moving.values()) {
       const pos=companies.position(unit.id);

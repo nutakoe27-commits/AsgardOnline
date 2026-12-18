@@ -125,12 +125,12 @@ export function tributeView(world) {
   const { capacity, production, consumption } = resourceForecast(world, house);
   // Conditional next harvest only. No assumptions about future worker changes,
   // offers, conflicts or arrivals that can still be interrupted.
-  const after = storeIncome(stock, capacity, { production, consumption });
+  const after = storeIncome(stock, capacity, { production, consumption,preserve:!!house.research });
   const extended = t.phase==='due' && !bill.thread && t.threads.includes('verdandi');
   const horizon = remainingTurns || (extended || (t.phase==='due' && damage.angerAfter===100) ? balance.extension : 0);
   let projected = stock;
   for (let step=0; step<horizon; step++) {
-    const flow = step ? resourceForecast({...world,tick:world.tick+step},house) : {production,consumption};
+    const flow = step ? resourceForecast({...world,tick:world.tick+step},house) : {production,consumption,preserve:!!house.research};
     projected = storeIncome(projected,flow.capacity || capacity,flow);
   }
   const incoming=[];

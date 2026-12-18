@@ -34,7 +34,7 @@ export class SoloClient extends KingdomClient {
     if (response.status === 304) return null;
     const result = await response.json();
     if (!response.ok) throw Object.assign(Error(result.error || 'Не удалось открыть сагу.'), { status:response.status });
-    if (inspect) return result;
+    if (inspect || kind==='transfer') return result;
     if (!result.gameId) throw Object.assign(Error('Начните партию в главном меню.'), { status:404 });
     if (this.snapshot && kind !== 'new' && result.gameId !== this.snapshot.gameId)
       throw Object.assign(Error('В другой вкладке уже начата новая сага.'), { status:410 });
@@ -564,7 +564,7 @@ function turnPresentation(chart, go, projectArt, icon) {
     const prize = e => `<i class="${icon('bell')}" aria-hidden="true"></i><span><b>${esc(e.label)}</b>Слава +${fmt(e.glory)}</span>`;
     const band = !finale && (year || winter);
     const items = events.filter(e => e.kind === 'completion' || e.kind === 'stop' && e.reason).map(e => {
-      if (e.kind === 'completion') return `<button data-visit="${e.k}" data-object="${e.action === 'build' ? 'city' : 'land'}">
+      if (e.kind === 'completion') return `<button data-visit="${e.k}" data-object="${e.action === 'build' && !e.addressed ? 'city' : 'land'}">
         ${projectArt({action:e.action,kind:e.project})}<span><b>${esc(e.label)}${e.project === 'granary' ? ' готов' : ' · завершено'}</b>
         ${esc(e.effect || '')}</span></button>`;
       return `<button data-visit="${e.k}" data-object="land">${esc(e.reason)}</button>`;

@@ -180,11 +180,11 @@ export function stockChange(cities, workByCity, armies, season) {
   return { production, consumption };
 }
 
-export function storeIncome(stock, capacity, { production, consumption }) {
+export function storeIncome(stock, capacity, { production, consumption,preserve }) {
   const result = {};
   for (const key of materialKeys) {
     const value = stock[key] + production[key] - consumption[key];
-    result[key] = Math.round(Math.max(0, Math.min(capacity[key], value)) * 100) / 100;
+    result[key] = Math.round(Math.max(0, Math.min(preserve?Math.max(stock[key],capacity[key]):capacity[key], value)) * 100) / 100;
   }
   return result;
 }

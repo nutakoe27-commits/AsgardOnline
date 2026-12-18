@@ -19,9 +19,9 @@ export function visualTile(t) {
   const north=t.north && northPiece(t);
   const site=t.c ? (t.c.capital?'capital':t.c.kind||'city') : t.work?.kind ?? north?.site;
   return {k,col:col(k),row:row(k),x:east(k),z:south(k),kind,water:kind==='shallow'||kind==='ocean',
-    river:!!t.river,road:!!t.work?.road,bridge:!!t.bridge,deposit:site?null:t.n??north?.deposit,site,
+    river:!!t.river,road:!!t.work?.road,bridge:!!t.bridge,deposit:site||t.mini?null:t.n??north?.deposit,site:site||t.mini?.name,
     stacked:!!t.units?.length,owner:t.c?.owner??t.work?.owner??(north?.site ? 2 : t.owner),
-    buildings:t.c?.buildings,construction:t.construction,marker:t.marker??north?.marker};
+    mini:t.mini,buildings:t.c?.buildings,construction:t.construction,marker:t.marker??north?.marker};
 }
 
 // A district owns its shared materials and instanced buffers. Do not dispose

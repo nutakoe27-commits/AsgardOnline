@@ -184,6 +184,8 @@ const server=http.createServer(async(req,res)=>{
             (process.env.ASGARD_SECURE_COOKIE==='1'?'; Secure':''));
           owner=soloOwner(cookie);
         }
+        if(q.has('transfer'))options.transfer=q.get('transfer');
+        if(q.has('plan'))Object.assign(options,{plan:q.get('plan'),city:kingdomInteger(q,'city',0,SIZE*SIZE-1),tile:kingdomInteger(q,'tile',0,SIZE*SIZE-1)});
         if(q.has('inspect')) Object.assign(options,{inspect:true,tile:kingdomInteger(q,'tile',0,SIZE*SIZE-1)});
         if(q.has('preview')) Object.assign(options,{preview:true,unit:q.get('unit'),target:q.get('target')});
         json(res,200,solo.get(owner,options));return;

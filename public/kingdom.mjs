@@ -21,7 +21,7 @@ import {
 import { heroCollection, sagaTimeline, titleLadder, traditionChoices } from './kingdom-development.mjs';
 import { companyPaths, formations } from './kingdom-war.mjs';
 import { marketView } from './kingdom-trade.mjs';
-import { blessing, divineSight, gods, pantheonOf, questAvailable, questStatus, ritualDuration, ritualStatus, sacredPlace } from './kingdom-season.mjs';
+import { favourPrice,blessing, divineSight, gods, pantheonOf, questAvailable, questStatus, ritualDuration, ritualStatus, sacredPlace } from './kingdom-season.mjs';
 import { automationOf, priorities, repairQuote } from './kingdom-automation.mjs';
 import { laws, pactWith, warAim } from './kingdom-pacts.mjs';
 import * as northUI from './north-ui.mjs';
@@ -43,6 +43,7 @@ const scene = $('map-zone').parentElement;
 const navigation = new URLSearchParams(location.search);
 const solo = location.protocol !== 'file:' && navigation.get('solo') === '1';
 const soloUI = solo ? await import('./solo-ui.mjs') : null;
+const hexUI=solo?await import('./hex-ui.mjs'):null;
 const shared = solo || location.protocol !== 'file:' && navigation.get('mode') === 'shared';
 const worldId = solo ? 'solo' : navigation.get('world') || 'kingdom-midgard';
 const trainingLesson = shared ? null : lessonFrom(navigation.get('lesson'));
@@ -243,6 +244,8 @@ const chart = world ? new Chart($('map'), pick, (k) => {
   client?.setViewport(k,chart.relief?.view().radius);
   queueMicrotask(() => { if (!shared) drawMap(); rememberSession(); });
 }) : null;
+const town=hexUI?.controls({read:()=>({w:world,s:sharedSnapshot}),go,order,draw:render,openStudy:openDevelopment,
+  request:query=>client.request(query.transfer!==undefined?'transfer':'inspect',{query}),close:()=>$('close-desk').click(),announce});
 const popup = chart && mapContext(desk, chart);
 if (chart) {
   chart.showPlotYields = false;
@@ -374,7 +377,10 @@ function loadShared(snapshot) {
   const objects = (list, key) => Object.fromEntries(list.map((item) => [
     item[key], item.foreign ? { ...item, house: item.house || 'foreign' } : item,
   ]));
+  const previous=sharedSnapshot;
   sharedSnapshot = snapshot;
+  if(solo&&previous?.town&&snapshot.town)town.flash(previous,snapshot);
+  if(solo)snapshot.pieces=hexUI.mapPieces(snapshot,()=>chart?.draw());
   northLoadFailed = false;
   northSites = new Map((snapshot.north?.sites ?? []).map(site => [site.k, site]));
   document.body.toggleAttribute('data-living-north', !!snapshot.north);
@@ -458,6 +464,7 @@ function mapSnapshot() {
     const city = mapped && (mapped.house === actor || shared || visibleTo(world, house, k)) ? mapped : null;
     const post = visible.has(k) || world.outposts[k]?.house===actor ? world.outposts[k] : null;
     tile.construction = projects.get(k);
+    if(solo&&sharedSnapshot.pieces.has(k))tile.mini=sharedSnapshot.pieces.get(k);
     const deposit = terrain?.resource;
     tile.river = terrain?.river;
     if (!post && usefulDeposits.has(deposit)) tile.n = deposit;
@@ -490,6 +497,7 @@ function mapSnapshot() {
       if (supply !== undefined) tile.overlay = supply > 50 ? '#286951' : '#aa593d';
     }
     if (layer === 'trade' && caravan) tile.overlay = caravan.kind === 'blocked' ? '#a14533' : '#a67936';
+    if(town?.highlights().includes(k))tile.overlay='#00aa77';
     if (landing && landing.target() === k && !chart.targeting) tile.overlay = '#f6bc48';
     return tile;
   });
@@ -502,14 +510,14 @@ function drawMap() {
   chart.weather = sharedSnapshot?.solo?.weather ?? timeOfYear(world.tick,world.ticksPerSeason)?.id ?? forecast?.season?.id;
   chart.focus = selected;
   chart.layer = layer;
-  chart.targeting = Boolean(marching || attacking || expedition || ritualTarget);
+  chart.targeting = Boolean(town?.targets() || marching || attacking || expedition || ritualTarget);
   chart.el.parentElement.toggleAttribute('data-aiming',chart.targeting);
   chart.unit = view === 'unit' ? currentUnit()?.id : null;
   const mover = world.companies[marching];
   currentRoutes = mover && availableRoutes(mover);
-  chart.exits = expedition && world.companies[expedition] ? landingTargets(world.companies[expedition]) :
+  chart.exits = town?.targets()??(expedition && world.companies[expedition] ? landingTargets(world.companies[expedition]) :
     currentRoutes ? [...currentRoutes.paths.keys()] :
-    attacking && world.companies[attacking] ? attackTargets(world.companies[attacking]).map((unit) => unit.k) : [];
+    attacking && world.companies[attacking] ? attackTargets(world.companies[attacking]).map((unit) => unit.k) : []);
   showMarchPreview(marchTarget ?? marchHover);
   chart.update(mapSnapshot(), true);
   landing?.mark(chart);
@@ -584,6 +592,7 @@ function landingTargets(unit) {
 }
 
 async function pick(k, piece, city = false) {
+  if(town?.pick(k))return;
   if (!matchTile(world.rules, k)) {
     if (!chart.targeting && !desk.hidden) $('close-desk').click();
     return;
@@ -876,7 +885,8 @@ function projectButton(action, kind, project, city, issue) {
   const image = action === 'recruit' ? `<i class="ui-art ${artClass('units', project.art)}" aria-hidden="true"></i>` : '';
   return `<div class="project-choice"><button type="button" class="project" data-order="${action}" data-kind="${kind}"
     ${reason ? 'disabled data-help-reason="' + esc(reason) + '"' : ''}>
-    ${image}<strong>${project.label}</strong><small>${costLabel(project.cost)}</small></button>
+    ${image}<strong>${project.label}</strong><small>${costLabel(project.cost)}</small>
+    ${city.sites&&action==='recruit'?'<small>Работа '+project.work+(city.recruitDiscount[kind]?' · скидка −'+city.recruitDiscount[kind]:'')+'</small>':''}</button>
     ${reason ? '<p class="description">' + esc(reason) + '</p>' : ''}${projectNext(issue)}</div>`;
 }
 
@@ -1071,7 +1081,7 @@ function construction(city) {
       city.population < promotion.population ? 'Нужно жителей: ' + promotion.population + '. Сейчас ' + city.population + '.' :
         'Повышение уже стоит в очереди.',
   } : null;
-  return cityQueue(city) + buildingCatalogue(city) +
+  return cityQueue(city) + (city.sites?town.city(city):buildingCatalogue(city)) +
     (promotion ? '<h3>Развитие поселения</h3>' + projectButton('promote', promotion.type, promotion, city, promoteIssue) : '');
 }
 
@@ -1080,7 +1090,7 @@ function economy(city) {
   const finished = Boolean(world.result);
   const note = finished ? 'Сезон завершён.' : available <= 0 ?
     'Свободных жителей нет. Снимите одно из назначений, чтобы перевести работника или начать набор.' : '';
-  return '<h3>Работники</h3><section class="city-labour" aria-label="Распределение жителей">' +
+  return (city.sites?town.workforce(city):'')+'<h3>Работники</h3><section class="city-labour" aria-label="Распределение жителей">' +
     (note ? '<p class="description">' + note + '</p>' : '') +
     facts([['Жители в дружинах и найме', city.recruited], ['Потребление жителями', (city.population - city.recruited) + ' провизии / ' + rateUnit]]) +
     Object.entries(jobs).map(([job, label]) => {
@@ -1093,9 +1103,11 @@ function economy(city) {
 
 function recruitment(city) {
   const dock = city.buildings.includes('shipyard') && (shared ? city.hasDock : hasRecruitmentDock(world, city));
-  return cityQueue(city, true) + '<h3>Собрать дружину</h3><div class="city-recruitment actions">' + Object.entries(companies)
+  const chooseYard=city.docks?.length>1?'<label>Место спуска <select id="solo-yard">'+city.docks.map(k=>'<option value="'+k+'">'+hexUI.address(k)+'</option>').join('')+'</select></label>':'';
+  return cityQueue(city, true) + chooseYard+ '<h3>Собрать дружину</h3><div class="city-recruitment actions">' + Object.entries(companies)
     .filter(([, project]) => project.work).map(([kind]) => {
       const project = recruitmentProject(house, kind);
+      if(city.sites)return projectButton('recruit',kind,{...project,work:Math.max(1,project.work-city.recruitDiscount[kind])},city,recruitmentIssue(city,project,city.docks.length>0));
       return projectButton('recruit', kind, project, city, recruitmentIssue(city, project, dock));
     }).join('') + '</div>';
 }
@@ -1110,7 +1122,7 @@ function automationCard(city) {
     <label>Резерв провизии<input name="reserve" type="number" min="0" max="10000" value="${profile.reserve}" required></label>
     <label>Серебро на автоматические действия за ${period}<input name="budget" type="number" min="0" max="1000" value="${profile.budget}" required></label>
     <label>Автоматический проект<select name="project"><option value="">Не строить автоматически</option>
-      ${Object.entries(buildings).filter(([kind, project]) =>
+      ${Object.entries(city.sites?hexUI.homes:buildings).filter(([kind, project]) =>
         (!project.capitalOnly || city.kind === 'capital') && (!city.buildings.includes(kind) || profile.project === kind)
       ).map(([kind, project]) => `<option value="${kind}" ${kind === profile.project ? 'selected' : ''}>${project.label}</option>`).join('')}</select></label>
     <label><input type="checkbox" name="buyMissing" ${checked(profile.buyMissing)}> Докупать материалы для проекта</label>
@@ -1123,6 +1135,7 @@ let cityTab = cityTabs.includes(savedSession.cityTab) ? savedSession.cityTab : '
 let unitPage = 'summary';
 const localHistory = [];
 function resetLocal(tab, building, k) {
+  town?.clear();
   confirmation = undefined;
   localHistory.length = 0;
   cityQueueEdit = null;
@@ -1211,6 +1224,7 @@ function cityCard(city) {
   if (city.occupiedBy) return '<h2>' + esc(city.name) + '</h2><p class="description">Город оккупирован.</p>' + cityQueue(city);
   const tabs = { construction: ['Стройка', construction], economy: ['Экономика', economy],
     army: ['Набор', recruitment], automation: ['Приоритет', automationCard] };
+  if(city.sites&&cityTab==='building')cityTab='construction';
   if (cityTab === 'building') {
     const kind = cityCatalogChoices.get(city.k)?.kind;
     if (Object.hasOwn(buildings,kind) && !city.buildings.includes(kind)) {
@@ -1238,9 +1252,10 @@ function cityCard(city) {
     <span class="description city-kind">${settlementTypes[city.kind].label}${profile ? ' · ' + profile : ''}</span>
     <dl class="city-summary"><div><dt>Жители</dt><dd>${display(city.population)}</dd></div>
       <div><dt>Свободно</dt><dd>${display(freeWorkers(city))}</dd></div>
-      <div><dt>Спец. слоты</dt><dd>${slots.used} / ${slots.max}</dd></div></dl>
+      <div><dt>${city.sites?'Жильё':'Спец. слоты'}</dt><dd>${city.sites?sharedSnapshot.town.ledger[city.k].housing:slots.used+' / '+slots.max}</dd></div></dl>
     <div class="brief-load"><span>${first ? 'Очередь строительства' : 'Очередь свободна'}</span>
       <b>${city.queue.length} / 6</b></div>${queue}
+    ${solo&&city.k===house.capital?town.transfer():''}
     <nav class="city-tabs" aria-label="Управление поселением">${Object.entries(tabs).map(([key,[label]]) =>
       `<button data-city-tab="${key}">${label}</button>`).join('')}</nav>${capitalChoice}</div>`;
 }
@@ -1511,7 +1526,7 @@ function landCard(k) {
       `<button data-action="needed-building" data-city="${projectCity.k}">К очереди города</button></section>` : '') +
     (site && (shared ? detail?.questAvailable : questAvailable(world, house, k)) ? '<button data-action="sacred-quest">Пройти испытание</button>' :
       typeof quest === 'string' ? '<p class="description">' + esc(quest) + '</p>' : '') +
-    (city && plans.length ? (showPlotBuilding ? `<div class="actions" data-source="${city.k}">` +
+    (house.research?(city&&plans.includes('settlement')?'<div class="actions" data-source="'+city.k+'">'+projectButton('develop','settlement',foundationProject(house),city)+'</div>':''):city && plans.length ? (showPlotBuilding ? `<div class="actions" data-source="${city.k}">` +
         plans.map((kind) => projectButton('develop', kind, outposts[kind] || foundationProject(house), city)).join('') + '</div>'
       : '<button data-action="plot-build">Строительство</button>') : '');
 }
@@ -1550,6 +1565,7 @@ function knowledgeSpecialties(path) {
 }
 
 function knowledgeList() {
+  if(house.research)return town.research(knowledgeSpecialties);
   return renderKnowledge(house, knowledgeView, knowledgeOptions());
 }
 
@@ -1600,7 +1616,7 @@ function seasonResult() {
 function developmentContents() {
   const tabs = { studies: knowledgeList, traditions: traditionList, title: titleCard, heroes: heroCard, saga };
   return (developmentTab === 'saga' ? seasonResult() : '') + tabs[developmentTab]() +
-    (developmentTab === 'studies' && progressOf(house).studies?.length ?
+    (!house.research&&developmentTab === 'studies' && progressOf(house).studies?.length ?
       '<details class="study" data-development-disclosure="queue"><summary>Очередь знаний</summary><ol class="saga">' + progressOf(house).studies.map((key,index) =>
         `<li><button type="button" data-action="needed-knowledge" data-kind="${esc(key)}">${esc(knowledge[key].label)}</button>${solo ? " · "+knowledgeCost(house,key,index)+" очк." : ""}</li>`).join('') +
       '</ol></details>' : '');
@@ -1661,7 +1677,7 @@ function renderDevelopment(reset = false) {
   const targets = new Map(!reset ? [...pane.querySelectorAll('select[name]')].map((input) =>
     [input.form?.dataset.developmentOrder, input.value]) : []);
   pane.innerHTML = developmentContents();
-  if (developmentTab === 'studies') bindKnowledge(pane, house, knowledgeView, knowledgeOptions());
+  if (!house.research&&developmentTab === 'studies') bindKnowledge(pane, house, knowledgeView, knowledgeOptions());
   for (const input of pane.querySelectorAll('select[name]')) {
     const value = targets.get(input.form?.dataset.developmentOrder);
     if ([...input.options].some((option) => option.value === value)) input.value = value;
@@ -1688,7 +1704,7 @@ function openDevelopment(tab = developmentTab, kind) {
   material = null;
   closeExtraNavigation();
   developmentTab = tab;
-  if (kind) chooseKnowledge(knowledgeView, kind);
+  if(house.research)town.select(kind);else if (kind) chooseKnowledge(knowledgeView, kind);
   announce();
   render();
   renderDevelopment(true);
@@ -2055,7 +2071,7 @@ function pantheonCard() {
       <span><strong>${pantheonTab === 'rites' ? god.rite : god.label}</strong><small>${solo ? god.effect.replace('за игровой час','за ход') : god.effect}</small>
       <progress value="${pantheon.regard[kind] ?? 0}" max="100" aria-label="Благосклонность · ${god.label}"></progress>
       <small>Благосклонность · ${pantheon.regard[kind] ?? 0} / 100</small></span></button>`).join('') + '</div>';
-  const god = gods[chosenGod];
+  const god = {...gods[chosenGod],favour:favourPrice(world,house,chosenGod)};
   const missing = house.stock[god.material] < god.amount ? `${materials[god.material]} · есть ${display(house.stock[god.material])}, нужно ${god.amount}.` : '';
   const lowFavour = house.accounts.favour < god.favour ? `Благосклонность · есть ${display(house.accounts.favour)}, нужно ${god.favour}.` : '';
   const hint = world.result ? 'Сезон завершён.' : solo ? sharedSnapshot.rituals[chosenGod] : ritualStatus(world, house, chosenGod);
@@ -2276,7 +2292,7 @@ function selectionCard() {
       return ['unit', repeated ? name + ' · ' + (names.slice(0, index).filter((entry) => entry === name).length + 1) : name, item.id];
     });
     const labels = [
-      ['land', site?.name || 'Земля'],
+      ['land', site?.name || (sharedSnapshot?.pieces?.has(selected)&&!city?'Постройка':'Земля')],
       ...(city ? [['city', 'Поселение']] : []),
       ...labelled,
     ];
@@ -2286,7 +2302,8 @@ function selectionCard() {
   }
   if (view === 'city' && city) return picker + cityCard(city);
   if (view === 'unit' && unit) return picker + unitCard(unit);
-  return picker + northUI.siteCard(sharedSnapshot?.north, site, icon, clockNow(), northLoadFailed) + landCard(selected);
+  const land=landCard(selected);
+  return picker + northUI.siteCard(sharedSnapshot?.north, site, icon, clockNow(), northLoadFailed) + (house.research?town.land(selected,land):land);
 }
 
 const seasonMarks = { 'Весна': '✿', 'Лето': '☀', 'Осень': '❧', 'Зима': '❄' };
@@ -2925,7 +2942,9 @@ $('selection').onclick = async ({ target }) => {
   if (type) {
     const source = button.closest('[data-source]');
     const origin = selected;
-    if (await order({ action: type, city: source ? Number(source.dataset.source) : selected, kind, k: selected })) {
+    if(type==='build'&&world.cities[selected]?.sites)return town.choose(selected,'building.'+kind);
+    const yard=type==='recruit'&&$('solo-yard')?{yard:Number($('solo-yard').value)}:{};
+    if (await order({ action: type,...yard, city: source ? Number(source.dataset.source) : selected, kind, k: selected })) {
       if (type === 'build' && origin === selected && view === 'city' && cityTab === 'building' &&
           cityCatalogChoices.get(selected)?.kind === kind && !desk.hidden) {
         localBack();
@@ -3326,6 +3345,7 @@ grip.onkeydown = (event) => {
   resizeDesk(event.key === 'ArrowUp' ? 1 : -1);
 };
 $('close-desk').onclick = () => {
+  town?.clear();
   if (Object.hasOwn(screenNames, view)) { returnToMap(); return; }
   popup.close();
   $('return-unit').disabled = false;
