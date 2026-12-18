@@ -2,7 +2,8 @@ import { operating, outposts, payMaterials, storeIncome } from './kingdom-econom
 import { ownedOutposts } from './kingdom-index.mjs';
 import { gods, soloCalendar } from './kingdom-season.mjs';
 import { repairQuote } from './kingdom-automation.mjs';
-import { kingdomEvent, resourceForecast } from './kingdom-engine.mjs';
+import { releaseReturns } from './solo-market.mjs';
+import { capacityOf, kingdomEvent, resourceForecast } from './kingdom-engine.mjs';
 
 // All amounts of *credit* cross the JSON boundary as decimal strings. Physical
 // stocks, costs and fractions keep the same representation as Midgard itself.
@@ -125,7 +126,22 @@ export function tributeView(world) {
   // Conditional next harvest only. No assumptions about future worker changes,
   // offers, conflicts or arrivals that can still be interrupted.
   const after = storeIncome(stock, capacity, { production, consumption });
+  const extended = t.phase==='due' && !bill.thread && t.threads.includes('verdandi');
+  const horizon = remainingTurns || (extended || (t.phase==='due' && damage.angerAfter===100) ? balance.extension : 0);
+  let projected = stock;
+  for (let step=0; step<horizon; step++) {
+    const flow = step ? resourceForecast({...world,tick:world.tick+step},house) : {production,consumption};
+    projected = storeIncome(projected,flow.capacity || capacity,flow);
+  }
+  const incoming=[];
+  for (const [id,l] of Object.entries(world.north?.players?.[house.id]?.contacts || {})) {
+    const d=l.contract || l.route;
+    if (d && d.due<=world.tick+horizon && d.reserve) incoming.push({partner:world.north.clans[id].name,
+      due:d.due,give:d.give,take:d.take,qty:l.route?0:d.qty,back:d.back});
+  }
   return {
+    ...(world.bazaar && {returns:{...world.bazaar.returns}}),
+    outlook:{extended,horizon,projected,incoming,...coverage(bill,projected)},
     ...t, remainingTurns, canAdvance: canAdvance(world), stock, glory: house.accounts.glory,
     next: tributeRequirement(bill.year + 1), ...coverage(bill, stock), ...damage,
     foodNeed: consumption.provisions,
@@ -161,6 +177,7 @@ function quote(t, amounts) {
   const remaining = String(rest - credited);
   const after = { ...stock };
   payMaterials(after, cost);
+  if (t.returns) releaseReturns(after,{...t.returns},t.forecast.capacity);
   const updated = { ...bill, paid, remaining };
   return { stock: after, paid, remaining, loss: String(value - credited), error: null,
     ...coverage(updated, after), ...consequences(t, updated, t.damage) };
@@ -169,6 +186,28 @@ function quote(t, amounts) {
 export function tributePayment(t, amounts) {
   try { return quote(t, amounts); }
   catch (error) { return { error: error.message }; }
+}
+
+// At most three residues per resource. Prices and outstanding debts can
+// outgrow safe integers, while quantities spent must remain safe integers.
+export function fitTribute(t, first = t.bill.materials[0], limit = Infinity) {
+  const second = t.bill.materials.find(k => k !== first);
+  const [p,a] = balance.rates[first], [q,b] = balance.rates[second];
+  const rest = BigInt(t.bill.remaining);
+  const packs = (qty,size) => BigInt(Math.floor(Math.max(0,Math.min(Number.MAX_SAFE_INTEGER,qty))/size));
+  const xMax = minimum(packs(Math.min(limit,t.stock[first]),p), ceil(rest,BigInt(a)));
+  const yMax = packs(t.stock[second],q);
+  let best = { [first]:0, [second]:0 }, error = rest*4n + 10n;
+  for (let x=xMax; x>=0n && xMax-x<=BigInt(b); x--) {
+    const left = rest - x*BigInt(a);
+    const y = left<=0n ? 0n : minimum(yMax, ceil(left,BigInt(b)));
+    const candidate = { [first]:Number(x)*p, [second]:Number(y)*q };
+    const result = tributePayment(t,candidate);
+    if (result.error) continue;
+    const score = BigInt(result.remaining)*4n + BigInt(result.loss);
+    if (score<error) { best=candidate; error=score; }
+  }
+  return best;
 }
 
 function announce(world, text, k = player(world).capital) {
@@ -250,6 +289,7 @@ function pay(world, amounts) {
   const { bill } = t;
   const house = player(world);
   const payment = quote({ ...t, stock: house.stock }, amounts);
+  if (world.bazaar) releaseReturns(payment.stock,world.bazaar.returns,capacityOf(world,house));
   house.stock = payment.stock;
   for (const [material, n] of Object.entries(amounts)) {
     if (n) bill.spent[material] = (bill.spent[material] ?? 0) + n;

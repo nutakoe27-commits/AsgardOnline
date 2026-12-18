@@ -1,7 +1,7 @@
 import {randomUUID, randomInt, createHash} from 'node:crypto';
 import {deflateSync, inflateSync} from 'node:zlib';
 import {problem} from './hall-store.mjs';
-import {createSoloWorld, soloChanges, soloOrder, soloAdvance, soloView, soloInspect, soloPreview} from './solo-engine.mjs';
+import {upgradeSolo, createSoloWorld, soloChanges, soloOrder, soloAdvance, soloView, soloInspect, soloPreview} from './solo-engine.mjs';
 import {tributeCommand, tributeView} from './public/tribute-rules.mjs';
 import {cityInfluence} from './public/kingdom-engine.mjs';
 import {indexKingdom, ownedCities, ownedCompanies, ownedOutposts} from './public/kingdom-index.mjs';
@@ -65,6 +65,7 @@ export function soloStore(db, clock=Date.now) {
     const world = JSON.parse(inflateSync(read.get(owner,slot.gameId).state).toString());
     if(world.solo?.version!==version || world.tribute?.balance!==1 || world.revision!==slot.revision)
       throw problem(409,'Сохранение требует совместимой версии игры.');
+    upgradeSolo(world);
     indexKingdom(world,cityInfluence);
     return world;
   }

@@ -145,8 +145,8 @@ function orderControls(house, { kind, plan }, renderOrder, enabled) {
   const pending = queued.includes(kind);
   const unavailable = !enabled ? 'Сезон завершён.' : '';
   const learnReason = unavailable || knowledgeStatus(house, kind).reason;
-  const queueReason = unavailable || (queued.length >= knowledgeLimits.queued ||
-    queued.length + progress.learned.length >= knowledgeLimits.studied ? 'Достигнут лимит очереди или сезона.' : '');
+  const queueReason = unavailable || (queued.length >= knowledgeLimits.queued ? 'В очереди уже пять знаний.' :
+    !house.solo && queued.length + progress.learned.length >= knowledgeLimits.studied ? 'Достигнут лимит знаний на сезон.' : '');
   return `<div class="knowledge-actions">
     ${renderOrder('Изучить', { action: 'learn', kind }, { primary: true, locked: learnReason, showReason: !enabled })}
     ${pending ? renderOrder('Снять с очереди', { action: 'cancel-study', kind }, { locked: unavailable }) :
@@ -167,7 +167,7 @@ function planCard(house, kind, renderOrder, enabled) {
   const result = knowledge[kind].unlock;
   const firstSlot = plan.before + 1;
   const lastSlot = plan.before + plan.steps.length;
-  const fits = plan.studies.length <= knowledgeLimits.queued && plan.studies.length + progress.learned.length <= knowledgeLimits.studied;
+  const fits = plan.studies.length <= knowledgeLimits.queued && (house.solo || plan.studies.length + progress.learned.length <= knowledgeLimits.studied);
   return `<section class="knowledge-plan" data-knowledge-plan-content aria-label="Путь исследования" tabindex="-1"><h3>Путь исследования</h3>
     <p class="knowledge-plan-result"><strong>Результат</strong> ${esc(result)}</p>
     <ol class="knowledge-plan-steps">${plan.path.map((key) => {
@@ -198,11 +198,11 @@ function details(house, view, renderOrder, enabled) {
   const further = Object.keys(knowledge).filter((key) => key !== kind && knowledgePath(key).includes(kind));
   const rules = [item.after && condition(progress.learned.includes(item.after), knowledge[item.after].label),
     item.practice && condition(completed >= item.practice[1], exploits[item.practice[0]] + ' · ' + completed + ' / ' + item.practice[1]),
-    !learned && progress.learned.length >= knowledgeLimits.studied && condition(false, 'Достигнут лимит знаний на сезон.')].filter(Boolean);
+    !house.solo && !learned && progress.learned.length >= knowledgeLimits.studied && condition(false, 'Достигнут лимит знаний на сезон.')].filter(Boolean);
   return `<section class="knowledge-detail" data-knowledge-detail tabindex="-1" aria-label="Сведения о знании">
     <div class="knowledge-detail-head">${icon(item.path, kind)}<div><h3>${esc(item.label)}</h3>${statusMark(stage(house, kind))}</div></div>
     <div class="knowledge-effect"><h4>Что откроет</h4><p>${esc(item.unlock)}</p></div>
-    ${!learned ? `<p class="knowledge-cost"><strong>Стоимость</strong> ${points(cost)} очк.
+    ${!learned ? `<p class="knowledge-cost"><strong>${house.solo ? 'Изучить сейчас' : 'Стоимость'}</strong> ${points(cost)} очк.
       <small>${house.accounts.knowledge < cost ? 'Не хватает ' + points(cost - house.accounts.knowledge) + ' очк.' : 'Очков достаточно'}</small></p>` : ''}
     ${!learned && rules.length ? `<h4>Требования</h4><ul class="knowledge-requirements">${rules.join('')}</ul>` : ''}
     ${further.length ? `<h4>Дальнейшие знания</h4><div class="knowledge-actions">${further.map((key) =>
@@ -214,8 +214,8 @@ function content(house, view, { order, enabled = true, extra = () => '', showPoi
   const progress = progressOf(house);
   const stock = `<dl class="knowledge-stock">
     ${showPoints ? `<div><dt>Очки знаний</dt><dd>${points(house.accounts.knowledge)}</dd></div>` : ''}
-    <div><dt>Изучено за сезон</dt><dd>${progress.learned.length} / ${knowledgeLimits.studied}</dd></div>
-    <div><dt>В очереди</dt><dd>${progress.studies?.length ?? 0} / ${knowledgeLimits.queued}</dd></div></dl>`;
+    <div><dt>${house.solo?'Изучено за сагу':'Изучено за сезон'}</dt><dd>${progress.learned.length} / ${house.solo?Object.keys(knowledge).length:knowledgeLimits.studied}</dd></div>
+    <div><dt>В очереди</dt><dd>${progress.studies?.length ?? 0} / ${knowledgeLimits.queued}</dd></div></dl>${house.solo?'<small>С 9-го знания доплата растёт на 5 очков за каждое открытие. Цена зависит от порядка.</small>':''}`;
   if (!view.path) return '<div class="knowledge-toolbar"><h3>Направления знаний</h3>' + stock + '</div>' + overview(house);
   const required = knowledgePath(view.kind);
   return `<div class="knowledge-toolbar"><div class="knowledge-heading">

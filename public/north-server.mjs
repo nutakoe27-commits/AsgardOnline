@@ -158,6 +158,13 @@ function contactView(x,c,l,power) {
   const view = { id,name,kind,k,crest,ruler,personality:person,relation:l.relation,trust:l.trust,
     tension:l.tension,deterrence:Math.round(deterrence/10)*10,reason:l.log[0],offers:offersText,seeks,priority:c.plan,defends:c.kind === 'port' ? 'Гавань и торговые дороги' : c.kind === 'faith' ? 'Святилища' : c.kind === 'iron' ? 'Железные жилы' : 'Земли поселения',
     actions,log:l.log,status:tier(l),atWar:Boolean(l.war),hasAgreement:Boolean(l.contract || ceasefire(w,l) || c.lord === h.id) };
+  if (w.solo && (l.contract || l.route)) {
+    const d=l.contract || l.route;
+    view.hasAgreement=true;
+    view.agreement={id:d.id,give:d.give,take:d.take,qty:d.qty,back:d.back,left:d.left,
+      due:d.due,reserve:d.reserve,permanent:Boolean(l.route),state:d.wait,delivered:d.delivered,
+      k:d.cargo && h.seen[d.cargo.k] ? d.cargo.k : undefined};
+  }
   view.category=c.category;
   view.kindLabel=kindLabels[c.kind];
   diplomacyView(x,c,l,view);
@@ -193,7 +200,7 @@ function catalogue(w,h,started,sight,region,forecast,requested) {
   // open commitment or the selected clan always has a complete order catalogue.
   for (const [id,l] of knownContacts) {
     const c=n.clans[id];
-    if (knownContacts.length<=8 || id===focus || !l.met || l.dispute || l.war || l.contract || l.hire ||
+    if (w.solo || knownContacts.length<=8 || id===focus || !l.met || l.dispute || l.war || l.contract || l.hire ||
         c.task?.actor===h.id || c.lord===h.id || p.threat?.clan===id || ceasefire(w,l) ||
         c.firstDeal?.actor===h.id && !l.built || sight.has(c.k) || region && distance(c.k,region.center)<=region.radius) {
       contacts.push(contactView(x,c,l,power));
@@ -226,7 +233,7 @@ function catalogue(w,h,started,sight,region,forecast,requested) {
     if (action) events.find(e=>e.id==='raid-'+p.threat.clan)?.actions.push(action);
   }
   events.sort((a,b)=>Number(b.urgent)-Number(a.urgent) || (a.deadline ?? Infinity)-(b.deadline ?? Infinity));
-  const result = { version:n.version,focus,policy:p.policy,policies,contacts,events,sites,
+  const result = { ...(w.solo && {solo:true}), version:n.version,focus,policy:p.policy,policies,contacts,events,sites,
     protectionUntil:x.time(p.joinedPulse/rate+r.safeHours) };
   return {result,map:x.map};
 }
@@ -237,7 +244,7 @@ export function northView(w,h,started,sight,region,forecast,requested) {
     result.policies=[];
     for (const v of [...result.contacts,...result.sites]) v.actions=[];
   }
-  result.ratings = ratings(w,h);
+  result.ratings = w.solo ? {solo:true,mixed:ratings(w,h).mixed} : ratings(w,h);
   return result;
 }
 export function northOrder(w,h,command) {

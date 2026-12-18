@@ -33,7 +33,7 @@ export function masteryStatus(house, kind) {
   if (selected.includes(kind)) return { reason: 'Специализация уже выбрана.' };
   if (selected.some((key) => masterySpecializations[key]?.path === item.path))
     return { reason: 'Для этого направления уже выбрана специализация.' };
-  if (selected.length >= masteryLimit) return { reason: 'На этот сезон уже выбраны две специализации.' };
+  if (selected.length >= masteryLimit) return { reason: house.solo?'В этой саге уже выбраны две специализации.':'На этот сезон уже выбраны две специализации.' };
   const level = house.progress?.mastery?.[item.path] ?? 0;
   if (level < item.level) return { reason: `Мастерство ${level} / ${item.level}.` };
   return { available: true };
@@ -159,7 +159,7 @@ export function knowledgeStatus(house, kind) {
   const item = Object.hasOwn(knowledge, kind) ? knowledge[kind] : null;
   if (!item) return { reason: 'Неизвестное знание.' };
   if (knows(house, kind)) return { reason: 'Уже изучено.' };
-  if (progressOf(house).learned.length >= knowledgeLimits.studied) return { reason: 'Открыты все восемь доступных знаний сезона.' };
+  if (!house.solo && progressOf(house).learned.length >= knowledgeLimits.studied) return { reason: 'Открыты все восемь доступных знаний сезона.' };
   if (item.after && !knows(house, item.after)) return { reason: 'Нужно знание «' + knowledge[item.after].label + '».' };
   if (item.practice) {
     const [practice, target] = item.practice;
@@ -170,8 +170,9 @@ export function knowledgeStatus(house, kind) {
   return { available: true };
 }
 
-export function knowledgeCost(house, kind) {
+export function knowledgeCost(house, kind, ahead=0) {
   const { points } = knowledge[kind];
+  if (house.solo) return points + 5*Math.max(0,house.progress.learned.length+ahead+1-knowledgeLimits.studied);
   const study = house.arrival?.study;
   const credit = study?.kind === kind && Number.isFinite(study.credit) ? Math.floor(study.credit) : 0;
   return points - Math.min(Math.floor(points / 2), Math.max(0, credit));
@@ -197,7 +198,7 @@ export function queueKnowledge(house, kind, remove = false) {
     return;
   }
   if (knows(house, kind) || list.includes(kind) || list.length >= knowledgeLimits.queued ||
-      progress.learned.length + list.length >= knowledgeLimits.studied) throw Error('Знание уже учтено или очередь заполнена.');
+      !house.solo && progress.learned.length + list.length >= knowledgeLimits.studied) throw Error('Знание уже учтено или очередь заполнена.');
   list.push(kind);
 }
 
@@ -220,7 +221,7 @@ export function knowledgePlan(house, kind) {
   const studies = [...queue.slice(0, before), ...pending, ...queue.slice(before).filter((key) => !pending.includes(key))];
   const steps = pending.map((key) => {
     const practice = knowledge[key].practice;
-    return { key, cost: knowledgeCost(house, key), queued: queue.includes(key), practice: practice && {
+    return { key, cost: knowledgeCost(house, key, studies.indexOf(key)), queued: queue.includes(key), practice: practice && {
       kind: practice[0], required: practice[1], count: progress.practice[practice[0]] ?? 0,
     } };
   });
@@ -228,7 +229,7 @@ export function knowledgePlan(house, kind) {
   let reason = '';
   if (!steps.length) reason = 'Путь уже изучен.';
   else if (studies.length > knowledgeLimits.queued) reason = 'В очереди мало свободных мест для этого пути.';
-  else if (studies.length + progress.learned.length > knowledgeLimits.studied)
+  else if (!house.solo && studies.length + progress.learned.length > knowledgeLimits.studied)
     reason = 'Путь превышает лимит знаний на сезон.';
   else if (studies.length === queue.length && studies.every((key, index) => queue[index] === key))
     reason = 'Этот путь уже в очереди.';

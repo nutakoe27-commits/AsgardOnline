@@ -59,7 +59,7 @@ function loadingContact(c, failed) {
 }
 function context(north, page) {
   const { type, id, group } = page;
-  if (type === 'policy') return { actions: north.policies, label: 'В ваше отсутствие' };
+  if (type === 'policy') return { actions: north.policies, label: north.solo?'Ответ на набег без приказа':'В ваше отсутствие' };
   const entry = type === 'clan' ? byId(north.contacts, id) : type === 'event' ? byId(north.events, id) :
     north.sites?.find(s => s.k === Number(id));
   if (!entry) return {};
@@ -113,8 +113,9 @@ function menu(c, icon, current) {
       `data-group="${group}" data-help="${hint}" aria-pressed="${group === current}"
        class="${primary === group && !current ? 'primary' : ''}"`)).join('') + '</nav>';
 }
+const eventTime = e => e.refresh ? '<span class="north-time">Условия обновятся через '+timer(e.deadline)+'</span>' : deadline(e.deadline);
 function invitation(e) {
-  return button('event', e.id, `<strong>${esc(e.title)}</strong>${deadline(e.deadline)}`,
+  return button('event', e.id, `<strong>${esc(e.title)}</strong>${eventTime(e)}`,
     `class="north-invite${e.urgent ? ' north-urgent' : ''}"`);
 }
 function invites(events, now) {
@@ -146,9 +147,9 @@ export function directory(north, tab, now) {
   const notice = tab === 'offers' || neighbors ? invites(events, now) : '';
   const activePolicy = byId(policies, policy);
   const protection = neighbors && north.protectionUntil > now ?
-    `<p>Защита от первого набега ИИ · ${timer(north.protectionUntil)}. Отдельно от защиты от игроков.</p>` : '';
+    `<p>Защита от первого набега ИИ · ${timer(north.protectionUntil)}.${north.solo?'':' Отдельно от защиты от игроков.'}</p>` : '';
   const settings = neighbors && policies.length ?
-    button('policy', '', 'В ваше отсутствие · ' + esc(activePolicy?.label ?? 'Выбрать правило')) : '';
+    button('policy', '', (north.solo?'Ответ на набег без приказа · ':'В ваше отсутствие · ') + esc(activePolicy?.label ?? 'Выбрать правило')) : '';
   const list = contacts.filter(c => neighbors || (tab === 'agreements' && c.hasAgreement) ||
     (tab === 'wars' && c.atWar));
   const html = list.map(c => button('clan', c.id, `${crest(c)}<span><strong>${esc(c.name)}</strong>
@@ -162,7 +163,7 @@ export function directory(north, tab, now) {
 function actionFacts(a, parentDeadline) {
   return `${a.detail ? `<p>${esc(a.detail)}</p>` : ''}<dl class="north-facts">
     ${fact('Цена', a.cost)}${fact('Результат', a.effect)}${fact('Риск', a.risk)}
-    ${fact('Обязательства', a.terms)}</dl>${parentDeadline === a.deadline ? '' : deadline(a.deadline)}`;
+    ${fact('Обязательства', a.terms)}</dl>${parentDeadline === a.deadline ? '' : eventTime(a)}`;
 }
 
 function choices(actions, north, now, policy, parentDeadline) {
@@ -186,7 +187,7 @@ function history(c) {
 }
 const goBack = label => button('back', '', '‹ ' + label);
 function message(e) {
-  return `<h2>${esc(e.title)}</h2>${deadline(e.deadline)}
+  return `<h2>${esc(e.title)}</h2>${eventTime(e)}
     <p>${esc(e.body)}</p>${e.actions?.length && e.consequence ? `<p class="north-block">Без ответа · ${esc(e.consequence)}</p>` : ''}`;
 }
 export function workspace(north, page, preview, icon, now, failed) {
@@ -216,13 +217,13 @@ export function workspace(north, page, preview, icon, now, failed) {
   if (clan) {
     const events = (north.events ?? []).filter(e => e.clan === contact.id);
     const groupTitle = Object.hasOwn(groups, group) ? groups[group][0] : 'Дела клана';
-    const intro = !group ? invites(events, now) : '';
+    const intro = (entry.agreement ? '<p>Договор '+esc(entry.agreement.id)+' · ход '+entry.agreement.due+' · резерв '+entry.agreement.reserve+'</p>' : '') + (!group ? invites(events, now) : '');
     const info = !group || group === 'intel' ? history(contact) : '';
     const empty = options || info ? '' : '<p>Доступных действий пока нет. Проверьте предложения клана в разделе «Соседи».</p>';
     return wrap(`<div class="north-spread"><article class="north-profile">${brief(contact)}${menu(contact, icon, group)}</article>
       <section class="north-choices" tabindex="-1"><h2>${groupTitle}</h2>${intro}${options}${info}${empty}</section></div>`);
   }
-  const intro = policy ? '<h2>В ваше отсутствие</h2><p>Выберите, как действовать, пока вы не в игре.</p>' :
+  const intro = policy && north.solo ? '<h2>Ответ на набег без приказа</h2><p>Если не отдать приказ до срока ультиматума, сработает выбранное правило.</p>' : policy ? '<h2>В ваше отсутствие</h2><p>Выберите, как действовать, пока вы не в игре.</p>' :
     type === 'event' ? message(entry) : `<h2>${esc(entry.name)}</h2><p>${esc(entry.detail)}</p>`;
   return wrap(`<div class="north-spread"><article class="north-profile">
     ${contact ? heading(contact) : ''}${intro}
@@ -232,7 +233,7 @@ export function workspace(north, page, preview, icon, now, failed) {
 }
 
 export function ratings(data) {
-  const labels = { human: 'Игроки', mixed: 'Все кланы', pve: 'Дела Севера' };
+  const labels = data.solo ? {mixed:'Кланы саги'} : { human: 'Игроки', mixed: 'Все кланы', pve: 'Дела Севера' };
   return '<section class="north north-ratings">' + Object.entries(labels).map(([key, title]) =>
     `<article><h2>${title}</h2><ol>${(data[key] ?? []).map(row =>
       `<li class="${row.self ? 'north-self' : ''}"><span>${row.rank ? esc(row.rank) + '. ' : ''}${esc(row.name)}${row.npc ? ' · ИИ' : row.self ? ' · Вы' : ''}</span>
@@ -241,5 +242,5 @@ export function ratings(data) {
 }
 export function decisions(north, now, item) {
   return (north?.events ?? []).filter(e => isOpen(e, now))
-    .map(e => item(e.title, deadline(e.deadline), button('event', e.id, 'Открыть')));
+    .filter(e=>!e.refresh).map(e => item(e.title, eventTime(e), button('event', e.id, 'Открыть')));
 }

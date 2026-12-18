@@ -16,7 +16,7 @@ const decision = (world, action, fields = {}) => tributeCommand(world,
   { type: 'tribute', action, year: world.tribute.bill.year, ...fields });
 const advance = (world, count) => { for (let i = 0; i < count; i++) soloAdvance(world); };
 
-test('solo: ordinary protected landing, no training house, hidden northern actors and deterministic seed', () => {
+test('solo: North-only landing protection, no training house, hidden northern actors and deterministic seed', () => {
   const w = createSoloWorld(571, 'Рибе');
   assert.equal(SIZE, 1024);
   assert.equal(w.seed, 571);
@@ -26,8 +26,7 @@ test('solo: ordinary protected landing, no training house, hidden northern actor
   assert.equal(Object.values(w.north.clans).filter(c => c.kind === 'crown').length, 1);
   assert.ok(w.north.clans['north-1-farm']);
   assert.deepEqual(Object.keys(w.houses), ['solo']);
-  assert.equal(house(w).arrival.boostPercent, 0);
-  assert.equal(house(w).arrival.protectedUntil, 72 * HOUR / STEP);
+  assert.equal(house(w).arrival, undefined);
   assert.equal(capital(w).name, 'Рибе');
   assert.deepEqual(restored(w), restored(createSoloWorld(571, 'Рибе')));
   const baseline = JSON.stringify(w);
@@ -201,7 +200,7 @@ test('solo: 61 continuous years, two Ragnaröks, one winter deed, no season cap 
     assert.equal(w.tick, i);
     assert.equal(w.pulse, i * 12);
     assert.equal(w.north.regions[1].simulated, i);
-    assert.equal(arrivalProtected(w, house(w)), i < 72);
+    assert.equal(arrivalProtected(w, house(w)), false);
     assert.equal(due(w, 72), i + 72);
     assert.equal(w.result, undefined);
     if (w.tribute.phase === 'milestone') {

@@ -16,7 +16,7 @@ import {
   settlementTypes, supplyReserve, visibleTo, visibilityOf,
 } from './kingdom-engine.mjs';
 import {
-  canSignTradeRoutes, knowledge, knows, masterySpecializations, masteryStatus, progressOf, titles,
+  canSignTradeRoutes, knowledge, knowledgeCost, knows, masterySpecializations, masteryStatus, progressOf, titles,
 } from './kingdom-progress.mjs';
 import { heroCollection, sagaTimeline, titleLadder, traditionChoices } from './kingdom-development.mjs';
 import { companyPaths, formations } from './kingdom-war.mjs';
@@ -737,7 +737,9 @@ function askLocal(command, title, description, label) {
 
 async function order(command, soloAction, approved = false) {
   if (pending) return false;
-  if (solo && !soloAction && !sharedSnapshot.tribute.canAdvance) {
+  if (solo && !soloAction && !sharedSnapshot.tribute.canAdvance &&
+      !(['due','last'].includes(sharedSnapshot.tribute.phase) &&
+        ['buy','fill-bid','withdraw-offer','withdraw-bid','buy-fair'].includes(command?.action))) {
     openPane('tribute');
     return false;
   }
@@ -792,9 +794,22 @@ const period = solo ? 'ход' : 'час';
 const rateUnit = solo ? 'ход' : 'ч';
 const gameTime = hours => solo ? soloUI.turnDuration(hours * HOUR) : hours + ' игр. ч';
 
+function effective(key) {
+  return solo ? Math.round((sharedSnapshot.tribute.forecast.stock[key]-house.stock[key])*100)/100 :
+    forecast.production[key]-forecast.consumption[key];
+}
+function surplusNote(key) {
+  if (!solo) return '';
+  const overflow=house.stock[key]+forecast.production[key]-forecast.consumption[key]-forecast.capacity[key];
+  if (overflow<.005) return '';
+  return '<p class="realm-warning">Склад заполнится. Потери за ход · '+display(overflow)+' · '+materials[key]+'.</p>'+
+    '<button data-action="realm-market">К рынку</button>'+
+    `<button data-locate="${house.capital}" data-object="city" data-queue-tab="economy">Перевести работников</button>`;
+}
+
 function bookResources() {
   $('resources').innerHTML = Object.entries(materials).map(([key, label]) => {
-    const delta = forecast.production[key] - forecast.consumption[key];
+    const delta = effective(key);
     return `<button class="${display(house.stock[key]).length>4 || indicator(delta).length>4 ? 'large-count' : ''}" data-material="${key}" aria-label="${label}: ${display(house.stock[key])}, ${indicator(delta)} за ${solo ? 'ход' : 'игровой час'}" aria-pressed="${material === key}">
       <i class="${icon(key)}" aria-hidden="true"></i><span><small>${label}</small><b>${display(house.stock[key])}</b>
       <span class="change ${delta >= 0 ? 'positive' : 'negative'}">${indicator(delta)} / ${rateUnit}</span></span></button>`;
@@ -807,8 +822,8 @@ function resourceCard(key) {
     ['Запас', display(house.stock[key]) + ' / ' + display(forecast.capacity[key])],
     ['Поступает за ' + period, display(forecast.production[key])],
     ['Расходуется за ' + period, display(forecast.consumption[key])],
-    ['Изменение за ' + period, indicator(forecast.production[key] - forecast.consumption[key])],
-  ]) + resourceSources(key) + (deficit ? '<p class="realm-warning">' + deficit + '</p>' : '');
+    ['Изменение за ' + period, indicator(effective(key))],
+  ]) + surplusNote(key) + resourceSources(key) + (deficit ? '<p class="realm-warning">' + deficit + '</p>' : '');
 }
 
 function resourceSources(key) {
@@ -1266,13 +1281,19 @@ function scoutControls(unit) {
   const destination = scout?.goal;
   const target = valid(destination) && scout.status === 'moving' ?
     '<p class="description">Цель · ' + col(destination) + ' / ' + row(destination) + '</p>' : '';
+  const path=unit.returnPath, end=path?.at(-1);
+  const recovery=!solo || !scout || !needsOrder(unit) ? '' : !path ?
+    '<p>Нет известного пути к снабжению. Освободите проход или постройте лагерь.</p>' :
+    !path.length?'<p>Снабжение доступно на этой клетке при достаточном запасе провизии.</p>':
+    `<p>Снабжение · ${col(end)} / ${row(end)} · путь по известным землям. Приказ отключит авторазведку.</p>
+    <button data-action="withdraw-scout">${path.length>MAX_WAYPOINTS?'Первый участок пути к снабжению':'Отойти к снабжению'}</button>`;
   const locked = world.result || unit.orders.length;
   const start = !scout || scout.status === 'paused' ?
     '<button data-action="auto-scout-start"' + (locked ? ' disabled' : '') + '>' +
       (scout ? 'Продолжить авторазведку' : 'Авторазведка') + '</button>' : '';
   return '<section class="scout-controls">' +
     (scout ? '<p><strong>Авторазведка · ' + (label[scout.status] ?? 'Ищет границу') + '</strong></p>' : '') +
-    target + (scout?.reason ? '<p class="description">' + esc(scout.reason) + '</p>' : '') +
+    target + recovery + (solo && scout && needsOrder(unit)?'<p>Выберите «Движение» для ручного маршрута к городу, лагерю или форту.</p>':'') + (scout?.reason ? '<p class="description">' + esc(scout.reason) + '</p>' : '') +
     (unit.orders.length ? '<p class="description">Авторазведка доступна после текущего приказа.</p>' : '') +
     '<div class="actions">' + start + (scout ? '<button data-action="auto-scout-stop">Остановить авторазведку</button>' : '') +
     '</div></section>';
@@ -1506,6 +1527,7 @@ const knowledgeOptions = () => ({ order: developmentOrder, enabled: !world.resul
   onChange: () => { rememberSession(); updateNavigation(view); renderDevelopmentAction(); } });
 
 function developmentOrder(label, command, { primary, locked, fields = '', showReason = true } = {}) {
+  if (solo && ['lost','won'].includes(sharedSnapshot.tribute.phase)) return '';
   const reason = world.result ? 'Сезон завершён.' : locked;
   return '<form class="clan-order" data-development-order="' + esc(JSON.stringify(command)) + '">' + fields +
     `<button type="submit" data-progress="${esc(command.action)}" data-kind="${esc(command.kind ?? '')}"
@@ -1579,14 +1601,14 @@ function developmentContents() {
   const tabs = { studies: knowledgeList, traditions: traditionList, title: titleCard, heroes: heroCard, saga };
   return (developmentTab === 'saga' ? seasonResult() : '') + tabs[developmentTab]() +
     (developmentTab === 'studies' && progressOf(house).studies?.length ?
-      '<details class="study" data-development-disclosure="queue"><summary>Очередь знаний</summary><ol class="saga">' + progressOf(house).studies.map((key) =>
-        `<li><button type="button" data-action="needed-knowledge" data-kind="${esc(key)}">${esc(knowledge[key].label)}</button></li>`).join('') +
+      '<details class="study" data-development-disclosure="queue"><summary>Очередь знаний</summary><ol class="saga">' + progressOf(house).studies.map((key,index) =>
+        `<li><button type="button" data-action="needed-knowledge" data-kind="${esc(key)}">${esc(knowledge[key].label)}</button>${solo ? " · "+knowledgeCost(house,key,index)+" очк." : ""}</li>`).join('') +
       '</ol></details>' : '');
 }
 
 const workspacePrimaryActions = {
   kingdom: '[data-action="realm-practice"]',
-  commerce: '.realm-block button.primary',
+  commerce: '.realm-block button.primary:not(details:not([open]) *)',
   diplomacy: '.workspace-empty button.primary',
   pantheon: '.god-detail button.primary, .workspace-empty button.primary',
 };
@@ -1705,16 +1727,16 @@ function realmAction(label, tile, object, { tab, unit } = {}) {
 
 function economyOverview(trade) {
   const grid = Object.entries(materials).map(([key, label]) => {
-    const balance = forecast.production[key] - forecast.consumption[key];
+    const balance = effective(key);
     return `<tr><th scope="row"><button type="button" class="resource-details-button" data-resource-detail="${key}" data-material="${key}"
         aria-label="${label}: источники и расходы" aria-expanded="${openResource === key}" aria-controls="realm-resource-sources">
         <i class="${icon(key)}" aria-hidden="true"></i><span>${label}</span></button></th>
       <td>${display(house.stock[key])}<small>из ${display(forecast.capacity[key])}</small></td>
       <td>${display(forecast.production[key])}</td><td>${display(forecast.consumption[key])}</td>
-      <td class="${balance < 0 ? 'realm-negative' : balance > 0 ? 'realm-positive' : ''}">${indicator(balance)}</td></tr>`;
+      <td class="${balance < 0 ? 'realm-negative' : balance > 0 ? 'realm-positive' : ''}">${indicator(balance)}${solo && forecast.production[key]-forecast.consumption[key]>balance+.005?'<small>Потери '+display(forecast.production[key]-forecast.consumption[key]-balance)+'</small>':''}</td></tr>`;
   }).join('');
   const resourceWarning = openResource && resourceDeficit(openResource);
-  const detail = openResource ? '<h3>' + materials[openResource] + '</h3>' + resourceSources(openResource) +
+  const detail = openResource ? '<h3>' + materials[openResource] + '</h3>' + surplusNote(openResource) + resourceSources(openResource) +
     (resourceWarning ? '<p class="realm-warning">' + resourceWarning + '</p>' : '') : '';
   const deficit = Object.entries(materials).map(([key, label]) => [label, resourceDeficit(key)]).filter(([, text]) => text);
   const market = (!trade.open || trade.arrivalTradeRestriction ? marketStatus(trade) :
@@ -1781,7 +1803,77 @@ function marketStatus(trade) {
     (trade.open ? '' : marketAccess()) + (reason ? '<p class="description">' + esc(reason) + '</p>' : '') + '</div>';
 }
 
+let marketFilter='';
+function soloMarket(trade) {
+  const t=sharedSnapshot.tribute;
+  const own=[...trade.offers,...trade.bids].filter(o=>o.own);
+  const pending=Object.entries(trade.returns);
+  const fair=trade.fair;
+  const lot=o=>{
+    const buy=Boolean(o.seller);
+    const action=o.own?(buy?'withdraw-offer':'withdraw-bid'):(buy?'buy':'fill-bid');
+    const give=buy?'silver':o.material, take=buy?o.material:'silver';
+    const cost=buy?o.price:o.amount, gain=buy?o.amount:o.price;
+    const reason=o.own?'':house.stock[give]<cost?'Нужно '+cost+' · '+materials[give]:
+      house.stock[take]+gain>forecast.capacity[take]?'Нет места · '+materials[take]:'';
+    const label=o.own?(buy?'Продаю':'Покупаю'):esc(o.seller||o.buyer)+' · ИИ';
+    return `<li><div><strong>${materials[o.material]} × ${o.amount} · ${o.price} серебра</strong>
+      <small>${label} · ${(o.price/o.amount).toLocaleString('ru-RU',{maximumFractionDigits:3})} за ед.</small>
+      <small>Остаток ${o.available??o.amount} · до хода ${o.until}</small>
+      ${reason||o.wait?'<small>'+esc(reason||o.wait)+'</small>':''}</div>
+      <button data-market="${action}" data-id="${esc(o.id)}" ${reason?'disabled':''}>${o.own?'Снять':buy?'Купить':'Продать'}</button></li>`;
+  };
+  const list=(rows,empty)=>'<ul class="solo-lots">'+(rows.map(lot).join('')||'<li>'+empty+'</li>')+'</ul>';
+  const form=(act,title)=>`<details><summary>${title}</summary><form class="trade-form" data-market-form="${act}">
+    <label>Ресурс<select name="material">${materialOptions(offerMaterials)}</select></label>
+    <label>Количество<input name="amount" type="number" value="10" min="1" max="500" required></label>
+    <label>Серебро за весь лот<input name="price" type="number" value="5" min="1" max="10000" required></label>
+    <button class="primary">Разместить на 12 ходов</button></form></details>`;
+  const filter=o=>!o.own && (!marketFilter || marketFilter===o.material);
+  const locked=!trade.open;
+  const deals=`<button data-action="solo-routes">Обмен с кланами · ${sharedSnapshot.north.contacts.length}</button>`;
+  const history=trade.receipts.length?'<details><summary>Журнал сделок</summary>'+trade.receipts.map(e=>'<p>Ход '+e.tick+' · '+esc(e.text)+'</p>').join('')+'</details>':'';
+  const controls=own.length||pending.length?'<h3>Мои заявки</h3>'+list(own,'Нет активных заявок.')+
+    pending.map(([k,n])=>'<p>К возврату · '+materials[k]+' '+display(n)+'. Освободите место до новой заявки.</p>').join(''):'';
+  if (['lost','won'].includes(t.phase)) return '<p>Сага завершена. Доступен журнал сделок.</p>'+history;
+  if (locked) return marketStatus(trade)+'<p>Обмен с соседями доступен и без рынка.</p>'+deals+controls+history;
+  const next=world.tick+(4-world.tick%24+24)%24;
+  return `<div class="solo-market">
+    <div class="actions">${deals}<button data-action="return-bill">К дани · год ${t.bill.year}</button></div>
+    <p>Поставка купцов · ход ${trade.shipment}. Ярмарка · ${fair?'до хода '+(world.tick-world.tick%24+9):'ходы '+next+'–'+(next+5)}.</p>
+    ${fair?`<div class="actions"><span>Ярмарка · ${materials[fair.material]} × ${fair.amount} за ${fair.price} серебра</span>
+      ${fair.bought?'Куплено':house.stock.silver<fair.price?'Не хватает серебра':house.stock[fair.material]+fair.amount>forecast.capacity[fair.material]?'Нет места':
+      `<button data-market="buy-fair" data-day="${fair.day}">Купить припасы</button>`}</div>`:''}
+    ${controls}
+    <div class="goods-filter">${[['','Все'],...offerMaterials].map(([k,v])=>`<button data-goods="${k}" aria-pressed="${k===marketFilter}">${v}</button>`).join('')}</div>
+    <div class="solo-columns"><section><h3>Купить у купцов и кланов</h3>${list(trade.offers.filter(filter),'Нет свободного товара. Дождитесь поставки.')}</section>
+    <section><h3>Продать сразу</h3>${list(trade.bids.filter(filter),'Спрос исчерпан. Дождитесь следующей поставки.')}</section></div>
+    ${t.canAdvance && !pending.length?'<p>Резерв сразу. Расчёт целыми лотами при смене хода, сначала лучшая цена, затем ранние заявки.</p>'+form('sell','Выставить на продажу')+form('bid','Заявка на покупку'):''}
+    ${history}</div>`;
+}
+
+function soloAgreements() {
+  const entries=sharedSnapshot.north.contacts;
+  return '<p>Бартер и короткие серии доступны без рынка. Постоянный караван открывают «Торговые договоры» или гильдия караванщиков.</p>'+
+    (canSignTradeRoutes(house)?'':knowledgeLink('treaties',true))+
+    (!entries.length?'<p>Знакомых соседей пока нет. Включите авторазведку.</p>':'')+
+    '<div class="solo-columns">'+entries.slice().sort((a,b)=>Number(!!b.agreement)-Number(!!a.agreement)).map(c=>{
+      const d=c.agreement;
+      const items=c.actions.filter(a=>['exchange','regular','route','stop-route','end-trade'].includes(a.id));
+      return `<section><h3>${esc(c.name)} · ИИ</h3><p>${esc(c.status)} · ${esc(c.seeks)}</p>
+        ${d?`<strong>${esc(d.id)} · ${d.permanent?'Караван · рейсов '+d.delivered:'Осталось поставок '+d.left}</strong>
+          <p>Отдаём ${materials[d.take]} × ${d.qty} → ${materials[d.give]} × ${d.back}. Резерв партнёра ${d.reserve}.</p>
+          <p>${esc(d.state || (d.permanent && !d.reserve?'Отправка':'Доставка'))} · ход ${d.due}</p>${d.k!=null?realmAction('К каравану',d.k,'land'):''}`:''}
+        ${!items.length?'<p>Пока нет встречной потребности.</p>':''}
+        ${items.map(a=>`<div><strong>${esc(a.label)}</strong><p>${esc([a.cost,a.effect,a.terms,a.risk].filter(Boolean).join(' · '))}</p>
+          ${a.disabled?'<p>'+esc(a.disabled)+'</p>':`<button data-review-route="${esc(c.id)}" data-choice="${a.id}">Условия · ${esc(a.label)}</button>`}</div>`).join('')}
+          <button data-north="clan" data-ref="${esc(c.id)}">К переговорам</button></section>`;
+    }).join('')+'</div>';
+}
+
+
 function marketCard(trade) {
+  if (solo) return soloMarket(trade);
   const prices = Object.entries(trade.prices).map(([key, value]) => [materials[key], display(value) + ' серебра']);
   const marketIssue = ({ material, amount, price, hostile, own }) => {
     if (world.result) return 'Сезон завершён.';
@@ -1818,6 +1910,7 @@ const dealStates = { offered: 'Предложен', waiting: 'Ожидает р�
   blocked: 'Маршрут заблокирован', intercepted: 'Караван перехвачен', 'sea-danger': 'Морское чудовище',
   'awaiting-toll': 'Ожидает серебра для пошлины', 'awaiting-arrival': 'Ждёт окончания стартовой поддержки' };
 function contractsCard(trade) {
+  if (solo) return soloAgreements();
   const known = contacts();
   const restriction = world.result ? 'Сезон завершён.' : trade.arrivalTradeRestriction;
   const entries = trade.contracts.map((deal) => {
@@ -1912,7 +2005,7 @@ function commerceCard() {
   const panels = {
     overview: () => economyOverview(trade), market: () => '<section class="realm-block"><h2>Рынок</h2>' + marketCard(trade) + '</section>',
     population: () => populationCard(ownCities()), routes: () => '<section class="realm-block"><h2>Торговые маршруты</h2>' +
-      (trade.open && !trade.arrivalTradeRestriction ? '' : marketStatus(trade)) + contractsCard(trade) + '</section>',
+      (solo || trade.open && !trade.arrivalTradeRestriction ? '' : marketStatus(trade)) + contractsCard(trade) + '</section>',
   };
   return workspaceTabs('Разделы экономики', commerceTabs, commerceTab, 'commerce-tab') +
     `<div class="realm-screen" data-commerce-panel="${commerceTab}">${(panels[commerceTab] ?? panels.overview)()}</div>`;
@@ -1994,6 +2087,10 @@ function matchBriefing() {
 }
 
 function arrivalBriefing() {
+  if (solo) {
+    const end=sharedSnapshot.north?.protectionUntil;
+    return end>clockNow()?'<section class="realm-arrival">Защита от первого набега ИИ · ещё '+duration(end-clockNow())+'</section>':'';
+  }
   const arrival = sharedSnapshot?.arrival;
   if (!arrival || world.result || !arrival.protectedUntil && !arrival.boostPercent && !arrival.finale) return '';
   return '<section class="realm-arrival" aria-label="Новая высадка"><div><strong>' + (arrival.finale ? 'Финальные испытания' :
@@ -2086,7 +2183,7 @@ function councilOverview({ cities, posts, work }) {
       `<button class="primary" data-action="realm-practice">${steps.label}</button></section>` : '') +
     (events.length ? '<section class="realm-block"><h2>События</h2><button data-action="visit-events">С прошлого визита · ' + events.length + '</button></section>' : '') +
     '<section class="realm-block"><h2>Свободные дружины <span class="daily-count">· ' + free.length + '</span></h2>' +
-    realmItems(free.map((unit) => realmItem(unit.name || companies[unit.kind].label, '', unitLink(unit))), 'Все дружины заняты.') +
+    realmItems(free.map((unit) => realmItem(unit.name || companies[unit.kind].label, '', unitLink(unit))), scouting.length?'Есть дружины, которым требуется приказ.':'Все дружины заняты.') +
     '</section></aside></div>';
 }
 
@@ -2106,10 +2203,11 @@ function workspaceTabs(label, tabs, active, key) {
     `<button type="button" data-${key}="${id}" aria-pressed="${active === id}">${title}</button>`).join('') + '</nav>';
 }
 
+const needsOrder = unit => ['waiting','paused'].includes(unit.autoScout?.status) && !unit.autoScout.resupply;
 const unitIdle = (unit) => !unit.orders.length && !unit.autoScout;
 const unitMapLink = (unit, label = 'К дружине') => `<button class="primary" data-locate="${unit.k}"
   data-company="${esc(unit.id)}" data-object="unit">${label}</button>`;
-const armyUnitStatus = (unit) => unit.orders[0]?.blocked ? 'Приказ приостановлен' : isWaiting(unit) ? 'Ждёт приказа' :
+const armyUnitStatus = (unit) => needsOrder(unit) ? 'Требуется приказ' : unit.autoScout?.resupply ? 'Возвращается за снабжением' : unit.orders[0]?.blocked ? 'Приказ приостановлен' : isWaiting(unit) ? 'Ждёт приказа' :
   unit.orders.length ? 'Выполняет приказ · ' + unit.orders.length + ' в очереди' : unit.autoScout ?
     ({ moving: 'Ведёт авторазведку', paused: 'Авторазведка приостановлена', waiting: 'Авторазведка ожидает' }[unit.autoScout.status] ?? 'Ищет границу тумана') : 'Свободна';
 
@@ -2121,9 +2219,9 @@ function armyCard() {
       ${city.queue.filter((item) => item.action === 'recruit').map((item) => `<p>${esc(item.label)}</p>`).join('')}
       <button data-locate="${city.k}" data-object="city" data-queue-tab="army">К набору</button></li>`).join('') + '</ul>';
   }
-  const filters = { all: 'Все', idle: 'Без приказов', scouts: 'Разведка', supply: 'Без снабжения' };
+  const filters = { all: 'Все', idle: 'Без приказов', ...(solo && {attention:'Требуется приказ'}), scouts: 'Разведка', supply: 'Без снабжения' };
   const units = ownUnits().filter((unit) => armyFilter === 'all' || armyFilter === 'idle' && unitIdle(unit) ||
-    armyFilter === 'scouts' && companies[unit.kind].canAutoScout || armyFilter === 'supply' && unit.supply <= 0);
+    armyFilter === 'attention' && needsOrder(unit) || armyFilter === 'scouts' && companies[unit.kind].canAutoScout || armyFilter === 'supply' && unit.supply <= 0);
   const filterBar = `<nav class="objects" aria-label="Список дружин">` + Object.entries(filters).map(([key, label]) =>
     `<button data-army-filter="${key}" aria-pressed="${armyFilter === key}">${label}</button>`).join('') + '</nav>';
   if (!units.length) return tabs + filterBar + `<article class="workspace-empty"><h2>${ownUnits().length ? 'Подходящих дружин нет' : 'Дружин пока нет'}</h2>` +
@@ -2200,8 +2298,10 @@ let alertEvent;
 let alertTimer;
 function renderAlert() {
   const entries = house.events.filter((event) => permittedNotification(event.kind));
-  const latest = entries.find((event) => event.id > (lastReadEvent ?? 0) && importantEvents.has(event.kind)) ?? entries[0];
-  const nextId = latest?.id > (lastReadEvent ?? 0) ? latest.id : undefined;
+  const latest = entries.find(event => event.id > (lastReadEvent ?? 0) && importantEvents.has(event.kind) &&
+    (!solo || event.tick === world.tick)) ?? entries[0];
+  const oldStop = solo && latest?.kind==='blocked' && latest.tick < world.tick;
+  const nextId = !oldStop && latest?.id > (lastReadEvent ?? 0) ? latest.id : undefined;
   const card = $('events');
   const north = sharedSnapshot?.north;
   const urgentNorth = northUI.urgentEvent(north, clockNow());
@@ -2430,6 +2530,15 @@ function render() {
   renderPractice();
   updateClock();
   drawMap();
+  if (solo && ['lost','won'].includes(sharedSnapshot.tribute.phase)) {
+    // Preserve chart navigation, tabs, journal and the restart controls.
+    const read=new Set(['event-location','realm-resource','visit-events','realm-diplomacy','unit-orders','building-resources','realm-market']);
+    for (const el of document.querySelectorAll('#selection button,#selection input,#selection select,#desk-action button,#selection textarea')) {
+      const a=el.dataset.action;
+      if (el.form || a && !read.has(a) || el.matches('[data-order],[data-pact],[data-job],[data-market],[data-ritual],[data-review-route],[data-north="confirm"],[data-north="review"]')) el.disabled=true;
+    }
+    if (view!=='tribute') panel.insertAdjacentHTML('afterbegin','<p role="status">Сага завершена · только просмотр</p>');
+  }
   renderContext(panel,screen);
   panel.scrollTop = scroll;
   refreshHints?.();
@@ -2669,6 +2778,16 @@ $('selection').onclick = async ({ target }) => {
   if (!button || (button.form && button.type === 'submit')) return;
   if (button.disabled) return;
   if (solo && button.dataset.solo) return offering.act(button.dataset.solo);
+  if (solo && button.dataset.goods!==undefined) { marketFilter=button.dataset.goods; render(); return; }
+  if (solo && button.dataset.reviewRoute) {
+    const id=button.dataset.reviewRoute, choice=button.dataset.choice;
+    const item=sharedSnapshot.north.contacts.find(c=>c.id===id)?.actions.find(a=>a.id===choice);
+    if (!item || item.disabled) return;
+    openPane('diplomacy',undefined,{type:'clan',id,group:item.group});
+    northPreview=northUI.review(sharedSnapshot.north,northPage,choice);
+    refreshNorth('[data-north=confirm]');
+    return;
+  }
   if (button.dataset.north) return handleNorth(button);
   const { action, cityTab: tab, view: object, order: type, kind, job, delta,
     market: marketAction, commerceTab: tradeTab, kingdomTab: councilTab, resourceDetail, ritual, locate,
@@ -2681,6 +2800,9 @@ $('selection').onclick = async ({ target }) => {
   }
   if (action === 'realm-practice') { firstSteps().run(); return; }
   if (action === 'realm-diplomacy') { openPane('diplomacy'); return; }
+  if (action === 'solo-routes') { openPane('commerce','routes'); return; }
+  if (action === 'debt-market') { marketFilter=kind==='silver'?'':kind; openPane('commerce','market'); return; }
+  if (action === 'return-bill') { openPane('tribute'); return; }
   if (action === 'realm-market') { openPane('commerce', 'market'); return; }
   if (action === 'realm-resource' && Object.hasOwn(materials, kind)) {
     openResource = kind;
@@ -2858,6 +2980,11 @@ $('selection').onclick = async ({ target }) => {
     }
     return;
   }
+  if (solo && action === 'withdraw-scout') {
+    const u=currentUnit();
+    if (u?.returnPath?.length) await order({action:'march',unit:u.id,path:u.returnPath.slice(0,MAX_WAYPOINTS)});
+    return;
+  }
   if (action === 'auto-scout-start' || action === 'auto-scout-stop') {
     await order({ action: 'auto-scout', unit: currentUnit().id, enabled: action === 'auto-scout-start' });
     return;
@@ -2961,7 +3088,7 @@ $('selection').onsubmit = async (event) => {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(form));
   const command = { action: form.dataset.marketForm, material: data.material, amount: Number(data.amount) };
-  if (command.action === 'sell') command.price = Number(data.price);
+  if (['sell','bid'].includes(command.action)) command.price = Number(data.price);
   else Object.assign(command, { buyer: data.buyer, wanted: data.wanted, receiving: Number(data.receiving),
     recurring: data.recurring === 'on' });
   await order(command);
@@ -3276,7 +3403,7 @@ function openJournal(onlyNew = false, opener = $('open-journal')) {
   const achievements = solo && !onlyNew ? house.progress?.deeds ?? [] : [];
   const honours = achievements.length ? '<li><details><summary>Достижения · ' + achievements.length +
     '</summary><ol>' + [...achievements].reverse().map(item =>
-      `<li>${esc(item.text)} · Слава +${display(item.glory ?? 0)}</li>`).join('') + '</ol></details></li>' : '';
+      `<li>${esc(item.text)}${item.glory?' · Слава +'+display(item.glory):''}</li>`).join('') + '</ol></details></li>' : '';
   const entries = onlyNew ? eventsSinceVisit() : house.events;
   const unreadAfter = lastReadEvent ?? visitCutoff ?? 0;
   for (const event of entries) {

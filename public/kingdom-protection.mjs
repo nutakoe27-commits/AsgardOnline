@@ -7,6 +7,7 @@ function houseOf(world, houseOrId) {
 const pulse = (world) => world.pulse ?? world.tick;
 
 export function arrivalProtected(world, houseOrId) {
+  if (world.solo) return false;
   const house = houseOf(world, houseOrId);
   return Boolean(house?.arrival && pulse(world) < house.arrival.protectedUntil);
 }
@@ -33,11 +34,11 @@ export function renounceArrivalProtection(world, house) {
 }
 
 export function arrivalTradeRestriction(world, house) {
+  if (world.solo) return null;
   if (house?.arrival?.phase === 'finale' && arrivalProtected(world, house))
     return 'Участники финальных испытаний торгуют только со странствующими торговцами до конца сезона.';
   if (house?.arrival && pulse(world) < (house.arrival.tradeUntil ?? house.arrival.boostUntil))
     return (world.scaledArrival ? 'Во время стартовой поддержки доступны сделки со странствующими торговцами. ' :
-      world.solo ? 'Первые 72 хода доступны сделки со странствующими торговцами. ' :
       'Первые 72 часа доступны сделки со странствующими торговцами. ') +
       'Торговля с кланами откроется после завершения стартовой поддержки.';
   return null;

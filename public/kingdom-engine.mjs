@@ -10,6 +10,7 @@ import {
   queueKnowledge, queueKnowledgePath, titles,
 } from './kingdom-progress.mjs';
 import { battlePreview, battleResult, companies, companyPaths, formations } from './kingdom-war.mjs';
+import { reclaim } from './solo-market.mjs';
 import { commerceActions, commerceOrder, raid, tickTrade, unloadSpoils } from './kingdom-trade.mjs';
 import { blessing, divineSight, finalTick, gainRegard, seasonalForecast, seasonalOrder, seasonalTick } from './kingdom-season.mjs';
 import { allocateFreeWorkers, automateCity, automationOf, priorities, repairPost, setAutomation } from './kingdom-automation.mjs';
@@ -168,7 +169,8 @@ export function foundHouse(world, id, seat, name, arrival) {
   reveal(world, house, k, 3);
   if (landing) {
     const { phase, day, protectedUntil, boostUntil } = arrival;
-    house.arrival = { phase, day, protectedUntil, boostUntil, tradeUntil: protectedUntil, peak: 0, boostPercent: 0 };
+    if (world.solo) house.solo = true;
+    else house.arrival = { phase, day, protectedUntil, boostUntil, tradeUntil: protectedUntil, peak: 0, boostPercent: 0 };
     capital.buildings.push(...landing.buildings);
     progressOf(house).learned.push(...landing.knowledge);
     for (const post of landing.posts) placeOutpost(world, { ...post, house: id, city: k, supply: 100 });
@@ -178,7 +180,7 @@ export function foundHouse(world, id, seat, name, arrival) {
       placeCity(world, settlement(house, satellite, 'Новая пристань', 'settlement', population));
       reveal(world, house, satellite, 2);
     }
-    event(world, house, 'arrival', phase === 'finale' ? 'Клан прибыл для участия в финале.' :
+    if (!world.solo) event(world, house, 'arrival', phase === 'finale' ? 'Клан прибыл для участия в финале.' :
       'Действует защита «Прибывший клан».', k);
   }
   event(world, house, 'founding', 'Основана столица ' + capital.name, k);
@@ -1290,7 +1292,7 @@ function scoutReady(world, house, unit) {
       companiesAt(world, k).some((other) => enemyOf(world, house.id, other.house));
   });
   if (danger) return stopScoutAdvance(world, house, unit, 'paused', 'Рядом замечен противник.');
-  if (!unit.supply) return stopScoutAdvance(world, house, unit, 'waiting', 'У разведчиков закончилось снабжение.');
+  if (!unit.supply && !world.solo) return stopScoutAdvance(world, house, unit, 'waiting', 'У разведчиков закончилось снабжение.');
   return true;
 }
 
@@ -1334,15 +1336,69 @@ function scoutLeg(world, house, unit, changes) {
   return scoutReady(world, house, unit);
 }
 
+// Supply runs down once per economic turn, not once per hex. Turn back
+// while the observed route still fits the remaining movement pulses.
+export function scoutSupplyRoute(world,house,u) {
+  const towns=citiesOf(world,house).filter(t=>!t.occupiedBy);
+  const posts=ownedOutposts(world,house.id);
+  const blocked=hostileSupplyZone(world,house).blocked;
+  const supplied=k=>hasSupply(world,house,{...u,k},towns,posts,blocked);
+  if (supplied(u.k)) return {path:[],cost:0};
+  const bases=[...towns,...posts.filter(p=>operating(p)&&['camp','fort'].includes(p.kind))];
+  const candidates=[];
+  for (const base of bases) {
+    const path=atlasRoute(world,u.k,base.k,{limit:48,blocked:k=>!house.seen[k] || blocked.has(k) ||
+      world.north?.sites[k]?.kind==='camp' || world.north?.players[house.id]?.contacts[world.north?.sites[k]?.owner]?.war ||
+      !navigable(world,u,k) || k!==base.k && !scoutPassage(world,house,k)});
+    if (!path) continue;
+    const end=path.findIndex(k=>supplied(k) && scoutPassage(world,house,k));
+    if (end<0) continue;
+    path.length=end+1;
+    candidates.push({path,cost:path.reduce((sum,k)=>sum+1+crossingDelay(world,house,u,k),0)});
+  }
+  return candidates.sort((a,b)=>a.cost-b.cost)[0];
+}
+
+function scoutReturn(world,house,u) {
+  const route=scoutSupplyRoute(world,house,u);
+  const plan=u.autoScout;
+  if (route && !route.cost) {
+    if (!plan.resupply && u.supply>1) return false;
+    if (u.supply>=supplyReserve(world,house,u)) {
+      u.autoScout={status:'moving',anchor:plan.anchor};
+      return false;
+    }
+    const reason=replenishSupply(world,house,u);
+    if (reason) {
+      stopScoutAdvance(world,house,u,'waiting',reason+' Пополните склад.',12);
+      return true;
+    }
+    u.autoScout={status:'moving',anchor:plan.anchor};
+    return false;
+  }
+  if (route && plan.resupply && plan.path?.length) return false;
+  if (!route) {
+    stopScoutAdvance(world,house,u,'paused','Нет безопасного известного пути к снабжению. Освободите проход или постройте лагерь.');
+    return true;
+  }
+  const pulses=HOUR/STEP;
+  const remaining=u.supply*pulses-(world.pulse-1)%pulses;
+  if (remaining>route.cost+4 && u.supply>1) return false;
+  u.autoScout={status:'moving',anchor:plan.anchor,resupply:true,goal:route.path.at(-1),path:route.path,
+    reason:'Возвращается за снабжением. После пополнения продолжит разведку.'};
+  return false;
+}
+
 function marchScout(world, house, unit, changes) {
   if (!scoutReady(world, house, unit) || (unit.autoScout.retryAt ?? 0) > scoutPulse(world)) return;
+  if (world.solo && scoutReturn(world,house,unit)) return;
   if (!unit.autoScout.path?.length && !prepareScout(world, house, unit)) return;
   const origin = unit.k;
   if (!scoutLeg(world, house, unit, changes)) return;
   const next = unit.autoScout.path[0];
   if (next !== undefined && roadLink(world, origin, unit.k) && roadLink(world, unit.k, next) &&
       !crossingDelay(world, house, unit, next) && !scoutLeg(world, house, unit, changes)) return;
-  if (!unit.autoScout.path?.length) prepareScout(world, house, unit);
+  if (!unit.autoScout.path?.length && !unit.autoScout.resupply) prepareScout(world, house, unit);
 }
 
 // An optional, request-local observer sees each actual transition, including
@@ -1418,7 +1474,7 @@ export function kingdomMarch(world, changes) {
     if (!Object.hasOwn(world.companies, unit.id) || unit.orders.length) continue;
     const previous = unit.autoScout.reason;
     marchScout(world, world.houses[unit.house], unit, changes);
-    if (unit.autoScout.reason && previous !== unit.autoScout.reason) changes?.stop(unit, unit.autoScout.reason);
+    if (unit.autoScout.reason && !unit.autoScout.resupply && previous !== unit.autoScout.reason) changes?.stop(unit, unit.autoScout.reason);
   }
 }
 
@@ -1444,6 +1500,7 @@ export function kingdomTick(world, moveCompanies = true, settleHour, changes) {
     const totals = house.productionTotals ??= {};
     for (const [material, amount] of Object.entries(forecast.production)) totals[material] = (totals[material] ?? 0) + amount;
     const unableToPay = house.stock.silver + forecast.production.silver < forecast.consumption.silver;
+    if (world.solo) reclaim(world,house,forecast.capacity);
     house.stock = storeIncome(house.stock, forecast.capacity, forecast);
     if (unableToPay) for (const unit of companiesOf(world, house)) {
       if (!companies[unit.kind].mercenary) continue;

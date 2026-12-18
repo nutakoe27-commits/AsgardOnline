@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { col, row, tile } from '../public/league-map.mjs';
 import { foundHouse, kingdomOrder, kingdomTick, newKingdomWorld, resourceForecast } from '../public/kingdom-engine.mjs';
+import { prepareBazaar } from '../public/solo-market.mjs';
 import { collectTribute } from '../public/kingdom-pacts.mjs';
 import {
   afterSoloTurn, canAdvance, initTribute, tributeCommand, tributeEquivalent, tributePayment, tributeRequirement, tributeView,
@@ -210,6 +211,9 @@ test('trading removes an offer only once, vassal tribute and rituals never pay t
   const w = fixture(2, 4);
   const h = w.houses.self;
   w.cities[h.capital].buildings.push('market', 'shrine');
+  assert.throws(() => kingdomOrder(w, h.id, { action:'sell', material:'timber', amount:170, price:20 }), /Купеческое дело/);
+  prepareBazaar(w);
+  h.progress.learned.push('logistics');
   h.accounts.favour = 10;
   kingdomOrder(w, h.id, { action: 'sell', material: 'timber', amount: 170, price: 20 });
   assert.equal(h.stock.timber, 10);

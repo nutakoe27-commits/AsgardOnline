@@ -1,12 +1,14 @@
 // An isolated Living North game. The server owns persistence and the revision.
 // This module has no wall clock. One accepted turn is one full economic hour.
+import { settleSoloMarket } from './public/kingdom-trade.mjs';
+import { prepareBazaar, reclaim } from './public/solo-market.mjs';
 import { randomInt } from 'node:crypto';
 import { applyKingdomOrder, inspectKingdomTile, kingdomSnapshot, previewKingdomAttack } from './kingdom-store.mjs';
 import { HOUR, STEP } from './public/league-map.mjs';
 import {
-  arrivalLanding, buildingStorage, cityInfluence, foundHouse, kingdomMarch, kingdomTick, newKingdomWorld, plotWork, settlementTypes,
+  scoutSupplyRoute, capacityOf, arrivalLanding, buildingStorage, cityInfluence, foundHouse, kingdomMarch, kingdomTick, newKingdomWorld, plotWork, settlementTypes,
 } from './public/kingdom-engine.mjs';
-import { arrivalHours, arrivalPackage } from './public/kingdom-arrival.mjs';
+import { arrivalPackage } from './public/kingdom-arrival.mjs';
 import { indexKingdom, ownedCities, ownedCompanies } from './public/kingdom-index.mjs';
 import { buildingEffect, outpostEffect } from './public/kingdom-hints.mjs';
 import { buildings, materials, outposts, timeOfYear } from './public/kingdom-economy.mjs';
@@ -28,7 +30,7 @@ export function createSoloWorld(seed = randomInt(0x1_0000_0000), name = 'Хед�
   indexKingdom(world, cityInfluence);
   const landing = arrivalLanding(world, seat, arrivalPackage(1, 0));
   const house = foundHouse(world, player, seat, name, {
-    phase: 'opening', day: 1, landing, protectedUntil: arrivalHours * pulses, boostUntil: 0,
+    phase: 'opening', day: 1, landing, protectedUntil: 0, boostUntil: 0,
   });
   // ritualStatus is also used during read-only projection. Initialise its
   // otherwise lazy container before the first checkpoint.
@@ -37,7 +39,19 @@ export function createSoloWorld(seed = randomInt(0x1_0000_0000), name = 'Хед�
   house.lastActiveTick = 0;
   world.chapter = chapter(world);
   initTribute(world);
+  upgradeSolo(world);
   return world;
+}
+
+// Applied to the checkpoint, without replaying old orders against changed rules.
+export function upgradeSolo(world) {
+  const h = world.houses[player];
+  h.solo = true;
+  delete h.arrival;
+  h.events = h.events.filter(e => !(e.kind === 'arrival' && e.text.includes('Прибывший клан')));
+  prepareBazaar(world);
+  for (const [id,l] of Object.entries(world.north.players[player].contacts))
+    if (l.contract) l.contract.id ??= 'С-'+id+'-'+l.contract.due;
 }
 
 function requireOpen(world) {
@@ -45,9 +59,14 @@ function requireOpen(world) {
 }
 
 export function soloOrder(world, command) {
-  requireOpen(world);
+  if (!['due','last'].includes(world.tribute.phase) ||
+      !['buy','fill-bid','withdraw-offer','withdraw-bid','buy-fair'].includes(command?.action)) requireOpen(world);
   if (!command || typeof command !== 'object' || Array.isArray(command)) throw Error('Некорректный приказ.');
-  try { applyKingdomOrder(world, player, command); }
+  try {
+    applyKingdomOrder(world, player, command);
+    const h = world.houses[player];
+    reclaim(world,h,capacityOf(world,h));
+  }
   catch (error) {
     error.message = durations(error.message);
     throw error;
@@ -137,6 +156,8 @@ export function soloAdvance(world, changes) {
     else northPulse(world);
     changes?.afterPulse();
   }
+  const h = world.houses[player];
+  settleSoloMarket(world,h,capacityOf(world,h));
   afterSoloTurn(world);
   return world;
 }
@@ -177,17 +198,22 @@ function localise(record, key = '') {
 export function soloView(world, options = {}) {
   const now = world.tick * HOUR;
   const finished = ['lost', 'won'].includes(world.tribute.phase);
-  const until = pulse => pulse > world.pulse ? pulse * STEP : null;
   const snapshot = kingdomSnapshot({ world, started: 0 }, player, options, {
-    id: 'solo', title: 'Мидгард · Дань богам', mode: 'solo', arrivals: true,
+    id: 'solo', title: 'Мидгард · Дань богам', mode: 'solo', arrivals: false,
     calendar: {
       now, started: 0, finished, end: null, nextSeason: null, step: HOUR, pulseMilliseconds: STEP,
       nextTickAt: finished ? null : now + HOUR, nextPulseAt: finished ? null : now + STEP,
     },
-    arrivalOf: ({ arrival }) => ({
-      phase: arrival.phase, day: arrival.day, protectedUntil: until(arrival.protectedUntil),
-      boostUntil: null, tradeUntil: until(arrival.tradeUntil), boostPercent: 0, finale: false,
-    }),
+    arrivalOf: () => null,
+  });
+  for (const c of snapshot.north?.contacts || []) {
+    const d=c.agreement;
+    if (d?.k!=null) snapshot.trade.caravans.push({id:d.id,k:d.k,kind:'travel',hostile:false,escortable:false});
+  }
+  if (!finished) snapshot.companies=snapshot.companies.map(u=>{
+    if (u.foreign || !['waiting','paused'].includes(u.autoScout?.status)) return u;
+    const route=scoutSupplyRoute(world,world.houses[player],u);
+    return {...u,returnPath:route?.path ?? null};
   });
   localise(snapshot.north);
   localise(snapshot.house.events);
@@ -199,6 +225,18 @@ export function soloView(world, options = {}) {
   snapshot.weather = weather.label;
   for (const key in snapshot.rituals) snapshot.rituals[key] = durations(snapshot.rituals[key]);
   snapshot.tribute = structuredClone(tributeView(world));
+  const t=snapshot.tribute;
+  t.exchange=snapshot.trade.open && [...snapshot.trade.offers,...snapshot.trade.bids].some(o=>{
+    if (!o.ai) return false;
+    const sell=!!o.buyer, gain=sell?'silver':o.material, cost=sell?o.material:'silver';
+    return t.bill.materials.includes(gain) && t.stock[cost]>=(sell?o.amount:o.price) &&
+      t.stock[gain]+(sell?o.price:o.amount)<=t.forecast.capacity[gain];
+  });
+  if (finished) {
+    snapshot.north.events=[];
+    snapshot.north.policies=[];
+    for (const c of [...snapshot.north.contacts,...snapshot.north.sites]) c.actions=[];
+  }
   return snapshot;
 }
 

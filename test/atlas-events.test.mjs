@@ -117,10 +117,13 @@ test('auto-scout reports every transition but only one halt when out of supply',
   for (let i = 1; i < legs.length; ++i) assert.equal(legs[i][0], legs[i-1][1]);
   const scout = w.companies[unit];
   assert.equal(legs.at(-1)[1], scout.k);
+  // An empty pack alone now triggers a return. Exhaust the depot too.
+  moveCompany(w, scout, city);
+  w.houses.solo.stock.provisions = 0;
   scout.supply = 0;
   const stops = turn(w).filter(e => e.kind === 'stop');
   assert.deepEqual(stops, [{kind:'stop', unit, k:scout.k, pulse:1, reason:scout.autoScout.reason}]);
-  assert.match(stops[0].reason, /снабжение/);
+  assert.match(stops[0].reason, /провизии/);
 });
 
 test('a rival leaving sight, building in fog and collecting deeds leaks no event', () => {

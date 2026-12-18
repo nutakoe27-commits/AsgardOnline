@@ -84,7 +84,7 @@ export function context(w, h, started = 0) {
     return option;
   }
   function notice(id, title, body, k, c, actions, until, consequence = '', urgent = false) {
-    events.push({ id, title, body, k: h.seen[k] ? k : h.capital, clan: c?.id, actions, urgent, consequence,
+    events.push({ ...(w.solo && id.startsWith('meet-') && {refresh:true}), id, title, body, k: h.seen[k] ? k : h.capital, clan: c?.id, actions, urgent, consequence,
       ...(until && { deadline: time(until) }) });
   }
   return { w, n, h, p, r, time, choice, map, events, notice, units: ownedCompanies(w,h.id), cap: capacityOf(w,h) };

@@ -148,7 +148,7 @@ export function threatTick(w,h,p) {
       tell(w,h,'Следы у лагеря · '+c.name+' (ИИ). Можно договориться о мире до похода.',c.k,c);
       continue;
     }
-    const wait = Math.max(r.warning, Math.ceil(r.realMinutes*60000/n.step));
+    const wait = w.solo ? r.warning : Math.max(r.warning, Math.ceil(r.realMinutes*60000/n.step));
     if (now+wait>=finalTick(w) || now-l.tracks<2 || c.pressure || c.sortie ||
         !canThreaten(w,h,p,c,l) || !atlasRoute(w,c.k,h.capital,{limit:14})) continue;
     const interest = c.traits.aggression + Math.min(35,p.peak) + l.tension + (big?60:0) - l.relation -
@@ -166,8 +166,9 @@ export function threatTick(w,h,p) {
 export function threatView(x,contacts) {
   const {w,n,p,h,r,choice,notice} = x;
   const list = policies.map(([id,label,detail])=>choice('policy/'+id,{id,label,
-    detail:id==='pay' ? detail+' Выкуп · '+r.ransom+' серебра за предупреждение.' : detail},
-  ()=>{p.policy=id; tell(w,h,'В ваше отсутствие · '+label+'.');}));
+    detail:(w.solo ? (p.threat?'Сработает на ходу '+p.threat.deadline+'. ':'В конце срока ультиматума. ') : '')+
+      (id==='pay' ? detail+' Выкуп · '+r.ransom+' серебра за предупреждение.' : detail)},
+  ()=>{p.policy=id; tell(w,h,(w.solo?'Ответ на набег без приказа · ':'В ваше отсутствие · ')+label+'.');}));
   const a = p.threat;
   if (!a) return list;
   const c = n.clans[a.clan];

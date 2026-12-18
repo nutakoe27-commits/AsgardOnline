@@ -2,7 +2,8 @@ import { companiesAt, ownedCities, ownedCompanies, ownedOutposts } from './kingd
 import { distance, hash, water } from './league-map.mjs';
 import { atlasRoute, ground } from './kingdom-map.mjs';
 import { canPay, materials, operating, payMaterials } from './kingdom-economy.mjs';
-import { canSignTradeRoutes, commemorate, follows, practise } from './kingdom-progress.mjs';
+import { aiBook, bazaarOrder, clearBazaar } from './solo-market.mjs';
+import { knows, canSignTradeRoutes, commemorate, follows, practise } from './kingdom-progress.mjs';
 import { blessing, gainRegard } from './kingdom-season.mjs';
 import { pactWith } from './kingdom-pacts.mjs';
 import { matchHostile, matchPolicy } from './kingdom-match.mjs';
@@ -15,7 +16,7 @@ const need = (condition, message) => { if (!condition) throw Error(message); };
 const tradable = (key) => typeof key === 'string' && key !== 'silver' && Object.hasOwn(materials, key);
 const volume = (amount) => Number.isSafeInteger(amount) && amount >= 1 && amount <= 500;
 const own = (set, key) => typeof key === 'string' && Object.hasOwn(set, key) ? set[key] : null;
-const market = (world, house) => ownedCities(world, house.id).some((city) =>
+const market = (world, house) => (!world.solo || knows(house,'logistics')) && ownedCities(world, house.id).some((city) =>
   !city.occupiedBy && city.buildings.includes('market'));
 const vessels = (world, house) => ownedCities(world, house.id).some((city) =>
   !city.occupiedBy && city.buildings.includes('shipyard')) ||
@@ -123,17 +124,19 @@ function recordSale(world, state, seller, buyer, material, amount, price) {
 export function marketView(world, actor, visible = () => false, includeAnalytics = true) {
   const state = world.trade;
   const house = world.houses[actor];
+  const ai = world.solo && aiBook(world,house);
   return {
+    ...ai,
     open: market(world, house), fair: traders(world, house),
     arrivalTradeRestriction: arrivalTradeRestriction(world, house),
     offers: Object.values(state?.offers ?? {}).map(({ seller, ...offer }) => ({
       ...offer, own: seller === actor, seller: world.cities[world.houses[seller].capital]?.name,
       hostile: hostile(world, actor, seller),
-    })),
+    })).concat(ai?.offers || []),
     bids: Object.values(state?.bids ?? {}).map(({ buyer, ...bid }) => ({
       ...bid, own: buyer === actor, buyer: world.cities[world.houses[buyer].capital]?.name,
       hostile: hostile(world, actor, buyer),
-    })),
+    })).concat(ai?.bids || []),
     contracts: Object.values(state?.contracts ?? {}).filter((deal) => deal.seller === actor || deal.buyer === actor)
       .map((deal) => ({ ...deal, mine: deal.seller === actor })),
     caravans: Object.values(state?.contracts ?? {}).filter((deal) => deal.cargo &&
@@ -148,6 +151,8 @@ export function marketView(world, actor, visible = () => false, includeAnalytics
 
 export function affordableOffers(world, house, material, headroom) {
   if (!market(world, house) || arrivalTradeRestriction(world, house)) return [];
+  if (world.solo) return aiBook(world,house).offers.filter(o=>o.material===material && o.amount<=headroom)
+    .sort((a,b)=>a.price/a.amount-b.price/b.amount);
   return Object.values(world.trade?.offers ?? {}).filter((offer) => offer.seller !== house.id &&
     offer.material === material && offer.amount <= headroom && !hostile(world, house.id, offer.seller) &&
     !arrivalTradeRestriction(world, world.houses[offer.seller]))
@@ -167,6 +172,7 @@ export function commerceOrder(world, house, command, capacity) {
   const { action, material, amount, price, id } = command;
   if (playerTransfers.has(action)) requirePlayerTrade(world, house);
   const state = exchange(world);
+  if (world.solo && bazaarOrder(world,house,command,capacity(house),recordActivity,market(world,house))) return;
   if (action === 'buy-fair') {
     const offer = traders(world, house);
     need(offer && market(world, house) && !offer.bought && command.day === offer.day,
@@ -188,7 +194,7 @@ export function commerceOrder(world, house, command, capacity) {
       'У дома уже двенадцать предложений на рынке.');
     payMaterials(house.stock, { [material]: amount });
     const offer = 'offer-' + ++world.serial;
-    state.offers[offer] = { id: offer, seller: house.id, material, amount, price };
+    state.offers[offer] = { id: offer, seller: house.id, material, amount, price, ...(world.solo && {until:world.tick+12}) };
     return;
   }
   if (action === 'buy' || action === 'withdraw-offer') {
@@ -221,7 +227,7 @@ export function commerceOrder(world, house, command, capacity) {
     need(exchangeRoom(house, capacity(house), material, amount), 'В хранилище нет места для этого объёма.');
     payMaterials(house.stock, { silver: price });
     const bid = 'bid-' + ++world.serial;
-    bids[bid] = { id: bid, buyer: house.id, material, amount, price };
+    bids[bid] = { id: bid, buyer: house.id, material, amount, price, ...(world.solo && {until:world.tick+12}) };
     return;
   }
   if (action === 'fill-bid' || action === 'withdraw-bid') {
@@ -343,6 +349,10 @@ function passage(world, deal, k, sender, capacity) {
   mark(world, sender, 'Оплачено право прохода каравана · 2 серебра.', k);
   mark(world, owner, 'С каравана получена пошлина · 2 серебра.', k);
   return true;
+}
+
+export function settleSoloMarket(w,h,cap) {
+  clearBazaar(w,h,cap,recordActivity,market(w,h));
 }
 
 export function tickTrade(world, capacity) {

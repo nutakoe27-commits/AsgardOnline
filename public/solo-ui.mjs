@@ -2,7 +2,7 @@ import { KingdomClient } from './kingdom-client.mjs';
 import { HOUR, STEP } from './league-map.mjs';
 import { esc } from './league-council.mjs';
 import { materials } from './kingdom-economy.mjs';
-import { tributeEquivalent, tributePayment, tributeRate } from './tribute-rules.mjs';
+import { fitTribute, tributeEquivalent, tributePayment, tributeRate } from './tribute-rules.mjs';
 
 // A solo world changes on explicit actions only. Refreshes serve map and North details.
 export class SoloClient extends KingdomClient {
@@ -126,7 +126,7 @@ function consequences(t, after = t) {
 
 function threadPreview(t,kind) {
   if (kind === 'urd') return `Урд простит оставшиеся ${fmt(t.bill.remaining)}. Гнев останется на ${t.anger}, год будет закрыт. Внесённое не вернётся.`;
-  if (kind === 'verdandi') return `Верданди даст три хода следующего года на остаток ${fmt(t.bill.remaining)}. Гнев останется на ${t.anger}. На новую дань останется девять ходов или больше при досрочной доплате.`;
+  if (kind === 'verdandi') return `Верданди даст три хода следующего года на остаток ${fmt(t.bill.remaining)}. Гнев останется на ${t.anger}. На новую дань останется девять ходов или больше при досрочной доплате.` + outlookText(t);
   const s = t.skuld;
   return `Скульд снизит цель с ${fmt(t.bill.original)} до ${fmt(s.target)}. Будет зачтено ${fmt(s.paid)} без возврата.
     ${BigInt(s.remaining) ? 'Срок не изменится. Останется ' + remaining(t.bill,s.remaining) + '. При отказе ' + consequences(t,s)
@@ -145,6 +145,9 @@ function saga(t) {
     <section><h3>Последняя дань · ${last.god}</h3><p>${outcomes[last.result]}</p>
     <p>Цель ${fmt(last.original)}${last.target === last.original ? ' (без изменений)' : ' → ' + fmt(last.target)}. Внесено ${fmt(last.paid)}.</p>
     ${lost && BigInt(last.shortage) ? `<p class="offering-warn">Не хватило ${remaining(t.bill,last.shortage)}</p>` : ''}
+    ${lost?`<p>Календарный год ${t.year}. ${t.year!==last.year?'Последние три хода отводились на долг за год '+last.year+'.':''}
+      ${last.result==='declined'?'Последний выбор · отказ при достаточных запасах.':'Последний выбор · завершить срок спасения с непогашенной данью.'}</p>
+      ${BigInt(last.shortage) && last.materials.some(k=>t.stock[k]===0)?'<p>В следующей партии заранее отложите часть дани · '+materials[last.materials.find(k=>t.stock[k]===0)]+'. К последнему сроку запас иссяк.</p>':''}`:''}
     <p>Потраченные нити · ${spent.join(', ') || 'нет'}</p></section>
     ${t.phase === 'milestone' ? '<p>Продолжите с текущими запасами и сложностью или запишите победу в сагу.</p>' : ''}
     <a href="/">Главное меню</a>
@@ -212,12 +215,27 @@ function stockPanel(t, qty, icon) {
   return `<div class="offering-stock">
     <h3>На складе · доступно ${fmt(t.available)} к дани</h3>
     ${b.materials.map(k => stockInput(t,k,qty[k],icon)).join('')}
+    ${btn('fit','Подобрать взнос','','Пересчитать оба поля целыми пачками с наименьшей переплатой.')}
+    <small id="gift-adjusted" role="status"></small>
 
   </div>`;
+}
+function outlookText(t) {
+  const f=t.outlook;
+  if (!f) return '';
+  const delta=BigInt(f.available)-BigInt(t.available);
+  const deliveries=f.incoming.map(d=>esc(d.partner)+' · ход '+d.due+' · '+materials[d.give]+' +'+d.back+
+    (d.qty?' / '+materials[d.take]+' −'+d.qty:'')).join('<br>');
+  return `<p>${f.extended?'При отсрочке на три хода':t.phase==='due' && f.horizon?'При последнем сроке на три хода':'До срока · '+turns(t.remainingTurns)} ·
+    изменение от хозяйства ${delta>0n?'+':''}${fmt(delta)}. ${BigInt(f.shortage)?'Ожидаемый дефицит '+fmt(f.shortage)+'.':'По прогнозу хватит.'}</p>
+    <small>При нынешних назначениях, без новых расходов и сделок.</small>
+    ${deliveries?'<p>'+deliveries+'<br>Поставки могут сорваться. В прогноз не включены.</p>':''}`;
 }
 function outlook(t,qty) {
   const {forecast:f, bill:b} = t;
   return `<div id="gift-preview" role="status">${preview(t,qty).text}</div>` +
+    (BigInt(t.shortage)?outlookText(t)+'<p>'+ (t.exchange?'Есть доступный обмен. Сверьте стоимость с остатком дани.':'Доступного лота для дани нет.')+'</p>'+
+      t.bill.materials.map(k=>`<button data-action="debt-market" data-kind="${k}">Рынок · ${materials[k]}</button>`).join(''):'')+
     (!f || !t.canAdvance ? '' : `<details><summary>Через ход · доступно около ${fmt(f.available)} к дани</summary>
     <p>${b.materials.map(k => materials[k] + ' ' + fmt(f.stock[k]) + ' / ' + fmt(f.capacity[k])).join(' · ')}</p>
     <p>При нынешних назначениях, с учётом сезона, потребления и вместимости. Сделки и изменения в пути не учтены.</p></details>`);
@@ -301,10 +319,12 @@ export function mountSolo({ icon, chart, go, cityProjectArt, open, send, render 
   const strip = $('open-offering');
   const turn = $('solo-turn');
   const footer = $('offering-actions');
+  const edited = new Set();
   let t, weather, draft, revision, page = '', confirm = '', busy = false, visible = false;
   const trail = [];
   function reset() {
     trail.length = 0;
+    edited.clear();
     draft = Object.fromEntries(t.bill.materials.map(k => [k,0]));
     page = confirm = '';
   }
@@ -413,14 +433,30 @@ export function mountSolo({ icon, chart, go, cityProjectArt, open, send, render 
     if (action === 'map') return $('close-desk').click();
     if (action === 'continue') return perform(action);
     if (action === 'threads') return changePage('threads');
-    if (action.startsWith('fill-')) {
-      const key = action.slice(5);
-      const input = $('give-' + key);
-      const other = { ...draft, [key]:0 };
-      const q = tributePayment(t,other);
-      const left = q.error ? t.bill.remaining : q.remaining;
-      input.value = draft[key] = Math.min(Number(input.max), Number(tributeEquivalent(key,left)));
-      input.dispatchEvent(new Event('input',{ bubbles:true }));
+    if (action === 'fit' || action.startsWith('fill-')) {
+      const key = action.slice(5), other = t.bill.materials.find(k => k !== key);
+      const old = draft[other];
+      let note = '';
+      if (action === 'fit') {
+        draft = fitTribute(t);
+        edited.clear();
+        note = 'Оба поля пересчитаны по остатку дани.';
+      } else {
+        edited.delete(key);
+        const prior = tributePayment(t,{ [other]:old });
+        const amount = Math.min(Number($('give-'+key).max), Number(tributeEquivalent(key,prior.error ? t.bill.remaining : prior.remaining)));
+        draft[key] = amount;
+        if (old && !edited.has(other)) {
+          draft = fitTribute(t,other,old);
+          if (draft[other] !== old) note = materials[other] + ' · ' + old + ' → ' + draft[other] + '. Учтён размер пачки.';
+        } else if (edited.has(other) && tributePayment(t,draft).error) {
+          if (amount) draft[key] -= tributeRate(key).pack;
+          note = 'Ручной ввод сохранён. «Подобрать взнос» пересчитает оба поля.';
+        }
+      }
+      for (const k of t.bill.materials) if (!edited.has(k)) $('give-'+k).value = draft[k];
+      $('gift-adjusted').textContent = note;
+      refresh();
       return;
     }
     changePage(page,action);
@@ -443,6 +479,8 @@ export function mountSolo({ icon, chart, go, cityProjectArt, open, send, render 
   };
   panel.addEventListener('input',({target}) => {
     if (!target.dataset.give) return;
+    edited.add(target.dataset.give);
+    $('gift-adjusted').textContent = '';
     draft[target.dataset.give] = target.validity.badInput ? NaN : Number(target.value);
     refresh();
   });

@@ -544,3 +544,26 @@
   .atlas [data-context] #selection .unit-overview {grid-template-columns:70px 1fr;gap:8px}
   .atlas [data-context] #selection .unit-actions button {overflow-wrap:normal}
 }
+
+/* Solo merchant ledger and North agreements. */
+.solo-columns {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:16px}
+.solo-columns>section {min-width:0;border-top:1px solid #b8b4a0;padding:10px 0;overflow-wrap:anywhere}
+.solo-columns>section>div {padding:12px 0}
+.solo-lots {margin:0;padding:0;list-style:none}
+.solo-lots li {display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #b8b4a0}
+.solo-lots small {display:block;font-size:.88em;margin-top:4px}
+.solo-market .actions {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.solo-market [aria-pressed=true] {background:#315e5c;color:#fff}
+.solo-market summary {cursor:pointer;padding:12px 0;font-weight:bold}
+.atlas main[data-screen] #turn-report:has(#turn-skip[hidden]) {display:none}
+.atlas .solo-market .goods-filter {display:flex;gap:4px;margin:10px 0;flex-wrap:wrap}
+.atlas .solo-market .goods-filter button {flex:0 1 auto;min-width:0;padding:4px 10px;min-height:36px;font-size:14px}
+.atlas .solo-market p {margin:9px 0}
+.atlas .solo-market .actions {margin-block:6px}
+.atlas .solo-market .actions button {flex:0 1 auto}
+@media(max-width:700px) {
+  .atlas .solo-market .goods-filter button {min-height:40px;padding:4px 8px}
+  .atlas .solo-market .actions button {padding-inline:8px}
+  .atlas .solo-market .actions {gap:4px}
+  .atlas .solo-market .solo-columns>section {padding-top:6px}
+}

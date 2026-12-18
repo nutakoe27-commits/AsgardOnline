@@ -1,6 +1,6 @@
 """Validate real solo sessions on isolated local SQLite. Never touches a live game.
 Usage from repository root: python test/ui_quality/solo_tribute.py --out /tmp/tribute-ui
-Test-only branches set the stocks and anger requested in the two year-five examples.
+Fixtures cover year five, mixed payment in year 21 and very large debts.
 """
 import argparse
 import os
@@ -27,7 +27,13 @@ const slot = db.prepare('SELECT state FROM solo_runs WHERE game=?').get(game);
 const w = JSON.parse(inflateSync(slot.state));
 indexKingdom(w,cityInfluence);
 const pay = amounts => tributeCommand(w,{type:'tribute', year:w.tribute.year, action:'pay', amounts});
-if (scenario==='long') {
+if (scenario==='mixed') {
+  Object.assign(w.tribute.bill,tributeRequirement(21));
+  Object.assign(w.tribute,{year:21,turn:11,winters:20});
+  w.tribute.bill.remaining=w.tribute.bill.target;
+  Object.assign(w.houses.solo.stock,{provisions:377.1,silver:876});
+  w.tick=251; w.pulse=w.tick*12;
+} else if (scenario==='long') {
   Object.assign(w.tribute.bill,tributeRequirement(501));
   w.tribute.year = 501;
   w.tribute.bill.remaining = w.tribute.bill.target;
@@ -94,7 +100,7 @@ def exercise(browser, base, database, node, out, width, height):
             'revision':snapshot['revision'], 'gameId':snapshot['gameId']})
         assert response.ok, response.text()
         state = response.json()
-        if scenario in ['due', 'shortage', 'long']:
+        if scenario in ['due', 'shortage', 'long', 'mixed']:
             subprocess.run([node, '--input-type=module', '-e', FIXTURE, str(database),
                             state['gameId'], scenario], cwd=ROOT, check=True)
         page.goto(path)
@@ -133,6 +139,27 @@ def exercise(browser, base, database, node, out, width, height):
     click('#open-settings')
     loc('#display-mode').select_option('3d')
     click('#kingdom-settings form button')
+
+    new('mixed')
+    click('#open-offering')
+    action('fill-provisions')
+    action('fill-silver')
+    action('fill-silver')
+    expect(loc('#give-provisions')).to_have_value('374')
+    expect(loc('#give-silver')).to_have_value('63')
+    expect(loc('[data-solo="pay"]')).to_contain_text('313')
+    screenshot('mixed')
+    loc('#give-provisions').fill('376')
+    action('fill-silver')
+    expect(loc('#give-provisions')).to_have_value('376')
+    expect(loc('#give-silver')).to_have_value('62')
+    action('fit')
+    action('pay')
+    action('confirm')
+    expect(panel).to_contain_text('Дань покрыта')
+    after = page.request.get(endpoint).json()['tribute']
+    assert after['bill']['paid']=='313' and after['stock']['silver']==813
+    assert abs(after['stock']['provisions']-3.1)<1e-6
 
     new('shortage')
     click('#open-offering')
